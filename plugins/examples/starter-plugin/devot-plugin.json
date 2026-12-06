@@ -1,0 +1,19 @@
+{
+  "id": "com.example.starter-plugin",
+  "name": "Starter Plugin",
+  "version": "0.1.0",
+  "apiVersion": 3,
+  "description": "Minimal starter plugin demonstrating commands, menu items, slash menu entries and a fenced-block preview renderer.",
+  "author": "Your Name",
+  "main": "main.js",
+  "permissions": ["note.read", "note.edit", "commands", "menus", "preview"],
+  "contributes": {
+    "commands": [
+      { "id": "insert-timestamp", "title": "Insert ISO Timestamp" },
+      { "id": "upper-case", "title": "Upper Case Selection" }
+    ],
+    "menus": [{ "command": "insert-timestamp" }],
+    "slashMenu": [{ "command": "insert-timestamp" }, { "command": "upper-case" }],
+    "previewRenderers": [{ "id": "starter-callout", "language": "callout" }]
+  }
+}
