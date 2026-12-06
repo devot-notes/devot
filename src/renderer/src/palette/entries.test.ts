@@ -1,8 +1,9 @@
-import { unified } from 'unified'
+import { parser } from '@lezer/markdown'
 import { describe, expect, it, vi } from 'vitest'
 import type { NoteSummary } from '../../../core'
 import type { BookNode } from '../../../core/books'
-import { commandEntries, libraryEntries, outlineEntries, withTagClause } from './entries'
+import { commandEntries, libraryEntries, withTagClause } from './entries'
+import { outlineEntries } from './outlineEntries'
 
 const node = (id: string, name: string, children: BookNode[] = [], depth = 0): BookNode => ({
   id,
@@ -210,8 +211,7 @@ describe('outlineEntries', () => {
   })
 
   it('does not parse Setext headings when only the metadata has dash lines', () => {
-    const processor = Object.getPrototypeOf(unified()) as ReturnType<typeof unified>
-    const parse = vi.spyOn(processor, 'parse')
+    const parse = vi.spyOn(Object.getPrototypeOf(parser) as typeof parser, 'parse')
     try {
       const metadata = '---\r\ntitle: Metadata\r\n---\r\n'
       expect(outlineEntries(metadata)).toEqual([])
@@ -227,9 +227,24 @@ describe('outlineEntries', () => {
   it.each([
     ['a single-column table', '| a |\n| - |\n| b |\n---'],
     ['display math', '$$\nx = 1\n---\n$$'],
+    ['display math interrupting a paragraph', 'Paragraph\n$$$math\nx = 1\n---\n$$$'],
+    ['display math in a quote', '> $$\n> x = 1\n> ---\n> $$'],
   ])('does not mistake %s for a Setext heading', (_kind, block) => {
     expect(outlineEntries(`${block}\n\nActual heading\n---`).map((e) => e.label)).toEqual([
       'Actual heading',
+    ])
+  })
+
+  it('keeps Setext headings after an unclosed math block in a quote', () => {
+    const markdown = '> $$\n> x = 1\n> ---\nActual heading\n---'
+    expect(outlineEntries(markdown).map((e) => [e.label, e.line, e.level])).toEqual([
+      ['Actual heading', 4, 2],
+    ])
+  })
+
+  it('keeps Setext headings whose text contains a pipe but is not a table', () => {
+    expect(outlineEntries('A | B\nsecond line\n---').map((e) => e.label)).toEqual([
+      'A | B second line',
     ])
   })
 

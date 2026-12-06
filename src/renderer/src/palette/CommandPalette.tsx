@@ -32,6 +32,7 @@ import {
   type PaletteState,
 } from './results'
 import { useModalDialog } from '../modalDialog'
+import { outlineEntries } from './outlineEntries'
 
 /**
  * What picking a result does; `label` names it in the key hints. `run` may
@@ -120,15 +121,18 @@ const optionId = (i: number) => `palette-option-${i}`
  * the picked action (`picked`), if any, and sees to the keyboard once it is done.
  */
 export function CommandPalette(props: {
-  entries: Readonly<Record<PaletteKind, readonly PaletteEntry[]>>
+  entries: Readonly<Record<Exclude<PaletteKind, 'outline'>, readonly PaletteEntry[]>>
   actions: (entry: PaletteEntry) => PaletteActions
+  outlineMarkdown: string
   searchNotes?: PaletteBodySearch | undefined
   initialScope?: PaletteSource | undefined
   /** How many lines the open note has (Go to Line); 0 or none when no note is open. */
   lineCount?: number | undefined
   onClose: (picked?: () => void | Promise<unknown>) => void
 }) {
-  const { entries, actions, searchNotes, onClose } = props
+  const { actions, searchNotes, onClose } = props
+  const outline = useMemo(() => outlineEntries(props.outlineMarkdown), [props.outlineMarkdown])
+  const entries = useMemo(() => ({ ...props.entries, outline }), [props.entries, outline])
   const input = useRef<HTMLInputElement>(null)
   const [state, setState] = useState<PaletteState>(() =>
     props.initialScope ? { scope: props.initialScope, query: '' } : ROOT,

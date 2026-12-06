@@ -9,7 +9,7 @@ import type { EditorHandle } from '../editor/handle'
 import { displayTitles, newestUntitled, useHeadlines, type HeadlineLoader } from '../headlines'
 import type { ImageMenuTarget } from '../imageMenu'
 import type { PaletteBodySearch } from '../palette/bodySearch'
-import { libraryEntries, outlineEntries } from '../palette/entries'
+import { libraryEntries } from '../palette/entries'
 import type { PaletteEntry, PaletteSource } from '../palette/results'
 
 const SHOW_PALETTE = 'devot:show-palette'
@@ -27,11 +27,6 @@ export function usePalette(editorRef: RefObject<EditorHandle | null>) {
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [paletteScope, setPaletteScope] = useState<PaletteSource | undefined>()
   const [paletteText, setPaletteText] = useState('')
-  // Read once per text change: the outline of a long note need not be rebuilt on every render.
-  const paletteOutline = useMemo(
-    () => (paletteOpen ? outlineEntries(paletteText) : []),
-    [paletteOpen, paletteText],
-  )
   const [paletteLines, setPaletteLines] = useState(0)
   const [paletteInTable, setPaletteInTable] = useState(false)
   const [paletteSelection, setPaletteSelection] = useState(false)
@@ -84,7 +79,7 @@ export function usePalette(editorRef: RefObject<EditorHandle | null>) {
   return {
     paletteOpen,
     paletteScope,
-    paletteOutline,
+    paletteText,
     paletteLines,
     paletteInTable,
     paletteSelection,
