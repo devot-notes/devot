@@ -175,6 +175,61 @@ test('an image lands where it was pasted, however the text changed during the up
 })
 
 test('an image whose note was left during the upload is linked in that note', async ({ page }) => {
+  const switches: string[] = []
+  page.on('console', (message) => {
+    if (message.text().startsWith('D_NOTE_SWITCH ')) switches.push(message.text())
+  })
+  await page.evaluate(() => {
+    const w = window as Window & {
+      devotTraceNoteSwitch?: (event: string, id?: string, previous?: string) => void
+    }
+    const record = (event: string, id?: string, previous?: string) => {
+      console.debug(
+        `D_NOTE_SWITCH ${JSON.stringify({ ms: performance.now(), event, id, previous })}`,
+      )
+    }
+    w.devotTraceNoteSwitch = record
+    const list = document.querySelector('[role="listbox"].rows')
+    if (!list) return
+    for (const event of [
+      'pointerdown',
+      'mousedown',
+      'pointerup',
+      'mouseup',
+      'pointercancel',
+      'click',
+    ]) {
+      window.addEventListener(
+        event,
+        (e) => {
+          const row = (e.target as Element | null)?.closest?.<HTMLElement>('[data-note-id]')
+          record(`dom:${event}`, row?.dataset['noteId'])
+        },
+        { capture: true },
+      )
+    }
+    let previous = ''
+    const snapshot = () => {
+      const rows = [...list.querySelectorAll<HTMLElement>('[data-note-id]')]
+      const order = rows.map((row) => row.dataset['noteId']).join(',')
+      const open = rows.find((row) => row.hasAttribute('data-open'))?.dataset['noteId']
+      const selected = rows.find((row) => row.getAttribute('aria-selected') === 'true')?.dataset[
+        'noteId'
+      ]
+      const state = JSON.stringify({ order, open, selected })
+      if (state === previous) return
+      previous = state
+      console.debug(
+        `D_NOTE_SWITCH ${JSON.stringify({ ms: performance.now(), event: 'list:state', order, open, selected })}`,
+      )
+    }
+    new MutationObserver(snapshot).observe(list, {
+      subtree: true,
+      childList: true,
+      attributeFilter: ['aria-selected', 'data-open'],
+    })
+    snapshot()
+  })
   await newNote(page)
   await page.getByRole('textbox', { name: 'Title' }).fill('Alpha')
   await body(page).click()
@@ -197,6 +252,16 @@ test('an image whose note was left during the upload is linked in that note', as
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Beta')
   await noteRows(page).filter({ hasText: 'Alpha' }).click()
   await expect(body(page)).toHaveText(`Alpha text ${link}`)
+  const events = switches.map(
+    (entry) =>
+      JSON.parse(entry.slice('D_NOTE_SWITCH '.length)) as {
+        event: string
+        id?: string
+      },
+  )
+  const alphaEvents = events.filter(({ id }) => id === file?.noteId).map(({ event }) => event)
+  for (const event of ['dom:click', 'list:navigate', 'open:requested', 'open:selected'])
+    expect(alphaEvents).toContain(event)
 })
 
 test('Duplicate gives the copy its own image file, shown under a new ID', async ({ page }) => {

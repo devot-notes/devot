@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { clipTitle } from '../../../core/noteLimits'
 import type { Core } from '../core-client'
+import { traceNoteSwitch } from '../noteSwitchTrace'
 
 /** Each title change re-sorts the lists, so typing is debounced by this much. */
 const LIST_TITLE_MS = 150
@@ -23,7 +24,10 @@ export function useTitleRename({
     clearTimeout(typedTitleTimer.current)
     const typed = typedTitle.current
     typedTitle.current = undefined
-    if (typed) retitleListed(typed.id, typed.title)
+    if (typed) {
+      traceNoteSwitch('list:retitle', typed.id)
+      retitleListed(typed.id, typed.title)
+    }
   }, [retitleListed])
   useEffect(() => () => clearTimeout(typedTitleTimer.current), [])
   const rename = (next: string) => {
