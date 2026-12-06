@@ -118,6 +118,8 @@ const CASES: Record<string, string> = {
   'images by reference':
     '![alt][img]\n\nText.\n\n[img]: devot://attachment/0b0b0b0b-0000-4000-8000-000000000000',
   'front matter and footnotes': '---\ntitle: A\n---\n\nCall[^1].\n\n[^1]: Note.',
+  'dot closer before Setext': '---\ntitle: A\n...\n\nSetext\n---\n\nAfter',
+  'dash closer before dots': '---\r\ntitle: A\r\n---\r\n\r\nAfter\r\n\r\n...',
   'tasks and math in footnotes':
     'Call[^m].\n\nText.\n\n[^m]: Math $x^2$ and a list:\n\n    - [ ] inside\n    - [x] done\n\nAfter.',
   'an unclosed fence after footnotes':

@@ -42,9 +42,12 @@ fn is_blank(c: char) -> bool {
     matches!(c, ' ' | '\t' | '\n' | '\r' | '\u{c}' | '\u{b}')
 }
 
-pub(crate) fn is_fence(line: &str) -> bool {
-    line.strip_prefix("---")
-        .is_some_and(|rest| rest.chars().all(|c| c == ' ' || c == '\t'))
+pub(crate) fn opens_front_matter(line: &str) -> bool {
+    line.trim_end_matches([' ', '\t']) == "---"
+}
+
+pub(crate) fn closes_front_matter(line: &str) -> bool {
+    matches!(line.trim_end_matches([' ', '\t']), "---" | "...")
 }
 
 struct Delimiter {
@@ -99,8 +102,8 @@ pub(crate) fn readable_text(markdown: &str) -> String {
         .map(|l| l.strip_suffix('\r').unwrap_or(l))
         .collect();
     let mut first = 0;
-    if is_fence(lines[0])
-        && let Some(close) = lines.iter().skip(1).position(|l| is_fence(l))
+    if opens_front_matter(lines[0])
+        && let Some(close) = lines.iter().skip(1).position(|l| closes_front_matter(l))
     {
         first = close + 2;
     }

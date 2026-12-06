@@ -3,7 +3,10 @@
 import { clipTitle } from './noteLimits'
 import { readFence, type Fence } from './fences'
 import { htmlHeadline, htmlText, isHtmlDocument } from './htmlDocument'
-import { FRONT_MATTER_FENCE, readableText } from './readable'
+import { frontMatterEnd } from './frontMatterHead'
+import { readableText } from './readable'
+
+export { frontMatterEnd } from './frontMatterHead'
 
 const CONTAINER_MARKERS =
   /^(?:[ \t]*(?:>[ \t]?|(?:[-*+]|\d{1,9}[.)])(?=[ \t]|$)[ \t]*(?:\[[ xX]\](?=[ \t]|$))?))*[ \t]*/
@@ -12,7 +15,7 @@ const HEADING = /^#{1,6}(?:[ \t]+(.*?))??(?:[ \t]+#+)?[ \t]*$/
 
 /** Code fences, rules and setext underlines are skipped; inline Markdown stays as typed. Empty when no line has text. */
 export function extractTitle(text: string): string {
-  for (const line of text.split(/\r\n?|\n/)) {
+  for (const line of text.slice(frontMatterEnd(text)).split(/\r\n?|\n/)) {
     const title = lineTitle(line)
     if (title !== '') return clipTitle(title)
   }
@@ -44,13 +47,8 @@ export const HEADLINE_CHARS = 120
 /** Shown, never stored as the title. Only the start of the body is read. Empty when it holds no text. */
 export function headline(markdown: string): string {
   if (isHtmlDocument(markdown)) return [...htmlHeadline(markdown)].slice(0, HEADLINE_CHARS).join('')
-  const lines = markdown.slice(0, HEADLINE_SCAN_CHARS).split(/\r\n?|\n/)
-  let first = 0
-  if (FRONT_MATTER_FENCE.test(lines[0] ?? '')) {
-    const close = lines.findIndex((l, i) => i > 0 && FRONT_MATTER_FENCE.test(l))
-    if (close > 0) first = close + 1
-  }
-  for (const line of lines.slice(first)) {
+  const head = markdown.slice(0, HEADLINE_SCAN_CHARS)
+  for (const line of head.slice(frontMatterEnd(head)).split(/\r\n?|\n/)) {
     const text = lineHeadline(line)
     if (text !== '') return [...text].slice(0, HEADLINE_CHARS).join('')
   }
@@ -81,21 +79,10 @@ const TASK_LINES =
   /^(?:((?: {0,3}>[ \t]?)* {0,3}(?:`{3,}|~{3,})[^\n\r]*)|[ \t]*(?:>[ \t]?)*[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[([ xX])\](?=[ \t\r\n]|(?![\s\S])))/gm
 // Every line, read while a quoted code block is open: any line can end its quote.
 const EVERY_LINE = /^[^\n\r]*/gm
-const FRONT_MATTER_OPEN = /^---[ \t]*(?:\r\n?|\n|(?![\s\S]))/
-const FRONT_MATTER_CLOSE = /(?:\r\n?|\n)---[ \t]*(?:\r\n?|\n|(?![\s\S]))/g
 
 export interface TaskProgress {
   done: number
   total: number
-}
-
-/** Where the body of `markdown` starts: after its front matter, when it has some. */
-export function frontMatterEnd(markdown: string): number {
-  const open = FRONT_MATTER_OPEN.exec(markdown)
-  if (!open) return 0
-  const close = new RegExp(FRONT_MATTER_CLOSE)
-  close.lastIndex = open[0].length - 1
-  return close.exec(markdown) ? close.lastIndex : 0
 }
 
 /**

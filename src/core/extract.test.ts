@@ -93,6 +93,15 @@ describe('headline', () => {
 })
 
 describe('listExcerpt', () => {
+  it('reads the title, excerpt and tasks after a dot closer', () => {
+    const markdown =
+      '---\r\ntitle: Metadata\r\n- [x] metadata\r\n...\r\n\r\nBody title\r\n---\r\n\r\n- [ ] Body task'
+    expect(headline(markdown)).toBe('Body title')
+    expect(extractTitle(markdown)).toBe('Body title')
+    expect(listExcerpt(markdown, 'Body title')).toBe('Body task')
+    expect(taskProgress(markdown)).toEqual({ done: 0, total: 1 })
+  })
+
   it('is the text an HTML document shows, without the title it repeats', () => {
     const html =
       '<!doctype html><html><head><style>h1{}</style></head><body><h1>Q4 plan</h1><p>Plan B grows faster.</p></body></html>'

@@ -1,5 +1,37 @@
 import { describe, expect, it } from 'vitest'
 import { EXPORT_HEADER, importTitle, readFrontMatter } from './import'
+import { frontMatter, parseMarkdown } from './frontMatter'
+import { frontMatterHead } from './frontMatterHead'
+import { frontMatterEnd } from './extract'
+
+it.each([
+  ['...', '---', '\n'],
+  ['...', '---', '\r\n'],
+  ['---', '...', '\n'],
+  ['---', '...', '\r\n'],
+])('uses the first closer (%s before %s, %j)', (first, later, newline) => {
+  const head = ['---', 'title: Plan', first].join(newline)
+  const note = [head, '', 'Body', later].join(newline)
+  expect(frontMatterHead(note)).toBe(head)
+  expect(note.slice(frontMatterEnd(note))).toBe(newline + ['Body', later].join(newline))
+  expect(frontMatter(note)).toBe('title: Plan')
+  expect(parseMarkdown(note).children[0]?.position?.end.line).toBe(3)
+})
+
+it('does not hide the body without a closing fence', () => {
+  const note = '---\ntitle: Plan\n ...\n\n# Body'
+  expect(frontMatterHead(note)).toBeNull()
+  expect(frontMatterEnd(note)).toBe(0)
+  expect(frontMatter(note)).toBeNull()
+  expect(parseMarkdown(note).children.at(-1)?.type).toBe('heading')
+})
+
+it('reads metadata ending at EOF', () => {
+  const note = '---\ntitle: Plan\n...'
+  expect(frontMatterHead(note)).toBe(note)
+  expect(frontMatterEnd(note)).toBe(note.length)
+  expect(frontMatter(note)).toBe('title: Plan')
+})
 
 // A corpus of the front matter people write, read as YAML reads it (comments,
 // escapes, block scalars, multi-line lists), then with Devot's own leniency.

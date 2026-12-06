@@ -30,7 +30,7 @@ import {
   type MarkdownConfig,
   type MarkdownParser,
 } from '@lezer/markdown'
-import { FRONT_MATTER_FENCE as FENCE } from '../../../core/readable'
+import { FRONT_MATTER_CLOSE_LINE, FRONT_MATTER_OPEN_LINE } from '../../../core/frontMatterHead'
 import { leaveMarkupKeys } from './enter'
 
 export const FRONT_MATTER = 'FrontMatter'
@@ -62,8 +62,8 @@ function fenceLine(
       read = next
       continue
     }
-    const text = nl < 0 ? buffer : buffer.slice(0, nl)
-    if (FENCE.test(text)) return { from: lineStart, to: lineStart + text.length }
+    const text = (nl < 0 ? buffer : buffer.slice(0, nl)).replace(/\r$/, '')
+    if (FRONT_MATTER_CLOSE_LINE.test(text)) return { from: lineStart, to: lineStart + text.length }
     if (nl < 0) return null
     buffer = buffer.slice(nl + 1)
     lineStart += nl + 1
@@ -113,7 +113,13 @@ export const FrontMatter: MarkdownConfig = {
       before: 'HorizontalRule',
       parse(cx, line) {
         const top = cx.parentType().name === 'Document'
-        if (cx.lineStart !== 0 || !top || line.pos !== 0 || !FENCE.test(line.text)) return false
+        if (
+          cx.lineStart !== 0 ||
+          !top ||
+          line.pos !== 0 ||
+          !FRONT_MATTER_OPEN_LINE.test(line.text.replace(/\r$/, ''))
+        )
+          return false
         const input = inputs.get(cx)
         const content = line.text.length + 1
         const close = input && fenceLine(input, content)
@@ -121,8 +127,9 @@ export const FrontMatter: MarkdownConfig = {
         while (cx.lineStart < close.from) if (!cx.nextLine()) break
         cx.nextLine()
         const children = [cx.elt('FrontMatterMark', 0, 3)]
-        if (close.from - 1 > content)
-          children.push(cx.elt(new Tree(contentType, [], [], close.from - 1 - content), content))
+        const contentEnd = close.from - (input.read(close.from - 2, close.from) === '\r\n' ? 2 : 1)
+        if (contentEnd > content)
+          children.push(cx.elt(new Tree(contentType, [], [], contentEnd - content), content))
         children.push(cx.elt('FrontMatterMark', close.from, close.from + 3))
         cx.addElement(cx.elt(FRONT_MATTER, 0, close.to, children))
         return true
@@ -253,7 +260,7 @@ function startsWithFence(input: Input): boolean {
   const head = input.read(0, Math.min(input.length, READ_CHUNK))
   const nl = head.indexOf('\n')
   // A first line longer than the chunk counts when it is a fence so far.
-  return FENCE.test(nl < 0 ? head : head.slice(0, nl))
+  return FRONT_MATTER_OPEN_LINE.test((nl < 0 ? head : head.slice(0, nl)).replace(/\r$/, ''))
 }
 
 /**
@@ -437,9 +444,10 @@ export const noteHighlightStyle = HighlightStyle.define([
  * that one closes it. Markdown read from there must be read from the start.
  */
 export function mayBeFrontMatter(doc: Text, pos: number): boolean {
-  if (!FENCE.test(doc.line(1).text)) return false
+  if (!FRONT_MATTER_OPEN_LINE.test(doc.line(1).text.replace(/\r$/, ''))) return false
   const last = doc.lineAt(pos).number
-  for (let n = 2; n < last; n++) if (FENCE.test(doc.line(n).text)) return false
+  for (let n = 2; n < last; n++)
+    if (FRONT_MATTER_CLOSE_LINE.test(doc.line(n).text.replace(/\r$/, ''))) return false
   return true
 }
 

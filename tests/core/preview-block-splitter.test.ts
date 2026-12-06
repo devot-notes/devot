@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { createBlockSplitter, shareSplitter, splitBlocks } from '../../src/core/preview/blocks'
+
+it('can split the body after dot-terminated front matter', () => {
+  const markdown = '---\r\ntitle: Plan\r\n...\r\n\r\nFirst\r\n\r\nSecond\r\n---'
+  expect(splitBlocks(markdown).map((block) => block.line)).toEqual([1, 5, 7])
+})
 import { randomChange, randomLines, seeded } from '../support/random-notes'
 
 const HTML = ['<div>', '</div>', '<!-- open', 'close -->', '<details>', '</details>', '  - nested']

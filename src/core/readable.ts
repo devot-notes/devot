@@ -6,9 +6,8 @@
 // `[[target]]` and `[[target|label]]` show their label, else their target. The Rust store's `readable_text` (src-tauri/src/storage/readable.rs) follows the same rules
 // step for step; tests/support/readable-text.json holds cases both sides must agree on. Positions are counted in code points on both sides.
 
+import { frontMatterEnd } from './frontMatterHead'
 import { isWhitespace } from './text'
-
-export const FRONT_MATTER_FENCE = /^---[ \t]*$/
 const BLANKS = /[ \t\n\r\f\v]+/g
 /** The runs BLANKS finds, less each lone space: the same text comes out, with far fewer replacements. */
 const SPACING = /[ \t\n\r\f\v]{2,}|[\t\n\r\f\v]/g
@@ -44,13 +43,11 @@ type Op =
   | { kind: 'end' }
 
 export function readableText(markdown: string): string {
-  const lines = markdown.split('\n').map((l) => (l.endsWith('\r') ? l.slice(0, -1) : l))
-  let first = 0
-  if (FRONT_MATTER_FENCE.test(lines[0] ?? '')) {
-    const close = lines.findIndex((l, i) => i > 0 && FRONT_MATTER_FENCE.test(l))
-    if (close > 0) first = close + 1
-  }
-  const { ops, labels } = blocks(lines.slice(first))
+  const lines = markdown
+    .slice(frontMatterEnd(markdown))
+    .split('\n')
+    .map((l) => (l.endsWith('\r') ? l.slice(0, -1) : l))
+  const { ops, labels } = blocks(lines)
 
   const out: string[] = []
   let paragraph: Piece[] = []

@@ -51,6 +51,17 @@ test('switches between edit, split and preview', async ({ page }) => {
   await expect(body).toBeVisible()
 })
 
+test('shows the note body after front matter closed with dots', async ({ page }) => {
+  await newNote(
+    page,
+    'Metadata boundary',
+    '---\ntitle: Plan\n...\n\nBody heading\n---\n\n| Item |\n| - |\n| Milk |',
+  )
+  await mode(page, 'Preview').click()
+  await expect(preview(page).getByRole('heading', { name: 'Body heading', level: 2 })).toBeVisible()
+  await expect(preview(page).getByRole('cell', { name: 'Milk' })).toBeVisible()
+})
+
 test('opens a rich Split note with the first Mermaid drawn without scrolling and later diagrams lazy', async ({
   page,
 }) => {

@@ -1,11 +1,7 @@
 // Kept plugin drawings: the SVG a plugin drew for a block, kept with its note and synced with it, so a
 // device without the plugin shows it while the block is unchanged.
-import type { Code, Root } from 'mdast'
-import remarkFrontmatter from 'remark-frontmatter'
-import remarkGfm from 'remark-gfm'
-import remarkMath from 'remark-math'
-import remarkParse from 'remark-parse'
-import { unified } from 'unified'
+import type { Code } from 'mdast'
+import { parseMarkdown } from '../frontMatter'
 import type { Clock } from '../hlc'
 import { sha256Hex } from '../sha256'
 import { compareKeys } from '../order'
@@ -156,11 +152,6 @@ export function mergeDrawings(
   return { drawings: kept.sort(byKey), hlc }
 }
 
-// The parse the preview gives a note's blocks, so a block's content is the text its island carries.
-let parser: ReturnType<typeof makeParser> | undefined
-const makeParser = () =>
-  unified().use(remarkParse).use(remarkFrontmatter, ['yaml']).use(remarkGfm).use(remarkMath)
-
 /** Every fenced block with a language in `markdown`, as language and content hash. */
 export function drawingBlocks(markdown: string): Set<string> {
   const blocks = new Set<string>()
@@ -173,7 +164,7 @@ export function drawingBlocks(markdown: string): Set<string> {
     }
     for (const child of node.children ?? []) walk(child as { type: string; children?: unknown[] })
   }
-  walk((parser ??= makeParser()).parse(markdown) as Root)
+  walk(parseMarkdown(markdown))
   return blocks
 }
 

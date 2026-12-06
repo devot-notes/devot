@@ -18,8 +18,9 @@
 // or more and scans for shorter text (common two-character Chinese words).
 
 import { bookWithDescendants, MAX_BOOK_NAME_CHARS, TEMPLATES_BOOK_ID } from './books'
+import { frontMatterEnd } from './frontMatterHead'
 import { UUID_V7 } from './ids'
-import { FRONT_MATTER_FENCE, readableText } from './readable'
+import { readableText } from './readable'
 import {
   NOTE_STATUSES,
   type BookRecord,
@@ -387,25 +388,6 @@ const isLowSurrogate = (unit: number) => unit >= 0xdc00 && unit <= 0xdfff
 const longerThan = (text: string, count: number) =>
   text.length > 2 * count || (text.length > count && codePointsAhead(text, 0, count) < text.length)
 
-/** As readableText reads it: a fence line, then another later; 0 without one. */
-function afterFrontMatter(body: string): number {
-  const line = (from: number) => {
-    const end = body.indexOf('\n', from)
-    const to = end < 0 ? body.length : end
-    return {
-      text: body.slice(from, body[to - 1] === '\r' ? to - 1 : to),
-      next: end < 0 ? -1 : end + 1,
-    }
-  }
-  let { text, next } = line(0)
-  if (!FRONT_MATTER_FENCE.test(text)) return 0
-  while (next >= 0) {
-    ;({ text, next } = line(next))
-    if (FRONT_MATTER_FENCE.test(text)) return next < 0 ? body.length : next
-  }
-  return 0
-}
-
 function codePointsBetween(text: string, from: number, to: number, limit: number): number {
   let count = 0
   for (let i = from; i < to && count < limit; count += 1) i = codePointsAhead(text, i, 1)
@@ -465,7 +447,7 @@ export function bodyExcerpt(body: string, terms: readonly string[]): string | un
     return place && excerptAt(place, false)
   }
   const lower = foldText(body)
-  const text = afterFrontMatter(body)
+  const text = frontMatterEnd(body)
   const readable = (start: number, stop: number) =>
     readableText(start === 0 ? body.slice(0, stop) : `\n${body.slice(start, stop)}`)
   for (const term of terms) {

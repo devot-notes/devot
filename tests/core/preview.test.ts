@@ -173,6 +173,30 @@ describe('Markdown dialect', () => {
     expect(tags(tree, 'h1')).toHaveLength(1)
   })
 
+  it.each(['\n', '\r\n'])('keeps content after a dot closer (%j)', async (newline) => {
+    const markdown = [
+      '---',
+      'title: Plan',
+      '...',
+      '',
+      'Body title',
+      '==========',
+      '',
+      '| a |',
+      '| - |',
+      '',
+      'Body heading',
+      '---',
+      '',
+      'After',
+    ].join(newline)
+    const tree = await render(markdown, { frontMatterInInfo: true })
+    expect(tags(tree, 'h1').map(text)).toEqual(['Body title'])
+    expect(tags(tree, 'h2').map(text)).toEqual(['Body heading'])
+    expect(tags(tree, 'table')).toHaveLength(1)
+    expect(tags(tree, 'p').map(text)).toContain('After')
+  })
+
   it('shows front matter that is not a map of keys as code', async () => {
     const tree = await render('---\n- just\n- a list\n---\n\nBody')
     const first = tree.children[0] as Element

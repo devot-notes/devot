@@ -2,6 +2,7 @@
 // whole blocks (see blocks.ts), so the card renders a few hundred characters
 // whatever the note holds.
 import { lineHeadline, repeatsTitle } from '../extract'
+import { frontMatterEnd } from '../frontMatterHead'
 import { splitBlocks } from './blocks'
 
 export const CARD_EXCERPT_CHARS = 1200
@@ -10,7 +11,6 @@ export const CARD_EXCERPT_LINES = 40
 /** How much of a body is looked at at all: whatever a note holds after it never costs anything. */
 const READ_CHARS = CARD_EXCERPT_CHARS * 4
 
-const FRONT_MATTER = /^---[ \t]*\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/
 const FENCE = /^ {0,3}(`{3,}|~{3,}|\${2,})/
 const SETEXT_UNDERLINE = /^ {0,3}(?:=+|-+)[ \t]*$/
 
@@ -61,7 +61,7 @@ function titleLineEnd(body: string, title: string): number {
  * and a code fence it cuts is closed. Only the first `READ_CHARS` are read.
  */
 export function cardExcerpt(markdown: string, title: string): string {
-  const content = markdown.startsWith('---') ? markdown.replace(FRONT_MATTER, '') : markdown
+  const content = markdown.slice(frontMatterEnd(markdown))
   const body = title === '' ? content : content.slice(titleLineEnd(content, title))
   const head = body.slice(0, READ_CHARS)
   const lineCount = (text: string) => text.split('\n').length

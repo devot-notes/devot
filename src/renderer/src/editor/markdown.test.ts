@@ -103,6 +103,8 @@ describe('front matter in the editor parser', () => {
     ['a longer rule inside', '---\na: b\n----\n---\n'],
     ['text after dashes inside', '---\na: b\n---text\n---\n'],
     ['a code fence inside', '---\na: |\n  ```\n---\nafter'],
+    ['later dash line', '---\na: b\n...\n\nBody\n---'],
+    ['later dot line', '---\na: b\n---\n\nBody\n...'],
     ['closed by dots', '---\na: b\n...\ntext'],
     ['four dashes', '----\na: b\n----\n'],
     ['an indented fence', ' ---\na: b\n---\n'],
@@ -119,6 +121,15 @@ describe('front matter in the editor parser', () => {
     const inner = found && doc.slice(doc.indexOf('\n') + 1, found[1])
     const content = inner === null ? null : inner.slice(0, Math.max(0, inner.lastIndexOf('\n')))
     expect(content).toBe(yaml)
+  })
+
+  it('highlights the dot closer and reads the following Setext heading', () => {
+    const doc = '---\r\na: b\r\n...\r\n\r\nBody\r\n---'
+    const tree = noteParser.parse(doc)
+    expect(blocksOf(tree)).toEqual([FRONT_MATTER, 'SetextHeading2'])
+    expect(
+      tree.topNode.firstChild?.getChildren('FrontMatterMark').map((m) => doc.slice(m.from, m.to)),
+    ).toEqual(['---', '...'])
   })
 })
 

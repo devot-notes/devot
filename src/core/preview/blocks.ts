@@ -4,6 +4,8 @@
 // new top-level block; when in doubt the piece grows. Definitions reach across
 // pieces: see definitions.ts.
 
+import { FRONT_MATTER_CLOSE_LINE, FRONT_MATTER_OPEN_LINE } from '../frontMatterHead'
+
 export interface Block {
   text: string
   /** Where `text` starts in the note: offset and 1-based line. */
@@ -105,7 +107,7 @@ function scan(
     const text = markdown.slice(at, markdown[end - 1] === '\r' ? end - 1 : end)
 
     if (frontmatter) {
-      if (text === '---') frontmatter = false
+      if (FRONT_MATTER_CLOSE_LINE.test(text)) frontmatter = false
     } else if (fence) {
       const close = FENCE.exec(text)
       if (
@@ -144,7 +146,7 @@ function scan(
       afterBlank = false
       const open = FENCE.exec(text)
       const opensMath = MATH.exec(text)
-      if (at === 0 && text === '---') frontmatter = true
+      if (at === 0 && FRONT_MATTER_OPEN_LINE.test(text)) frontmatter = true
       else if (open?.[1] && !(open[1][0] === '`' && open[2]?.includes('`'))) {
         fence = { char: open[1][0]!, size: open[1].length }
       } else if (opensMath?.[1] && !opensMath[2]?.includes('$')) {
