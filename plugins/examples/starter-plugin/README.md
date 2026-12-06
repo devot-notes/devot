@@ -4,8 +4,8 @@ A minimal, fork-friendly Devot plugin targeting Plugin API 3.
 
 It demonstrates four contribution points with zero build steps:
 
-- **Command palette & Plugins menu** (`Insert ISO Timestamp`): inserts the current UTC timestamp at the caret.
-- **Slash menu** (`Insert ISO Timestamp`, `Upper Case Selection`): runs directly from `/` in the editor.
+- **Command palette & Plugins menu** (`Insert ISO Timestamp`, `Upper Case Selection`): inserts the current UTC timestamp at the caret or upper-cases the selected text.
+- **Slash menu** (`Insert ISO Timestamp`): runs directly from `/` in the editor.
 - **Preview renderer** (`callout`): renders fenced ` ```callout ` blocks as Markdown blockquotes.
 
 ## Try it in Devot
