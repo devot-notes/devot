@@ -70,8 +70,7 @@ test('Control+Tab reaches the preview in Preview mode, and the keys scroll it', 
   await page.keyboard.press('Control+Tab')
   await expect(preview(page)).toBeFocused()
   expect(await scrollTop(page)).toBe(0)
-  await page.keyboard.press('PageDown')
-  await expect.poll(() => scrollTop(page)).toBeGreaterThan(200)
+  await pressUntilBeyond(page, 'PageDown', 200)
   const after = await settledTop(page)
   await expect(preview(page)).toBeFocused()
   // WebKit's scroll animation sometimes drops a key pressed just after

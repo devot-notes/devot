@@ -95,6 +95,7 @@ test('opens a rich Split note with the first Mermaid drawn without scrolling and
 test('Find keeps the first tail match visible as a long preview finishes laying out', async ({
   page,
 }) => {
+  test.setTimeout(60_000)
   const markdown = sampleNote(100_000).replace(
     'End of the sample.',
     'End of the sample. Tailquartz.',
@@ -129,31 +130,46 @@ test('Find keeps the first tail match visible as a long preview finishes laying 
   )
   await reloadApp(page)
   await page.getByRole('option').filter({ hasText: 'Tail Find' }).click()
-  await mode(page, 'Split').click()
-  await expect(preview(page).locator('h1').first()).toBeVisible()
-  await preview(page).focus()
-  await page.keyboard.press('Meta+f')
-  const find = page.getByRole('search', { name: 'Find in Note' })
-  await find.getByRole('textbox', { name: 'Find', exact: true }).fill('Tailquartz')
-  await expect(find.getByRole('status')).toHaveText('1 of 1')
-  await expect(preview(page).locator('[data-devot-island="mermaid"] svg').first()).toBeAttached()
-  await expect
-    .poll(() =>
-      preview(page).evaluate((root) => {
-        const range = [...(CSS.highlights.get('devot-find-current') ?? [])][0]
-        if (!(range instanceof Range)) return { visible: false, reason: 'no preview match' }
-        const match = range.getBoundingClientRect()
-        const pane = root.getBoundingClientRect()
-        return {
-          visible: match.top >= pane.top && match.bottom <= pane.bottom,
-          match: match.toJSON(),
-          pane: pane.toJSON(),
-          scroll: root.scrollTop,
-          max: root.scrollHeight - root.clientHeight,
-        }
-      }),
-    )
-    .toMatchObject({ visible: true })
+  let releaseDrawing!: () => void
+  const drawing = new Promise<void>((resolve) => (releaseDrawing = resolve))
+  await page.route(/\/mermaid\.html/, async (route) => {
+    await drawing
+    await route.continue()
+  })
+  const firstDiagram = preview(page).locator('[data-devot-island="mermaid"]').first()
+  const matchInView = () =>
+    expect
+      .poll(() =>
+        preview(page).evaluate((root) => {
+          const range = [...(CSS.highlights.get('devot-find-current') ?? [])][0]
+          if (!(range instanceof Range)) return { visible: false, reason: 'no preview match' }
+          const match = range.getBoundingClientRect()
+          const pane = root.getBoundingClientRect()
+          return {
+            visible: match.top >= pane.top && match.bottom <= pane.bottom,
+            match: match.toJSON(),
+            pane: pane.toJSON(),
+            scroll: root.scrollTop,
+            max: root.scrollHeight - root.clientHeight,
+          }
+        }),
+      )
+      .toMatchObject({ visible: true })
+  try {
+    await mode(page, 'Split').click()
+    await expect(preview(page).locator('h1').first()).toBeVisible()
+    await preview(page).focus()
+    await page.keyboard.press('Meta+f')
+    const find = page.getByRole('search', { name: 'Find in Note' })
+    await find.getByRole('textbox', { name: 'Find', exact: true }).fill('Tailquartz')
+    await expect(find.getByRole('status')).toHaveText('1 of 1')
+    await expect(firstDiagram).toBeAttached()
+    await matchInView()
+  } finally {
+    releaseDrawing()
+  }
+  await expect(firstDiagram.locator('svg')).toBeAttached({ timeout: 30_000 })
+  await matchInView()
 })
 
 test('updates the preview by patching only the nodes that changed', async ({ page }) => {
