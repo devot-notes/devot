@@ -1,0 +1,58 @@
+name: Bug report
+description: Report a bug or unexpected behaviour in Devot
+title: '[Bug]: '
+labels: ['bug', 'needs-triage']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please do not paste private note text here, and report security issues privately through the [Security tab](https://github.com/devot-notes/devot/security/advisories/new).
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: A clear description of the bug and what you expected to happen instead.
+      placeholder: Describe what went wrong...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Minimal steps to reproduce the issue.
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. See error ...
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - macOS (signed release)
+        - macOS (built from source)
+        - iPhone / iPad (TestFlight beta)
+        - CLI / MCP bridge
+        - Sync relay / Browser clipper
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Devot version
+      description: Version from Devot > About Devot (or commit hash if built from source).
+      placeholder: e.g. 1.0.5
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS version and hardware
+      placeholder: e.g. macOS 15.4 (Apple Silicon) or iOS 26.0 (iPhone 16)
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs, error codes or screenshots
+      description: Optional. On Mac, Devot logs are in the `logs/` directory of the [App data folder](https://github.com/devot-notes/devot#app-data-folder) and record codes and IDs only, never note text.
