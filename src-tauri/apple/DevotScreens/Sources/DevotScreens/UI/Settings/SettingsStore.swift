@@ -27,11 +27,6 @@ struct StoreProduct: Equatable {
     let displayPrice: String
 }
 
-struct CrashReports: Equatable {
-    var available: Bool
-    var on: Bool
-}
-
 /// AI's settings as Rust shows them: never a key, only whether one is stored.
 struct AiView: Equatable {
     struct Provider: Equatable {
@@ -99,7 +94,6 @@ final class SettingsStore {
     @ObservationIgnored var onEditor: (([String: JSONValue]) -> Void)?
     @ObservationIgnored private var revision = -1.0
     @ObservationIgnored var haptics = Haptics()
-    private(set) var crashReports: CrashReports?
     var licence: Licence? { licences.licence }
     var ai: AiView?
     private(set) var sync: SyncSnapshot?
@@ -150,10 +144,6 @@ final class SettingsStore {
     func load() {
         now = Date()
         loadEditor()
-        read(.crashReportsGet) { [weak self] value in
-            guard let available = value["available"]?.bool, let on = value["on"]?.bool else { return }
-            self?.crashReports = CrashReports(available: available, on: on)
-        }
         read(.licenceGet) { [weak self] value in
             guard let self else { return }
             adoptLicence(value)
@@ -280,23 +270,6 @@ final class SettingsStore {
                 for (key, value) in old where editor[key] == patch[key] { restored[key] = value }
                 editor = restored
                 refused(key: patch.keys.sorted().joined(separator: ","), code: code)
-            }
-        }
-    }
-
-    func setCrashReports(_ on: Bool) {
-        guard let old = crashReports else { return }
-        crashReports?.on = on
-        bridge?.direct(.crashReportsSet, ["on": .bool(on)]) { [weak self] outcome in
-            guard let self else { return }
-            switch outcome {
-            case .ok(let value):
-                if let available = value["available"]?.bool, let on = value["on"]?.bool {
-                    crashReports = CrashReports(available: available, on: on)
-                }
-            case .failed(let code):
-                crashReports = old
-                refused(key: "crashReports", code: code)
             }
         }
     }

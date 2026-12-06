@@ -9,7 +9,6 @@
 
 mod accent;
 mod alert;
-mod crash;
 mod editor_menu;
 mod format_keys;
 mod icloud;
@@ -27,9 +26,6 @@ mod window;
 
 pub use accent::{observe_accent_changes, system_accent};
 pub use alert::show_critical_alert;
-pub use crash::{CrashHandler, attach_crash_handler, crash_handler_attached, detach_crash_handler};
-#[cfg(debug_assertions)]
-pub use crash::{crash_with_bad_access, crash_with_call_to, load_bundle};
 pub use editor_menu::{editor_menu, self_test_editor_menu};
 pub use format_keys::{
     clear_app_menu_key_equivalents, clear_item_key_equivalents, clear_key_equivalents,

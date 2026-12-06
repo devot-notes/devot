@@ -27,8 +27,7 @@ Debug builds (`pnpm dev`, `pnpm build:debug`) keep their data in `~/Library/Appl
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `pnpm build`                    | Release build: `src-tauri/target/release/bundle/macos/Devot.app`                                             |
 | `pnpm ui:dev` / `pnpm ui:build` | The UI alone, in a browser                                                                                   |
-| `pnpm ui:release`               | The UI for a release build; uploads source maps to Sentry when set up                                        |
-| `pnpm sentry:debug-files`       | Upload the release build's debug symbols to Sentry when set up                                               |
+| `pnpm ui:release`               | The UI for a release build; checks that no source maps, test storage or debug probes leak into `dist/`       |
 | `pnpm share:mac`                | Build the Mac Share menu extension; Tauri runs it before bundling on a Mac (docs/releasing.md)               |
 | `pnpm test` / `pnpm test:watch` | Vitest                                                                                                       |
 | `pnpm test:fast`                | Vitest without the benchmarks and builds (`*.bench.test.ts`, `*.build.test.ts`); what the pre-push hook runs |
@@ -152,8 +151,6 @@ To start the app without the screens, pass the launch argument `-DevotScreensOff
 
 `DevotStore.storekit` beside the package holds both products (Devot Pro at US$29.99 and the free 30-day Trial) for local runs too. The purchase sheet is only in an App Store build, so build the app as one: Release configuration with `DEVOT_RELEASE_BUILD=1` and `DEVOT_DISTRIBUTION=app-store` in the environment of the build's Rust step, which means starting Xcode from that shell rather than from the Dock. Then in Product > Scheme > Edit Scheme > Run, choose that file under Options > StoreKit Configuration: purchases, refunds and Ask to Buy then come from the file (Debug > StoreKit > Manage Transactions) instead of Apple's sandbox. Keep the scheme change local; `project.yml` regenerates the scheme.
 
-`libc` is held at 0.2.189 in `Cargo.lock`: 0.2.190 limits the `_dyld_*` functions to macOS, and `backtrace` 0.3.76 (through Sentry) still calls them on iOS. Lift the hold once `backtrace` has a release that builds for iOS with the newer `libc`.
-
 ## Stacked pull requests
 
 Stack only changes that depend on each other: the same tokens, the same stylesheet, the same module. Independent work still branches from `main` and runs in parallel.
@@ -185,14 +182,3 @@ scripts/readme-clips.sh /path/to/devot-site/.cache/media/frames
 ```
 
 It writes light and dark files to `docs/images/`: the hero at 1280 px wide, Write, Organise and Find at 800 px, and three `cards-N` rows that each pair two clips at the same height, the largest at which both and a 24 px gap fit in 1600 px, on a transparent canvas. Wide cards show the top 1312 by 820 px of their frames, the part the website shows. The shorter clip of a pair holds its last frame until the longer one ends. Clips are only ever scaled uniformly: after writing each file the script measures every clip in it and stops with `E_CLIP_RATIO` if one's aspect ratio is more than 0.5% off its source's. Every clip has rounded corners and a hairline edge (black at 12% on light, white at 10% on dark) so it stands out on GitHub's page. Each file stays under 2.5 MB; `tests/policy/readme-images.test.ts` checks that every image the README references exists and fits.
-
-## Crash reporting in local builds
-
-Builds report crashes to Sentry only when they are made with a DSN. Copy `.env.example` to `.env.local` (git-ignored) and set:
-
-- `DEVOT_SENTRY_DSN`: turns on reports of Rust panics, UI errors and native crashes (a native crash is sent on the next launch).
-- `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` and `SENTRY_PROJECT` (all three or none): `pnpm build` then uploads the UI's source maps and the app's debug symbols to Sentry. They never ship in the app.
-
-Environment variables win over `.env.local`.
-
-To measure what crash reporting costs at launch and when idle, build the app with and without a DSN and run `bash scripts/perf/launch-cost.sh <Devot.app>` on each (steps in the same section). It runs the app on a temporary data folder, never an installed Devot's.

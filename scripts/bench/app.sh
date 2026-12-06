@@ -53,15 +53,8 @@ launch() {
 }
 
 quit() {
-  local reporter r tries
-  reporter="$(pgrep -P "$PID" -f -- '--crash-reporter' || true)"
   app_stop "$PID" || true
   PID=""
-  for r in $reporter; do
-    tries=50
-    while app_running "$r" && ((tries-- > 0)); do sleep 0.2; done
-    if app_running "$r"; then app_stop "$r" || true; fi
-  done
   sleep 1
 }
 

@@ -294,7 +294,7 @@ Devot makes deliberate trade-offs to stay local-first and account-free:
 - **No Devot accounts or hosted sync relay:** Sync runs through your own iCloud or a relay you deploy on Cloudflare Workers Free or Node ([docs/sync-relay.md](docs/sync-relay.md)). There is no Devot-hosted sync server.
 - **Local-only MCP:** The MCP bridge runs inside the Mac app over stdio and talks only to Devot on that Mac. There is no hosted MCP server or public endpoint.
 - **Plugins run on Mac only:** iPhone and iPad do not execute plugins, though they display saved plugin drawings synced from a Mac.
-- **Opt-in crash reports:** Crash reports are off by default under **Settings > General** and carry only error codes and code locations, never note text. Turning them off deletes unsent reports. Fresh source builds have no `DEVOT_SENTRY_DSN`, start no crash reporter and send nothing (see [`docs/development.md`](docs/development.md)).
+- **No remote crash reporting or telemetry:** Devot sends no crash reports or telemetry to Devot's servers. Structured logs stay local and can be exported on demand with **Help > Export Diagnostics**.
 - **Trial and licence boundaries:** Signed releases include a full 30-day trial. After the trial, reading, keyword search, copying and exporting stay unlocked forever; editing, sync, semantic search and AI require a one-time licence (up to three devices at a time, across every version). Self-built copies check no licence, but have no signed installer or automatic updates.
 
 ## Development

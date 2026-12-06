@@ -549,9 +549,6 @@ fn claim_and_rename(
 
 pub struct TempFile {
     folder: Folder,
-    /// The folder's path, for a file made by one (`create`): `persist` puts
-    /// the file only there.
-    dir: Option<PathBuf>,
     name: OsString,
     file: File,
     placed: bool,
@@ -563,14 +560,6 @@ impl TempFile {
         Self::create_first(folder, names)
     }
 
-    /// The caller has made the path impossible to guess itself (a crash report's random event ID).
-    pub fn create(path: PathBuf) -> io::Result<Self> {
-        let (dir, name) = split(&path)?;
-        let mut temp = Self::create_first(Folder::open(dir)?, [name.to_owned()])?;
-        temp.dir = Some(dir.to_owned());
-        Ok(temp)
-    }
-
     fn create_first(folder: Folder, names: impl IntoIterator<Item = OsString>) -> io::Result<Self> {
         let mut taken = io::Error::from(io::ErrorKind::AlreadyExists);
         for name in names {
@@ -578,7 +567,6 @@ impl TempFile {
                 Ok(file) => {
                     return Ok(Self {
                         folder,
-                        dir: None,
                         name,
                         file,
                         placed: false,
@@ -607,17 +595,6 @@ impl TempFile {
     /// Flushed, then put at `name` in `into`, which must be on the same volume.
     pub fn place(self, into: &Folder, name: impl AsRef<OsStr>, place: Place) -> io::Result<()> {
         self.finish(into, name.as_ref(), place, true)
-    }
-
-    /// The folder is not looked up by its path again; a target in another folder is refused
-    /// (`InvalidInput`).
-    pub fn persist(self, target: &Path, place: Place) -> io::Result<()> {
-        let (dir, name) = split(target)?;
-        if self.dir.as_deref() != Some(dir) {
-            return Err(io::ErrorKind::InvalidInput.into());
-        }
-        let folder = self.folder.clone();
-        self.finish(&folder, name, place, true)
     }
 
     fn finish(mut self, into: &Folder, name: &OsStr, place: Place, flush: bool) -> io::Result<()> {
@@ -928,27 +905,6 @@ mod tests {
         assert_eq!(refused.kind(), io::ErrorKind::AlreadyExists);
         assert_eq!(fs::read(&theirs).unwrap(), b"theirs");
         assert!(!outside.path().join("new.txt").exists());
-        let exact = dir.path().join("x.json.partial");
-        std::os::unix::fs::symlink(&theirs, &exact).unwrap();
-        assert!(TempFile::create(exact).is_err());
-        assert_eq!(fs::read(&theirs).unwrap(), b"theirs");
-        // A file made by its path goes only to a name in that folder: the
-        // folder is never looked up again, so a target elsewhere is refused.
-        let other = tempfile::tempdir().unwrap();
-        let partial = TempFile::create(dir.path().join("y.json.partial")).unwrap();
-        let elsewhere = partial.persist(&other.path().join("y.json"), Place::Replace);
-        assert_eq!(
-            elsewhere.map_err(|e| e.kind()),
-            Err(io::ErrorKind::InvalidInput)
-        );
-        assert!(names(other.path()).is_empty());
-        assert!(!dir.path().join("y.json.partial").exists());
-        let mut partial = TempFile::create(dir.path().join("y.json.partial")).unwrap();
-        partial.write_all(b"{}").unwrap();
-        partial
-            .persist(&dir.path().join("y.json"), Place::Replace)
-            .unwrap();
-        assert_eq!(fs::read(dir.path().join("y.json")).unwrap(), b"{}");
     }
 
     #[cfg(unix)]

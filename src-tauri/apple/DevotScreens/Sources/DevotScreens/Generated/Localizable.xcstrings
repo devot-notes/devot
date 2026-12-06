@@ -13516,57 +13516,6 @@
         }
       }
     },
-    "generalSettings.crashReports" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Send Crash Reports"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "发送崩溃报告"
-          }
-        }
-      }
-    },
-    "generalSettings.crashReportsFailed" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The crash report setting could not be saved."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法保存崩溃报告设置。"
-          }
-        }
-      }
-    },
-    "generalSettings.crashReportsHint" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sends error codes, never note text"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "发送错误码，从不发送笔记文字"
-          }
-        }
-      }
-    },
     "generalSettings.dailyNotebook" : {
       "extractionState" : "manual",
       "localizations" : {

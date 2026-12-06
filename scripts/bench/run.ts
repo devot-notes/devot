@@ -596,7 +596,7 @@ const cleanup = () => {
 process.on('exit', cleanup)
 
 async function main() {
-  const env = { DEVOT_SENTRY_DSN: '' }
+  const env = {}
   log(`building the UI (with the in-memory storage)${searchOnly ? '' : ' and the app bundle'}`)
   sh(
     'pnpm',

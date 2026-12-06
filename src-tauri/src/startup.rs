@@ -63,14 +63,9 @@ pub fn open_db(dir: &Path) -> Result<Db, StartupError> {
     Db::spawn(&dir.join(DB_FILE)).map_err(|error| StartupError::new(error.to_string()))
 }
 
-/// A folder another Devot holds ends the launch before `start` (the crash reporter) or the database
-/// touch anything there.
-pub fn open_data(
-    dir: &Path,
-    start: impl FnOnce(&Path),
-) -> Result<(Option<FolderLock>, Db), StartupError> {
+/// A folder another Devot holds ends the launch before the database touches anything there.
+pub fn open_data(dir: &Path) -> Result<(Option<FolderLock>, Db), StartupError> {
     let held = take_folder(dir)?;
-    start(dir);
     let db = open_db(dir)?;
     Ok((held, db))
 }
@@ -268,12 +263,8 @@ mod tests {
     fn a_launch_on_a_folder_another_devot_holds_touches_nothing() {
         let dir = tempfile::tempdir().unwrap();
         let _other = take_folder(dir.path()).unwrap();
-        let mut started = false;
-        let refused = open_data(dir.path(), |_| started = true)
-            .err()
-            .expect("refused");
+        let refused = open_data(dir.path()).err().expect("refused");
         assert_eq!(refused.code(), "E_DATA_FOLDER_IN_USE");
-        assert!(!started, "nothing starts on the other Devot's folder");
         assert!(
             !dir.path().join(DB_FILE).exists(),
             "the database is neither made nor migrated"
@@ -283,10 +274,8 @@ mod tests {
     #[test]
     fn a_launch_holds_the_folder_while_its_database_is_open() {
         let dir = tempfile::tempdir().unwrap();
-        let mut started = 0;
-        let (held, _db) = open_data(dir.path(), |_| started += 1).unwrap();
+        let (held, _db) = open_data(dir.path()).unwrap();
         assert!(held.is_some(), "the folder is held");
-        assert_eq!(started, 1, "started once, with the folder held");
         assert!(dir.path().join(DB_FILE).exists(), "the database is open");
         assert_eq!(
             take_folder(dir.path()).expect_err("held").code(),

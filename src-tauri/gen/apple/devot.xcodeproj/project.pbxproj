@@ -143,7 +143,6 @@
 		32CC21876E1252CF758BCD9C /* DevotWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevotWidgets.swift; sourceTree = "<group>"; };
 		34A1160E2725724BB6A89450 /* task.rs */ = {isa = PBXFileReference; path = task.rs; sourceTree = "<group>"; };
 		34D5D8AFAE1AF751F0602473 /* store.rs */ = {isa = PBXFileReference; path = store.rs; sourceTree = "<group>"; };
-		35E6E60F07887BE774C17BD9 /* crash_reporter.rs */ = {isa = PBXFileReference; path = crash_reporter.rs; sourceTree = "<group>"; };
 		3720574DBC4C470F727B3507 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		388277646D8705B163BD9E82 /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
 		3C26D51ECE6ABD6D1A3573B4 /* print.rs */ = {isa = PBXFileReference; path = print.rs; sourceTree = "<group>"; };
@@ -229,7 +228,6 @@
 		8C6C24303FF9AAFDD4F2BBE9 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		8C709C0053E7650DD3BA39D2 /* symbols.rs */ = {isa = PBXFileReference; path = symbols.rs; sourceTree = "<group>"; };
 		8CCB3D7E286D0E08DB652D2A /* tests.rs */ = {isa = PBXFileReference; path = tests.rs; sourceTree = "<group>"; };
-		8DDA0BE74926A1F6C2E0271C /* crash_scrub.rs */ = {isa = PBXFileReference; path = crash_scrub.rs; sourceTree = "<group>"; };
 		8F0347B10649F3E1046B20C3 /* server.rs */ = {isa = PBXFileReference; path = server.rs; sourceTree = "<group>"; };
 		91023094F423F0A0371C4F4C /* DevotScreens */ = {isa = PBXFileReference; lastKnownFileType = folder; name = DevotScreens; path = ../../apple/DevotScreens; sourceTree = SOURCE_ROOT; };
 		93588018DC3374811E6130BA /* records.rs */ = {isa = PBXFileReference; path = records.rs; sourceTree = "<group>"; };
@@ -286,7 +284,6 @@
 		C78A18CBBDDC41E0215B0743 /* vault.rs */ = {isa = PBXFileReference; path = vault.rs; sourceTree = "<group>"; };
 		C7F96FA75965A801FEE23F53 /* tests.rs */ = {isa = PBXFileReference; path = tests.rs; sourceTree = "<group>"; };
 		C84CA30F0B03454BD6CF8FB6 /* input_accessory.rs */ = {isa = PBXFileReference; path = input_accessory.rs; sourceTree = "<group>"; };
-		C8FF02E9C5ACA03FB6FF5F34 /* crash.rs */ = {isa = PBXFileReference; path = crash.rs; sourceTree = "<group>"; };
 		C99FBAD81A03630F646B0749 /* startup.rs */ = {isa = PBXFileReference; path = startup.rs; sourceTree = "<group>"; };
 		CA112E9474AA7EF800053B96 /* records.rs */ = {isa = PBXFileReference; path = records.rs; sourceTree = "<group>"; };
 		CAA51DE8D84F9E63F2450FA6 /* lib.rs */ = {isa = PBXFileReference; path = lib.rs; sourceTree = "<group>"; };
@@ -311,7 +308,6 @@
 		DDF56BED4EE2B7A12157E7C4 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		DE39D3848442C761F1840F2B /* routes.rs */ = {isa = PBXFileReference; path = routes.rs; sourceTree = "<group>"; };
 		DE7A3D09503DDDDEA8C2A073 /* enrollment.rs */ = {isa = PBXFileReference; path = enrollment.rs; sourceTree = "<group>"; };
-		DF1ADB1A5EB41140217A9155 /* crash.rs */ = {isa = PBXFileReference; path = crash.rs; sourceTree = "<group>"; };
 		E0BE97B06075A25B5ADB2653 /* commands.rs */ = {isa = PBXFileReference; path = commands.rs; sourceTree = "<group>"; };
 		E13D575E84DF12CF4C9BF678 /* keys.rs */ = {isa = PBXFileReference; path = keys.rs; sourceTree = "<group>"; };
 		E33251728A4AE7CA8D7C58E7 /* settings_file.rs */ = {isa = PBXFileReference; path = settings_file.rs; sourceTree = "<group>"; };
@@ -471,7 +467,6 @@
 			children = (
 				6CE6E4100F04C42EA7A91293 /* accent.rs */,
 				C55B6BB93304F87ABD5B0DD1 /* alert.rs */,
-				DF1ADB1A5EB41140217A9155 /* crash.rs */,
 				257BCF78A32E169638023C62 /* editor_menu.rs */,
 				F4DC9CE92FBA1E23E6736075 /* format_keys.rs */,
 				E704CF4B3B7A2CE8449CD73E /* icloud.rs */,
@@ -560,9 +555,6 @@
 				D95D852F53E8003EEC478D75 /* cli_export.rs */,
 				4CAAF47DD519F773B16EA576 /* cli_tool.rs */,
 				3FA92EB1C5DB57CBFEB3A71C /* cli.rs */,
-				35E6E60F07887BE774C17BD9 /* crash_reporter.rs */,
-				8DDA0BE74926A1F6C2E0271C /* crash_scrub.rs */,
-				C8FF02E9C5ACA03FB6FF5F34 /* crash.rs */,
 				24290407D370CE9B0122A216 /* data_folder.rs */,
 				F47AC07209C49A266E40B832 /* deep_link.rs */,
 				9768FAF489B020384A27CD73 /* diagnostics.rs */,

@@ -3,23 +3,6 @@ mod build_commands;
 #[path = "build_env.rs"]
 mod build_env;
 
-const ENV_FILE: &str = "../.env.local";
-
-/// Crash reporting: a `DEVOT_SENTRY_DSN` in the environment wins (set it empty
-/// to turn reporting off); otherwise the one in `.env.local` is compiled in.
-fn sentry_dsn() {
-    let text = std::fs::read_to_string(ENV_FILE).ok();
-    for line in build_env::watch_lines(ENV_FILE, text.is_some()) {
-        println!("{line}");
-    }
-    if let Some(text) = text
-        && std::env::var_os("DEVOT_SENTRY_DSN").is_none()
-        && let Some(dsn) = build_env::sentry_dsn(&text)
-    {
-        println!("cargo:rustc-env=DEVOT_SENTRY_DSN={dsn}");
-    }
-}
-
 /// Read by `data_folder::Build::this`; a tag's release build without it stops here.
 fn release_marker() {
     // xcodebuild gives an iPhone build no GITHUB_REF_TYPE; app-store.ts marker-check covers it.
@@ -70,7 +53,6 @@ fn distribution_marker() {
 }
 
 fn main() {
-    sentry_dsn();
     release_marker();
     distribution_marker();
     swift_bridges();

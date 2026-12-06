@@ -3,7 +3,7 @@ import { expect, it } from 'vitest'
 import { listFiles } from '../../scripts/git-files'
 
 // Every UI command goes through ipc.ts, which turns a rejection (Rust sends its error code as a string)
-// into an Error whose message is that code, so handlers, the log and crash reports get the code.
+// into an Error whose message is that code, so handlers and the log get the code.
 const ROOT = 'src/renderer'
 const WRAPPER = 'src/renderer/src/ipc.ts'
 // Every Tauri event the UI hears goes through windowEvents.ts, which stops a listener a cleanup came

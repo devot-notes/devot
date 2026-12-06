@@ -36,7 +36,7 @@ it('serves the webkit project from the dev server on request, and builds only fo
     false,
   )
   expect(commands(servers)).toEqual([
-    'DEVOT_SENTRY_DSN= pnpm vite --config vite.ui-test.config.ts --port 5300 --strictPort',
+    'pnpm vite --config vite.ui-test.config.ts --port 5300 --strictPort',
     'pnpm test:ui:build && node scripts/serve-csp.ts dist-test 5301',
   ])
 })

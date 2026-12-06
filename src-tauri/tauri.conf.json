@@ -7,7 +7,6 @@
     "beforeDevCommand": "pnpm vite",
     "devUrl": "http://localhost:5173",
     "beforeBuildCommand": "pnpm ui:release",
-    "beforeBundleCommand": "pnpm sentry:debug-files",
     "frontendDist": "../dist"
   },
   "app": {
@@ -37,7 +36,7 @@
         "style-src": "'self'",
         "img-src": "'self' data: blob: devot: https:",
         "font-src": "'self'",
-        "connect-src": "'self' ipc: http://ipc.localhost https://*.ingest.us.sentry.io",
+        "connect-src": "'self' ipc: http://ipc.localhost",
         "frame-src": "'self' https: devot-plugin:",
         "object-src": "'none'",
         "base-uri": "'none'",

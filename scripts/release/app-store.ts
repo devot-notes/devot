@@ -7,10 +7,9 @@
 //     needs to grow with every upload) for $GITHUB_OUTPUT.
 //
 //   node scripts/release/app-store.ts project-settings <project.pbxproj>
-//     Writes the App Store build's switches into the iPhone app's build settings, and
-//     DEVOT_SENTRY_DSN when the environment has one. The Tauri CLI starts xcodebuild with only its
-//     own variables, so these reach Xcode, and the Rust build through Xcode's Run Script phase,
-//     only as build settings.
+//     Writes the App Store build's switches into the iPhone app's build settings. The Tauri CLI
+//     starts xcodebuild with only its own variables, so these reach Xcode, and the Rust build
+//     through Xcode's Run Script phase, only as build settings.
 //
 //   node scripts/release/app-store.ts icloud-settings <project.pbxproj>
 //     Writes only DEVOT_ICLOUD=YES, for the owner's development build with iCloud (docs/releasing.md,
@@ -254,12 +253,8 @@ function main(args: string[]) {
     return
   }
   if (command === 'project-settings' && rest.length === 1) {
-    const dsn = process.env['DEVOT_SENTRY_DSN']
-    const extra = dsn ? { DEVOT_SENTRY_DSN: dsn } : {}
-    writeFileSync(rest[0]!, withAppStoreSettings(readFileSync(rest[0]!, 'utf8'), extra))
-    console.log(
-      `Set ${[...Object.keys(APP_STORE_SETTINGS), ...Object.keys(extra)].join(', ')} for the iPhone app.`,
-    )
+    writeFileSync(rest[0]!, withAppStoreSettings(readFileSync(rest[0]!, 'utf8')))
+    console.log(`Set ${Object.keys(APP_STORE_SETTINGS).join(', ')} for the iPhone app.`)
     return
   }
   if (command === 'icloud-settings' && rest.length === 1) {

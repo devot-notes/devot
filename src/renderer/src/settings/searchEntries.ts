@@ -23,7 +23,6 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
   { pane: 'general', label: 'generalSettings.commandLineTool', only: 'mac' },
   { pane: 'general', label: 'generalSettings.keepInMenuBar', only: 'mac' },
   { pane: 'general', label: 'generalSettings.updates', only: 'mac' },
-  { pane: 'general', label: 'generalSettings.crashReports' },
   { pane: 'appearance', label: 'appearanceSettings.colorScheme' },
   { pane: 'appearance', label: 'appearanceSettings.glassAmount', only: 'mac' },
   { pane: 'appearance', label: 'appearanceSettings.materialAmount', only: 'mac' },

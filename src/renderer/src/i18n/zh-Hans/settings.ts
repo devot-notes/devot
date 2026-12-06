@@ -56,10 +56,6 @@ export const messages: Record<keyof typeof en, string> = {
   'generalSettings.dataFolderHint': 'Devot 在这台 Mac 上存放笔记、附件、备份、日志和设置的位置。',
   'generalSettings.openFailed': '无法打开数据文件夹。',
   'generalSettings.backups': '备份',
-  'generalSettings.crashReports': '发送崩溃报告',
-  'generalSettings.crashReportsHint':
-    '默认关闭。打开后，发生崩溃时会发送错误码和代码位置以便修复，从不发送笔记文字、标题或文件名。原生崩溃从下次启动开始捕获。',
-  'generalSettings.crashReportsFailed': '无法保存崩溃报告设置。',
   'generalSettings.showBackups': '显示备份…',
   'generalSettings.backupsFailed': '无法显示备份。',
   'generalSettings.commandLine': '命令行',

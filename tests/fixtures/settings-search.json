@@ -86,12 +86,7 @@
     },
     {
       "query": "crash",
-      "results": [
-        {
-          "pane": "general",
-          "label": "generalSettings.crashReports"
-        }
-      ]
+      "results": []
     },
     {
       "query": "TAB width",

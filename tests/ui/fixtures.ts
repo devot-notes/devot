@@ -51,7 +51,6 @@ export interface TestWindow {
       setTitle(id: string, title: string): Promise<void>
       flush(): Promise<void>
     }>
-    startCrashReporting(dsn: string, release: string): Promise<void>
   }
   /** The label of the window this page stands for (`main-2` for a window File > New Window opened); `main` by default. */
   devotWindowLabel?: string

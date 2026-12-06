@@ -23,10 +23,6 @@ mod cli_export;
 #[cfg(desktop)]
 mod cli_tool;
 mod commands;
-mod crash;
-#[doc(hidden)]
-pub mod crash_reporter;
-mod crash_scrub;
 mod data_folder;
 mod deep_link;
 mod diagnostics;
@@ -102,10 +98,6 @@ use tauri::{Emitter, Manager};
 
 pub(crate) const MAIN_WINDOW: &str = "main";
 
-pub fn crash_reporter_main() -> Option<i32> {
-    crash::reporter_main(&std::env::args_os().collect::<Vec<_>>())
-}
-
 /// The `devot` command's exit status; `None` for a normal launch.
 pub fn cli_main() -> Option<i32> {
     let args: Vec<_> = std::env::args_os().collect();
@@ -115,8 +107,6 @@ pub fn cli_main() -> Option<i32> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // Sentry first, so its panic hook sees every panic; it sends only what the user chose to.
-    let _crash_reporting = crash::init();
     let context = data_folder::context();
     let builder = tauri::Builder::default();
     #[cfg(desktop)]
@@ -278,8 +268,6 @@ pub fn run() {
             usage::usage_clear,
             settings::settings_open_data_folder,
             settings::settings_show_backups,
-            crash::crash_reports_get,
-            crash::crash_reports_set,
             app_language::app_language_get,
             app_language::app_language_set,
             settings::settings_open_licence,
@@ -521,7 +509,7 @@ fn launch(
     data_dir: &Path,
 ) -> Result<std::sync::Arc<licence::Licence>, StartupError> {
     // One Devot per data folder, for the life of the process.
-    let (held, db) = startup::open_data(data_dir, crash::start_native)?;
+    let (held, db) = startup::open_data(data_dir)?;
     app.manage(held);
     // From here a bridge sees this Devot as running: a socket a crash left must already be gone.
     #[cfg(desktop)]

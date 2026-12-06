@@ -117,7 +117,7 @@ jobs:
           }
 
       # Runs the dependencies' code (pnpm install, build scripts, build.rs) with a read-only token and
-      # no secret but Sentry's DSN, which ships in the app anyway. The archive it hands over is unsigned.
+      # no secrets. The archive it hands over is unsigned.
       # Only a tag push's first attempt takes the candidate. A re-run of all jobs, or a run started
       # by hand on the tag, archives afresh with a newer build number, for when App Store Connect
       # already has the candidate's build or a higher one of the same version.
@@ -169,8 +169,6 @@ jobs:
       # its own variables, so they go into this checkout's project as build settings, which Xcode
       # hands to the Rust build.
       - name: Set the App Store build settings
-        env:
-          DEVOT_SENTRY_DSN: ${{ secrets.DEVOT_SENTRY_DSN }}
         run: node scripts/release/app-store.ts project-settings src-tauri/gen/apple/devot.xcodeproj/project.pbxproj
       - name: Archive the App Store build
         env:

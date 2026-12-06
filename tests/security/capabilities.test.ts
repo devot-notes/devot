@@ -90,7 +90,7 @@ describe('Tauri command permissions', () => {
         .filter((p) => p.startsWith('core:'))
         .sort(),
     ).toEqual([
-      // getVersion, for crash reports and the sync status.
+      // getVersion, for the sync status.
       'core:app:allow-version',
       // listen and unlisten, also for one window (listenHere); never emit or emit-to, so a page
       // cannot send another window a Rust-only event such as a note relay.
@@ -209,8 +209,6 @@ describe('Tauri command permissions', () => {
       'allow-clipboard-write-secret',
       // Settings > Integrations copies the MCP client configs.
       'allow-clipboard-write-text',
-      'allow-crash-reports-get',
-      'allow-crash-reports-set',
       'allow-editor-settings-get',
       'allow-editor-settings-set',
       'allow-font-import',
@@ -375,7 +373,6 @@ describe('Tauri command permissions', () => {
       'allow-books-list',
       'allow-clipboard-read-text',
       'allow-clipboard-write-text',
-      'allow-crash-reports-get',
       'allow-editor-menu-popup',
       'allow-editor-settings-get',
       'allow-file-put',

@@ -18,6 +18,6 @@ Releases are published on [GitHub Releases](https://github.com/devot-notes/devot
 
 The updater accepts only bundles signed with Devot's updater key, and only when the signature records the version the update feed announces.
 
-## Crash reports
+## Crash reports and telemetry
 
-Crash reports go to Sentry only from a build made with `DEVOT_SENTRY_DSN` set; a build without it sends no crash reports.
+Devot sends no remote crash reports or telemetry. Structured logs stay local and can be exported manually from **Help > Export Diagnostics**.

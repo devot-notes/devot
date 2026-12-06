@@ -118,8 +118,6 @@ describe('the iPhone app', () => {
       // The licence Worker: a purchase's signed transaction (the exchange) and a seat's random device ID.
       'NSPrivacyCollectedDataTypePurchaseHistory',
       'NSPrivacyCollectedDataTypeDeviceID',
-      // Sentry, once the user turns on crash reports.
-      'NSPrivacyCollectedDataTypeCrashData',
     ])
     const linked = Object.fromEntries(
       collected.map((dict) => [
@@ -131,7 +129,6 @@ describe('the iPhone app', () => {
       NSPrivacyCollectedDataTypePurchaseHistory: 'false',
       // A seat's device ID and label sit with the licence, whose licensee is the buyer's email.
       NSPrivacyCollectedDataTypeDeviceID: 'true',
-      NSPrivacyCollectedDataTypeCrashData: 'false',
     })
     for (const dict of collected) {
       expect(value(dict, 'NSPrivacyCollectedDataTypeTracking')).toBe('false')
@@ -272,7 +269,7 @@ describe('the App Store workflow', () => {
       'vars.APP_STORE_UPLOAD',
       'vars.APP_STORE_UPLOAD',
     ])
-    expect(uses('build')).toEqual(['secrets.DEVOT_SENTRY_DSN'])
+    expect(uses('build')).toEqual([])
     for (const name of jobNames().filter((other) => other !== 'export'))
       expect({ name, apple: job(name).match(/APPLE_/g) }).toEqual({ name, apple: null })
     const exporting = job('export')

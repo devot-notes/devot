@@ -31,13 +31,11 @@ export default defineConfig({
   clearScreen: false,
   // A phone reaches this Mac by its network address, which `tauri ios dev` passes here.
   server: { host: process.env.TAURI_DEV_HOST || false, port: 5173, strictPort: true },
-  // DEVOT_SENTRY_DSN turns on crash reporting (see src/renderer/src/crash.ts).
-  // It comes from the environment or `.env.local` at the repository root.
   envDir: fileURLToPath(new URL('.', import.meta.url)),
-  envPrefix: ['VITE_', 'TAURI_ENV_', 'DEVOT_SENTRY_DSN'],
+  envPrefix: ['VITE_', 'TAURI_ENV_'],
   // True only in the UI tests' build (vite.ui-test.config.ts): in-memory storage, no Tauri.
   // A define, not an env variable, so no .env file can turn it on; the release build fails
-  // if the storage is in dist/ (scripts/sentry/ui.ts).
+  // if the storage is in dist/ (scripts/release/ui.ts).
   // DEVOT_SPIKES (build.d.ts) follows Tauri's debug flag, and a release build fails if the probes are in dist/.
   define: {
     DEVOT_UI_TEST: 'false',
@@ -81,8 +79,7 @@ export default defineConfig({
     outDir: '../../dist',
     emptyOutDir: true,
     target: 'es2023',
-    // Source maps exist only for the Sentry upload (scripts/sentry/ui.ts) and are deleted before
-    // the app embeds dist/.
+    // Never ship source maps in the embedded dist/ bundle (checked by scripts/release/ui.ts).
     sourcemap: false,
     rolldownOptions: {
       input: {

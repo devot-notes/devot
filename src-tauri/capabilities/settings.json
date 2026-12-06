@@ -27,8 +27,6 @@
     "allow-system-accent",
     "allow-settings-open-data-folder",
     "allow-settings-show-backups",
-    "allow-crash-reports-get",
-    "allow-crash-reports-set",
     "allow-app-language-get",
     "allow-app-language-set",
     "allow-update-status",

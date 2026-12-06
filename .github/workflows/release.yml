@@ -16,15 +16,12 @@ name: Release
 # update feeds at it (in the fixed `updater` release: beta.json for a beta,
 # stable.json and beta.json for a stable release).
 #
-# The jobs keep the Apple credentials, the updater key, the Sentry token and
-# the write token away from the dependencies' code: `build` runs it (pnpm
-# install, build scripts, build.rs) with a read-only token and no secret but
-# the Sentry DSN, and leaves the UI's source maps and the app's dSYM in an
-# artifact of their own (never in the app); `sentry` holds the Sentry token
-# and runs only sentry-cli and scripts/sentry/staged.ts (node: modules only);
-# `notarize` holds the Developer ID certificate and the notary key and runs
-# only Apple's tools and scripts/release/macos-*.sh; `sign` holds the updater
-# key and runs only Node and scripts/release/release.ts (node: modules only);
+# The jobs keep the Apple credentials, the updater key and the write token away
+# from the dependencies' code: `build` runs it (pnpm install, build scripts,
+# build.rs) with a read-only token and no secrets; `notarize` holds the
+# Developer ID certificate and the notary key and runs only Apple's tools and
+# scripts/release/macos-*.sh; `sign` holds the updater key and runs only Node
+# and scripts/release/release.ts (node: modules only);
 # `publish` and `feed` hold the write token and run no dependency code either.
 #
 # The release notes are the tag's message (`git tag -a <tag> -F notes.md`);
@@ -41,10 +38,6 @@ name: Release
 #   vars.TAURI_UPDATER_PUBKEY                   the matching public key, built into the app
 #   vars.APPLE_SIGNING_IDENTITY                 "Developer ID Application: <name> (<team ID>)"
 #   vars.APPLE_API_KEY_ID, vars.APPLE_API_ISSUER_ID  the API key's ID and issuer
-# Optional (crash reporting, as in a local build's .env.local):
-#   secrets.DEVOT_SENTRY_DSN                    in the repository settings, built into the app
-#   secrets.SENTRY_AUTH_TOKEN                   in the `release` environment; only the sentry job reads it
-#   vars.SENTRY_ORG, vars.SENTRY_PROJECT        in the repository settings; without them nothing is staged or uploaded
 on:
   push:
     tags: ['v*']
@@ -130,15 +123,12 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SENTRY: ${{ vars.SENTRY_PROJECT != '' && 'sentry' || '' }}
-        # shellcheck disable=SC2086 # SENTRY is one word or none.
-        run: echo "candidate=$(node scripts/release/candidate.ts "$(git rev-parse HEAD)" app $SENTRY)" >> "$GITHUB_OUTPUT"
+        run: echo "candidate=$(node scripts/release/candidate.ts "$(git rev-parse HEAD)" app)" >> "$GITHUB_OUTPUT"
 
   # Each architecture of the universal app on its own runner, side by side: a release build of the
   # app crate is one fat-LTO codegen unit, which took 15 to 17 minutes per architecture when the
   # two ran one after the other in one job.
-  # The UI both architectures embed, built once: two builds give the scripts different names and
-  # debug IDs, and the sentry job uploads one set of source maps.
+  # The UI both architectures embed, built once.
   ui:
     needs: verify
     if: ${{ needs.verify.outputs.candidate == '' }}
@@ -158,14 +148,10 @@ jobs:
           # What Tauri sets for a release build's beforeBuildCommand that the UI reads.
           TAURI_ENV_PLATFORM: darwin
           TAURI_ENV_DEBUG: 'false'
-          DEVOT_SENTRY_DSN: ${{ secrets.DEVOT_SENTRY_DSN }}
-          # The maps go here for the sentry job (scripts/sentry/ui.ts).
-          DEVOT_SENTRY_STAGE: ${{ vars.SENTRY_PROJECT != '' && format('{0}/sentry-stage', github.workspace) || '' }}
         run: |
           pnpm ui:release
           mkdir handover
           ditto -c -k dist handover/dist.zip
-          if [ -d sentry-stage ]; then ditto -c -k sentry-stage handover/sentry-stage.zip; fi
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: ui
@@ -213,7 +199,6 @@ jobs:
           DEVOT_GROK_ORIGIN: ${{ vars.DEVOT_GROK_ORIGIN || (github.repository == 'devot-notes/devot' && 'https://grok.devot.online' || '') }}
           DEVOT_GROK_PLUGIN_ID: ${{ vars.DEVOT_GROK_PLUGIN_ID }}
           PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
-          DEVOT_SENTRY_DSN: ${{ secrets.DEVOT_SENTRY_DSN }}
         run: |
           if [ -z "$PUBKEY" ]; then
             echo "::error::The updater key is not set up (see docs/releasing.md)."
@@ -278,9 +263,6 @@ jobs:
         env:
           DEVOT_RELEASE_BUILD: '1'
           PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
-          DEVOT_SENTRY_DSN: ${{ secrets.DEVOT_SENTRY_DSN }}
-          # The dSYMs go here for the sentry job (scripts/sentry/debug-files.ts).
-          DEVOT_SENTRY_STAGE: ${{ vars.SENTRY_PROJECT != '' && format('{0}/sentry-stage', github.workspace) || '' }}
         run: |
           for target in aarch64-apple-darwin x86_64-apple-darwin; do
             release=src-tauri/target/$target/release
@@ -288,7 +270,6 @@ jobs:
             ditto -x -k "handover-in/$target/devot.zip" "$release"
             ditto -x -k "handover-in/$target/devot.dSYM.zip" "$release"
           done
-          if [ -f ui-in/sentry-stage.zip ]; then ditto -x -k ui-in/sentry-stage.zip sentry-stage; fi
           mkdir -p src-tauri/target/universal-apple-darwin/release
           lipo -create -output src-tauri/target/universal-apple-darwin/release/devot \
             src-tauri/target/aarch64-apple-darwin/release/devot src-tauri/target/x86_64-apple-darwin/release/devot
@@ -336,53 +317,6 @@ jobs:
           if-no-files-found: error
           # A candidate waits for its tag.
           retention-days: 30
-      - if: vars.SENTRY_PROJECT != ''
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: sentry
-          path: sentry-stage/
-          if-no-files-found: error
-          retention-days: 30
-
-  # Holds the Sentry token; runs only sentry-cli, installed alone at the
-  # version package.json pins and without install scripts, and the committed
-  # scripts/sentry/staged.ts (no pnpm install).
-  sentry:
-    needs: [verify, build]
-    if: ${{ !cancelled() && !failure() && startsWith(github.ref, 'refs/tags/') && vars.SENTRY_PROJECT != '' }}
-    environment: release
-    permissions:
-      contents: read
-      # Downloads the candidate's artifact.
-      actions: read
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
-        with:
-          node-version: 24
-          # Off: package.json's packageManager would turn on a cache this job cannot use.
-          package-manager-cache: false
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: sentry
-          path: sentry-stage
-          run-id: ${{ needs.verify.outputs.candidate || github.run_id }}
-          github-token: ${{ github.token }}
-      - name: Install sentry-cli
-        run: |
-          version=$(jq -r '.devDependencies["@sentry/cli"]' package.json)
-          npm install --prefix "$RUNNER_TEMP/sentry-cli" --no-save --ignore-scripts "@sentry/cli@$version"
-      - name: Upload the source maps and the dSYM
-        env:
-          DEVOT_SENTRY_CLI: ${{ runner.temp }}/sentry-cli/node_modules/.bin/sentry-cli
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
-          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
-        run: node scripts/sentry/staged.ts --stage sentry-stage
 
   # Holds the Developer ID certificate and the notary key; runs only Apple's
   # tools and the committed scripts, no dependency code (no pnpm install).

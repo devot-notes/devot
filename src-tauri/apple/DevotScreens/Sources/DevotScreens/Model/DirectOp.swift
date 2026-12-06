@@ -5,8 +5,6 @@ public enum DirectOp: String, CaseIterable, Sendable {
     case editorSettingsSet = "direct.editorSettings.set"
     case fontsList = "direct.fonts.list"
     case fontsImport = "direct.fonts.import"
-    case crashReportsGet = "direct.crashReports.get"
-    case crashReportsSet = "direct.crashReports.set"
     case aiGet = "direct.ai.get"
     case aiSet = "direct.ai.set"
     case aiKeySet = "direct.ai.keySet"

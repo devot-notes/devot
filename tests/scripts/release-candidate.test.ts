@@ -24,13 +24,12 @@ it('names the next release in release-version, a version a tag can carry', () =>
 it('takes the newest candidate built on the tagged commit whose app is still kept', () => {
   const runs = [
     { id: 3, artifacts: [{ ...app, expired: true }] },
-    { id: 2, artifacts: [{ name: 'sentry', expired: false }, app] },
+    { id: 2, artifacts: [{ name: 'extra', expired: false }, app] },
     { id: 1, artifacts: [app] },
   ]
   expect(candidateRun(runs, ['app'])).toBe(2)
-  // With crash reporting on, the tag's sentry job needs the candidate's maps too.
-  expect(candidateRun(runs, ['app', 'sentry'])).toBe(2)
-  expect(candidateRun([runs[2]!], ['app', 'sentry'])).toBeUndefined()
+  expect(candidateRun(runs, ['app', 'extra'])).toBe(2)
+  expect(candidateRun([runs[2]!], ['app', 'extra'])).toBeUndefined()
   expect(candidateRun([runs[0]!], ['app'])).toBeUndefined()
   expect(candidateRun([], ['app'])).toBeUndefined()
 })
@@ -45,7 +44,7 @@ it('builds the candidate when a release pull request reaches main, and a tag onl
     tag: '${{ steps.version.outputs.tag }}',
   })
   expect(release.jobs['build']!.if).toBe("${{ needs.verify.outputs.candidate == '' }}")
-  for (const name of ['sentry', 'notarize', 'sign', 'publish', 'feed']) {
+  for (const name of ['notarize', 'sign', 'publish', 'feed']) {
     const job = release.jobs[name]!
     expect({ name, tagOnly: job.if?.includes("startsWith(github.ref, 'refs/tags/')") }).toEqual({
       name,
@@ -56,14 +55,10 @@ it('builds the candidate when a release pull request reaches main, and a tag onl
       needsVerify: true,
     })
   }
-  for (const name of ['sentry', 'notarize']) {
-    const download = release.jobs[name]!.steps.find((step) =>
-      step.uses?.startsWith('actions/download-artifact'),
-    )
-    expect(download?.with?.['run-id']).toBe(
-      '${{ needs.verify.outputs.candidate || github.run_id }}',
-    )
-  }
+  const download = release.jobs['notarize']!.steps.find((step) =>
+    step.uses?.startsWith('actions/download-artifact'),
+  )
+  expect(download?.with?.['run-id']).toBe('${{ needs.verify.outputs.candidate || github.run_id }}')
   expect(readFileSync('.github/workflows/release.yml', 'utf8')).not.toContain('needs.build.outputs')
   // A tag must name release-version, for the App Store build too.
   for (const workflow of ['release.yml', 'app-store.yml'])
@@ -76,10 +71,10 @@ it('builds the candidate when a release pull request reaches main, and a tag onl
 })
 
 it('looks for the candidate in the workflow it is asked about, the release workflow by default', () => {
-  expect(candidateArgs(['abc', 'app', 'sentry'])).toEqual({
+  expect(candidateArgs(['abc', 'app'])).toEqual({
     workflow: 'release.yml',
     sha: 'abc',
-    needed: ['app', 'sentry'],
+    needed: ['app'],
   })
   expect(candidateArgs(['--workflow', 'app-store.yml', 'abc', 'archive'])).toEqual({
     workflow: 'app-store.yml',

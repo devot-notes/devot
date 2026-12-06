@@ -6,7 +6,6 @@ import { isPhoneLayout, phoneDevice } from './phone/navigation'
 import { setIPhoneWording, setPhoneDevice } from './i18n'
 import { Localised, startLocale } from './liveLocale'
 import { watchCompositions } from './ime'
-import { startCrashReporting } from './crash'
 import { startCore } from './core-client'
 import { forwardConsole, forwardUncaught, type LogEntry } from './log'
 import { editorSettings, startEditorSettings, subscribeEditorSettings } from './editorSettings'
@@ -26,14 +25,6 @@ import './preview/content.css'
 const sendLog = (entry: LogEntry) => invoke('log_write', { ...entry })
 forwardConsole(console, sendLog)
 forwardUncaught(window, sendLog)
-// Crash reporting only in builds made with a DSN; the release matches Rust's.
-const sentryDsn = import.meta.env['DEVOT_SENTRY_DSN'] as string | undefined
-if (sentryDsn) {
-  void import('@tauri-apps/api/app')
-    .then(({ getVersion }) => getVersion())
-    .then((version) => startCrashReporting(sentryDsn, `devot@${version}`))
-    .catch(() => console.warn('W_CRASH_REPORTING_START_FAILED'))
-}
 
 await startLocale()
 setIPhoneWording(isPhoneLayout(navigator.userAgent))
@@ -57,7 +48,7 @@ if (!DEVOT_UI_TEST) {
 
 // Tests call these from the page: a bundle, unlike the dev server, has no URL for each module.
 if (DEVOT_UI_TEST) {
-  Object.assign(globalThis, { devotTestModules: { invoke, startCore, startCrashReporting } })
+  Object.assign(globalThis, { devotTestModules: { invoke, startCore } })
 }
 
 const PhoneApp = lazy(() => import('./phone/PhoneApp').then((m) => ({ default: m.PhoneApp })))

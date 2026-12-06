@@ -21,7 +21,6 @@ pnpm-debug.log*
 # Environment
 .env
 .env.*
-!.env.example
 
 # Sync relay: Wrangler's local state and secrets, the Node host's vaults
 relay/.wrangler/

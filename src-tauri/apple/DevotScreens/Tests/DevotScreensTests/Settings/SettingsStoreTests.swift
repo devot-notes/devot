@@ -22,7 +22,7 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(
             bridge.ops,
             [
-                "direct.editorSettings.get", "direct.crashReports.get", "direct.licence.get", "direct.ai.get",
+                "direct.editorSettings.get", "direct.licence.get", "direct.ai.get",
                 "direct.sync.get", "settings.notebooks",
             ])
         bridge.answer("settings.notebooks", .ok(.object(["notebooks": .array([
@@ -32,8 +32,6 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(store.notebooks, [
             NotebookChoice(id: "a", name: "Work", depth: 0), NotebookChoice(id: "b", name: "Plans", depth: 1),
         ])
-        bridge.answer("direct.crashReports.get", .ok(.object(["available": .bool(true), "on": .bool(false)])))
-        XCTAssertEqual(store.crashReports, CrashReports(available: true, on: false))
     }
 
     func testAChangeShowsAtOnceAndRustsSnapshotThenHolds() {
@@ -69,19 +67,13 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(store.editor["tabWidth"], .number(8))
     }
 
-    func testARefusedCrashReportsChangeAndAFailedReadAreLogged() {
+    func testAFailedReadIsLogged() {
         let (store, bridge) = store()
         store.load()
-        bridge.answer("direct.crashReports.get", .ok(.object(["available": .bool(true), "on": .bool(true)])))
-        store.setCrashReports(false)
-        XCTAssertEqual(store.crashReports?.on, false)
-        bridge.answer("direct.crashReports.set", .failed("E_CRASH_REPORTS_WRITE"))
-        XCTAssertEqual(store.crashReports?.on, true)
         bridge.answer("direct.sync.get", .failed("E_SYNC_STATE"))
         XCTAssertEqual(
             bridge.lines,
             [
-                "W_PHONE_SETTINGS_SAVE_FAILED key=crashReports code=E_CRASH_REPORTS_WRITE",
                 "W_PHONE_SETTINGS_READ_FAILED op=direct.sync.get code=E_SYNC_STATE",
             ])
     }

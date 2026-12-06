@@ -36,7 +36,6 @@ enum SettingsIndex {
     Entry(pane: "general", label: "generalSettings.commandLineTool", only: .mac),
     Entry(pane: "general", label: "generalSettings.keepInMenuBar", only: .mac),
     Entry(pane: "general", label: "generalSettings.updates", only: .mac),
-    Entry(pane: "general", label: "generalSettings.crashReports", only: nil),
     Entry(pane: "appearance", label: "appearanceSettings.colorScheme", only: nil),
     Entry(pane: "appearance", label: "appearanceSettings.glassAmount", only: .mac),
     Entry(pane: "appearance", label: "appearanceSettings.materialAmount", only: .mac),

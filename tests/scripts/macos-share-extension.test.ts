@@ -25,11 +25,8 @@ describe('the share extension in the app bundle', () => {
   }
   const scripts = json('package.json')['scripts'] as Record<string, string>
 
-  it('is built before bundling, after the debug symbols the base config uploads there', () => {
-    const base = json('src-tauri/tauri.conf.json') as { build: { beforeBundleCommand: string } }
-    expect(config.build.beforeBundleCommand).toBe(
-      `${base.build.beforeBundleCommand} && pnpm share:mac`,
-    )
+  it('is built before bundling', () => {
+    expect(config.build.beforeBundleCommand).toBe('pnpm share:mac')
     expect(scripts['share:mac']).toBe(`sh ${SCRIPT} src-tauri/target/share-extension`)
   })
 

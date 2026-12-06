@@ -11,10 +11,8 @@ const config = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8')) as 
 const csp = config.app.security.csp
 const sources = (name: string) => (csp[name] ?? '').split(' ').filter(Boolean)
 
-// Tauri's own IPC endpoint and Sentry's US ingest host (crash reports); the
-// only non-'self' connections the UI may open.
+// Tauri's own IPC endpoint; the only non-'self' connections the UI may open.
 const TAURI_IPC = ['ipc:', 'http://ipc.localhost']
-const SENTRY_INGEST = 'https://*.ingest.us.sentry.io'
 // Where the packaged app serves its pages on macOS and iOS.
 const APP_ORIGIN = 'tauri://localhost'
 
@@ -62,15 +60,14 @@ describe('production CSP (tauri.conf.json)', () => {
     for (const name of ['default-src', 'img-src', 'font-src', 'connect-src']) {
       for (const source of sources(name)) {
         if (TAURI_IPC.includes(source)) continue
-        if (name === 'connect-src' && source === SENTRY_INGEST) continue
         if (name === 'img-src' && source === 'https:') continue
         expect(source).not.toMatch(/^(https?:|ws:|wss:|\*)/)
       }
     }
   })
 
-  it('connects only to the app, its IPC and the Sentry ingest host', () => {
-    expect(sources('connect-src')).toEqual(["'self'", ...TAURI_IPC, SENTRY_INGEST])
+  it('connects only to the app and its IPC', () => {
+    expect(sources('connect-src')).toEqual(["'self'", ...TAURI_IPC])
   })
 
   it('allows https iframes, app pages and plugin frames only, and no objects, base or form targets', () => {

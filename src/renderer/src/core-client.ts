@@ -3,7 +3,6 @@ import type { SaveProblem, StorageAdapter, TakenIn } from '../../core'
 import { newNodeId } from '../../core/hlc'
 import { splitTemplates } from '../../core/libraryLists'
 import { connectCore, type Core } from './coreConnect'
-import { reportCode } from './crash'
 import { invoke } from './ipc'
 import type { LogEntry } from './log'
 import { reportingWrites } from './mainWindows'
@@ -34,7 +33,6 @@ export function stopCore(core: Core) {
 
 function logFromWorker(entry: LogEntry) {
   void invoke('log_write', { ...entry }).catch(() => {})
-  if (entry.level === 'error') reportCode(entry.code)
 }
 
 /**

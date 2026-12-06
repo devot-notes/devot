@@ -1,7 +1,7 @@
 // StorageAdapter kept in localStorage, for UI tests in a plain browser (the
 // UI tests' build, vite.ui-test.config.ts). Never used in the app: its
 // builds leave this file out, and the release build fails if one of its
-// keys (all `devot.test.*`) is in the bundle (scripts/sentry/ui.ts). It
+// keys (all `devot.test.*`) is in the bundle (scripts/release/ui.ts). It
 // merges records per field by HLC and compares body versions before it
 // writes, like the SQLite stores, and refuses the notes the app's note_put
 // refuses. It keeps no link index: backlinks read the links in the stored

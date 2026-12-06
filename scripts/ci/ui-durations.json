@@ -20,7 +20,6 @@
   "tests/ui/books.spec.ts": 55676,
   "tests/ui/code-blocks.spec.ts": 21186,
   "tests/ui/code-copy.spec.ts": 46455,
-  "tests/ui/crash.spec.ts": 8855,
   "tests/ui/deep-links.spec.ts": 48515,
   "tests/ui/drag-links.spec.ts": 31180,
   "tests/ui/empty-search-all.spec.ts": 10300,

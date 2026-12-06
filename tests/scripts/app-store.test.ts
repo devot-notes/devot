@@ -235,16 +235,6 @@ describe('the App Store build settings', () => {
         setting,
         count: 2,
       })
-    expect(project).not.toContain('DEVOT_SENTRY_DSN')
-  })
-
-  it("passes the crash reporter's DSN when there is one, quoted", () => {
-    const project = withAppStoreSettings(readFileSync(PROJECT, 'utf8'), {
-      DEVOT_SENTRY_DSN: 'https://key@o1.ingest.example/2',
-    })
-    expect(
-      project.split('\t\t\t\tDEVOT_SENTRY_DSN = "https://key@o1.ingest.example/2";\n'),
-    ).toHaveLength(3)
   })
 
   it('refuses a project it cannot place them in, or that sets them already', () => {
@@ -259,11 +249,10 @@ describe('the App Store build settings', () => {
     writeFileSync(copy, readFileSync(PROJECT, 'utf8'))
     const result = spawnSync(process.execPath, [script, 'project-settings', copy], {
       encoding: 'utf8',
-      env: { PATH: process.env['PATH'] ?? '', DEVOT_SENTRY_DSN: '' },
+      env: { PATH: process.env['PATH'] ?? '' },
     })
     expect(result.status).toBe(0)
     expect(readFileSync(copy, 'utf8')).toContain('DEVOT_DISTRIBUTION = "app-store";')
-    expect(readFileSync(copy, 'utf8')).not.toContain('DEVOT_SENTRY_DSN')
   })
 })
 

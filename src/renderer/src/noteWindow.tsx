@@ -3,7 +3,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { startShortcutSettings } from './commands/shortcutSettings'
-import { startCrashReporting } from './crash'
 import { editorSettings, startEditorSettings, subscribeEditorSettings } from './editorSettings'
 import { watchCompositions } from './ime'
 import { invoke } from './ipc'
@@ -25,13 +24,6 @@ import './noteWindow/noteWindow.css'
 const sendLog = (entry: LogEntry) => invoke('log_write', { ...entry })
 forwardConsole(console, sendLog)
 forwardUncaught(window, sendLog)
-const sentryDsn = import.meta.env['DEVOT_SENTRY_DSN'] as string | undefined
-if (sentryDsn) {
-  void import('@tauri-apps/api/app')
-    .then(({ getVersion }) => getVersion())
-    .then((version) => startCrashReporting(sentryDsn, `devot@${version}`))
-    .catch(() => console.warn('W_CRASH_REPORTING_START_FAILED'))
-}
 
 await startLocale()
 // Before any key handler: the key that ends a composition is the input method's.

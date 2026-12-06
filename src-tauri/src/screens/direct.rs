@@ -45,12 +45,6 @@ pub struct SyncSettings {
 
 #[derive(Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct On {
-    pub on: bool,
-}
-
-#[derive(Clone, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Providers {
     pub settings: Box<AiSettings>,
 }
@@ -139,10 +133,6 @@ pub enum Op {
     FontsList(Empty),
     #[serde(rename = "direct.fonts.import")]
     FontsImport(Picked),
-    #[serde(rename = "direct.crashReports.get")]
-    CrashReportsGet(Empty),
-    #[serde(rename = "direct.crashReports.set")]
-    CrashReportsSet(On),
     #[serde(rename = "direct.ai.get")]
     AiGet(Empty),
     #[serde(rename = "direct.ai.set")]
@@ -230,8 +220,6 @@ pub const OPS: &[&str] = &[
     "direct.editorSettings.set",
     "direct.fonts.list",
     "direct.fonts.import",
-    "direct.crashReports.get",
-    "direct.crashReports.set",
     "direct.ai.get",
     "direct.ai.set",
     "direct.ai.keySet",
@@ -316,8 +304,6 @@ pub async fn run(services: &Services, op: Op) -> Result<Value, &'static str> {
         Op::FontsImport(Picked { path }) => {
             value(fonts::font_import_picked_inner(fonts, path).await)
         }
-        Op::CrashReportsGet(Empty {}) => value(Ok(crate::crash::crash_reports_now())),
-        Op::CrashReportsSet(On { on }) => value(crate::crash::crash_reports_set_inner(on)),
         Op::AiGet(Empty {}) => value(ai::ai_settings_get_inner(ai).await),
         Op::AiSet(Providers { settings }) => value(ai::ai_settings_set_inner(ai, *settings).await),
         Op::AiKeySet(ProviderKey { provider, key }) => {
@@ -543,15 +529,7 @@ mod tests {
 
     #[test]
     fn every_operation_belongs_to_a_settings_area_or_reads_the_lists() {
-        const AREAS: [&str; 7] = [
-            "editorSettings",
-            "fonts",
-            "crashReports",
-            "ai",
-            "licence",
-            "store",
-            "sync",
-        ];
+        const AREAS: [&str; 6] = ["editorSettings", "fonts", "ai", "licence", "store", "sync"];
         const LISTS: [&str; 4] = [
             "direct.lists.notes",
             "direct.lists.library",
@@ -632,7 +610,6 @@ mod tests {
             ("direct.licence.get", json!({ "key": "x" })),
             ("direct.licence.set", json!({})),
             ("direct.store.purchase", json!({ "product": 1 })),
-            ("direct.crashReports.set", json!({ "on": "yes" })),
             (
                 "direct.sync.set",
                 json!({ "patch": { "relayUrl": "https://a", "token": "t" } }),
@@ -712,23 +689,12 @@ mod tests {
     }
 
     #[test]
-    fn fonts_and_crash_reports_read_as_the_commands_read_them() {
+    fn fonts_read_as_the_command_reads_them() {
         let setup = setup();
         assert_eq!(
             direct(&setup, "direct.fonts.list", json!({})),
             json(block_on(fonts::fonts_list_inner(&setup.services.fonts)))
         );
-        assert_eq!(
-            direct(&setup, "direct.crashReports.get", json!({})),
-            json(Ok(crate::crash::crash_reports_now()))
-        );
-        for on in [true, false] {
-            assert_eq!(
-                direct(&setup, "direct.crashReports.set", json!({ "on": on })),
-                json(crate::crash::crash_reports_set_inner(on)),
-                "{on}"
-            );
-        }
     }
 
     #[test]

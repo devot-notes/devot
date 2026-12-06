@@ -7802,18 +7802,6 @@ public enum L10n {
     text("generalSettings.backups", "Backups")
   }
 
-  public static func generalSettingsCrashReports() -> String {
-    text("generalSettings.crashReports", "Send Crash Reports")
-  }
-
-  public static func generalSettingsCrashReportsHint() -> String {
-    text("generalSettings.crashReportsHint", "Sends error codes, never note text")
-  }
-
-  public static func generalSettingsCrashReportsFailed() -> String {
-    text("generalSettings.crashReportsFailed", "The crash report setting could not be saved.")
-  }
-
   public static func generalSettingsShowBackups() -> String {
     text("generalSettings.showBackups", "Show Backups…")
   }

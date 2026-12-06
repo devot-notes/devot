@@ -1,6 +1,5 @@
 import { useEffect, useId, useState, useSyncExternalStore } from 'react'
 import { errorCode } from '../../../core/errors'
-import { crashReports, type CrashReports } from '../crashReports'
 import { shortcutLabel } from '../commands/keys'
 import { QUICK_CAPTURE_KEY } from '../commands/registry'
 import { DAILY_TITLE_FORMATS, dailyTitle, type DailyTitleFormat } from '../../../core/dailyNotes'
@@ -28,7 +27,6 @@ import {
   cliToolStatus,
   installCliTool,
   openDataFolder,
-  setCrashReports,
   showBackups,
   uninstallCliTool,
   type CliToolState,
@@ -65,17 +63,6 @@ export function GeneralSection() {
     cliToolStatus().then(
       (status) => live && setCliTool(status),
       () => console.warn('W_CLI_TOOL_STATUS_FAILED'),
-    )
-    return () => {
-      live = false
-    }
-  }, [])
-  const [reports, setReports] = useState<CrashReports | null>(null)
-  useEffect(() => {
-    let live = true
-    crashReports().then(
-      (state) => live && setReports(state),
-      () => console.warn('W_CRASH_REPORTS_STATUS_FAILED'),
     )
     return () => {
       live = false
@@ -296,17 +283,6 @@ export function GeneralSection() {
             </button>
           </Setting>
         </>
-
-        {reports?.available ? (
-          <SettingToggle
-            label="generalSettings.crashReports"
-            description="generalSettings.crashReportsHint"
-            checked={reports.on}
-            onChange={(on) =>
-              run(() => setCrashReports(on).then(setReports), 'generalSettings.crashReportsFailed')
-            }
-          />
-        ) : null}
       </SettingsSection>
 
       <>

@@ -2,8 +2,7 @@
 // page's forwarding (log.ts) does not see: a failed autosave, a revision that
 // could not be written, a rejected promise in the core would go nowhere. The
 // worker posts each coded entry to the page, which writes it to the local
-// log (and reports an uncaught error to Sentry). Only codes and IDs cross,
-// as in log.ts.
+// log. Only codes and IDs cross, as in log.ts.
 import {
   forwardConsole,
   forwardUncaught,

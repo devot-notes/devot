@@ -29,7 +29,7 @@ allow = [
   "CC0-1.0",
   "MPL-2.0",
   "BSL-1.0",
-  # Root certificate data bundled by ureq (Sentry's transport); permissive.
+  # Root certificate data bundled by ureq; permissive.
   "CDLA-Permissive-2.0",
 ]
 confidence-threshold = 0.9

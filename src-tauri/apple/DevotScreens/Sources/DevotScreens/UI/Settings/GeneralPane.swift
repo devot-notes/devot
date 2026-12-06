@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// General: App Language, Default Notebook, and Send Crash Reports where this build can send them.
+/// General: App Language and Default Notebook.
 struct GeneralPane: View {
     let store: SettingsStore
     let router: SettingsRouter
@@ -42,15 +42,6 @@ struct GeneralPane: View {
                 }
             } header: {
                 Header(L10n.generalSettingsDefaults())
-            }
-            if let reports = store.crashReports, reports.available {
-                Section {
-                    ToggleRow(
-                        title: L10n.generalSettingsCrashReports(), detail: L10n.generalSettingsCrashReportsHint(),
-                        isOn: reports.on, set: store.setCrashReports)
-                } header: {
-                    Header(L10n.generalSettingsData())
-                }
             }
         }
         .settingsPage(store)

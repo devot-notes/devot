@@ -32,8 +32,7 @@ export function uiWebServers(
       mode === 'dev'
         ? {
             port: ports.ui,
-            // No DSN in tests: nothing may reach Sentry.
-            command: `DEVOT_SENTRY_DSN= pnpm vite --config vite.ui-test.config.ts --port ${ports.ui} --strictPort`,
+            command: `pnpm vite --config vite.ui-test.config.ts --port ${ports.ui} --strictPort`,
             built: false,
           }
         : {

@@ -31,7 +31,6 @@ export const zhHansPhone: Partial<Messages> = {
   'previewSettings.syncScrollHint': '编辑器和预览一起滚动',
   'previewSettings.remoteImagesHint': '关闭时，每个网站都要点“载入”',
   'appearanceSettings.animationsHint': '可跟随“减弱动态效果”',
-  'generalSettings.crashReportsHint': '发送错误码，从不发送笔记文字',
   'aiSettings.detail': '只在你请求时发送给你选择的服务商。',
   'aiSettings.endpointHint': '留空则使用默认值',
   'aiSettings.modelHint': '留空则使用默认值',

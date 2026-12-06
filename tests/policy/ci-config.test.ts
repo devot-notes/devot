@@ -897,7 +897,7 @@ it("builds the UI tests' bundle once per run and every UI shard tests that build
   expect(commands(job('ui')).some((c) => /vite build|test:ui:build/.test(c))).toBe(false)
   // The same build as a local run's, which Playwright makes when none is there.
   expect(scripts['test:ui:build']).toBe(
-    'DEVOT_SENTRY_DSN= vite build --config vite.ui-test.config.ts --outDir ../../dist-test --emptyOutDir',
+    'vite build --config vite.ui-test.config.ts --outDir ../../dist-test --emptyOutDir',
   )
   expect(read('tests/support/ui-servers.ts')).toContain('`pnpm test:ui:build && ${command}`')
   expect(read('playwright.config.ts')).toContain('webServer: uiWebServers(')
