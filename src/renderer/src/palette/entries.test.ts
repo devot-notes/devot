@@ -189,6 +189,15 @@ describe('outlineEntries', () => {
     ])
   })
 
+  it.each([
+    ['a single-column table', '| a |\n| - |\n| b |\n---'],
+    ['display math', '$$\nx = 1\n---\n$$'],
+  ])('does not mistake %s for a Setext heading', (_kind, block) => {
+    expect(outlineEntries(`${block}\n\nActual heading\n---`).map((e) => e.label)).toEqual([
+      'Actual heading',
+    ])
+  })
+
   it('is empty for a note without headings or tasks', () => {
     expect(outlineEntries('just text\n\nmore')).toEqual([])
   })

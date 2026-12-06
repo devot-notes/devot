@@ -1,7 +1,8 @@
-import { parser as markdownParser } from '@lezer/markdown'
+import type { Root, RootContent } from 'mdast'
 import type { TagColorValue } from '../../../core/storage'
 import type { NoteSummary } from '../../../core'
 import type { BookNode } from '../../../core/books'
+import { parseMarkdown } from '../../../core/frontMatter'
 import { parseSearch, tagClause } from '../../../core/search'
 import { sameName } from '../../../core/tagNames'
 import { shortcutLabel } from '../commands/keys'
@@ -115,32 +116,29 @@ const TASK = /^([ \t]*)(?:[-*+]|\d+[.)])[ \t]+\[([ xX])\][ \t]+(.*\S)\s*$/
 const FENCE = /^ {0,3}(`{3,}|~{3,})/
 const SETEXT_UNDERLINE = /(?:^|\n)[ \t>]*(?:=+|-+)[ \t]*(?:\r?\n|$)/
 
-function setextHeadings(markdown: string, start: number) {
-  const body = markdown.slice(start)
+function setextHeadings(markdown: string, lines: string[]) {
   const headings = new Map<number, { level: number; text: string }>()
-  if (!SETEXT_UNDERLINE.test(body)) return headings
-  let line = 0
-  let nextBreak = body.indexOf('\n')
-  markdownParser.parse(body).iterate({
-    enter(node) {
-      if (node.name !== 'SetextHeading1' && node.name !== 'SetextHeading2') return
-      const mark = node.node.getChild('HeaderMark')
-      if (!mark) return
-      while (nextBreak !== -1 && nextBreak < node.from) {
-        line += 1
-        nextBreak = body.indexOf('\n', nextBreak + 1)
-      }
-      let from = node.from
-      let text = ''
-      for (const quote of node.node.getChildren('QuoteMark')) {
-        text += body.slice(from, quote.from)
-        from = quote.to
-      }
-      text += body.slice(from, mark.from)
-      text = text.trim().replace(/[ \t]*\r?\n[ \t]*/g, ' ')
-      headings.set(line, { level: node.name === 'SetextHeading1' ? 1 : 2, text })
-    },
-  })
+  if (!SETEXT_UNDERLINE.test(markdown)) return headings
+  const visit = (node: Root | RootContent, quotes: number): void => {
+    if (node.type === 'heading' && node.position) {
+      const { start, end } = node.position
+      if (start.line === end.line) return
+      const text = lines
+        .slice(start.line - 1, end.line - 1)
+        .map((line, i) => {
+          if (i === 0) return line.slice(start.column - 1).trim()
+          for (let depth = 0; depth < quotes; depth++) line = line.replace(/^[ \t]*>[ \t]?/, '')
+          return line.trim()
+        })
+        .join(' ')
+      headings.set(start.line - 1, { level: node.depth, text })
+      return
+    }
+    if ('children' in node) {
+      node.children.forEach((child) => visit(child, quotes + (node.type === 'blockquote' ? 1 : 0)))
+    }
+  }
+  visit(parseMarkdown(markdown), 0)
   return headings
 }
 
@@ -158,13 +156,12 @@ export function outlineEntries(markdown: string): PaletteEntry[] {
     const end = lines.findIndex((line, i) => i > 0 && /^(---|\.\.\.)\s*$/.test(line))
     if (end > 0) at = end + 1
   }
-  const first = at
-  const setext = setextHeadings(markdown, at === 0 ? 0 : lines.slice(0, at).join('\n').length + 1)
+  const setext = setextHeadings(markdown, lines)
   let fence: string | null = null
   let level = 0
   for (; at < lines.length; at += 1) {
     const line = lines[at] ?? ''
-    const underlined = setext.get(at - first)
+    const underlined = setext.get(at)
     const mark = FENCE.exec(line)?.[1]
     if (mark !== undefined && !underlined) {
       if (fence === null) fence = mark
