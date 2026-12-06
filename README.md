@@ -36,7 +36,7 @@ The product site is [devot.online](https://devot.online), with guides at [devot.
 - **Local data, zero accounts:** Notes live in a local SQLite database with automatic daily backups and full offline search, including on-device semantic matches and image OCR.
 - **End-to-end encrypted sync you control:** Sync across Mac, iPhone and iPad through your own iCloud or a self-hosted Cloudflare Workers or Node relay ([docs/sync-relay.md](docs/sync-relay.md)). Every note is sealed on your device before it leaves.
 - **Built for AI agents and developer workflows:** Connect Claude Code, Codex, Claude Desktop, Antigravity CLI (`agy`) or any stdio MCP client directly to Devot's built-in Mac bridge, scoped strictly to notebooks where you enable **Allow AI Access**. Keep a two-way Markdown mirror folder for Git, `grep` and external editors, or script notes with the `devot` CLI.
-- **Fast native feel across Apple devices:** One universal signed app for macOS 15 or later (Apple Silicon or Intel), plus an App Store app for iPhone and iPad (iOS 26 or later).
+- **Fast native feel across Apple devices:** One universal signed app for macOS 15 or later (Apple Silicon or Intel), plus an iPhone and iPad app (iOS 26 or later) in public beta on TestFlight.
 - **Source-available and sold once:** Try every feature free for 30 days, unlock permanently on up to three devices with a one-time licence ([pricing](https://devot.online/#pricing)), or fork and build from source for free under [FSL-1.1-MIT](LICENSE) (each release converts to MIT after two years).
 
 ## Download
@@ -45,7 +45,7 @@ The product site is [devot.online](https://devot.online), with guides at [devot.
 Current builds are signed with Devot's Developer ID and notarised by Apple, and require macOS 15 or later on Apple Silicon or Intel.
 Devot checks for updates automatically; use **Devot > Check for Updates…** to check now.
 
-**iPhone and iPad:** Devot is on the App Store (requires iOS 26 or later).
+**iPhone and iPad:** Join the [public beta on TestFlight](https://testflight.apple.com/join/3QkA8dZh) (requires iOS 26 or later); the App Store listing is not live yet.
 The iPad runs the same screens, in columns when the window is wide.
 
 **Build from source (Mac):** You need macOS 15 or later (Apple Silicon or Intel), Xcode Command Line Tools (`xcode-select --install`; full Xcode 26 or later is needed to bundle the layered app icon), Node 24+, pnpm 12 and Rust via `rustup` (details in [`docs/development.md`](docs/development.md)):
@@ -142,6 +142,12 @@ This list follows the current source; see the [release notes](https://github.com
 - Automatic daily local backups with one-click restore (**Devot > Backups…**).
 - Local logs and errors record codes and IDs only, never note text.
 - Local activity heatmap shows when you write; usage events stay on your Mac and can be inspected in **Settings > Usage**.
+
+### App data folder
+
+On the Mac, Devot keeps everything in `~/Library/Application Support/io.github.jma49.devot`: the notes database (`devot.sqlite`), daily backups (`backups/`), logs (`logs/`), crash reports (`crash-reports/`) and local settings.
+Nothing in it leaves the Mac except through sync, which seals each record first.
+Development builds use a separate folder ([`docs/development.md`](docs/development.md)).
 
 ### Work with AI, on your terms
 

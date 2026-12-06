@@ -22,7 +22,7 @@ The live price is at [https://devot.online/#pricing](https://devot.online/#prici
 ## Platforms
 
 - Mac: macOS 15 or later, Apple Silicon and Intel, one universal app. Signed and notarised builds are on [GitHub Releases](https://github.com/devot-notes/devot/releases/latest).
-- iPhone and iPad: the App Store build. iOS 26 or later. The iPad runs the same screens, in columns when the window is wide.
+- iPhone and iPad: a public beta on TestFlight, [https://testflight.apple.com/join/3QkA8dZh](https://testflight.apple.com/join/3QkA8dZh), until the App Store listing is live. iOS 26 or later. The iPad runs the same screens, in columns when the window is wide.
 - Languages in the app: English and Simplified Chinese.
 
 ## What it does
