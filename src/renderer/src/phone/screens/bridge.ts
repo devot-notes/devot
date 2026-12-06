@@ -73,12 +73,23 @@ export function startScreensBridge(handlers: ScreensHandlers = SCREENS_HANDLERS)
       return
     }
     let reply: ScreensReply
+    const traceCreate = (code: string, error?: string) => {
+      if (request.op === 'note.create')
+        void invoke('log_write', {
+          level: 'info',
+          code,
+          ids: error ? [String(request.id), error] : [String(request.id)],
+        }).catch(() => {})
+    }
+    traceCreate('I_NOTE_CREATE_WEB_STARTED')
     try {
       reply = replied(request.id, await handler(request.args))
+      traceCreate('I_NOTE_CREATE_WEB_FINISHED')
     } catch (error) {
       const code = errorCode(error, 'E_SCREENS_OP_FAILED')
       console.warn(`W_SCREENS_OP_FAILED op=${request.op} id=${request.id} code=${code}`)
       reply = refused(request.id, code)
+      traceCreate('I_NOTE_CREATE_WEB_FAILED', code)
     }
     await post(reply)
   }

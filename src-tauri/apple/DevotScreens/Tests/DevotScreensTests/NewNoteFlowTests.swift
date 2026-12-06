@@ -232,7 +232,9 @@ final class NewNoteFlowTests: XCTestCase {
         screens.replied(read.0, try Message.reply(id: read.0, outcome: .ok(licence)).json())
         XCTAssertTrue(screens.root.tabs.presentedViewController is ContentSheetController)
         XCTAssertNil(screens.gate.holding, "a refused write is not run again after an unlock")
-        XCTAssertEqual(rust.lines, ["W_PHONE_WRITE_LOCKED op=note.create code=E_LICENCE_REQUIRED"])
+        XCTAssertEqual(
+            rust.lines.filter { !$0.hasPrefix("I_") },
+            ["W_PHONE_WRITE_LOCKED op=note.create code=E_LICENCE_REQUIRED"])
     }
 
     func testAnotherRefusalPopsWithoutASurface() throws {
@@ -241,7 +243,7 @@ final class NewNoteFlowTests: XCTestCase {
         try settle(until: { !(navigation.topViewController is EditorScreen) && navigation.transitionCoordinator == nil })
         XCTAssertFalse(navigation.topViewController is EditorScreen)
         XCTAssertNil(screens.root.tabs.presentedViewController)
-        XCTAssertEqual(rust.lines, ["W_PHONE_NEW_NOTE_FAILED code=E_STORAGE_FULL"])
+        XCTAssertEqual(rust.lines.filter { !$0.hasPrefix("I_") }, ["W_PHONE_NEW_NOTE_FAILED code=E_STORAGE_FULL"])
     }
 
     private func pushNewNote() throws -> EditorScreen {

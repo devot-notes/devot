@@ -33,6 +33,7 @@ struct EditorActions {
     var listener: @MainActor () -> SpeechListening = { SystemSpeechListener() }
     /// Where the transcription sheet keeps the language picked last.
     var defaults: UserDefaults = .standard
+    var trace: (String) -> Void = { _ in }
 }
 
 /// A note pushed over its list: the system bar and back swipe around the page's editor, which
@@ -135,7 +136,7 @@ final class EditorScreen: WebHolderScreen {
         noteTitle = title
         screenTab = tab
         self.actions = actions
-        cover = EditorCover(title: title, timeout: coverTimeout)
+        cover = EditorCover(title: title, timeout: coverTimeout, trace: isNew ? actions.trace : nil)
         waitLimit = coverTimeout
         super.init(host: host)
         hidesBottomBarWhenPushed = true
@@ -274,6 +275,7 @@ final class EditorScreen: WebHolderScreen {
 
     /// A pop reveals a note its still already shows, so the still waits for the page instead of a cover.
     override func tookWebView() {
+        if isNew { actions.trace("I_NEW_NOTE_WEB_VIEW holder=\(host.holder === self)") }
         let scroll = host.webView.scrollView
         setContentScrollView(scroll, for: .top)
         scroll.keyboardDismissMode = .interactive
@@ -307,11 +309,14 @@ final class EditorScreen: WebHolderScreen {
     func created(_ id: String) {
         guard isNew, noteId == nil else { return }
         noteId = id
+        let traceNote = UUID(uuidString: id) == nil ? "invalid" : id
+        actions.trace("I_NEW_NOTE_CREATED note=\(traceNote) holder=\(host.holder === self)")
         guard host.holder === self else { return }
         showForTyping(id)
     }
 
     private func showForTyping(_ id: String) {
+        actions.trace("I_NEW_NOTE_SHOW note=\(UUID(uuidString: id) == nil ? "invalid" : id)")
         shownForTyping = true
         actions.show(id, true)
         cover.arm()

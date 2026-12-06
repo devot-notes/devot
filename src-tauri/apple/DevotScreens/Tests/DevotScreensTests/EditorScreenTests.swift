@@ -486,6 +486,28 @@ final class EditorScreenTests: XCTestCase {
         XCTAssertTrue(screen.captureMenu().isEmpty)
     }
 
+    func testANewNotesCoverTracesWhenItArmsAndWhenItActuallyHides() {
+        var events: [String] = []
+        var actions = page.actions
+        actions.trace = { events.append($0) }
+        let screen = EditorScreen(
+            newNoteIn: nil, tab: .notes, host: host, actions: actions, coverTimeout: 0.2)
+        push(screen)
+        XCTAssertTrue(events.contains("I_NEW_NOTE_WEB_VIEW holder=true"))
+        XCTAssertFalse(events.contains { $0.hasPrefix("I_NEW_NOTE_COVER_ARM") })
+        screen.created(first)
+        XCTAssertEqual(Array(events.suffix(3)), [
+            "I_NEW_NOTE_CREATED note=\(first) holder=true",
+            "I_NEW_NOTE_SHOW note=\(first)",
+            "I_NEW_NOTE_COVER_ARM turn=1",
+        ])
+        settle(until: { screen.cover.isHidden })
+        XCTAssertEqual(Array(events.suffix(2)), [
+            "I_NEW_NOTE_COVER_FADE turn=1 reason=timeout",
+            "I_NEW_NOTE_COVER_COMPLETE turn=1 position=\(UIViewAnimatingPosition.end.rawValue) hidden=true",
+        ])
+    }
+
     func testAScanGoesToTheNoteOnePageAMessageInOrderWithNumberedNames() throws {
         let screen = editor(first)
         push(screen)

@@ -273,7 +273,7 @@ fn ui_entry(level: &str, code: &str, ids: &[String]) -> Result<(log::Level, Stri
     }
     if !ids
         .iter()
-        .all(|id| is_id(id) || is_authorship_arg(code, id))
+        .all(|id| is_id(id) || is_authorship_arg(code, id) || is_create_request_id(code, id))
     {
         return Err("E_LOG_ID_INVALID");
     }
@@ -283,6 +283,14 @@ fn ui_entry(level: &str, code: &str, ids: &[String]) -> Result<(log::Level, Stri
         text.push_str(id);
     }
     Ok((level, text))
+}
+
+fn is_create_request_id(code: &str, text: &str) -> bool {
+    matches!(
+        code,
+        "I_NOTE_CREATE_WEB_STARTED" | "I_NOTE_CREATE_WEB_FINISHED" | "I_NOTE_CREATE_WEB_FAILED"
+    ) && (1..=16).contains(&text.len())
+        && text.bytes().all(|byte| byte.is_ascii_digit())
 }
 
 #[tauri::command]
@@ -301,6 +309,28 @@ mod tests {
 
     fn read(path: &Path) -> String {
         fs::read_to_string(path).unwrap()
+    }
+
+    #[test]
+    fn only_new_note_trace_codes_accept_a_numeric_request_id() {
+        for code in [
+            "I_NOTE_CREATE_WEB_STARTED",
+            "I_NOTE_CREATE_WEB_FINISHED",
+            "I_NOTE_CREATE_WEB_FAILED",
+        ] {
+            assert_eq!(
+                ui_entry("info", code, &["42".into()]),
+                Ok((log::Level::Info, format!("{code} 42")))
+            );
+            assert_eq!(
+                ui_entry("info", code, &["a note title".into()]),
+                Err("E_LOG_ID_INVALID")
+            );
+        }
+        assert_eq!(
+            ui_entry("info", "I_UNRELATED", &["42".into()]),
+            Err("E_LOG_ID_INVALID")
+        );
     }
 
     #[test]

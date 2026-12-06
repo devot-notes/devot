@@ -403,7 +403,10 @@ final class Screens: SettingsBridge {
         guard let navigation = shownNoteStack, navigation.transitionCoordinator == nil else { return }
         let columns = shownColumns.flatMap { $0.showsNotesBeside ? $0 : nil }
         guard columns != nil || !(navigation.topViewController is EditorScreen) else { return }
-        let screen = EditorScreen(newNoteIn: bookId, tab: tabModel.selected, host: root.host, actions: editorActions)
+        let traceID = UUID().uuidString
+        var actions = editorActions
+        actions.trace = { [weak self] line in self?.log(.info, "\(line) trace=\(traceID)") }
+        let screen = EditorScreen(newNoteIn: bookId, tab: tabModel.selected, host: root.host, actions: actions)
         if shownColumns != nil { screen.hidesBottomBarWhenPushed = false }
         let listBelow = columns.map { ($0.controllers.last { !($0 is EditorScreen) }) as? NoteListScreen }
         if let columns {
@@ -411,11 +414,17 @@ final class Screens: SettingsBridge {
         } else {
             navigation.pushViewController(screen, animated: true)
         }
+        let requestID = nextID
+        actions.trace("I_NOTE_CREATE_SENT id=\(requestID)")
         request(.noteCreate, screen.bookId.map { ["bookId": .string($0)] } ?? [:]) { [weak self] outcome in
             guard let self else { return }
             switch outcome {
             case .ok(let made):
-                guard let id = made["id"]?.string else { return refusedCreate(screen, code: "E_SCREENS_MESSAGE_INVALID") }
+                guard let id = made["id"]?.string else {
+                    actions.trace("I_NOTE_CREATE_REPLY id=\(requestID) code=E_SCREENS_MESSAGE_INVALID")
+                    return refusedCreate(screen, code: "E_SCREENS_MESSAGE_INVALID")
+                }
+                actions.trace("I_NOTE_CREATE_REPLY id=\(requestID) note=\(UUID(uuidString: id) == nil ? "invalid" : id)")
                 fresh[id] = FreshNote(rev: made["rev"]?.number ?? 0)
                 screen.created(id)
                 if let listBelow {
@@ -427,6 +436,7 @@ final class Screens: SettingsBridge {
                 }
                 discardLeftNewNotesOnceSettled(navigation)
             case .failed(let code):
+                actions.trace("I_NOTE_CREATE_REPLY id=\(requestID) code=\(code)")
                 refusedCreate(screen, code: code)
             }
         }

@@ -16,6 +16,7 @@ final class EditorCover: UIView {
     private var fader: UIViewPropertyAnimator?
     private var raised = 0
     private let waitLimit: TimeInterval
+    private let trace: ((String) -> Void)?
 
     var title: String {
         didSet { showTitle() }
@@ -23,9 +24,10 @@ final class EditorCover: UIView {
 
     var waiting: Bool { model.waiting }
 
-    init(title: String, timeout: TimeInterval) {
+    init(title: String, timeout: TimeInterval, trace: ((String) -> Void)? = nil) {
         self.title = title
         waitLimit = timeout
+        self.trace = trace
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         isAccessibilityElement = true
@@ -64,6 +66,7 @@ final class EditorCover: UIView {
         isHidden = false
         model.raise()
         raised += 1
+        trace?("I_NEW_NOTE_COVER_RAISED turn=\(raised) holding=\(holding)")
         frameLink?.invalidate()
         let link = CADisplayLink(target: self, selector: #selector(frameDrawn))
         link.add(to: .main, forMode: .common)
@@ -74,32 +77,38 @@ final class EditorCover: UIView {
     /// Starts the wait for the page, which the cover gives up after `timeout`.
     func arm() {
         let turn = raised
+        trace?("I_NEW_NOTE_COVER_ARM turn=\(turn)")
         DispatchQueue.main.asyncAfter(deadline: .now() + waitLimit) { [weak self] in
             guard let self, raised == turn, model.timedOut() else { return }
-            fade()
+            fade(reason: "timeout")
         }
     }
 
     func ready() {
-        if model.ready() { fade() }
+        if model.ready() { fade(reason: "painted") }
     }
 
     @objc private func frameDrawn() {
         frameLink?.invalidate()
         frameLink = nil
-        if model.firstFrame() { fade() }
+        if model.firstFrame() { fade(reason: "painted") }
     }
 
-    private func fade() {
+    private func fade(reason: String) {
+        let turn = raised
+        trace?("I_NEW_NOTE_COVER_FADE turn=\(turn) reason=\(reason)")
         frameLink?.invalidate()
         frameLink = nil
         let fader = UIViewPropertyAnimator(
             duration: Tokens.Duration.phoneAdjust, timingParameters: Tokens.Easing.standard.timingParameters)
         fader.addAnimations { [weak self] in self?.alpha = 0 }
         fader.addCompletion { [weak self] position in
-            guard let self, position == .end else { return }
-            isHidden = true
-            self.fader = nil
+            guard let self else { return }
+            if position == .end {
+                isHidden = true
+                self.fader = nil
+            }
+            trace?("I_NEW_NOTE_COVER_COMPLETE turn=\(turn) position=\(position.rawValue) hidden=\(isHidden)")
         }
         self.fader = fader
         fader.startAnimation()
