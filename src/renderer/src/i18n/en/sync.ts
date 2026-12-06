@@ -79,7 +79,7 @@ export const messages = {
   'syncSettings.firstHint':
     'Devot makes your vault on a relay, a small server you run yourself, and gives you a recovery key to keep. Enter the relay’s address, then its secret.',
   'syncSettings.anotherHint':
-    'On a device that already syncs, open Settings > Sync and choose Show Pairing Code. Scan the QR code here, or type or paste the code or the link. Joining adds this device to that vault and never makes a second one.',
+    'On a device that already syncs, open Settings > Sync and choose Show Pairing Code. Then type or paste the code or the link here. Joining adds this device to that vault and never makes a second one.',
   'syncSettings.usage.title': 'Storage',
   'syncSettings.usage.records': 'Notes and Other Records',
   'syncSettings.usage.images': 'Images',

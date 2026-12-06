@@ -7,6 +7,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SyncSection } from './SyncSection'
 import { SYNC_CHANGED } from '../sync'
+import { resolveLocale, setLocale, t } from '../i18n'
 import type { ICloudStatus } from '../syncICloud'
 import { settle } from '../../../../tests/support/render-hook'
 
@@ -20,7 +21,7 @@ interface Answers {
   leaveFails?: string | undefined
   rotatedKey?: string | null | undefined
   pendingKey?: string | undefined
-  joined?: Record<string, unknown> | undefined
+  joined?: Record<string, unknown> | Error | Promise<unknown> | undefined
 }
 
 const DEVICES = [
@@ -55,6 +56,7 @@ vi.mock('../ipc', () => ({
       case 'sync_recovery_key':
         return answers.pendingKey ?? null
       case 'sync_join_code':
+        if (answers.joined instanceof Error) throw answers.joined
         return answers.joined
       case 'sync_vault_create':
         answers.snapshot = snapshot({ transport: 'relay', enrolled: true })
@@ -171,7 +173,68 @@ const type = (input: HTMLInputElement, text: string) =>
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
 
+const unpairedRelay = () => ({
+  ...snapshot({ transport: 'relay', vault: false, enabled: false }),
+  relayUrl: 'https://relay.example.test',
+})
+
 describe('Settings > Sync on the Mac', () => {
+  it.each([
+    ['en', 'type or paste the code or the link', 'Scan the QR code here'],
+    ['zh-CN', '\u8f93\u5165\u6216\u7c98\u8d34', '\u626b\u63cf\u4e8c\u7ef4\u7801'],
+  ])('explains how to enter a pairing code on the Mac in %s', async (locale, hint, scan) => {
+    await setLocale(resolveLocale([locale]))
+    try {
+      const el = await show(unpairedRelay(), NO_CONTAINER)
+      await act(async () => button(el, t('syncSettings.setupAnother'))?.click())
+      expect(el.textContent).toContain(hint)
+      expect(el.textContent).not.toContain(scan)
+    } finally {
+      await setLocale('en')
+    }
+  })
+
+  it('leaves a failed join behind when changing the setup answer', async () => {
+    answers.joined = new Error('E_SYNC_PAIRING_CODE')
+    const el = await show(unpairedRelay(), NO_CONTAINER)
+    await act(async () => button(el, 'I’m Adding Another Device')?.click())
+    const input = el.querySelector<HTMLInputElement>('input[type=text]')
+    if (!input) throw new Error('no code field')
+    type(input, 'invalid')
+    await act(async () =>
+      el.querySelector<HTMLButtonElement>('button[aria-label="Join With a Code"]')?.click(),
+    )
+    await settle()
+    expect(calls.some((call) => call.cmd === 'sync_join_code')).toBe(true)
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('could not join the vault')
+    await act(async () => button(el, 'Change Answer')?.click())
+    expect(el.querySelector('[role=alert]')).toBeNull()
+    await act(async () => button(el, 'This Is My First Device')?.click())
+    expect(button(el, 'Create Vault')).toBeDefined()
+    expect(el.querySelector('[role=alert]')).toBeNull()
+  })
+
+  it('does not show a join failure that arrives after changing the setup answer', async () => {
+    let failJoin = (_error: Error) => {}
+    answers.joined = new Promise((_, reject) => {
+      failJoin = reject
+    })
+    const el = await show(unpairedRelay(), NO_CONTAINER)
+    await act(async () => button(el, 'I’m Adding Another Device')?.click())
+    const input = el.querySelector<HTMLInputElement>('input[type=text]')
+    if (!input) throw new Error('no code field')
+    type(input, 'invalid')
+    await act(async () =>
+      el.querySelector<HTMLButtonElement>('button[aria-label="Join With a Code"]')?.click(),
+    )
+    expect(calls.some((call) => call.cmd === 'sync_join_code')).toBe(true)
+    await act(async () => button(el, 'Change Answer')?.click())
+    await act(async () => button(el, 'This Is My First Device')?.click())
+    failJoin(new Error('E_SYNC_PAIRING_CODE'))
+    await settle()
+    expect(button(el, 'Create Vault')).toBeDefined()
+    expect(el.querySelector('[role=alert]')).toBeNull()
+  })
   it('asks iCloud or a relay first, and keeps the relay under the advanced choice', async () => {
     const el = await show(snapshot({ enabled: false, vault: false, transport: 'relay' }), ICLOUD)
     expect(button(el, 'Sync Through iCloud')?.disabled).toBe(false)

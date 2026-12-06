@@ -72,7 +72,7 @@ export const messages: Record<keyof typeof en, string> = {
   'syncSettings.firstHint':
     'Devot 会在中继（一台你自己运行的小型服务器）上创建你的保险库，并给你一个需要妥善保管的恢复密钥。请输入中继地址，然后输入它的密钥。',
   'syncSettings.anotherHint':
-    '在已经同步的设备上打开“设置 > 同步”，选择“显示配对码”。在这里扫描二维码，或输入或粘贴配对码或链接。加入会把这台设备添加到那个保险库，绝不会另建一个。',
+    '在已经同步的设备上打开“设置 > 同步”，选择“显示配对码”，然后在这里输入或粘贴配对码或链接。加入会把这台设备添加到那个保险库，绝不会另建一个。',
   'syncSettings.usage.title': '存储空间',
   'syncSettings.usage.records': '笔记和其他记录',
   'syncSettings.usage.images': '图片',

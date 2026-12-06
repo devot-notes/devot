@@ -182,6 +182,7 @@ export function SyncSection() {
   const [focusPairing, setFocusPairing] = useState(0)
   const [devicesVersion, setDevicesVersion] = useState(0)
   const failures = useRef(0)
+  const setupVersion = useRef(0)
   const said = useRef<ReturnType<typeof setTimeout>>(undefined)
   const alert = useRef<HTMLParagraphElement>(null)
   const firstButton = useRef<HTMLButtonElement>(null)
@@ -207,8 +208,13 @@ export function SyncSection() {
   const { path, relayChosen, recoveryKey, keyFocus } = setup
   const offerKey = (key: string | undefined, focus: boolean) =>
     change({ kind: 'recoveryKey', key, focus })
-  const setPath = (next: SetupPath | undefined) => change({ kind: 'path', path: next })
-  const setRelayChosen = (relay: boolean) => change({ kind: 'relay', chosen: relay })
+  const changeSetup = (next: Extract<SetupChange, { kind: 'path' | 'relay' }>) => {
+    setupVersion.current += 1
+    setError(undefined)
+    change(next)
+  }
+  const setPath = (next: SetupPath | undefined) => changeSetup({ kind: 'path', path: next })
+  const setRelayChosen = (relay: boolean) => changeSetup({ kind: 'relay', chosen: relay })
   useEffect(() => change({ kind: 'membership', inVault }), [inVault])
   // Another device changed the key: only its successor can be joined, and no code is shown.
   const rotatedAway = snapshot.rotated || snapshot.status.code === 'E_SYNC_VAULT_ROTATED'
@@ -229,10 +235,14 @@ export function SyncSection() {
   }, [])
   useEffect(() => () => clearTimeout(said.current), [])
   const failed = useCallback(
-    (message: MessageKey) => (e: unknown) => {
-      say('')
-      failures.current += 1
-      setError({ message, code: logFailure(errorCode(e)), n: failures.current })
+    (message: MessageKey) => {
+      const version = setupVersion.current
+      return (e: unknown) => {
+        if (version !== setupVersion.current) return
+        say('')
+        failures.current += 1
+        setError({ message, code: logFailure(errorCode(e)), n: failures.current })
+      }
     },
     [say],
   )
