@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { unified } from 'unified'
+import { describe, expect, it, vi } from 'vitest'
 import type { NoteSummary } from '../../../core'
 import type { BookNode } from '../../../core/books'
 import { commandEntries, libraryEntries, outlineEntries, withTagClause } from './entries'
@@ -187,6 +188,40 @@ describe('outlineEntries', () => {
       ['First line second line', 8, 2],
       ['Final', 25, 1],
     ])
+  })
+
+  it.each([
+    ['LF', '\n'],
+    ['CRLF', '\r\n'],
+  ])('lists Setext headings after metadata closed with ... (%s)', (_name, newline) => {
+    const markdown = ['---', 'title: Metadata', '...', 'First line', 'second line', '---'].join(
+      newline,
+    )
+    expect(outlineEntries(markdown).map((e) => [e.label, e.line, e.level])).toEqual([
+      ['First line second line', 4, 2],
+    ])
+  })
+
+  it('does not treat a leading thematic break in the body as a second metadata opener', () => {
+    const markdown = '---\ntitle: Metadata\n---\n---\n\nActual heading\n---'
+    expect(outlineEntries(markdown).map((e) => [e.label, e.line, e.level])).toEqual([
+      ['Actual heading', 6, 2],
+    ])
+  })
+
+  it('does not parse Setext headings when only the metadata has dash lines', () => {
+    const processor = Object.getPrototypeOf(unified()) as ReturnType<typeof unified>
+    const parse = vi.spyOn(processor, 'parse')
+    try {
+      const metadata = '---\r\ntitle: Metadata\r\n---\r\n'
+      expect(outlineEntries(metadata)).toEqual([])
+      expect(outlineEntries(`${metadata}# Actual heading`).map((e) => [e.label, e.line])).toEqual([
+        ['Actual heading', 4],
+      ])
+      expect(parse).not.toHaveBeenCalled()
+    } finally {
+      parse.mockRestore()
+    }
   })
 
   it.each([

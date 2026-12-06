@@ -1,8 +1,11 @@
 import type { Root, RootContent } from 'mdast'
+import remarkGfm from 'remark-gfm'
+import remarkMath from 'remark-math'
+import remarkParse from 'remark-parse'
+import { unified } from 'unified'
 import type { TagColorValue } from '../../../core/storage'
 import type { NoteSummary } from '../../../core'
 import type { BookNode } from '../../../core/books'
-import { parseMarkdown } from '../../../core/frontMatter'
 import { parseSearch, tagClause } from '../../../core/search'
 import { sameName } from '../../../core/tagNames'
 import { shortcutLabel } from '../commands/keys'
@@ -115,30 +118,32 @@ function headingText(raw: string): string {
 const TASK = /^([ \t]*)(?:[-*+]|\d+[.)])[ \t]+\[([ xX])\][ \t]+(.*\S)\s*$/
 const FENCE = /^ {0,3}(`{3,}|~{3,})/
 const SETEXT_UNDERLINE = /(?:^|\n)[ \t>]*(?:=+|-+)[ \t]*(?:\r?\n|$)/
+const bodyParser = unified().use(remarkParse).use(remarkGfm).use(remarkMath)
 
-function setextHeadings(markdown: string, lines: string[]) {
+function setextHeadings(markdown: string, lines: string[], first: number) {
   const headings = new Map<number, { level: number; text: string }>()
-  if (!SETEXT_UNDERLINE.test(markdown)) return headings
+  const body = first === 0 ? markdown : lines.slice(first).join('\n')
+  if (!SETEXT_UNDERLINE.test(body)) return headings
   const visit = (node: Root | RootContent, quotes: number): void => {
     if (node.type === 'heading' && node.position) {
       const { start, end } = node.position
       if (start.line === end.line) return
       const text = lines
-        .slice(start.line - 1, end.line - 1)
+        .slice(first + start.line - 1, first + end.line - 1)
         .map((line, i) => {
           if (i === 0) return line.slice(start.column - 1).trim()
           for (let depth = 0; depth < quotes; depth++) line = line.replace(/^[ \t]*>[ \t]?/, '')
           return line.trim()
         })
         .join(' ')
-      headings.set(start.line - 1, { level: node.depth, text })
+      headings.set(first + start.line - 1, { level: node.depth, text })
       return
     }
     if ('children' in node) {
       node.children.forEach((child) => visit(child, quotes + (node.type === 'blockquote' ? 1 : 0)))
     }
   }
-  visit(parseMarkdown(markdown), 0)
+  visit(bodyParser.parse(body), 0)
   return headings
 }
 
@@ -149,14 +154,14 @@ function setextHeadings(markdown: string, lines: string[]) {
  * Front matter and code blocks are skipped.
  */
 export function outlineEntries(markdown: string): PaletteEntry[] {
-  const lines = markdown.split('\n')
+  const lines = markdown.split(/\r?\n/)
   const out: PaletteEntry[] = []
   let at = 0
   if (lines[0]?.trim() === '---') {
     const end = lines.findIndex((line, i) => i > 0 && /^(---|\.\.\.)\s*$/.test(line))
     if (end > 0) at = end + 1
   }
-  const setext = setextHeadings(markdown, lines)
+  const setext = setextHeadings(markdown, lines, at)
   let fence: string | null = null
   let level = 0
   for (; at < lines.length; at += 1) {
