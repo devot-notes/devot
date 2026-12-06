@@ -1406,6 +1406,16 @@ test('search focuses Icon Style by the radiogroup accessible name', async ({ pag
   await expect(group).toBeInViewport()
 })
 
+test('search opens Appearance and scrolls to Editor Font Size', async ({ page }) => {
+  await page.goto('/settings.html?pane=editing')
+  const field = page.getByRole('searchbox', { name: 'Search Settings' })
+  await field.fill('Editor Font Size')
+  const results = page.getByRole('listbox', { name: 'Search Results' })
+  await expect(results.getByRole('option', { name: 'Editor Font Size Appearance' })).toBeVisible()
+  await field.press('Enter')
+  await expect(fontSize(page)).toBeInViewport()
+})
+
 test('Back and Forward walk the panes visited', async ({ page }) => {
   await page.goto('/settings.html')
   const back = page.locator('.settings-history-button').first()

@@ -58,6 +58,19 @@ describe('searchSettings', () => {
     )
   })
 
+  it('finds Editor Font Size in Appearance, not Editing', () => {
+    const editorFontSize = {
+      pane: 'appearance',
+      label: 'appearanceSettings.editorFontSize',
+      paneLabel: 'settings.pane.appearance',
+    }
+    expect(searchSettings('Editor Font Size', t)).toEqual([editorFontSize])
+    const sizes = searchSettings('Font Size', t)
+    expect(sizes).toContainEqual(editorFontSize)
+    expect(sizes.some(({ pane }) => pane === 'editing')).toBe(false)
+    expect(searchSettings('Editor Font Size', t, { onPhone: true })).toEqual([])
+  })
+
   it('needs every word, whatever the case', () => {
     expect(searchSettings('ICON style', t)).toContainEqual({
       pane: 'appearance',
