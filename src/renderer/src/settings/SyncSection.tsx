@@ -21,7 +21,7 @@ import {
 } from '../sync'
 import { icloudAttention, icloudLine, icloudWordsCode, useICloudStatus } from '../syncICloud'
 import { Setting, SettingToggle, SettingsNote, SettingsSection } from './controls'
-import { DevicesRow, JoinRows, PairingRow, RecoveryKeyPanel } from './SyncDevices'
+import { DevicesRow, JoinRows, PairingRow, RecoveryKeyPanel, type Failure } from './SyncDevices'
 import { LeaveVaultRow } from './SyncLeave'
 import { ICloudRotateKeyRow, RotateKeyRow } from './SyncRotate'
 import {
@@ -236,16 +236,21 @@ export function SyncSection() {
   }, [])
   useEffect(() => () => clearTimeout(said.current), [])
   const failed = useCallback(
+    (message: MessageKey) => (e: unknown) => {
+      say('')
+      failures.current += 1
+      setError({ message, code: logFailure(errorCode(e)), n: failures.current })
+    },
+    [say],
+  )
+  const setupFailed = useCallback(
     (message: MessageKey) => {
       const version = setupVersion.current
       return (e: unknown) => {
-        if (version !== setupVersion.current) return
-        say('')
-        failures.current += 1
-        setError({ message, code: logFailure(errorCode(e)), n: failures.current })
+        if (version === setupVersion.current) failed(message)(e)
       }
     },
-    [say],
+    [failed],
   )
   const announce = useCallback(
     (text: string) => {
@@ -311,7 +316,7 @@ export function SyncSection() {
       setFocusPairing((n) => n + 1)
     }, failed('syncSettings.recoverySaveFailed'))
 
-  const saveUrl = () => {
+  const saveUrl = (onFailure: Failure) => {
     if (url === undefined || url.trim() === snapshot.relayUrl) {
       setUrl(undefined)
       return
@@ -319,7 +324,7 @@ export function SyncSection() {
     void changeSync({ relayUrl: url }).then(() => {
       setError(undefined)
       setUrl(undefined)
-    }, failed('syncSettings.urlFailed'))
+    }, onFailure('syncSettings.urlFailed'))
   }
 
   const create = () => {
@@ -327,13 +332,16 @@ export function SyncSection() {
     setCreating(true)
     const sent = secret
     void createSyncVault(sent)
-      .then((created) => {
-        setError(undefined)
-        setSecret('')
-        setPath(undefined)
-        if (created.recoveryKey) offerKey(created.recoveryKey, true)
-        say(t('syncSettings.vaultReady'))
-      }, failed('syncSettings.vaultFailed'))
+      .then(
+        (created) => {
+          setError(undefined)
+          setSecret('')
+          setPath(undefined)
+          if (created.recoveryKey) offerKey(created.recoveryKey, true)
+          say(t('syncSettings.vaultReady'))
+        },
+        (held ? failed : setupFailed)('syncSettings.vaultFailed'),
+      )
       .finally(() => setCreating(false))
   }
 
@@ -390,7 +398,7 @@ export function SyncSection() {
       ) : null}
     </>
   )
-  const relayRow = (hint: string) => (
+  const relayRow = (hint: string, onFailure: Failure) => (
     <Setting
       label="syncSettings.relay"
       description={hint}
@@ -407,9 +415,9 @@ export function SyncSection() {
         value={shownUrl}
         aria-describedby={id('relay-hint')}
         onChange={(e) => setUrl(e.currentTarget.value)}
-        onBlur={saveUrl}
+        onBlur={() => saveUrl(onFailure)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') saveUrl()
+          if (e.key === 'Enter') saveUrl(onFailure)
         }}
       />
     </Setting>
@@ -453,8 +461,8 @@ export function SyncSection() {
       </div>
     </Setting>
   )
-  const joinRows = (
-    <JoinRows locked={locked} relayUrl={snapshot.relayUrl} onJoined={joined} failed={failed} />
+  const joinRows = (onFailure: Failure) => (
+    <JoinRows locked={locked} relayUrl={snapshot.relayUrl} onJoined={joined} failed={onFailure} />
   )
   const rotatedRows = !rotatedAway ? null : onICloud ? (
     <>
@@ -470,7 +478,7 @@ export function SyncSection() {
   ) : (
     <>
       <SettingsNote>{t('syncSettings.rotatedAway')}</SettingsNote>
-      {joinRows}
+      {joinRows(failed)}
     </>
   )
   const rotated = (key: string | null) => {
@@ -495,7 +503,12 @@ export function SyncSection() {
   const icloudSetup =
     attention?.kind === 'ask' && line ? (
       <Setting label="syncSettings.setup" description={line.text}>
-        <ICloudActions actions={line.actions} locked={locked} failed={failed} cleared={cleared} />
+        <ICloudActions
+          actions={line.actions}
+          locked={locked}
+          failed={setupFailed}
+          cleared={cleared}
+        />
       </Setting>
     ) : attention?.kind === 'fallback' && line ? (
       <>
@@ -507,7 +520,7 @@ export function SyncSection() {
           relayUrl={snapshot.relayUrl}
           via="icloud"
           onJoined={joined}
-          failed={failed}
+          failed={setupFailed}
         />
       </>
     ) : (
@@ -517,26 +530,26 @@ export function SyncSection() {
         declined={snapshot.icloudJoin?.state === 'declined'}
         ref={firstButton}
         onRelay={chooseRelay}
-        failed={failed}
+        failed={setupFailed}
         cleared={cleared}
       />
     )
   const relaySetupRows = snapshot.enrolled ? null : held ? (
     <>
-      {joinRows}
+      {joinRows(failed)}
       {asksSecret ? secretRow : null}
     </>
   ) : path === 'first' ? (
     <>
       {pathRow('syncSettings.firstHint')}
-      {relayRow(t('syncSettings.relayHint'))}
+      {relayRow(t('syncSettings.relayHint'), setupFailed)}
       {asksSecret ? secretRow : null}
     </>
   ) : path === 'another' ? (
     <>
       {pathRow('syncSettings.anotherHint')}
-      {joinRows}
-      {relayRow(t('syncSettings.relayJoinHint'))}
+      {joinRows(setupFailed)}
+      {relayRow(t('syncSettings.relayJoinHint'), setupFailed)}
     </>
   ) : (
     <Setting label="syncSettings.setup" description={t('syncSettings.setupHint')} stacked>
@@ -654,7 +667,9 @@ export function SyncSection() {
         {lockedRow}
         {joinedNote}
         {showsTransport ? <TransportRow snapshot={snapshot} /> : null}
-        {(snapshot.enrolled || held) && !onICloud ? relayRow(t('syncSettings.relayHint')) : null}
+        {(snapshot.enrolled || held) && !onICloud
+          ? relayRow(t('syncSettings.relayHint'), failed)
+          : null}
         {recoveryPanel}
         {setupRows}
         <SettingToggle

@@ -1,4 +1,4 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import type { BookNode } from '../../../core/books'
 import { CHOOSE_AI_ACCESS, inverseChanges, type AiAccessChange } from '../aiAccess'
 import { AiAccessDialog } from '../AiAccessDialog'
@@ -40,10 +40,15 @@ export function useAiAccess({
   counts: ReadonlyMap<string, number>
 }) {
   const [aiAccessPicker, setAiAccessPicker] = useState(false)
+  const pickerGeneration = useRef(0)
   const [aiAccessResult, setAiAccessResult] = useState<{
     changes: readonly AiAccessChange[]
     failed: number
   }>()
+  const openPicker = () => {
+    pickerGeneration.current += 1
+    setAiAccessPicker(true)
+  }
   // Allow AI Access on or off for several notebooks, each its own write: a
   // notebook that fails does not stop the rest, and the notice offers Undo.
   // Resolves with whether every change was written.
@@ -77,10 +82,13 @@ export function useAiAccess({
     return failed.length === 0
   })
   const applyAiAccess = useStable((changes: readonly AiAccessChange[]) => {
+    const generation = pickerGeneration.current
     setAiAccessPicker(false)
     void writeAiAccess(changes)
       .catch((e: unknown) => console.warn('W_AI_ACCESS_FAILED', errorCode(e)))
-      .finally(returnToSettings)
+      .finally(() => {
+        if (generation === pickerGeneration.current) returnToSettings()
+      })
   })
   const cancelAiAccess = () => {
     setAiAccessPicker(false)
@@ -105,7 +113,7 @@ export function useAiAccess({
   // Settings asks Rust for the picker, which tells the frontmost main window, or holds the ask
   // for a main window that is still opening: each takes it once it listens.
   const asked = useStable(() => {
-    if (editing) setAiAccessPicker(true)
+    if (editing) openPicker()
     else {
       setChangeNotice(LICENCE_REQUIRED)
       returnToSettings()
@@ -146,5 +154,5 @@ export function useAiAccess({
   const dialog = aiAccessPicker ? (
     <AiAccessDialog tree={tree} counts={counts} onApply={applyAiAccess} onCancel={cancelAiAccess} />
   ) : null
-  return { pick: () => setAiAccessPicker(true), allow: allowAiAccess, notice, dialog }
+  return { pick: openPicker, allow: allowAiAccess, notice, dialog }
 }

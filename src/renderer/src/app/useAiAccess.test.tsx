@@ -161,3 +161,28 @@ it.each([true, false])('returns Settings only after the AI permission is set to 
   expect(writes).toEqual([{ id: 'b1', on }])
   expect(rust.closed).toBe(1)
 })
+
+it('does not return to Settings from an Apply superseded by a new picker', async () => {
+  let finishWrite = () => {}
+  const write = new Promise<void>((resolve) => {
+    finishWrite = resolve
+  })
+  const { hook, writes } = await setUp(true, () => write)
+  await askFromSettings()
+  apply(hook.current.dialog, [{ id: 'b1', on: true }])
+  await settle()
+  expect(hook.current.dialog).toBeNull()
+  expect(writes).toEqual([])
+
+  await askFromSettings()
+  expect(hook.current.dialog).not.toBeNull()
+  finishWrite()
+  await settle()
+  expect(writes).toEqual([{ id: 'b1', on: true }])
+  expect(hook.current.dialog).not.toBeNull()
+  expect(rust.closed).toBe(0)
+
+  act(() => (hook.current.dialog as ReactElement<{ onCancel: () => void }>).props.onCancel())
+  expect(hook.current.dialog).toBeNull()
+  expect(rust.closed).toBe(1)
+})

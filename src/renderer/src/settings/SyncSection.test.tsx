@@ -19,6 +19,7 @@ interface Answers {
   devices: Record<string, unknown>[]
   useFails?: string | undefined
   setFails?: string | undefined
+  setResult?: Promise<unknown> | undefined
   leaveFails?: string | undefined
   rotatedKey?: string | null | undefined
   pendingKey?: string | undefined
@@ -48,7 +49,7 @@ vi.mock('../ipc', () => ({
         return answers.snapshot
       case 'sync_set':
         if (answers.setFails) throw new Error(answers.setFails)
-        return answers.snapshot
+        return answers.setResult ?? answers.snapshot
       case 'sync_icloud_leave':
         if ((args as { recoveryKey?: string }).recoveryKey !== 'THIS-VAULT')
           throw new Error('E_SYNC_RECOVERY_OTHER_VAULT')
@@ -138,6 +139,7 @@ afterEach(() => {
   answers.devices = DEVICES
   answers.useFails = undefined
   answers.setFails = undefined
+  answers.setResult = undefined
   answers.leaveFails = undefined
   answers.rotatedKey = undefined
   answers.pendingKey = undefined
@@ -238,6 +240,29 @@ describe('Settings > Sync on the Mac', () => {
     await settle()
     expect(button(el, 'Create Vault')).toBeDefined()
     expect(el.querySelector('[role=alert]')).toBeNull()
+  })
+
+  it('reports a sync toggle failure after changing the setup answer', async () => {
+    let failToggle = (_error: Error) => {}
+    answers.setResult = new Promise((_, reject) => {
+      failToggle = reject
+    })
+    const el = await show(unpairedRelay(), NO_CONTAINER)
+    await act(async () => button(el, t('syncSettings.setupAnother'))?.click())
+    await act(async () => el.querySelector<HTMLInputElement>('[role=switch]')?.click())
+    expect(calls.find((call) => call.cmd === 'sync_set')?.args).toEqual({
+      patch: { enabled: true },
+    })
+    await act(async () => button(el, t('syncSettings.setupChange'))?.click())
+    await act(async () => button(el, t('syncSettings.setupFirst'))?.click())
+    expect(button(el, t('syncSettings.createVault'))).toBeDefined()
+    expect(el.querySelector('[role=alert]')).toBeNull()
+
+    failToggle(new Error('E_SYNC_SETTINGS_WRITE_FAILED'))
+    await settle()
+    expect(el.querySelector('[role=alert]')?.textContent ?? '').toContain(
+      t('syncSettings.changeFailed'),
+    )
   })
 
   it('discards a rejected relay address when changing the setup answer', async () => {
