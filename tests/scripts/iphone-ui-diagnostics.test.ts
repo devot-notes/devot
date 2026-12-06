@@ -33,6 +33,23 @@ it('uses XCTest activity time, not when CI prints buffered output', () => {
   ])
 })
 
+it('queries simulator process events for a failed termination', () => {
+  const log = [
+    "Test Case '-[DevotUITests.EditorTests testALink]' started.",
+    '    t =     0.00s Start Test at 2026-12-01 03:47:23.764',
+    '<unknown>:0: error: Failed to terminate io.github.jma49.devot: Timed out attempting to terminate app.',
+    "Test Case '-[DevotUITests.EditorTests testALink]' failed (60.902 seconds).",
+  ].join('\n')
+  expect(diagnosticWindows(log, attemptStart, attemptEnd, true)).toEqual([
+    {
+      test: 'DevotUITests.EditorTests testALink',
+      start: '2026-12-01 03:47:18',
+      end: '2026-12-01 03:48:49',
+      launch: true,
+    },
+  ])
+})
+
 it('falls back to a bounded window for an untimed failure, but not for green runs', () => {
   expect(diagnosticWindows('', attemptStart, attemptEnd, false)).toEqual([])
   expect(diagnosticWindows('** TEST EXECUTE FAILED **', attemptStart, attemptEnd, true)).toEqual([

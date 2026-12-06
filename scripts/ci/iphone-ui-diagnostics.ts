@@ -13,7 +13,8 @@ interface Window {
 const STARTED = /^Test Case '-\[([^\]]+)\]' started/
 const ACTIVITY = /Start Test at (\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d\.\d+)/
 const FAILED = /^Test Case '-\[([^\]]+)\]' failed \((\d+(?:\.\d+)?) seconds\)/
-const LAUNCH = /Failed to launch|Timed out attempting to launch|does not have a process ID/
+const LAUNCH =
+  /Failed to launch|Failed to terminate|Timed out attempting to launch|does not have a process ID/
 const stamp = (time: number) => new Date(time).toISOString().slice(0, 19).replace('T', ' ')
 
 export function diagnosticWindows(
