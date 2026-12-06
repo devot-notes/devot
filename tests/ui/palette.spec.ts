@@ -604,6 +604,17 @@ test('the outline lists Setext headings and jumps to their text', async ({ page 
   await expect(body(page)).toContainText('XSubsection')
 })
 
+test('typing immediately after opening the palette does not edit the note', async ({ page }) => {
+  await createNote(page, 'Palette focus')
+  await body(page).click()
+  await page.keyboard.insertText('Original')
+  await page.keyboard.press('Meta+KeyK')
+  await page.keyboard.insertText('focus')
+  await expect(field(page)).toHaveValue('focus')
+  await page.keyboard.press('Escape')
+  await expect(body(page)).toHaveText('Original')
+})
+
 test('body matches appear under Matching Content with highlights and Shift+Enter opens split view', async ({
   page,
 }) => {

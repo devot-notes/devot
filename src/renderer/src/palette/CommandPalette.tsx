@@ -32,7 +32,6 @@ import {
   type PaletteState,
 } from './results'
 import { useModalDialog } from '../modalDialog'
-import { outlineEntries } from './outlineEntries'
 
 /**
  * What picking a result does; `label` names it in the key hints. `run` may
@@ -131,7 +130,19 @@ export function CommandPalette(props: {
   onClose: (picked?: () => void | Promise<unknown>) => void
 }) {
   const { actions, searchNotes, onClose } = props
-  const outline = useMemo(() => outlineEntries(props.outlineMarkdown), [props.outlineMarkdown])
+  const [outline, setOutline] = useState<PaletteEntry[]>([])
+  useEffect(() => {
+    if (!props.outlineMarkdown) return
+    let current = true
+    void import('./outlineEntries')
+      .then(({ outlineEntries }) => {
+        if (current) setOutline(outlineEntries(props.outlineMarkdown))
+      })
+      .catch(() => console.warn('W_PALETTE_OUTLINE_FAILED'))
+    return () => {
+      current = false
+    }
+  }, [props.outlineMarkdown])
   const entries = useMemo(() => ({ ...props.entries, outline }), [props.entries, outline])
   const input = useRef<HTMLInputElement>(null)
   const [state, setState] = useState<PaletteState>(() =>

@@ -1,9 +1,10 @@
-import { lazy, Suspense, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Activity } from '../Activity'
 import type { Core } from '../core-client'
 import { t } from '../i18n'
 import { GraphSheet } from '../graph/GraphSheet'
 import { ImageViewer, type ViewedImage } from '../ImageViewer'
+import { CommandPalette } from '../palette/CommandPalette'
 import type { PaletteBodySearch } from '../palette/bodySearch'
 import { commandEntries, sourceEntries } from '../palette/entries'
 import type { PaletteEntry } from '../palette/results'
@@ -11,9 +12,6 @@ import type { useAppCommands } from './useAppCommands'
 import type { usePalette, usePaletteLibrary } from './usePalette'
 
 const NO_LIBRARY = { book: [], tag: [], note: [], content: [] }
-const CommandPalette = lazy(() =>
-  import('../palette/CommandPalette').then((module) => ({ default: module.CommandPalette })),
-)
 
 /** The main window's sheets and dialogs that stack above the notices, in their order. */
 export function WindowSheets(props: {
@@ -57,26 +55,24 @@ export function WindowSheets(props: {
       {props.noteActions}
       {props.templatePicker}
       {palette.paletteOpen ? (
-        <Suspense fallback={null}>
-          <CommandPalette
-            entries={{
-              command: [
-                ...commandEntries(commands.commands, t),
-                ...props.pluginEntries(props.noteOpen),
-              ],
-              source: sourceEntries(t),
-              line: [],
-              content: [],
-              ...(props.paletteLibrary ?? NO_LIBRARY),
-            }}
-            outlineMarkdown={palette.paletteText}
-            actions={commands.actionsOfEntry}
-            searchNotes={props.paletteBodySearch}
-            initialScope={palette.paletteScope}
-            lineCount={commands.commands['edit.goToLine'] ? palette.paletteLines : 0}
-            onClose={palette.closePalette}
-          />
-        </Suspense>
+        <CommandPalette
+          entries={{
+            command: [
+              ...commandEntries(commands.commands, t),
+              ...props.pluginEntries(props.noteOpen),
+            ],
+            source: sourceEntries(t),
+            line: [],
+            content: [],
+            ...(props.paletteLibrary ?? NO_LIBRARY),
+          }}
+          outlineMarkdown={palette.paletteText}
+          actions={commands.actionsOfEntry}
+          searchNotes={props.paletteBodySearch}
+          initialScope={palette.paletteScope}
+          lineCount={commands.commands['edit.goToLine'] ? palette.paletteLines : 0}
+          onClose={palette.closePalette}
+        />
       ) : null}
       {props.history}
       {props.ai}
