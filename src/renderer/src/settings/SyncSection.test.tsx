@@ -18,6 +18,7 @@ interface Answers {
   icloud: ICloudStatus | Error
   devices: Record<string, unknown>[]
   useFails?: string | undefined
+  setFails?: string | undefined
   leaveFails?: string | undefined
   rotatedKey?: string | null | undefined
   pendingKey?: string | undefined
@@ -44,7 +45,9 @@ vi.mock('../ipc', () => ({
       case 'sync_get':
       case 'sync_icloud_join':
       case 'sync_icloud_upload_again':
+        return answers.snapshot
       case 'sync_set':
+        if (answers.setFails) throw new Error(answers.setFails)
         return answers.snapshot
       case 'sync_icloud_leave':
         if ((args as { recoveryKey?: string }).recoveryKey !== 'THIS-VAULT')
@@ -134,6 +137,7 @@ afterEach(() => {
   calls.length = 0
   answers.devices = DEVICES
   answers.useFails = undefined
+  answers.setFails = undefined
   answers.leaveFails = undefined
   answers.rotatedKey = undefined
   answers.pendingKey = undefined
@@ -235,6 +239,35 @@ describe('Settings > Sync on the Mac', () => {
     expect(button(el, 'Create Vault')).toBeDefined()
     expect(el.querySelector('[role=alert]')).toBeNull()
   })
+
+  it('discards a rejected relay address when changing the setup answer', async () => {
+    const saved = unpairedRelay()
+    const rejected = 'http://replacement.example.test'
+    answers.setFails = 'E_SYNC_RELAY_URL_INVALID'
+    const el = await show(saved, NO_CONTAINER)
+    await act(async () => button(el, 'I’m Adding Another Device')?.click())
+    const relay = () => el.querySelector<HTMLInputElement>('input[type=url]')
+    const input = relay()
+    if (!input) throw new Error('no relay field')
+    expect(input.value).toBe(saved.relayUrl)
+    type(input, rejected)
+    await act(async () =>
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
+    )
+    expect(calls.find((call) => call.cmd === 'sync_set')?.args).toEqual({
+      patch: { relayUrl: rejected },
+    })
+    expect(el.querySelector('[role=alert]')?.textContent).toContain(
+      'The relay address could not be saved.',
+    )
+    expect(input.value).toBe(rejected)
+
+    await act(async () => button(el, 'Change Answer')?.click())
+    await act(async () => button(el, 'This Is My First Device')?.click())
+    expect(el.querySelector('[role=alert]')).toBeNull()
+    expect(relay()?.value).toBe(saved.relayUrl)
+  })
+
   it('asks iCloud or a relay first, and keeps the relay under the advanced choice', async () => {
     const el = await show(snapshot({ enabled: false, vault: false, transport: 'relay' }), ICLOUD)
     expect(button(el, 'Sync Through iCloud')?.disabled).toBe(false)

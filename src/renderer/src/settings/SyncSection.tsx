@@ -211,6 +211,7 @@ export function SyncSection() {
   const changeSetup = (next: Extract<SetupChange, { kind: 'path' | 'relay' }>) => {
     setupVersion.current += 1
     setError(undefined)
+    setUrl(undefined)
     change(next)
   }
   const setPath = (next: SetupPath | undefined) => changeSetup({ kind: 'path', path: next })
