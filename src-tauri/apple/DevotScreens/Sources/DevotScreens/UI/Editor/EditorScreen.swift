@@ -97,9 +97,7 @@ final class EditorScreen: WebHolderScreen {
         primaryAction: UIAction { [weak self] _ in self?.startFind() })
     private(set) lazy var captureItem = UIBarButtonItem(
         image: UIImage(systemName: "plus.circle"),
-        menu: UIMenu(children: [
-            UIDeferredMenuElement.uncached { [weak self] provide in provide(self?.captureMenu() ?? []) }
-        ]))
+        primaryAction: UIAction { [weak self] _ in self?.showCaptureMenu() })
     private(set) lazy var aiItem = UIBarButtonItem(
         image: UIImage(systemName: "sparkles"),
         primaryAction: UIAction { [weak self] _ in self?.suggest() })
@@ -564,21 +562,27 @@ final class EditorScreen: WebHolderScreen {
 
     // MARK: Scan and transcribe
 
+    /// An action sheet avoids the toolbar's context menu raising the software keyboard.
+    private func showCaptureMenu() {
+        guard presentedViewController == nil, let menu = captureMenu() else { return }
+        menu.popoverPresentationController?.barButtonItem = captureItem
+        present(menu, animated: true)
+    }
+
     /// Scan Document where the device has a camera that can, and Transcribe Speech; each goes through the gate.
-    func captureMenu() -> [UIMenuElement] {
-        guard noteId != nil else { return [] }
-        var items: [UIMenuElement] = []
+    func captureMenu() -> UIAlertController? {
+        guard noteId != nil else { return nil }
+        let menu = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
         if DocumentScanner.isSupported {
-            items.append(
-                UIAction(title: L10n.phoneCaptureScan(), image: UIImage(systemName: "doc.viewfinder")) { [weak self] _ in
-                    self?.askCapture(.scan)
-                })
-        }
-        items.append(
-            UIAction(title: L10n.phoneCaptureTranscribe(), image: UIImage(systemName: "waveform")) { [weak self] _ in
-                self?.askCapture(.transcribe)
+            menu.addAction(UIAlertAction(title: L10n.phoneCaptureScan(), style: .default) { [weak self] _ in
+                self?.askCapture(.scan)
             })
-        return items
+        }
+        menu.addAction(UIAlertAction(title: L10n.phoneCaptureTranscribe(), style: .default) { [weak self] _ in
+            self?.askCapture(.transcribe)
+        })
+        menu.addAction(UIAlertAction(title: L10n.dialogCancel(), style: .cancel))
+        return menu
     }
 
     func askCapture(_ kind: CaptureKind) {

@@ -447,13 +447,14 @@ final class EditorScreenTests: XCTestCase {
         XCTAssertTrue(page.writes.isEmpty, "a menu writes nothing until an item is chosen")
     }
 
-    func testTheCaptureMenuAsksTheGateBeforeAScanOrATranscriptionStarts() {
+    func testTheCaptureMenuAsksTheGateBeforeAScanOrATranscriptionStarts() throws {
         let screen = editor(first)
         push(screen)
-        let actions = screen.captureMenu().compactMap { $0 as? UIAction }
+        let menu = try XCTUnwrap(screen.captureMenu())
+        XCTAssertEqual(menu.preferredStyle, .actionSheet)
         let expected = DocumentScanner.isSupported
             ? [L10n.phoneCaptureScan(), L10n.phoneCaptureTranscribe()] : [L10n.phoneCaptureTranscribe()]
-        XCTAssertEqual(actions.map(\.title), expected, "Scan Document only where the camera can scan")
+        XCTAssertEqual(menu.actions.filter { $0.style != .cancel }.map(\.title), expected, "Scan Document only where the camera can scan")
         XCTAssertTrue(page.writes.isEmpty, "a menu starts nothing until an item is chosen")
         screen.askCapture(.transcribe)
         XCTAssertEqual(page.writes, [.capture(noteId: first, kind: .transcribe)])
@@ -483,7 +484,7 @@ final class EditorScreenTests: XCTestCase {
 
     func testANewNotesScreenOffersNoCaptureBeforeItsNoteIsMade() {
         let screen = EditorScreen(newNoteIn: nil, tab: .notes, host: host, actions: page.actions)
-        XCTAssertTrue(screen.captureMenu().isEmpty)
+        XCTAssertNil(screen.captureMenu())
     }
 
     func testAScanGoesToTheNoteOnePageAMessageInOrderWithNumberedNames() throws {
