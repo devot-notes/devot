@@ -13,14 +13,14 @@
 [![devot.online](https://img.shields.io/badge/site-devot.online-black)](https://devot.online)
 [![CI](https://github.com/devot-notes/devot/actions/workflows/ci.yml/badge.svg)](https://github.com/devot-notes/devot/actions/workflows/ci.yml)
 
-[Website](https://devot.online) · [Docs](https://devot.online/docs) · [Download](#download) · [Why Devot](#why-devot) · [Features](#features) · [AI & MCP](#claude-and-other-mcp-clients) · [Limitations](#limitations-and-boundaries) · [Contributing](#contributing)
+[Website](https://devot.online) · [Docs](https://devot.online/docs) · [Download](#download) · [Why Devot](#why-devot) · [Performance](#performance) · [Features](#features) · [AI & MCP](#claude-and-other-mcp-clients) · [Limitations](#limitations-and-boundaries) · [Contributing](#contributing)
 
 </div>
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.webp">
-    <img src="docs/images/hero.webp" alt="Devot in motion: a note opens, a task is typed in the split editor and preview, its status is set to Completed, and a search narrows the notes.">
+    <img src="docs/images/hero.webp" alt="Devot in motion: editing a checklist live in Write Mode, switching to Split view with math, TypeScript code and a Mermaid diagram, and searching notes for MCP workflows.">
   </picture>
 </p>
 
@@ -38,6 +38,17 @@ The product site is [devot.online](https://devot.online), with guides at [devot.
 - **Built for AI agents and developer workflows:** Connect Claude Code, Codex, Claude Desktop, Antigravity CLI (`agy`) or any stdio MCP client directly to Devot's built-in Mac bridge, scoped strictly to notebooks where you enable **Allow AI Access**. Keep a two-way Markdown mirror folder for Git, `grep` and external editors, or script notes with the `devot` CLI.
 - **Fast native feel across Apple devices:** One universal signed app for macOS 15 or later (Apple Silicon or Intel), plus an iPhone and iPad app (iOS 26 or later) in public beta on TestFlight.
 - **Source-available and sold once:** Try every feature free for 30 days, unlock permanently on up to three devices with a one-time licence ([pricing](https://devot.online/#pricing)), or fork and build from source for free under [FSL-1.1-MIT](LICENSE) (each release converts to MIT after two years).
+
+## Performance
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/benchmarks-dark.png">
+    <img src="docs/images/benchmarks.png" alt="Devot performance baseline on Apple M1 Pro: 10 ms median keystroke to editor paint, 18 ms to open a 20 KB note, 325 ms window ready with 10,000 notes, 579 ms warm launch and 163 MB idle memory footprint.">
+  </picture>
+</p>
+
+Measured medians on an Apple M1 Pro (16 GB, macOS 27.2, WebKit 27.2). The renderer baseline was taken under load average 8.4 (so absolute times are on the high side), and Mac app warm launches are 5 runs of `v0.9.3-beta1`. See [`docs/benchmarks/README.md`](docs/benchmarks/README.md) for the full methodology, raw JSON results and `pnpm bench` harness.
 
 ## Download
 
