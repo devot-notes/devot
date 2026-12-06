@@ -140,6 +140,19 @@ describe('taskProgress', () => {
     expect(taskProgress('>     - [x] literal\n\n> - [ ] real')).toEqual({ done: 0, total: 1 })
   })
 
+  it('counts footnote continuation tasks, but not code indented within the footnote', () => {
+    expect(taskProgress('Note[^1]\n[^1]:\n    - [ ] task')).toEqual({ done: 0, total: 1 })
+    expect(
+      taskProgress('Note[^1]\n\n[^1]: Details\n    - [x] task\n\n    - [ ] after a blank line'),
+    ).toEqual({ done: 1, total: 2 })
+    expect(
+      taskProgress('Note[^1]\n\n[^1]: Details\n\n        - [x] literal\n\n    - [ ] task'),
+    ).toEqual({ done: 0, total: 1 })
+    expect(
+      taskProgress('Note[^1]\n\n[^1]:\n    ~~~\n    - [x] literal\n    ~~~\n    - [ ] task'),
+    ).toEqual({ done: 0, total: 1 })
+  })
+
   it('reads code fences as the preview does', () => {
     // A backtick in a backtick fence's info string makes it text.
     expect(taskProgress('``` a`b\n- [ ] t')).toEqual({ done: 0, total: 1 })

@@ -89,11 +89,49 @@ export function hasIndentedTask(text: string): boolean {
   return false
 }
 
+const FOOTNOTE_LABEL = /\[\^(?:\\[[\]\\]|[^\r\n\t [\]\\]|\\(?![[\]\\])){1,999}\]:[ \t]*/y
+const taskParser = markdownParser.configure({
+  defineNodes: [
+    {
+      name: 'FootnoteDefinition',
+      composite(_cx, line) {
+        if (line.next < 0) return true
+        const base = line.baseIndent + 4
+        if (line.indent < base) return false
+        line.moveBaseColumn(base)
+        return true
+      },
+    },
+  ],
+  parseBlock: [
+    {
+      name: 'FootnoteDefinition',
+      before: 'LinkReference',
+      endLeaf(_cx, line) {
+        FOOTNOTE_LABEL.lastIndex = line.pos
+        return line.next === 91 && FOOTNOTE_LABEL.test(line.text)
+      },
+      parse(cx, line) {
+        if (line.next !== 91 || line.indent >= line.baseIndent + 4) return false
+        FOOTNOTE_LABEL.lastIndex = line.pos
+        if (!FOOTNOTE_LABEL.test(line.text)) return false
+        cx.startComposite('FootnoteDefinition', line.pos)
+        line.moveBase(FOOTNOTE_LABEL.lastIndex)
+        return null
+      },
+    },
+  ],
+})
+
 function indentedCode(text: string): { from: number; to: number }[] {
   const ranges: { from: number; to: number }[] = []
-  markdownParser.parse(text.replace(/\r(?!\n)/g, '\n')).iterate({
+  taskParser.parse(text.replace(/\r(?!\n)/g, '\n')).iterate({
     enter(node) {
-      if (node.name !== 'CodeBlock') return
+      if (node.name === 'FencedCode') {
+        let parent = node.node.parent
+        while (parent && parent.name !== 'FootnoteDefinition') parent = parent.parent
+        if (!parent) return false
+      } else if (node.name !== 'CodeBlock') return
       ranges.push({ from: node.from, to: node.to })
       return false
     },
