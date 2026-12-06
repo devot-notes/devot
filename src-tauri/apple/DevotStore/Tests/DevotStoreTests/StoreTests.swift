@@ -94,18 +94,36 @@ final class StoreTests: XCTestCase {
         let (updates, continuation) = AsyncStream<Reply>.makeStream()
         let listening = Store.listen { continuation.yield($0) }
         defer { listening.cancel() }
-        let bought = try await purchased(Store.pro)
-        let held = await Store.entitlements()
+        let bought = try await refundPhase("purchase") { try await purchased(Store.pro) }
+        let held = await refundPhase("read entitlements before refund") { await Store.entitlements() }
         XCTAssertEqual(held.transactions?.map(\.transactionId), [bought.transactionId])
         XCTAssertEqual(held.unverified, [])
 
-        try session.refundTransaction(identifier: storeTransaction(Store.pro).identifier)
-        let refunded = try await next(updates, continuation) { $0.transaction?.revocationDate != nil }
+        let transaction = try await refundPhase("look up transaction") { try storeTransaction(Store.pro) }
+        try await refundPhase("refund transaction") { try session.refundTransaction(identifier: transaction.identifier) }
+        let refunded = try await refundPhase("wait for refund update") {
+            try await next(updates, continuation) { $0.transaction?.revocationDate != nil }
+        }
         XCTAssertEqual(refunded.status, "transaction")
         XCTAssertEqual(refunded.transaction?.transactionId, bought.transactionId)
         XCTAssertNotNil(refunded.transaction?.revocationReason)
-        let after = await Store.entitlements()
+        let after = await refundPhase("read entitlements after refund") { await Store.entitlements() }
         XCTAssertEqual(after.transactions?.map(\.productId), [])
+    }
+
+    private func refundPhase<T>(_ phase: String, _ action: () async throws -> T) async rethrows -> T {
+        let started = DispatchTime.now().uptimeNanoseconds
+        refundTiming(phase, "start")
+        defer {
+            let elapsed = (DispatchTime.now().uptimeNanoseconds - started) / 1_000_000
+            refundTiming(phase, "end (\(elapsed) ms)")
+        }
+        return try await action()
+    }
+
+    private func refundTiming(_ phase: String, _ event: String) {
+        let time = milliseconds(Date())
+        FileHandle.standardError.write(Data("StoreKit refund timing: \(time) \(phase) \(event)\n".utf8))
     }
 
     // An approval may not reach a second Transaction.updates iterator, so this waits for the
@@ -143,7 +161,7 @@ final class StoreTests: XCTestCase {
         let reply = await Store.restore()
         XCTAssertEqual(reply.status, "synced", reply.code ?? "")
         // The entitlements can be empty for a moment after the sync.
-        let held = try await entitlement(Store.pro)
+        let held = try await entitlement(Store.pro, afterSync: reply)
         XCTAssertEqual(held.transactionId, bought.transactionId)
     }
 
@@ -264,10 +282,21 @@ final class StoreTests: XCTestCase {
 
     // A purchase made with session.buyProduct reaches the entitlements after the call returns.
     private func entitlement(
-        _ productID: String, where match: (TransactionReply) -> Bool = { _ in true }
+        _ productID: String, afterSync sync: Reply? = nil,
+        where match: (TransactionReply) -> Bool = { _ in true }
     ) async throws -> TransactionReply {
+        var lastResults: [String] = []
         for _ in 0..<300 {
-            let held = await Store.entitlements().transactions?.first {
+            lastResults.removeAll()
+            let reply = await Store.entitlements { result in
+                switch result {
+                case .verified(let transaction):
+                    lastResults.append("\(transaction.productID) id=\(transaction.id) verified")
+                case .unverified(let transaction, let error):
+                    lastResults.append("\(transaction.productID) id=\(transaction.id) unverified \(unverifiedCode(error))")
+                }
+            }
+            let held = reply.transactions?.first {
                 $0.productId == productID && match($0)
             }
             if let held {
@@ -275,7 +304,8 @@ final class StoreTests: XCTestCase {
             }
             try await Task.sleep(nanoseconds: 100_000_000)
         }
-        XCTFail("no entitlement to \(productID) within 30 s")
+        let context = sync.map { "; sync status=\($0.status) code=\($0.code ?? "none")" } ?? ""
+        XCTFail("no entitlement to \(productID) within 30 s\(context); last currentEntitlements: \(lastResults)")
         throw CancellationError()
     }
 

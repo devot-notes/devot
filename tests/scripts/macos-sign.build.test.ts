@@ -284,8 +284,17 @@ describe.skipIf(process.platform !== 'darwin')('signing on a Mac', () => {
       const run = sign(certificate, app, ['--skip-notarization', '--entitlements', ENTITLEMENTS], {
         APPLE_PROVISIONING_PROFILE: readFileSync(profile).toString('base64'),
       })
-      expect(run.output).toContain('Signed: Devot.dmg, Devot.app.tar.gz')
-      expect(run.status).toBe(0)
+      try {
+        expect(run.output).toContain('Signed: Devot.dmg, Devot.app.tar.gz')
+        expect(run.status).toBe(0)
+      } catch (error) {
+        throw new Error(
+          `macos-sign.sh exit status ${run.status}\n${run.output}\n${String(error)}`,
+          {
+            cause: error,
+          },
+        )
+      }
       expect(readdirSync(run.scratch)).toEqual([])
 
       const unpacked = tempDir('devot-sign-unpacked-')
