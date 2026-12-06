@@ -129,6 +129,18 @@ describe('HTML pages', () => {
     )
   })
 
+  it('preserves a heading slug that starts with the id prefix', async () => {
+    const tree = await renderPreview(
+      '[Jump](#user-content-guide) [指南](#user-content-指南)\n\n## User Content Guide\n\n## User Content 指南',
+      { labels, loadedEmbeds: [] },
+    )
+    const { html } = pageBody(tree, { nonce: NONCE })
+    expect(html).toContain('<a href="#user-content-user-content-guide">Jump</a>')
+    expect(html).toContain('<h2 id="user-content-user-content-guide">User Content Guide</h2>')
+    expect(html).toContain('<a href="#user-content-user-content-%E6%8C%87%E5%8D%97">指南</a>')
+    expect(html).toContain('<h2 id="user-content-user-content-指南">User Content 指南</h2>')
+  })
+
   it('sizes an attachment image like the preview: one placeholder, a size class', async () => {
     const md = `![a](devot://file/${ID1}#half) ![b](devot://file/${ID1}) ![c](devot://file/${ID2}#small)\n`
     const tree = await renderPreview(md, { labels, loadedEmbeds: [] })

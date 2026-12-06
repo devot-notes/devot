@@ -1,5 +1,6 @@
 // New Note from Selection: selected text moves into a note of its own, titled after its first line (see NoteService.extract).
 
+import { parser as markdownParser } from '@lezer/markdown'
 import { clipTitle } from './noteLimits'
 import { readFence, type Fence } from './fences'
 import { htmlHeadline, htmlText, isHtmlDocument } from './htmlDocument'
@@ -79,6 +80,26 @@ export function listExcerpt(markdown: string, title: string): string {
 // U+2028 and U+2029, which do not end a line here, and the CR of a CRLF, so a match there is passed over.
 const TASK_LINES =
   /^(?:((?: {0,3}>[ \t]?)* {0,3}(?:`{3,}|~{3,})[^\n\r]*)|[ \t]*(?:>[ \t]?)*[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[([ xX])\](?=[ \t\r\n]|(?![\s\S])))/gm
+const INDENTED_TASK = /^([ \t>]+)(?:[-*+]|\d{1,9}[.)])[ \t]+\[[ xX]\]/gm
+
+export function hasIndentedTask(text: string): boolean {
+  for (const match of text.matchAll(INDENTED_TASK)) {
+    if (/ {4}|\t/.test(match[1] ?? '')) return true
+  }
+  return false
+}
+
+function indentedCode(text: string): { from: number; to: number }[] {
+  const ranges: { from: number; to: number }[] = []
+  markdownParser.parse(text.replace(/\r(?!\n)/g, '\n')).iterate({
+    enter(node) {
+      if (node.name !== 'CodeBlock') return
+      ranges.push({ from: node.from, to: node.to })
+      return false
+    },
+  })
+  return ranges
+}
 // Every line, read while a quoted code block is open: any line can end its quote.
 const EVERY_LINE = /^[^\n\r]*/gm
 const FRONT_MATTER_OPEN = /^---[ \t]*(?:\r\n?|\n|(?![\s\S]))/
@@ -106,6 +127,8 @@ export function tasksIn(text: string, fence?: Fence): TaskProgress & { fence: Fe
   let done = 0
   let total = 0
   const lines = new RegExp(TASK_LINES)
+  const code = hasIndentedTask(text) ? indentedCode(text) : []
+  let range = 0
   const quotedCode = new RegExp(EVERY_LINE)
   let scan = fence?.depth ? quotedCode : lines
   for (let found = scan.exec(text); found; found = scan.exec(text)) {
@@ -135,6 +158,11 @@ export function tasksIn(text: string, fence?: Fence): TaskProgress & { fence: Fe
         scan = quotedCode
       }
       continue
+    }
+    if (range < code.length) {
+      const marker = found.index + found[0].lastIndexOf('[')
+      while (code[range] && code[range]!.to <= marker) range += 1
+      if (code[range] && code[range]!.from <= marker) continue
     }
     total += 1
     if (found[2] !== ' ') done += 1

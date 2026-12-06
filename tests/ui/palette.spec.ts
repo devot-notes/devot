@@ -591,6 +591,19 @@ test('the outline source lists headings and tasks; Return moves the caret there'
   await expect(body(page)).toBeFocused()
 })
 
+test('the outline lists Setext headings and jumps to their text', async ({ page }) => {
+  await createNote(page, 'Setext outline')
+  await body(page).click()
+  await page.keyboard.insertText('Section\n===\n\nSubsection\n---\n\nAfter')
+  await page.keyboard.press('Meta+KeyK')
+  await field(page).fill('# ')
+  await expect(options(page)).toHaveText(['Section', 'Subsection'])
+  await options(page).nth(1).click()
+  await expect(body(page)).toBeFocused()
+  await page.keyboard.insertText('X')
+  await expect(body(page)).toContainText('XSubsection')
+})
+
 test('body matches appear under Matching Content with highlights and Shift+Enter opens split view', async ({
   page,
 }) => {

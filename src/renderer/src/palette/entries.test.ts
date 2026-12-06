@@ -154,6 +154,41 @@ describe('outlineEntries', () => {
     ])
   })
 
+  it('lists Setext headings at their first text line, but not underlines outside paragraphs', () => {
+    const markdown = [
+      '---',
+      'not a heading',
+      '===',
+      '---',
+      'First heading',
+      '  ===',
+      '',
+      'First line',
+      'second line',
+      '   ---',
+      '',
+      'Unattached',
+      '',
+      '---',
+      '===',
+      '',
+      '~~~',
+      'Fenced',
+      '===',
+      '~~~',
+      '',
+      '    Indented',
+      '    ---',
+      '',
+      '# Final',
+    ].join('\n')
+    expect(outlineEntries(markdown).map((e) => [e.label, e.line, e.level])).toEqual([
+      ['First heading', 5, 1],
+      ['First line second line', 8, 2],
+      ['Final', 25, 1],
+    ])
+  })
+
   it('is empty for a note without headings or tasks', () => {
     expect(outlineEntries('just text\n\nmore')).toEqual([])
   })

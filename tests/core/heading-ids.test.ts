@@ -118,4 +118,10 @@ describe('fragmentId', () => {
     expect(fragmentId('the-end')).toBe('user-content-the-end')
     expect(fragmentId('user-content-fn-1')).toBe('user-content-fn-1')
   })
+
+  it('distinguishes a literal heading slug from an already prefixed id', () => {
+    const matches = (id: string) => id === 'user-content-user-content-guide'
+    expect(fragmentId('user-content-guide', matches)).toBe('user-content-user-content-guide')
+    expect(fragmentId('user-content-fn-1', matches)).toBe('user-content-fn-1')
+  })
 })

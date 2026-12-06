@@ -8,6 +8,8 @@ const TASKS = [
   '- [ ] open',
   '- [x] done',
   '  * [X] nested',
+  '    - [x] code or nested',
+  '\t- [ ] code or nested',
   '> - [ ] quoted',
   '```',
   '~~~~',

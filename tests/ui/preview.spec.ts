@@ -224,6 +224,20 @@ test('a link to a heading scrolls the preview to it', async ({ page }) => {
   await expect(heading).toBeInViewport()
 })
 
+test('a heading link can start with the preview id prefix', async ({ page }) => {
+  const filler = Array.from({ length: 60 }, (_, i) => `Line ${i}\n`).join('\n')
+  await newNote(
+    page,
+    'Prefixed anchor',
+    `[Jump](#user-content-guide)\n\n${filler}\n## User Content Guide`,
+  )
+  await mode(page, 'Preview').click()
+  const heading = preview(page).getByRole('heading', { name: 'User Content Guide' })
+  await expect(heading).not.toBeInViewport()
+  await preview(page).getByRole('link', { name: 'Jump' }).click()
+  await expect(heading).toBeInViewport()
+})
+
 test('embeds from unknown origins load only on click, sandboxed', async ({ page }) => {
   await newNote(page, 'Embed', '<iframe src="https://example.com/widget"></iframe>')
   await mode(page, 'Split').click()

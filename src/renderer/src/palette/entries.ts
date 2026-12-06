@@ -1,3 +1,4 @@
+import { parser as markdownParser } from '@lezer/markdown'
 import type { TagColorValue } from '../../../core/storage'
 import type { NoteSummary } from '../../../core'
 import type { BookNode } from '../../../core/books'
@@ -112,6 +113,36 @@ function headingText(raw: string): string {
 }
 const TASK = /^([ \t]*)(?:[-*+]|\d+[.)])[ \t]+\[([ xX])\][ \t]+(.*\S)\s*$/
 const FENCE = /^ {0,3}(`{3,}|~{3,})/
+const SETEXT_UNDERLINE = /(?:^|\n)[ \t>]*(?:=+|-+)[ \t]*(?:\r?\n|$)/
+
+function setextHeadings(markdown: string, start: number) {
+  const body = markdown.slice(start)
+  const headings = new Map<number, { level: number; text: string }>()
+  if (!SETEXT_UNDERLINE.test(body)) return headings
+  let line = 0
+  let nextBreak = body.indexOf('\n')
+  markdownParser.parse(body).iterate({
+    enter(node) {
+      if (node.name !== 'SetextHeading1' && node.name !== 'SetextHeading2') return
+      const mark = node.node.getChild('HeaderMark')
+      if (!mark) return
+      while (nextBreak !== -1 && nextBreak < node.from) {
+        line += 1
+        nextBreak = body.indexOf('\n', nextBreak + 1)
+      }
+      let from = node.from
+      let text = ''
+      for (const quote of node.node.getChildren('QuoteMark')) {
+        text += body.slice(from, quote.from)
+        from = quote.to
+      }
+      text += body.slice(from, mark.from)
+      text = text.trim().replace(/[ \t]*\r?\n[ \t]*/g, ' ')
+      headings.set(line, { level: node.name === 'SetextHeading1' ? 1 : 2, text })
+    },
+  })
+  return headings
+}
 
 /**
  * The outline of a note's Markdown: its headings and task items in document
@@ -127,21 +158,24 @@ export function outlineEntries(markdown: string): PaletteEntry[] {
     const end = lines.findIndex((line, i) => i > 0 && /^(---|\.\.\.)\s*$/.test(line))
     if (end > 0) at = end + 1
   }
+  const first = at
+  const setext = setextHeadings(markdown, at === 0 ? 0 : lines.slice(0, at).join('\n').length + 1)
   let fence: string | null = null
   let level = 0
   for (; at < lines.length; at += 1) {
     const line = lines[at] ?? ''
+    const underlined = setext.get(at - first)
     const mark = FENCE.exec(line)?.[1]
-    if (mark !== undefined) {
+    if (mark !== undefined && !underlined) {
       if (fence === null) fence = mark
       else if (mark[0] === fence[0] && mark.length >= fence.length) fence = null
       continue
     }
-    if (fence !== null) continue
-    const heading = HEADING.exec(line)
-    if (heading) {
-      level = (heading[1] ?? '#').length
-      const text = headingText(heading[2] ?? '')
+    if (fence !== null && !underlined) continue
+    const heading = underlined ? null : HEADING.exec(line)
+    if (underlined || heading) {
+      level = underlined?.level ?? (heading?.[1] ?? '#').length
+      const text = underlined?.text ?? headingText(heading?.[2] ?? '')
       if (text === '') continue
       out.push({
         kind: 'outline',

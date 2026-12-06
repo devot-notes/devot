@@ -11,8 +11,10 @@ const DROPPED = /[^\p{L}\p{M}\p{N}\p{Pc}\- ]/gu
 export const ID_PREFIX = 'user-content-'
 
 /** The element id a `#fragment` link in a note means. */
-export const fragmentId = (fragment: string) =>
-  fragment.startsWith(ID_PREFIX) ? fragment : ID_PREFIX + fragment
+export function fragmentId(fragment: string, hasId?: (id: string) => boolean): string {
+  const prefixed = ID_PREFIX + fragment
+  return !fragment.startsWith(ID_PREFIX) || hasId?.(prefixed) ? prefixed : fragment
+}
 
 export function slug(text: string): string {
   return text.toLowerCase().replace(DROPPED, '').replace(/ /g, '-')

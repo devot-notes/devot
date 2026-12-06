@@ -128,6 +128,18 @@ describe('taskProgress', () => {
     expect(taskProgress(body)).toEqual({ done: 0, total: 0 })
   })
 
+  it('excludes space- and tab-indented code but keeps equally indented list items', () => {
+    expect(taskProgress('    - [x] literal\n\t- [x] also literal\n\n- [ ] real')).toEqual({
+      done: 0,
+      total: 1,
+    })
+    expect(taskProgress('- [ ] parent\n    - [x] nested\n\t- [x] nested too')).toEqual({
+      done: 2,
+      total: 3,
+    })
+    expect(taskProgress('>     - [x] literal\n\n> - [ ] real')).toEqual({ done: 0, total: 1 })
+  })
+
   it('reads code fences as the preview does', () => {
     // A backtick in a backtick fence's info string makes it text.
     expect(taskProgress('``` a`b\n- [ ] t')).toEqual({ done: 0, total: 1 })
