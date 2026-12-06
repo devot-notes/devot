@@ -24,22 +24,26 @@ function kept<
   return formatter
 }
 
-/**
- * The local time zone's offsets in winter and summer: a date formatter keeps the zone it was built
- * in, so one built before the Mac moved to another zone is not used after.
- */
-function zone(): string {
-  const year = new Date().getFullYear()
-  return `${new Date(year, 0, 1).getTimezoneOffset()}/${new Date(year, 6, 1).getTimezoneOffset()}`
+// These formats show only local calendar and clock fields, not a zone name.
+// Putting those fields in UTC lets the cached formatters survive a zone change.
+function localFieldsInUtc(date: Date): Date {
+  const utc = new Date(0)
+  utc.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate())
+  utc.setUTCHours(date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds())
+  return utc
 }
 
 export function noteDate(updatedAt: number, now: number, locale: string): string {
   const date = new Date(updatedAt)
   const today = sameDay(date, new Date(now))
   return kept(
-    `date|${today ? 'time' : 'day'}|${locale}|${zone()}`,
-    () => new Intl.DateTimeFormat(locale, today ? { timeStyle: 'short' } : { dateStyle: 'medium' }),
-  ).format(date)
+    `date|${today ? 'time' : 'day'}|${locale}`,
+    () =>
+      new Intl.DateTimeFormat(
+        locale,
+        today ? { timeStyle: 'short', timeZone: 'UTC' } : { dateStyle: 'medium', timeZone: 'UTC' },
+      ),
+  ).format(localFieldsInUtc(date))
 }
 
 export function relativeTime(updatedAt: number, now: number, locale: string): string {
@@ -70,20 +74,26 @@ export function rowDate(
 
 export function fullDate(updatedAt: number, locale: string): string {
   return kept(
-    `date|full|${locale}|${zone()}`,
+    `date|full|${locale}`,
     () =>
       new Intl.DateTimeFormat(locale, {
         dateStyle: 'medium',
         timeStyle: 'short',
+        timeZone: 'UTC',
       }),
-  ).format(new Date(updatedAt))
+  ).format(localFieldsInUtc(new Date(updatedAt)))
 }
 
 export function exactDate(at: number, locale: string): string {
   return kept(
-    `date|exact|${locale}|${zone()}`,
-    () => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'medium' }),
-  ).format(new Date(at))
+    `date|exact|${locale}`,
+    () =>
+      new Intl.DateTimeFormat(locale, {
+        dateStyle: 'medium',
+        timeStyle: 'medium',
+        timeZone: 'UTC',
+      }),
+  ).format(localFieldsInUtc(new Date(at)))
 }
 
 export function countOf(count: number, locale: string, one: MessageKey, other: MessageKey): string {
@@ -167,15 +177,18 @@ export function dayDate(day: number, locale: string): string {
 
 /** When a sync pause ends: the time today, or with the weekday when that is another day here. */
 export function untilTime(at: number, now: number, locale: string): string {
-  const today = sameDay(new Date(at), new Date(now))
+  const date = new Date(at)
+  const today = sameDay(date, new Date(now))
   return kept(
     `until|${today ? 'time' : 'weekday'}|${locale}`,
     () =>
       new Intl.DateTimeFormat(
         locale,
-        today ? { timeStyle: 'short' } : { weekday: 'long', hour: 'numeric', minute: '2-digit' },
+        today
+          ? { timeStyle: 'short', timeZone: 'UTC' }
+          : { weekday: 'long', hour: 'numeric', minute: '2-digit', timeZone: 'UTC' },
       ),
-  ).format(at)
+  ).format(localFieldsInUtc(date))
 }
 
 /** A sync upload's progress: `sent` and `total` as numbers of the locale. */

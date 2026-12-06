@@ -1,5 +1,5 @@
 import { DAY_MS, HOUR_MS } from '../../core/time'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   bookDeleteDetail,
   dayDate,
@@ -12,6 +12,7 @@ import {
   relativeTime,
   rowDate,
   taskCount,
+  untilTime,
 } from './format'
 
 function countDateFormats(): { count: number } {
@@ -87,6 +88,30 @@ describe('noteDate', () => {
     expect(made.count).toBeLessThanOrEqual(2)
     // Another locale gets its own.
     expect(noteDate(new Date(2026, 9, 9).getTime(), now, 'de')).toBe('09.10.2026')
+  })
+
+  it('follows a live switch between zones with the same winter and summer offsets', () => {
+    const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process!
+      .env
+    const was = env['TZ']
+    restore.push(() => {
+      if (was === undefined) delete env['TZ']
+      else env['TZ'] = was
+      vi.useRealTimers()
+    })
+    const at = Date.UTC(2026, 2, 1, 12, 0, 9)
+    vi.setSystemTime(at)
+    env['TZ'] = 'Africa/Algiers'
+    expect(noteDate(at, at, 'en-GB')).toBe('13:00')
+    expect(fullDate(at, 'en-GB')).toBe('1 Mar 2026, 13:00')
+    expect(exactDate(at, 'en-GB')).toBe('1 Mar 2026, 13:00:09')
+    expect(untilTime(at, at, 'en-GB')).toBe('13:00')
+
+    env['TZ'] = 'Africa/Casablanca'
+    expect(noteDate(at, at, 'en-GB')).toBe('12:00')
+    expect(fullDate(at, 'en-GB')).toBe('1 Mar 2026, 12:00')
+    expect(exactDate(at, 'en-GB')).toBe('1 Mar 2026, 12:00:09')
+    expect(untilTime(at, at, 'en-GB')).toBe('12:00')
   })
 })
 
