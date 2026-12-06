@@ -5,8 +5,8 @@ import { gitIn, listFiles } from '../../scripts/git-files'
 import { CJK, hasCjk } from '../support/policy-patterns'
 import { tempDir } from '../support/temp-dirs'
 
-// English-only codebase: CJK text lives only in the Simplified Chinese catalog and the string
-// catalog generated from it; CJK test data elsewhere uses \u escapes.
+// English-only codebase: CJK text lives only in the Simplified Chinese catalog, the string
+// catalog generated from it and the Chinese README; CJK test data elsewhere uses \u escapes.
 const BINARY = /\.(png|webp|icns|ico|sqlite|woff2?)$/
 const TRANSLATIONS = [
   'src/renderer/src/i18n/zh-Hans/',
@@ -15,8 +15,14 @@ const TRANSLATIONS = [
   'src-tauri/gen/apple/devot_Intents/Localizable.xcstrings',
   'src-tauri/gen/apple/devot_Widget/Localizable.xcstrings',
   'src-tauri/gen/apple/devot_iOS/InfoPlist.xcstrings',
+  'README.zh-CN.md',
 ]
 const isTranslation = (file: string) => TRANSLATIONS.some((path) => file.startsWith(path))
+
+// The English README names the Chinese one in its own script, built from code points here.
+const CHINESE = String.fromCodePoint(0x7b80, 0x4f53, 0x4e2d, 0x6587)
+const LANGUAGE_SWITCH = `English | [${CHINESE}](README.zh-CN.md)`
+const allowed = (file: string, line: string) => file === 'README.md' && line === LANGUAGE_SWITCH
 
 it('no tracked file outside the translations contains CJK characters', () => {
   const files = listFiles('.').filter((f) => !BINARY.test(f) && !isTranslation(f))
@@ -30,7 +36,9 @@ it('no tracked file outside the translations contains CJK characters', () => {
     }
     return [
       ...named,
-      ...text.split('\n').flatMap((line, i) => (CJK.test(line) ? [`${file}:${i + 1}`] : [])),
+      ...text
+        .split('\n')
+        .flatMap((line, i) => (CJK.test(line) && !allowed(file, line) ? [`${file}:${i + 1}`] : [])),
     ]
   })
   expect(offenders).toEqual([])
@@ -44,6 +52,15 @@ it('lets CJK text only into the translations, and they exist', () => {
   expect(isTranslation('src/renderer/src/i18n/en/app.ts')).toBe(false)
   expect(isTranslation('src/renderer/src/i18n/zh-Hans-extra.ts')).toBe(false)
   expect(isTranslation('docs/zh-Hans/readme.md')).toBe(false)
+  expect(isTranslation('README.zh-CN.md')).toBe(true)
+  expect(isTranslation('README.md')).toBe(false)
+})
+
+it('lets CJK into the English README only as its language switch', () => {
+  expect(readFileSync('README.md', 'utf8').split('\n')).toContain(LANGUAGE_SWITCH)
+  expect(allowed('README.md', LANGUAGE_SWITCH)).toBe(true)
+  expect(allowed('README.md', `${LANGUAGE_SWITCH} extra`)).toBe(false)
+  expect(allowed('CLAUDE.md', LANGUAGE_SWITCH)).toBe(false)
 })
 
 it('the file listing returns a non-ASCII file name as written, not quoted', () => {

@@ -1,5 +1,7 @@
 <div align="center">
 
+English | [简体中文](README.zh-CN.md)
+
 <img src="src-tauri/icons/128x128@2x.png" width="128" height="128" alt="Devot app icon">
 
 # Devot
