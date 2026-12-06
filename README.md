@@ -146,7 +146,6 @@ This list follows the current source; see the [release notes](https://github.com
 ### App data folder
 
 On the Mac, Devot keeps everything in `~/Library/Application Support/io.github.jma49.devot`: the notes database (`devot.sqlite`), daily backups (`backups/`), logs (`logs/`), crash reports (`crash-reports/`) and local settings.
-Nothing in it leaves the Mac except through sync, which seals each record first.
 Development builds use a separate folder ([`docs/development.md`](docs/development.md)).
 
 ### Work with AI, on your terms
