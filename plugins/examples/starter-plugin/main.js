@@ -2,7 +2,7 @@
 ;(() => {
   devot.commands.handle('insert-timestamp', async () => {
     const selection = await devot.note.selection()
-    const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ')
+    const stamp = `${new Date().toISOString().slice(0, 16)}Z`
     await devot.note.insert(stamp, { replacing: selection.text })
   })
 

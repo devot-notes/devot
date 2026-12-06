@@ -22,6 +22,7 @@ describe('starter plugin example', () => {
     const pkg = readPackage(dir)
     expect(pkg.manifest.id).toBe('com.example.starter-plugin')
     expect(pkg.manifest.apiVersion).toBe(PLUGIN_API_VERSION)
+    expect(pkg.manifest.contributes.slashMenu).toEqual([{ command: 'insert-timestamp' }])
 
     const checked = io(process.cwd())
     expect(run(['validate', dir], checked.given)).toBe(0)
@@ -78,7 +79,7 @@ describe('starter plugin example', () => {
     expect(inserts).toHaveLength(1)
 
     await commands.get('insert-timestamp')!()
-    expect(inserts[1]?.text).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
+    expect(inserts[1]?.text).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z$/)
     expect(inserts[1]?.replacing).toBe('')
 
     const render = renderers.get('starter-callout')!
