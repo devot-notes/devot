@@ -14,7 +14,7 @@ export const LABEL = 'flaky'
 export const HEALTH_TITLE = 'CI health'
 export const JOB_KIND = 'Flaky job'
 /** Jobs that only repeat the result of the jobs they need. */
-export const GATES: readonly string[] = ['web', 'rust']
+export const GATES: readonly string[] = ['web', 'rust', 'Full run']
 const MAX_ATTEMPTS = 2
 const HEALTH_RUNS = 30
 
@@ -90,8 +90,18 @@ export function healthBody(runs: readonly Run[], open: readonly Issue[], runUrl:
   ].join('\n')
 }
 
-export function redNote(jobs: readonly string[], runUrl: string, sha: string): string {
-  return `main is red after its failed jobs ran again: ${runUrl} at ${sha.slice(0, 7)}. Failed: ${jobs.join(', ')}.`
+export function redNote(jobs: readonly Job[], runUrl: string, sha: string): string {
+  const failures = failedJobs(jobs)
+  const cancelled = jobs
+    .filter((job) => job.conclusion === 'cancelled' && !GATES.includes(job.name))
+    .map((job) => job.name)
+  const details = []
+  if (failures.length) details.push(`Failed: ${failures.join(', ')}.`)
+  if (cancelled.length) details.push(`Cancelled: ${cancelled.join(', ')}.`)
+  return [
+    `main is red after its failed jobs ran again: ${runUrl} at ${sha.slice(0, 7)}.`,
+    ...(details.length ? details : ['No failed or cancelled jobs were reported.']),
+  ].join(' ')
 }
 
 export function sightingNote(sighting: Sighting, runUrl: string, sha: string): string {
@@ -198,7 +208,7 @@ async function main() {
     (await post(issues, { title: HEALTH_TITLE, body, labels: [LABEL] })).number
   await post(`${issues}/${board}`, { body }, 'PATCH')
   if (asks === 'red') {
-    await post(`${issues}/${board}/comments`, { body: redNote(failedJobs(jobs), runUrl, sha) })
+    await post(`${issues}/${board}/comments`, { body: redNote(jobs, runUrl, sha) })
   }
   console.log(`flaky-tracker: issue ${board} holds main's pass rate`)
 }
