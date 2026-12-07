@@ -117,6 +117,22 @@ for (const width of [760, 800, 900]) {
   })
 }
 
+for (const layout of ['Board', 'Gallery', 'Table']) {
+  test(`Split fits beside ${layout} at 760 px`, async ({ page }) => {
+    await openNote(page, 760, '# Preview edge')
+    await page.getByRole('group', { name: 'Layout' }).getByRole('button', { name: layout }).click()
+    await mode(page, 'Split').click()
+
+    const editor = page.locator('[data-devot-part=editor-body]')
+    const preview = page.getByRole('article', { name: 'Preview' })
+    await expect(preview).toContainText('Preview edge')
+    for (const pane of [editor, preview]) {
+      await expect(pane).toBeInViewport({ ratio: 1 })
+      expect((await box(pane)).width).toBeGreaterThanOrEqual(PANE_MIN)
+    }
+  })
+}
+
 test.describe('Simplified Chinese', () => {
   test.use({ locale: 'zh-Hans' })
 

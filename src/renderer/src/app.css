@@ -3220,8 +3220,8 @@ div.card-placeholder {
   visibility: hidden;
 }
 
-/* Beside a board or a gallery the editor gives way only to the width its toolbar and header need; the board's columns scroll sideways instead. */
-.window:is([data-board], [data-gallery]) .content {
+/* Without Split, the editor beside a board, gallery or table only needs room for its toolbar and header. */
+.window:is([data-board], [data-gallery]) .content:not(:has(> .panes-split)) {
   min-width: var(--size-board-editor-min-width);
 }
 
