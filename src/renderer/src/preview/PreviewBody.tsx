@@ -74,6 +74,29 @@ import {
 
 const NOTE_LINK = /^devot:\/\/note\/([0-9a-f-]{36})$/
 
+/**
+ * Tags direct-child tables whose intrinsic width exceeds the reading column so they expand into
+ * the wider breakout band while narrower tables stay content-width and left-aligned with prose.
+ */
+function updateWideTables(body: HTMLElement | null) {
+  if (!body) return
+  const tables = body.querySelectorAll<HTMLTableElement>(
+    ':scope > table, :scope > .preview-chunk > table',
+  )
+  if (tables.length === 0) return
+  const colPx = Number.parseFloat(getComputedStyle(body).getPropertyValue('--note-reading-width'))
+  if (!Number.isFinite(colPx) || colPx <= 0) {
+    for (const table of tables) delete table.dataset['wideTable']
+    return
+  }
+  for (const table of tables) {
+    // Measure at the breakout track so multi-column tables that would wrap at 760px reveal their preferred width.
+    table.dataset['wideTable'] = 'true'
+    const needed = Math.max(table.scrollWidth, ...Array.from(table.rows, (row) => row.scrollWidth))
+    if (needed <= colPx + 1) delete table.dataset['wideTable']
+  }
+}
+
 interface RenderInput {
   head?: boolean
   /** Read when the render starts, so renders that a newer one replaces never read the text. */
@@ -257,6 +280,7 @@ export function Preview({
       { ...islandContext.current, eagerFirstMermaid: long ? 'cached' : false },
       () => scroll.current?.changed(),
     )
+    updateWideTables(el)
     const blocks = pieceCodeBlocks(pieces.current)
     opening.clear('commit')
     if (hasPending(pieces.current) || opening.waiting) return
@@ -400,6 +424,22 @@ export function Preview({
     },
     [afterBuild, buildToHeight, opening],
   )
+  useEffect(() => {
+    const el = host.current
+    if (!el) return
+    const sync = () => updateWideTables(el)
+    const resize = new ResizeObserver(sync)
+    resize.observe(el)
+    const scope = el.closest<HTMLElement>('[data-reading-width]')
+    const attrs = scope ? new MutationObserver(sync) : null
+    if (scope && attrs)
+      attrs.observe(scope, { attributes: true, attributeFilter: ['data-reading-width'] })
+    sync()
+    return () => {
+      resize.disconnect()
+      attrs?.disconnect()
+    }
+  }, [])
   useEffect(() => () => opening.reset(), [opening])
 
   // A restored scroll position (see `initialScroll`): asked for at the first

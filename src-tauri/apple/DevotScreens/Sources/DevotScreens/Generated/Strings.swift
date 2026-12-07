@@ -2442,6 +2442,14 @@ public enum L10n {
     text("noteInfo.properties", "Properties")
   }
 
+  public static func noteInfoReadingWidth() -> String {
+    text("noteInfo.readingWidth", "Reading Width")
+  }
+
+  public static func noteInfoReadingWidthDefault() -> String {
+    text("noteInfo.readingWidthDefault", "Default")
+  }
+
   public static func noteInfoBacklinks() -> String {
     text("noteInfo.backlinks", "Backlinks")
   }
@@ -8054,16 +8062,24 @@ public enum L10n {
     text("editorSettings.inlineImagesHint", "Images under their lines")
   }
 
-  public static func editorSettingsReadableWidth() -> String {
-    text("editorSettings.readableWidth", "Readable Line Length")
+  public static func editorSettingsReadingWidth() -> String {
+    text("editorSettings.readingWidth", "Reading Width")
   }
 
-  public static func editorSettingsReadableWidthHint() -> String {
-    text("editorSettings.readableWidthHint", "")
+  public static func editorSettingsReadingWidthHint() -> String {
+    text("editorSettings.readingWidthHint", "")
   }
 
-  public static func editorSettingsReadableWidthNote() -> String {
-    text("editorSettings.readableWidthNote", "Applies only when lines wrap.")
+  public static func editorSettingsReadingWidthModerate() -> String {
+    text("editorSettings.readingWidth.moderate", "Moderate")
+  }
+
+  public static func editorSettingsReadingWidthWide() -> String {
+    text("editorSettings.readingWidth.wide", "Wide")
+  }
+
+  public static func editorSettingsReadingWidthFull() -> String {
+    text("editorSettings.readingWidth.full", "Full width")
   }
 
   public static func editorSettingsScrollPastEnd() -> String {

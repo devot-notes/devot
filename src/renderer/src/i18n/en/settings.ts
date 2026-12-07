@@ -143,10 +143,12 @@ export const messages = {
   'editorSettings.lineWrapping.unwrapAtCursor': 'Unwrap at cursor',
   'editorSettings.inlineImages': 'Inline Image Widgets',
   'editorSettings.inlineImagesHint': 'Whether to show images under their lines in the editor.',
-  'editorSettings.readableWidth': 'Readable Line Length',
-  'editorSettings.readableWidthHint':
-    'Limits the width of the editor to 740 pixels, so lines of text stay easy to read.',
-  'editorSettings.readableWidthNote': 'Applies only when lines wrap.',
+  'editorSettings.readingWidth': 'Reading Width',
+  'editorSettings.readingWidthHint':
+    'Centers notes in a comfortable column on wide windows; code blocks, tables, diagrams, and images can expand wider.',
+  'editorSettings.readingWidth.moderate': 'Moderate',
+  'editorSettings.readingWidth.wide': 'Wide',
+  'editorSettings.readingWidth.full': 'Full width',
   'editorSettings.scrollPastEnd': 'Scroll Past End',
   'editorSettings.scrollPastEndHint': 'Whether the editor can scroll past the end of the note.',
   'editorSettings.showCounts': 'Word and Character Counts',

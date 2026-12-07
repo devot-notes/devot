@@ -2171,7 +2171,21 @@
     "reading-width": {
       "$type": "dimension",
       "$value": {
-        "value": 740,
+        "value": 760,
+        "unit": "px"
+      }
+    },
+    "reading-width-wide": {
+      "$type": "dimension",
+      "$value": {
+        "value": 960,
+        "unit": "px"
+      }
+    },
+    "reading-width-breakout": {
+      "$type": "dimension",
+      "$value": {
+        "value": 1100,
         "unit": "px"
       }
     },

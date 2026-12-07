@@ -292,6 +292,86 @@
     overflow-x: auto;
     overflow-y: hidden;
   }
+
+  /* Centered reading column on wide panes, with a wider breakout band for code, diagrams, images, and wide tables. */
+  :is([data-reading-width='moderate'], [data-reading-width='wide'])
+    .preview[data-devot-part='preview']
+    :is(.preview-body, .preview-chunk) {
+    --_col: var(--note-reading-width, var(--size-reading-width));
+    --_max-wing: max(
+      0px,
+      calc((var(--note-breakout-width, var(--size-reading-width-breakout)) - var(--_col)) / 2)
+    );
+    display: grid;
+    grid-template-columns:
+      [full-start] minmax(0, 1fr)
+      [breakout-start] clamp(0px, calc((100% - var(--_col)) / 2), var(--_max-wing))
+      [content-start] min(var(--_col), 100%)
+      [content-end] clamp(0px, calc((100% - var(--_col)) / 2), var(--_max-wing))
+      [breakout-end] minmax(0, 1fr)
+      [full-end];
+    align-content: start;
+  }
+
+  :is([data-reading-width='moderate'], [data-reading-width='wide'])
+    .preview[data-devot-part='preview']
+    :is(.preview-body, .preview-chunk)
+    > * {
+    grid-column: content;
+    min-width: 0;
+  }
+
+  /* Keep each preview-chunk full-width so its own grid aligns identically with .preview-body. */
+  :is([data-reading-width='moderate'], [data-reading-width='wide'])
+    .preview[data-devot-part='preview']
+    > .preview-body
+    > .preview-chunk {
+    grid-column: full;
+  }
+
+  :is([data-reading-width='moderate'], [data-reading-width='wide'])
+    .preview[data-devot-part='preview']
+    :is(.preview-body, .preview-chunk)
+    > :is(
+      pre,
+      .code-block,
+      .island,
+      .math-display,
+      p:has(> img.image-block),
+      p:has(> a > img.image-block)
+    ) {
+    grid-column: breakout;
+  }
+
+  :is([data-reading-width='moderate'], [data-reading-width='wide'])
+    .preview[data-devot-part='preview']
+    :is(.preview-body, .preview-chunk)
+    > p:has(> img.image-block)
+    > img.image-block,
+  :is([data-reading-width='moderate'], [data-reading-width='wide'])
+    .preview[data-devot-part='preview']
+    :is(.preview-body, .preview-chunk)
+    > p:has(> a > img.image-block)
+    > a
+    > img.image-block {
+    margin-inline: auto;
+  }
+
+  :is([data-reading-width='moderate'], [data-reading-width='wide'])
+    .preview[data-devot-part='preview']
+    :is(.preview-body, .preview-chunk)
+    > table {
+    grid-column: content;
+    justify-self: start;
+  }
+
+  :is([data-reading-width='moderate'], [data-reading-width='wide'])
+    .preview[data-devot-part='preview']
+    :is(.preview-body, .preview-chunk)
+    > table[data-wide-table] {
+    grid-column: breakout;
+    justify-self: center;
+  }
 }
 
 .preview :is(th, td) {

@@ -101,7 +101,7 @@ export function titleKey(title: string): string {
 }
 
 /** The note column's width, `size.reading-width`: Half and Full are read against it. */
-const READING_WIDTH_PX = 740
+const READING_WIDTH_PX = 760
 
 const PRESET_PX: [Exclude<ImageSize, 'auto'>, number][] = [
   ['small', 240],

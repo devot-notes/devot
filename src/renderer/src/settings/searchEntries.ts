@@ -44,7 +44,7 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
   { pane: 'editing', label: 'editorSettings.highlightActiveLine' },
   { pane: 'editing', label: 'editorSettings.lineWrapping' },
   { pane: 'editing', label: 'editorSettings.inlineImages' },
-  { pane: 'editing', label: 'editorSettings.readableWidth' },
+  { pane: 'editing', label: 'editorSettings.readingWidth' },
   { pane: 'editing', label: 'editorSettings.scrollPastEnd' },
   { pane: 'editing', label: 'editorSettings.showCounts', only: 'mac' },
   { pane: 'editing', label: 'editorSettings.cursorScrollMargin' },

@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest'
+import { noteReadingWidth, withNoteReadingWidth } from './readingWidth'
+
+describe('noteReadingWidth', () => {
+  it('returns undefined when there is no front matter or no width property', () => {
+    expect(noteReadingWidth('# Hello\nBody')).toBeUndefined()
+    expect(noteReadingWidth('---\ntitle: Hello\n---\nBody')).toBeUndefined()
+  })
+
+  it('reads moderate, wide, and full from width, reading-width, or readingWidth', () => {
+    expect(noteReadingWidth('---\nwidth: moderate\n---\nBody')).toBe('moderate')
+    expect(noteReadingWidth('---\nwidth: wide\n---\nBody')).toBe('wide')
+    expect(noteReadingWidth('---\nwidth: full\n---\nBody')).toBe('full')
+    expect(noteReadingWidth('---\nreading-width: wide\n---\nBody')).toBe('wide')
+    expect(noteReadingWidth('---\nreadingWidth: FULL\n---\nBody')).toBe('full')
+    expect(noteReadingWidth('---\nwidth: "wide" # comment\n---\nBody')).toBe('wide')
+  })
+
+  it('ignores unknown values and lets the last matching key win', () => {
+    expect(noteReadingWidth('---\nwidth: narrow\n---\nBody')).toBeUndefined()
+    expect(noteReadingWidth('---\nwidth: full\nwidth: moderate\n---\nBody')).toBe('moderate')
+  })
+})
+
+describe('withNoteReadingWidth', () => {
+  it('adds front matter when none exists', () => {
+    expect(withNoteReadingWidth('# Hello\n', 'full')).toBe('---\nwidth: full\n---\n# Hello\n')
+    expect(withNoteReadingWidth('# Hello\n', null)).toBe('# Hello\n')
+  })
+
+  it('updates or appends width inside existing front matter', () => {
+    expect(withNoteReadingWidth('---\ntags: [a]\n---\nBody', 'wide')).toBe(
+      '---\ntags: [a]\nwidth: wide\n---\nBody',
+    )
+    expect(withNoteReadingWidth('---\ntags: [a]\nwidth: full\n---\nBody', 'moderate')).toBe(
+      '---\ntags: [a]\nwidth: moderate\n---\nBody',
+    )
+    expect(withNoteReadingWidth('---\nreading-width: full\n---\nBody', 'wide')).toBe(
+      '---\nwidth: wide\n---\nBody',
+    )
+  })
+
+  it('removes width and drops empty front matter', () => {
+    expect(withNoteReadingWidth('---\ntags: [a]\nwidth: full\n---\nBody', null)).toBe(
+      '---\ntags: [a]\n---\nBody',
+    )
+    expect(withNoteReadingWidth('---\nwidth: full\n---\nBody', null)).toBe('Body')
+  })
+})

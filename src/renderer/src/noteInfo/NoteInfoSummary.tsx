@@ -4,7 +4,9 @@ import { isHtmlDocument } from '../../../core/htmlDocument'
 import type { EditorHandle } from '../editor/handle'
 import { PropertyEditor } from './PropertyEditor'
 import { createPortal } from 'react-dom'
+import type { ReadingWidth } from '../../../core/editorSettings'
 import { frontMatterHead } from '../../../core/frontMatterHead'
+import { noteReadingWidth, withNoteReadingWidth } from '../../../core/readingWidth'
 import type { NoteFacts } from '../../../core/noteFacts'
 import { propertyCount } from '../../../core/preview/propertyCount'
 import { errorCode } from '../../../core/errors'
@@ -222,6 +224,29 @@ export function NoteInfoSummary(props: NoteInfoSummaryProps) {
     : ''
   const head =
     props.editor && (props.inline || props.inspectorPanel) ? frontMatterHead(markdown) : null
+  const widthOverride = noteReadingWidth(markdown)
+  const setReadingWidth = props.editor
+    ? (width: ReadingWidth | null) => {
+        const handle = props.editor?.current
+        if (handle?.noteId !== info.noteId) return
+        const currentHead = frontMatterHead(markdown)
+        const eolLen =
+          currentHead === null
+            ? 0
+            : markdown.slice(currentHead.length, currentHead.length + 2) === '\r\n'
+              ? 2
+              : markdown[currentHead.length] === '\n'
+                ? 1
+                : 0
+        const replaceLen = currentHead === null ? 0 : currentHead.length + eolLen
+        const expected = markdown.slice(0, replaceLen)
+        const next = withNoteReadingWidth(expected, width)
+        if (next === expected) return
+        void handle.moveRange(0, replaceLen, async (current) =>
+          current === expected ? next : null,
+        )
+      }
+    : undefined
   const card = (
     <NoteInfoCard
       info={info}
@@ -246,6 +271,8 @@ export function NoteInfoSummary(props: NoteInfoSummaryProps) {
       }
       onSetDates={props.onSetDates}
       onApplyFrontMatter={props.onApplyFrontMatter}
+      readingWidth={widthOverride}
+      onSetReadingWidth={setReadingWidth}
       aiAccess={props.aiAccess}
       inline={props.inline || !!props.inspectorPanel}
       propertyEditor={
