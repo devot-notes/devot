@@ -44,6 +44,7 @@ import { COMMANDS, commandKeys, defaultKeys } from '../commands/registry'
 import { t } from '../i18n'
 import { listBullet } from './blocks'
 import { inlineImages, remoteImagesWait } from './images'
+import { remoteEmbedsWait } from './write/rendered'
 import { pasteUrlStyle } from './paste'
 import { registryKeys } from './registryKeys'
 import { toolbarOff } from './toolbarState'
@@ -283,6 +284,7 @@ const PARTS = {
   pasteUrl: (s: EditorSettings): Extension => pasteUrlStyle.of(s.pasteUrl),
   images: (s: EditorSettings): Extension => (s.inlineImages ? inlineImages : []),
   remoteImages: (s: EditorSettings): Extension => remoteImagesWait.of(!s.loadRemoteImages),
+  remoteEmbeds: (s: EditorSettings): Extension => remoteEmbedsWait.of(!s.loadRemoteEmbeds),
   toolbar: (s: EditorSettings): Extension => (s.toolbar ? [] : toolbarOff.of(true)),
   scrollPastEnd: (s: EditorSettings): Extension => (s.scrollPastEnd ? pastEnd : []),
   scrollMargin: (s: EditorSettings): Extension => {
@@ -308,6 +310,7 @@ const READS: Readonly<Record<Part, readonly (keyof EditorSettings)[]>> = {
   pasteUrl: ['pasteUrl'],
   images: ['inlineImages'],
   remoteImages: ['loadRemoteImages'],
+  remoteEmbeds: ['loadRemoteEmbeds'],
   toolbar: ['toolbar'],
   scrollPastEnd: ['scrollPastEnd'],
   scrollMargin: ['cursorScrollMargin', 'scrollPastEnd', 'fontSize', 'lineHeight'],
