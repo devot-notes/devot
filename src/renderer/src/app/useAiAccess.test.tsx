@@ -47,11 +47,12 @@ afterEach(() => {
   rust.heard = []
 })
 
-async function setUp(startEditing: boolean) {
+async function setUp(startEditing: boolean, beforeWrite: () => Promise<void> = async () => {}) {
   const writes: AiAccessChange[] = []
   const core = {
     flush: async () => {},
     setBookAiAccess: async (id: string, on: boolean) => {
+      await beforeWrite()
       writes.push({ id, on })
     },
   } as unknown as Core
@@ -141,4 +142,47 @@ it('writes the change while notes may be changed', async () => {
   await settle()
   expect(writes).toEqual([{ id: 'b1', on: true }])
   expect(setChangeNotice).not.toHaveBeenCalledWith(LICENCE_REQUIRED)
+})
+
+it.each([true, false])('returns Settings only after the AI permission is set to %s', async (on) => {
+  let finishWrite = () => {}
+  const write = new Promise<void>((resolve) => {
+    finishWrite = resolve
+  })
+  const { hook, writes } = await setUp(true, () => write)
+  await askFromSettings()
+  apply(hook.current.dialog, [{ id: 'b1', on }])
+  await settle()
+  expect(hook.current.dialog).toBeNull()
+  expect(writes).toEqual([])
+  expect(rust.closed).toBe(0)
+  finishWrite()
+  await settle()
+  expect(writes).toEqual([{ id: 'b1', on }])
+  expect(rust.closed).toBe(1)
+})
+
+it('does not return to Settings from an Apply superseded by a new picker', async () => {
+  let finishWrite = () => {}
+  const write = new Promise<void>((resolve) => {
+    finishWrite = resolve
+  })
+  const { hook, writes } = await setUp(true, () => write)
+  await askFromSettings()
+  apply(hook.current.dialog, [{ id: 'b1', on: true }])
+  await settle()
+  expect(hook.current.dialog).toBeNull()
+  expect(writes).toEqual([])
+
+  await askFromSettings()
+  expect(hook.current.dialog).not.toBeNull()
+  finishWrite()
+  await settle()
+  expect(writes).toEqual([{ id: 'b1', on: true }])
+  expect(hook.current.dialog).not.toBeNull()
+  expect(rust.closed).toBe(0)
+
+  act(() => (hook.current.dialog as ReactElement<{ onCancel: () => void }>).props.onCancel())
+  expect(hook.current.dialog).toBeNull()
+  expect(rust.closed).toBe(1)
 })

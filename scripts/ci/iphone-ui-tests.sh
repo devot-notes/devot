@@ -137,6 +137,11 @@ wait_prewarm() {
   done
 }
 
+test_diagnostics() {
+  node "$root/scripts/ci/iphone-ui-diagnostics.ts" "$1" "$device" "$app_id" "$2" "$3" ||
+    echo "E_IPHONE_UI_DIAGNOSTICS: could not read simulator evidence"
+}
+
 run_tests() {
   need_build
   selection=${DEVOT_UI_TESTS:-}
@@ -147,6 +152,7 @@ run_tests() {
   device=$(simulator)
   sh "$root/scripts/ci/iphone-simulator-ready.sh" "$device"
   xcrun simctl install "$device" "$bundle/Devot.app"
+  app_id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$bundle/Devot.app/Info.plist")
   log=$(mktemp)
   # CI uploads the result bundle, with the tests' attachments, when a test fails.
   results="$root/test-results/iphone-ui.xcresult"
@@ -161,11 +167,13 @@ run_tests() {
   # XCTest's accessibility audit stops after a fixed 15 s, which no wait scale stretches, unless test
   # timeouts are on: then it has the test's allowance, here XCTest's default 10 minutes (#985).
   timeouts="-test-timeouts-enabled YES -default-test-execution-time-allowance 600"
+  start=$(date +%s)
   # shellcheck disable=SC2086
-  xcodebuild test-without-building -xctestrun "$xctestrun" -destination "id=$device" $timeouts \
+  TZ=UTC xcodebuild test-without-building -xctestrun "$xctestrun" -destination "id=$device" $timeouts \
     -retry-tests-on-failure -test-iterations 2 \
     -resultBundlePath "$results" $selection >"$log" 2>&1 || status=$?
   grep -E "$shown" "$log" || tail -n 60 "$log"
+  test_diagnostics "$log" "$start" "$status"
   # A failed UI test ends the test process, and xcodebuild goes on with the tests that are left
   # without running it again (scripts/ci/xctest-retry.ts): those tests get their second run here.
   again=
@@ -175,10 +183,12 @@ run_tests() {
     retry_results="$root/test-results/iphone-ui-retry.xcresult"
     rm -rf "$retry_results"
     status=0
+    start=$(date +%s)
     # shellcheck disable=SC2086
-    xcodebuild test-without-building -xctestrun "$xctestrun" -destination "id=$device" $timeouts \
+    TZ=UTC xcodebuild test-without-building -xctestrun "$xctestrun" -destination "id=$device" $timeouts \
       -resultBundlePath "$retry_results" $again >"$log.retry" 2>&1 || status=$?
     grep -E "$shown" "$log.retry" || tail -n 60 "$log.retry"
+    test_diagnostics "$log.retry" "$start" "$status"
     rm -f "$log.retry"
   fi
   # A green run whose log still has a failed test passed it on the retry: listed so it is fixed.
@@ -196,7 +206,6 @@ run_tests() {
   rm -f "$log"
   # The app's own log holds codes and IDs only (src-tauri/src/logs.rs); its warnings say why a screen stayed empty.
   if [ "$status" -ne 0 ]; then
-    app_id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$bundle/Devot.app/Info.plist")
     data=$(xcrun simctl get_app_container "$device" "$app_id" data 2>/dev/null || true)
     find "${data:-/nonexistent}" -name devot.log -path '*logs*' 2>/dev/null | while read -r file; do
       echo "app log: warnings and errors"

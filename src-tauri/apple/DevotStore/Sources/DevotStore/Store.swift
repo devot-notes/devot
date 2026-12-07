@@ -64,10 +64,11 @@ enum Store {
         }
     }
 
-    static func entitlements() async -> Reply {
+    static func entitlements(observeResult: ((VerificationResult<Transaction>) -> Void)? = nil) async -> Reply {
         var transactions: [TransactionReply] = []
         var unverified: [String] = []
         for await result in Transaction.currentEntitlements {
+            observeResult?(result)
             switch Checked(result) {
             case .verified(_, let reply): transactions.append(reply)
             case .unverified(let code): unverified.append(code)

@@ -450,6 +450,8 @@ pub fn run() {
                 startup::fail(&StartupError::new("E_DATA_FOLDER_UNKNOWN"), None)
             };
             logs::install(&data_dir.join(logs::DIR));
+            #[cfg(target_os = "ios")]
+            log::info!("I_IPHONE_UI_STARTUP pid={} phase=setup", std::process::id());
             let licence = match launch(app, &data_dir) {
                 Ok(licence) => licence,
                 Err(error) => startup::fail(&error, Some(&data_dir)),
@@ -510,6 +512,11 @@ fn launch(
 ) -> Result<std::sync::Arc<licence::Licence>, StartupError> {
     // One Devot per data folder, for the life of the process.
     let (held, db) = startup::open_data(data_dir)?;
+    #[cfg(target_os = "ios")]
+    log::info!(
+        "I_IPHONE_UI_STARTUP pid={} phase=data_open",
+        std::process::id()
+    );
     app.manage(held);
     // From here a bridge sees this Devot as running: a socket a crash left must already be gone.
     #[cfg(desktop)]
@@ -665,6 +672,11 @@ fn launch(
     #[cfg(desktop)]
     background::enter(app, stored.settings.menu_bar);
     main_windows::build(app.handle(), MAIN_WINDOW, None).map_err(StartupError::new)?;
+    #[cfg(target_os = "ios")]
+    log::info!(
+        "I_IPHONE_UI_STARTUP pid={} phase=window_ready",
+        std::process::id()
+    );
     native::configure_main_window(app);
     #[cfg(target_os = "macos")]
     capture_link::receive_services(app.handle());

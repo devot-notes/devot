@@ -59,6 +59,20 @@ it('shares one product line and the product site', () => {
   expect(llms).toContain('docs/licensing.md')
 })
 
+// The iPhone app is a TestFlight beta until its App Store listing is live; devot.online says the same.
+it('offers the iPhone app where it is published', () => {
+  const testFlight = 'https://testflight.apple.com/join/'
+  expect(readme).toContain(testFlight)
+  expect(llms).toContain(testFlight)
+  expect(readFileSync('docs/seo/kb/brand-ssot.md', 'utf8')).toContain(testFlight)
+  expect(`${readme}\n${llms}`).not.toMatch(/\bon the App Store\b|App Store (?:app|build)\b/)
+})
+
+// devot.online links the storage question to this heading.
+it('keeps the app data folder anchor in the README', () => {
+  expect(readme).toMatch(/^### App data folder$/m)
+})
+
 it('keeps unconfirmed prices out of llms.txt and in the brand facts', () => {
   const facts = readFileSync('docs/seo/kb/brand-ssot.md', 'utf8')
   expect(llms).toContain('https://devot.online/#pricing')

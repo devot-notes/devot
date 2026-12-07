@@ -1,4 +1,5 @@
 import { expect, test as base, type Locator, type Page } from '@playwright/test'
+import { warmBrowser, WARM_BROWSER_TIMEOUT } from '../support/warm-browser'
 
 // A 1x1 black PNG: what `symbol_png` returns, at a smaller size.
 const PNG =
@@ -104,12 +105,10 @@ export const test = base.extend<{ install: 'kept' | 'new' }, { warmBrowser: void
   // (issue 950): each worker opens one before its first test, under its own time limit.
   warmBrowser: [
     async ({ browser }, use) => {
-      const context = await browser.newContext()
-      await context.newPage()
-      await context.close()
+      await warmBrowser(browser)
       await use()
     },
-    { scope: 'worker', auto: true, timeout: 60_000 },
+    { scope: 'worker', auto: true, timeout: WARM_BROWSER_TIMEOUT },
   ],
   // UI tests run as an install from before Write mode (Edit by default, lastState.ts) unless they ask for a new one.
   install: ['kept', { option: true }],

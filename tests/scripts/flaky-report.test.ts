@@ -1,8 +1,11 @@
 import { readdirSync, readFileSync } from 'node:fs'
-import { expect, it } from 'vitest'
+import { resolve } from 'node:path'
+import { expect, it, vi } from 'vitest'
+import type { TestCase } from 'vitest/node'
 import { parse } from 'yaml'
 import { sightings } from '../../scripts/ci/flaky-tracker'
 import { flakyAnnotation } from '../support/flaky-annotation'
+import FlakyVitestReporter from '../support/flaky-vitest-reporter'
 
 const read = (path: string) => readFileSync(path, 'utf8')
 
@@ -42,6 +45,37 @@ it('annotates a flaky Vitest or UI test the way the flaky tracker reads it, on o
   ).toEqual([
     { test: 'ui/notes.spec.ts › a note opens', kind: 'Flaky UI test', job: 'UI (webkit, 1/14)' },
   ])
+})
+
+it('keeps the first signing failure when a retry passes without logging other test errors', () => {
+  const signing = 'tests/scripts/macos-sign.build.test.ts'
+  const name = 'signing on a Mac > with the profile'
+  const error = 'macos-sign.sh exit status 1\nSigning Devot.app\ncodesign: timestamp unavailable'
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+  const reporter = new FlakyVitestReporter()
+  const result = (file: string) =>
+    ({
+      module: { moduleId: resolve(file) },
+      fullName: name,
+      meta: () => ({}),
+      diagnostic: () => ({ flaky: true }),
+      result: () => ({
+        state: 'passed',
+        errors: [{ message: error }, { message: 'another error' }],
+      }),
+    }) as unknown as TestCase
+
+  try {
+    reporter.onTestCaseResult(result(signing))
+    reporter.onTestCaseResult(result('tests/other.test.ts'))
+    expect(log.mock.calls).toEqual([
+      [flakyAnnotation('Vitest', `${signing} > ${name}`)],
+      [`First attempt failed: ${signing} > ${name}: ${JSON.stringify(error)}`],
+      [flakyAnnotation('Vitest', `tests/other.test.ts > ${name}`)],
+    ])
+  } finally {
+    log.mockRestore()
+  }
 })
 
 it("scales every wait of the iPhone UI test by CI's factor, so a loaded runner does not fail it", () => {

@@ -40,15 +40,19 @@ export function useAiAccess({
   counts: ReadonlyMap<string, number>
 }) {
   const [aiAccessPicker, setAiAccessPicker] = useState(false)
+  const pickerGeneration = useRef(0)
   const [aiAccessResult, setAiAccessResult] = useState<{
     changes: readonly AiAccessChange[]
     failed: number
   }>()
+  const openPicker = () => {
+    pickerGeneration.current += 1
+    setAiAccessPicker(true)
+  }
   // Allow AI Access on or off for several notebooks, each its own write: a
   // notebook that fails does not stop the rest, and the notice offers Undo.
   // Resolves with whether every change was written.
   const writeAiAccess = useStable(async (changes: readonly AiAccessChange[]): Promise<boolean> => {
-    setAiAccessPicker(false)
     if (!core || changes.length === 0) return false
     // The trial can end while the picker is open.
     if (!editing) {
@@ -78,10 +82,18 @@ export function useAiAccess({
     return failed.length === 0
   })
   const applyAiAccess = useStable((changes: readonly AiAccessChange[]) => {
-    void writeAiAccess(changes).catch((e: unknown) =>
-      console.warn('W_AI_ACCESS_FAILED', errorCode(e)),
-    )
+    const generation = pickerGeneration.current
+    setAiAccessPicker(false)
+    void writeAiAccess(changes)
+      .catch((e: unknown) => console.warn('W_AI_ACCESS_FAILED', errorCode(e)))
+      .finally(() => {
+        if (generation === pickerGeneration.current) returnToSettings()
+      })
   })
+  const cancelAiAccess = () => {
+    setAiAccessPicker(false)
+    returnToSettings()
+  }
   // One notebook from an AI sheet that was refused for it.
   const allowAiAccess = useStable((bookId: string) =>
     writeAiAccess([{ id: bookId, on: true }]).catch((e: unknown) => {
@@ -93,27 +105,20 @@ export function useAiAccess({
     const result = aiAccessResult
     if (!result) return
     setAiAccessResult(undefined)
-    applyAiAccess(inverseChanges(result.changes))
+    void writeAiAccess(inverseChanges(result.changes)).catch((e: unknown) =>
+      console.warn('W_AI_ACCESS_FAILED', errorCode(e)),
+    )
   })
 
   // Settings asks Rust for the picker, which tells the frontmost main window, or holds the ask
   // for a main window that is still opening: each takes it once it listens.
   const asked = useStable(() => {
-    if (editing) setAiAccessPicker(true)
+    if (editing) openPicker()
     else {
       setChangeNotice(LICENCE_REQUIRED)
       returnToSettings()
     }
   })
-  // Settings, when it asked for the picker, comes back to the front once the picker closes.
-  const pickerShown = useRef(false)
-  useEffect(() => {
-    if (aiAccessPicker) pickerShown.current = true
-    else if (pickerShown.current) {
-      pickerShown.current = false
-      returnToSettings()
-    }
-  }, [aiAccessPicker])
   useEffect(() => {
     // Before the core is ready there is no notebook tree to pick from.
     if (!core) return
@@ -147,12 +152,7 @@ export function useAiAccess({
     />
   ) : null
   const dialog = aiAccessPicker ? (
-    <AiAccessDialog
-      tree={tree}
-      counts={counts}
-      onApply={applyAiAccess}
-      onCancel={() => setAiAccessPicker(false)}
-    />
+    <AiAccessDialog tree={tree} counts={counts} onApply={applyAiAccess} onCancel={cancelAiAccess} />
   ) : null
-  return { pick: () => setAiAccessPicker(true), allow: allowAiAccess, notice, dialog }
+  return { pick: openPicker, allow: allowAiAccess, notice, dialog }
 }

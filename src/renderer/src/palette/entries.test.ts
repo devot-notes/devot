@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { NoteSummary } from '../../../core'
 import type { BookNode } from '../../../core/books'
-import { commandEntries, libraryEntries, outlineEntries, withTagClause } from './entries'
+import { commandEntries, libraryEntries, withTagClause } from './entries'
+import { outlineEntries } from './outlineEntries'
 
 const node = (id: string, name: string, children: BookNode[] = [], depth = 0): BookNode => ({
   id,
@@ -151,6 +152,133 @@ describe('outlineEntries', () => {
       'A',
       'B',
       'C',
+    ])
+  })
+
+  it('lists Setext headings at their first text line, but not underlines outside paragraphs', () => {
+    const markdown = [
+      '---',
+      'not a heading',
+      '===',
+      '---',
+      'First heading',
+      '  ===',
+      '',
+      'First line',
+      'second line',
+      '   ---',
+      '',
+      'Unattached',
+      '',
+      '---',
+      '===',
+      '',
+      '~~~',
+      'Fenced',
+      '===',
+      '~~~',
+      '',
+      '    Indented',
+      '    ---',
+      '',
+      '# Final',
+    ].join('\n')
+    expect(outlineEntries(markdown).map((e) => [e.label, e.line, e.level])).toEqual([
+      ['First heading', 5, 1],
+      ['First line second line', 8, 2],
+      ['Final', 25, 1],
+    ])
+  })
+
+  it.each([
+    ['LF', '\n'],
+    ['CRLF', '\r\n'],
+  ])('lists Setext headings after metadata closed with ... (%s)', (_name, newline) => {
+    const markdown = ['---', 'title: Metadata', '...', 'First line', 'second line', '---'].join(
+      newline,
+    )
+    expect(outlineEntries(markdown).map((e) => [e.label, e.line, e.level])).toEqual([
+      ['First line second line', 4, 2],
+    ])
+  })
+
+  it('does not treat a leading thematic break in the body as a second metadata opener', () => {
+    const markdown = '---\ntitle: Metadata\n---\n---\n\nActual heading\n---'
+    expect(outlineEntries(markdown).map((e) => [e.label, e.line, e.level])).toEqual([
+      ['Actual heading', 6, 2],
+    ])
+  })
+
+  it.each(['---', '...'])('does not scan metadata closed with %s for Setext headings', (closer) => {
+    const metadata = `---\r\ntitle: Metadata\r\n===\r\n${closer}\r\n`
+    expect(outlineEntries(metadata)).toEqual([])
+    expect(outlineEntries(`${metadata}# Actual heading`).map((e) => [e.label, e.line])).toEqual([
+      ['Actual heading', 5],
+    ])
+  })
+
+  it.each([
+    ['a single-column table', '| a |\n| - |\n| b |\n---'],
+    ['a single-column table without a pipe in its header', 'a\n| - |\n| b |\n---'],
+    ['a single-column table without any pipes', 'a\n:---:\nb\n---'],
+    ['display math', '$$\nx = 1\n---\n$$'],
+    ['display math interrupting a paragraph', 'Paragraph\n$$$math\nx = 1\n---\n$$$'],
+    ['display math in a quote', '> $$\n> x = 1\n> ---\n> $$'],
+  ])('does not mistake %s for a Setext heading', (_kind, block) => {
+    expect(outlineEntries(`${block}\n\nActual heading\n---`).map((e) => e.label)).toEqual([
+      'Actual heading',
+    ])
+  })
+
+  it('keeps Setext headings after an unclosed math block in a quote', () => {
+    const markdown = '> $$\n> x = 1\n> ---\nActual heading\n---'
+    expect(outlineEntries(markdown).map((e) => [e.label, e.line, e.level])).toEqual([
+      ['Actual heading', 4, 2],
+    ])
+  })
+
+  it('keeps Setext headings whose text contains a pipe but is not a table', () => {
+    expect(outlineEntries('A | B\nsecond line\n---').map((e) => e.label)).toEqual([
+      'A | B second line',
+    ])
+  })
+
+  it('keeps an indented delimiter-looking line as part of a Setext paragraph', () => {
+    expect(outlineEntries('| Header |\n    | - |\n---').map((e) => [e.label, e.line])).toEqual([
+      ['| Header | | - |', 1],
+    ])
+  })
+
+  it('finds multiline Setext headings in a quote and a list at the first text line', () => {
+    const markdown = '> First\nlazy continuation\n> ===\n\n- Second\n  continued\n  ---'
+    expect(outlineEntries(markdown).map((e) => [e.label, e.line, e.level])).toEqual([
+      ['First lazy continuation', 1, 1],
+      ['Second continued', 5, 2],
+    ])
+  })
+
+  it('finds Setext headings inside footnotes but not across the footnote boundary', () => {
+    const markdown = [
+      'Before',
+      '[^a]: First footnote',
+      '    ===',
+      '',
+      '[^b]:',
+      '    Second footnote',
+      '    ---',
+      '',
+      '[^c]: Paragraph',
+      'lazy continuation',
+      '---',
+      '',
+      '[^d]:',
+      'Outside',
+      '---',
+    ].join('\n')
+    expect(outlineEntries(markdown).map((e) => [e.label, e.line, e.level])).toEqual([
+      ['First footnote', 2, 1],
+      ['Second footnote', 6, 2],
+      ['Outside', 14, 2],
     ])
   })
 

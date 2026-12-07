@@ -115,6 +115,10 @@ impl<R: Copy> Hub<R> {
             return refuse("E_SCREENS_BUSY");
         }
         let forwarded = state.listening;
+        if matches!(checked.op, message::Op::NoteCreate(_)) {
+            let route = if forwarded { "forward" } else { "queue" };
+            log::info!("I_NOTE_CREATE_HUB id={request} route={route}");
+        }
         state
             .waiting
             .insert(checked.id, Waiting { reply, forwarded });

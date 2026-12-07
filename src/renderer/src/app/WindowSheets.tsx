@@ -62,11 +62,11 @@ export function WindowSheets(props: {
               ...props.pluginEntries(props.noteOpen),
             ],
             source: sourceEntries(t),
-            outline: palette.paletteOutline,
             line: [],
             content: [],
             ...(props.paletteLibrary ?? NO_LIBRARY),
           }}
+          outlineMarkdown={palette.paletteText}
           actions={commands.actionsOfEntry}
           searchNotes={props.paletteBodySearch}
           initialScope={palette.paletteScope}

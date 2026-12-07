@@ -34,8 +34,6 @@ const editorScroll = (page: Page) =>
   page
     .locator('.panes > .editor')
     .evaluate((host) => host.shadowRoot?.querySelector('.editor-scroll')?.scrollTop ?? 0)
-const previewScroll = (page: Page) =>
-  page.locator('.panes > .preview').evaluate((el) => el.scrollTop)
 
 test.beforeEach(async ({ page }) => {
   await openApp(page)
@@ -72,11 +70,15 @@ test('the heading holding the caret is marked as the caret moves', async ({ page
 test('choosing a heading scrolls the preview too in split mode', async ({ page }) => {
   await openNoteWithHeadings(page)
   await mode(page, 'Split').click()
+  const preview = page.getByRole('article', { name: 'Preview' })
+  const intro = preview.getByRole('heading', { name: 'Intro', exact: true })
+  const ending = preview.getByRole('heading', { name: 'Ending', exact: true })
+  await expect(ending).toBeAttached()
   await entry(page, 'Intro').click()
-  await expect.poll(() => previewScroll(page)).toBeLessThan(500)
-  const atIntro = await previewScroll(page)
+  await expect(intro).toBeInViewport()
+  await expect(ending).not.toBeInViewport()
   await entry(page, 'Ending').click()
-  await expect.poll(() => previewScroll(page)).toBeGreaterThan(atIntro + 1000)
+  await expect(ending).toBeInViewport()
 })
 
 test('arrows move, Return jumps and Escape goes back to the editor', async ({ page }) => {

@@ -1,3 +1,4 @@
+import { parser } from '@lezer/markdown'
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { taskProgress } from '../../src/core/tasks'
@@ -30,7 +31,16 @@ function model(markdown: string) {
   let done = 0
   let total = 0
   let fence: { marks: string; depth: number } | undefined
-  for (const line of lines.slice(first)) {
+  const body = lines.slice(first)
+  const offsets = [0]
+  for (const line of body) offsets.push(offsets.at(-1)! + line.length + 1)
+  const code: { from: number; to: number }[] = []
+  parser.parse(body.join('\n')).iterate({
+    enter(node) {
+      if (node.name === 'CodeBlock') code.push({ from: node.from, to: node.to })
+    },
+  })
+  for (const [i, line] of body.entries()) {
     const levels = quoted(line)
     if (fence !== undefined) {
       const inner = levels[fence.depth]
@@ -51,6 +61,8 @@ function model(markdown: string) {
     }
     const task = TASK_ITEM.exec(line)
     if (!task) continue
+    const marker = offsets[i]! + task[0].lastIndexOf('[')
+    if (code.some(({ from, to }) => from <= marker && marker < to)) continue
     total += 1
     if (task[1] !== ' ') done += 1
   }

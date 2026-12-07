@@ -7,6 +7,7 @@ import remarkMath from 'remark-math'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import { isMap, isScalar, isSeq, parseDocument } from 'yaml'
+import { DOT_FRONT_MATTER, frontMatterBoundary } from './frontMatterHead'
 import { MAX_TITLE_CHARS } from './noteLimits'
 import { statusFromName } from './search'
 import type { NoteStatus } from './storage'
@@ -22,13 +23,13 @@ export interface FrontMatterMeta {
 
 export const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 
-const parser = unified()
-  .use(remarkParse)
-  .use(remarkFrontmatter, ['yaml'])
-  .use(remarkGfm)
-  .use(remarkMath)
+const parser = unified().use(remarkParse).use(remarkGfm).use(remarkMath).freeze()
+const dashParser = parser().use(remarkFrontmatter, ['yaml']).freeze()
+const dotParser = parser().use(remarkFrontmatter, [DOT_FRONT_MATTER]).freeze()
 
-export const parseMarkdown = (markdown: string) => parser.parse(markdown) as Root
+export function parseMarkdown(markdown: string): Root {
+  return (frontMatterBoundary(markdown)?.dots ? dotParser : dashParser).parse(markdown) as Root
+}
 
 export const yamlOf = (tree: Root) => {
   const head = tree.children[0]

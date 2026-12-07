@@ -1,6 +1,6 @@
 # Brand facts: Devot
 
-Last verified against the source: 2026-11-21.
+Last verified against the source: 2026-12-05.
 
 ## Product
 
@@ -9,7 +9,7 @@ Last verified against the source: 2026-11-21.
 - Notes stay in a SQLite database on the device (`README.md`).
 - Writing, organising and searching work offline, with no Devot account.
 - Mac: macOS 15 or later, Apple Silicon and Intel, one universal app (`src-tauri/tauri.conf.json`).
-- iPhone and iPad: iOS 26 or later.
+- iPhone and iPad: iOS 26 or later, in a public beta on TestFlight (https://testflight.apple.com/join/3QkA8dZh) until the App Store listing is live.
 - The app's languages are English and Simplified Chinese (`README.md`).
 - The product site is https://devot.online.
 - The source repository is https://github.com/devot-notes/devot.
@@ -52,7 +52,7 @@ Last verified against the source: 2026-11-21.
 - Mac builds are signed with Devot's Developer ID and notarised, from release 1.0.5-beta2 on (`SECURITY.md`).
 - They are downloaded from GitHub Releases.
 - The iOS app is created in App Store Connect with Mac (Apple silicon) and visionOS availability left unticked (`docs/releasing.md`).
-- No App Store URL is stored in this repository.
+- No App Store URL is stored in this repository; the TestFlight link above is the iPhone download until the listing is live.
 
 ## Boundaries
 

@@ -1,0 +1,26 @@
+{
+  "id": "com.example.starter-theme",
+  "name": "Starter Theme",
+  "version": "0.1.0",
+  "apiVersion": 3,
+  "description": "Minimal light and dark theme starter plugin with warm paper and ink palettes.",
+  "author": "Your Name",
+  "main": "main.js",
+  "permissions": ["themes"],
+  "contributes": {
+    "themes": [
+      {
+        "id": "warm-paper",
+        "title": "Warm Paper",
+        "appearance": "light",
+        "path": "themes/warm-paper.json"
+      },
+      {
+        "id": "ink-night",
+        "title": "Ink Night",
+        "appearance": "dark",
+        "path": "themes/ink-night.json"
+      }
+    ]
+  }
+}

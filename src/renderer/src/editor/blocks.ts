@@ -15,7 +15,7 @@ import {
 } from '@codemirror/state'
 import type { SyntaxNode, Tree } from '@lezer/common'
 import type { AlertKind } from '../../../core/preview/registry'
-import { FRONT_MATTER_FENCE } from '../../../core/readable'
+import { FRONT_MATTER_CLOSE_LINE } from '../../../core/frontMatterHead'
 import {
   ALERT_LINE,
   COMMAND_PARSE_MS,
@@ -618,7 +618,7 @@ function escapeUnmarked(old: Text, first: ChangeSet, at: number[]): ChangeSet | 
 function inClosedFrontMatter(doc: Text, pos: number): boolean {
   if (!mayBeFrontMatter(doc, pos)) return false
   for (let n = doc.lineAt(pos).number + 1; n <= doc.lines; n++)
-    if (FRONT_MATTER_FENCE.test(doc.line(n).text)) return true
+    if (FRONT_MATTER_CLOSE_LINE.test(doc.line(n).text.replace(/\r$/, ''))) return true
   return false
 }
 

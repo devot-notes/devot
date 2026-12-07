@@ -95,6 +95,29 @@ test('marks a safety copy taken unchecked from a damaged library as unverified',
   await expect(rows.nth(1)).not.toContainText('Unverified')
 })
 
+test('distinguishes restore points taken in the same minute in the list and confirmation', async ({
+  page,
+}) => {
+  const later = {
+    ...NEW,
+    id: 'devot-2026-10-09T09-00-30-000Z.sqlite',
+    createdAt: NEW.createdAt + 30_000,
+  }
+  await open(page, { backups_list: { backups: [later, NEW], lastError: null } })
+  await showBackups(page)
+  const rows = page.getByRole('dialog', { name: 'Backups' }).getByRole('listitem')
+  for (const [index, time] of [/:\d\d:30/, /:\d\d:00/].entries()) {
+    await expect(rows.nth(index)).toContainText(time)
+    await rows
+      .nth(index)
+      .getByRole('button', { name: /Restore the backup from/ })
+      .click()
+    const confirm = page.getByRole('dialog', { name: /Restore the backup from/ })
+    await expect(confirm).toHaveAccessibleName(time)
+    await confirm.getByRole('button', { name: 'Cancel' }).click()
+  }
+})
+
 test('a failed restore keeps the dialog open with the code', async ({ page }) => {
   await open(page, {
     backups_list: { backups: [OLD], lastError: null },

@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { settle } from '../../../../tests/support/render-hook'
 import { mockTauri } from '../../../../tests/support/tauri-events'
 import { invoke } from '../ipc'
 
 vi.hoisted(() => vi.stubGlobal('DEVOT_UI_TEST', false))
+
+const CHANGED = 'devot://keyboard-shortcuts-changed'
 
 vi.mock('../ipc', () => ({
   invoke: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
@@ -22,13 +23,12 @@ describe('startShortcutSettings', () => {
     tauri.hold()
     const { currentKeymap, startShortcutSettings } = await import('./shortcutSettings')
     startShortcutSettings()
-    await settle()
+    await vi.waitFor(() => expect(tauri.asked(CHANGED)).toBe(1))
     expect(invoke).not.toHaveBeenCalled()
     tauri.release()
-    await settle()
+    await vi.waitFor(() => expect(currentKeymap().get('app.backups')).toEqual(['Mod+Alt+B']))
     expect(invoke).toHaveBeenCalledWith('keyboard_shortcuts_get')
-    expect(currentKeymap().get('app.backups')).toEqual(['Mod+Alt+B'])
-    tauri.emit('devot://keyboard-shortcuts-changed', {
+    tauri.emit(CHANGED, {
       revision: 2,
       overrides: { 'app.backups': ['Mod+Shift+B'] },
     })

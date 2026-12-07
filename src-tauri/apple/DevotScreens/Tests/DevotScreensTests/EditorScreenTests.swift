@@ -447,13 +447,14 @@ final class EditorScreenTests: XCTestCase {
         XCTAssertTrue(page.writes.isEmpty, "a menu writes nothing until an item is chosen")
     }
 
-    func testTheCaptureMenuAsksTheGateBeforeAScanOrATranscriptionStarts() {
+    func testTheCaptureMenuAsksTheGateBeforeAScanOrATranscriptionStarts() throws {
         let screen = editor(first)
         push(screen)
-        let actions = screen.captureMenu().compactMap { $0 as? UIAction }
+        let menu = try XCTUnwrap(screen.captureMenu())
+        XCTAssertEqual(menu.preferredStyle, .actionSheet)
         let expected = DocumentScanner.isSupported
             ? [L10n.phoneCaptureScan(), L10n.phoneCaptureTranscribe()] : [L10n.phoneCaptureTranscribe()]
-        XCTAssertEqual(actions.map(\.title), expected, "Scan Document only where the camera can scan")
+        XCTAssertEqual(menu.actions.filter { $0.style != .cancel }.map(\.title), expected, "Scan Document only where the camera can scan")
         XCTAssertTrue(page.writes.isEmpty, "a menu starts nothing until an item is chosen")
         screen.askCapture(.transcribe)
         XCTAssertEqual(page.writes, [.capture(noteId: first, kind: .transcribe)])
@@ -483,7 +484,29 @@ final class EditorScreenTests: XCTestCase {
 
     func testANewNotesScreenOffersNoCaptureBeforeItsNoteIsMade() {
         let screen = EditorScreen(newNoteIn: nil, tab: .notes, host: host, actions: page.actions)
-        XCTAssertTrue(screen.captureMenu().isEmpty)
+        XCTAssertNil(screen.captureMenu())
+    }
+
+    func testANewNotesCoverTracesWhenItArmsAndWhenItActuallyHides() {
+        var events: [String] = []
+        var actions = page.actions
+        actions.trace = { events.append($0) }
+        let screen = EditorScreen(
+            newNoteIn: nil, tab: .notes, host: host, actions: actions, coverTimeout: 0.2)
+        push(screen)
+        XCTAssertTrue(events.contains("I_NEW_NOTE_WEB_VIEW holder=true"))
+        XCTAssertFalse(events.contains { $0.hasPrefix("I_NEW_NOTE_COVER_ARM") })
+        screen.created(first)
+        XCTAssertEqual(Array(events.suffix(3)), [
+            "I_NEW_NOTE_CREATED note=\(first) holder=true",
+            "I_NEW_NOTE_SHOW note=\(first)",
+            "I_NEW_NOTE_COVER_ARM turn=1",
+        ])
+        settle(until: { screen.cover.isHidden })
+        XCTAssertEqual(Array(events.suffix(2)), [
+            "I_NEW_NOTE_COVER_FADE turn=1 reason=timeout",
+            "I_NEW_NOTE_COVER_COMPLETE turn=1 position=\(UIViewAnimatingPosition.end.rawValue) hidden=true",
+        ])
     }
 
     func testAScanGoesToTheNoteOnePageAMessageInOrderWithNumberedNames() throws {

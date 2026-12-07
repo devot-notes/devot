@@ -23,8 +23,14 @@ describe('the facts Note Info counts', () => {
     })
   })
 
+  it('reads dot-terminated front matter', () => {
+    expect(noteFrontMatter('---\na: 1\n...\nBody', undefined, 'U')).toEqual({
+      kind: 'properties',
+      rows: [{ key: 'a', value: { kind: 'text', text: '1' } }],
+    })
+  })
+
   it('reads no front matter from a fence that never closes, as the preview does', () => {
-    expect(noteFrontMatter('---\na: 1\n...\nBody', undefined, 'U')).toBeNull()
     expect(noteFrontMatter('---\na: 1\n\nBody', undefined, 'U')).toBeNull()
     expect(noteFrontMatter('---', undefined, 'U')).toBeNull()
   })

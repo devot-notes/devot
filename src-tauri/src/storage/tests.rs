@@ -2484,6 +2484,21 @@ fn excerpts_skip_front_matter_and_markdown_markers() {
 }
 
 #[test]
+fn excerpts_stop_front_matter_at_the_first_closer() {
+    for (closer, later) in [("...", "---"), ("---", "...")] {
+        let body = format!("---\r\ntitle: Metadata\r\n{closer}\r\n\r\nBody text\r\n\r\n{later}");
+        for body in [body.clone(), format!("{body}\n\n{}", "rest ".repeat(3000))] {
+            assert!(
+                super::search::body_excerpt(&body, &["Body"])
+                    .unwrap()
+                    .starts_with("Body text")
+            );
+            assert!(super::search::body_excerpt(&body, &["Metadata"]).is_none());
+        }
+    }
+}
+
+#[test]
 fn stores_attachments_for_live_notes_and_purges_them_with_the_note() {
     let (_dir, mut store) = temp_store();
     store.put_note(&note("n", "Note", 10), &[]).unwrap();

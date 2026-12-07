@@ -1,5 +1,7 @@
 <div align="center">
 
+English | [简体中文](README.zh-CN.md)
+
 <img src="src-tauri/icons/128x128@2x.png" width="128" height="128" alt="Devot app icon">
 
 # Devot
@@ -13,14 +15,14 @@
 [![devot.online](https://img.shields.io/badge/site-devot.online-black)](https://devot.online)
 [![CI](https://github.com/devot-notes/devot/actions/workflows/ci.yml/badge.svg)](https://github.com/devot-notes/devot/actions/workflows/ci.yml)
 
-[Website](https://devot.online) · [Docs](https://devot.online/docs) · [Download](#download) · [Why Devot](#why-devot) · [Features](#features) · [AI & MCP](#claude-and-other-mcp-clients) · [Limitations](#limitations-and-boundaries) · [Contributing](#contributing)
+[Website](https://devot.online) · [Docs](https://devot.online/docs) · [Download](#download) · [Why Devot](#why-devot) · [Performance](#performance) · [Features](#features) · [AI & MCP](#claude-and-other-mcp-clients) · [Limitations](#limitations-and-boundaries) · [Contributing](#contributing)
 
 </div>
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.webp">
-    <img src="docs/images/hero.webp" alt="Devot in motion: a note opens, a task is typed in the split editor and preview, its status is set to Completed, and a search narrows the notes.">
+    <img src="docs/images/hero.webp" alt="Devot in motion: editing a checklist live in Write Mode, switching to Split view with math, TypeScript code and a Mermaid diagram, and searching notes for MCP workflows.">
   </picture>
 </p>
 
@@ -36,8 +38,19 @@ The product site is [devot.online](https://devot.online), with guides at [devot.
 - **Local data, zero accounts:** Notes live in a local SQLite database with automatic daily backups and full offline search, including on-device semantic matches and image OCR.
 - **End-to-end encrypted sync you control:** Sync across Mac, iPhone and iPad through your own iCloud or a self-hosted Cloudflare Workers or Node relay ([docs/sync-relay.md](docs/sync-relay.md)). Every note is sealed on your device before it leaves.
 - **Built for AI agents and developer workflows:** Connect Claude Code, Codex, Claude Desktop, Antigravity CLI (`agy`) or any stdio MCP client directly to Devot's built-in Mac bridge, scoped strictly to notebooks where you enable **Allow AI Access**. Keep a two-way Markdown mirror folder for Git, `grep` and external editors, or script notes with the `devot` CLI.
-- **Fast native feel across Apple devices:** One universal signed app for macOS 15 or later (Apple Silicon or Intel), plus an App Store app for iPhone and iPad (iOS 26 or later).
+- **Fast native feel across Apple devices:** One universal signed app for macOS 15 or later (Apple Silicon or Intel), plus an iPhone and iPad app (iOS 26 or later) in public beta on TestFlight.
 - **Source-available and sold once:** Try every feature free for 30 days, unlock permanently on up to three devices with a one-time licence ([pricing](https://devot.online/#pricing)), or fork and build from source for free under [FSL-1.1-MIT](LICENSE) (each release converts to MIT after two years).
+
+## Performance
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/benchmarks-dark.png">
+    <img src="docs/images/benchmarks.png" alt="Devot performance baseline on Apple M1 Pro: 10 ms median keystroke to editor paint, 18 ms to open a 20 KB note, 325 ms window ready with 10,000 notes, 579 ms warm launch and 163 MB idle memory footprint.">
+  </picture>
+</p>
+
+Measured medians on an Apple M1 Pro (16 GB, macOS 27.2, WebKit 27.2). The renderer baseline was taken under load average 8.4 (so absolute times are on the high side), and Mac app warm launches are 5 runs of `v0.9.3-beta1`. See [`docs/benchmarks/README.md`](docs/benchmarks/README.md) for the full methodology, raw JSON results and `pnpm bench` harness.
 
 ## Download
 
@@ -45,7 +58,7 @@ The product site is [devot.online](https://devot.online), with guides at [devot.
 Current builds are signed with Devot's Developer ID and notarised by Apple, and require macOS 15 or later on Apple Silicon or Intel.
 Devot checks for updates automatically; use **Devot > Check for Updates…** to check now.
 
-**iPhone and iPad:** Devot is on the App Store (requires iOS 26 or later).
+**iPhone and iPad:** Join the [public beta on TestFlight](https://testflight.apple.com/join/3QkA8dZh) (requires iOS 26 or later); the App Store listing is not live yet.
 The iPad runs the same screens, in columns when the window is wide.
 
 **Build from source (Mac):** You need macOS 15 or later (Apple Silicon or Intel), Xcode Command Line Tools (`xcode-select --install`; full Xcode 26 or later is needed to bundle the layered app icon), Node 24+, pnpm 12 and Rust via `rustup` (details in [`docs/development.md`](docs/development.md)):
@@ -142,6 +155,11 @@ This list follows the current source; see the [release notes](https://github.com
 - Automatic daily local backups with one-click restore (**Devot > Backups…**).
 - Local logs and errors record codes and IDs only, never note text.
 - Local activity heatmap shows when you write; usage events stay on your Mac and can be inspected in **Settings > Usage**.
+
+### App data folder
+
+On the Mac, Devot keeps everything in `~/Library/Application Support/io.github.jma49.devot`: the notes database (`devot.sqlite`), daily backups (`backups/`), logs (`logs/`) and local settings.
+Development builds use a separate folder ([`docs/development.md`](docs/development.md)).
 
 ### Work with AI, on your terms
 
@@ -283,8 +301,8 @@ Open **Settings > Plugins > Official Plugins** to browse, install and update off
 Devot displays every permission a plugin requests before you approve it, and runs plugins inside a sandbox.
 Plugins can add themes, commands, preview renderers and import or export formats.
 
-Want to build your own plugin?
-Use the [plugin kit](plugin-kit/README.md) (`devot-plugin new`, `validate`, `pack`) to scaffold, type-check and package plugins against Devot's own manifest rules.
+Want to build your own plugin or theme?
+Start from the fork-friendly [starter plugin](plugins/examples/starter-plugin/README.md) or [starter theme](plugins/examples/starter-theme/README.md), use the [plugin kit](plugin-kit/README.md) (`devot-plugin new`, `validate`, `pack`) to check and package against Devot's own manifest rules, and see [`CONTRIBUTING.md`](CONTRIBUTING.md) to share or submit your extension.
 
 ## Limitations and boundaries
 
@@ -322,7 +340,7 @@ Ways to get involved or build on Devot:
 
 - **Report bugs or propose improvements** in [GitHub Issues](https://github.com/devot-notes/devot/issues).
 - **Fork the repository** to build Devot from source, self-host or customise the [sync relay](docs/sync-relay.md) (`relay/`), package the [browser clipper](clipper/) or contribute code back.
-- **Build an extension** using the [plugin kit](plugin-kit/README.md) for custom themes, commands, preview renderers or import/export formats.
+- **Build an extension** from the [starter plugin](plugins/examples/starter-plugin/README.md), [starter theme](plugins/examples/starter-theme/README.md) or [plugin kit](plugin-kit/README.md) for custom themes, commands, preview renderers or import/export formats (see [`CONTRIBUTING.md`](CONTRIBUTING.md)).
 
 To submit a pull request:
 

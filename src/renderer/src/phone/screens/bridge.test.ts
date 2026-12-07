@@ -55,6 +55,45 @@ function start(pending: readonly unknown[] = [], handlers?: ScreensHandlers, ins
 }
 
 describe('the native screens bridge', () => {
+  it('logs the create request ID before and after the handler without logging its arguments', async () => {
+    let finish = (_value: unknown) => {}
+    const { bridge, posted } = start([], {
+      'note.create': () => new Promise((resolve) => (finish = resolve)),
+    })
+    await bridge.installed
+    const trace = () => tauri.calls.filter(([cmd]) => cmd === 'log_write').map(([, args]) => args)
+    tauri.emit(SCREENS_EVENT, { v: 1, id: 30, op: 'note.create', args: {} })
+    await settle()
+    expect(trace()).toEqual([{ level: 'info', code: 'I_NOTE_CREATE_WEB_STARTED', ids: ['30'] }])
+    expect(posted).toEqual([])
+    finish({ id: '01970000-0000-7000-8000-000000000001', rev: 1 })
+    await settle()
+    expect(trace()).toEqual([
+      { level: 'info', code: 'I_NOTE_CREATE_WEB_STARTED', ids: ['30'] },
+      { level: 'info', code: 'I_NOTE_CREATE_WEB_FINISHED', ids: ['30'] },
+    ])
+    expect(posted).toEqual([
+      { v: 1, id: 30, ok: true, result: { id: '01970000-0000-7000-8000-000000000001', rev: 1 } },
+    ])
+  })
+
+  it('logs only the request ID and safe error code when creating a note fails', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { bridge, posted } = start([], {
+      'note.create': async () => {
+        throw new Error('private note contents')
+      },
+    })
+    await bridge.installed
+    tauri.emit(SCREENS_EVENT, { v: 1, id: 31, op: 'note.create', args: {} })
+    await settle()
+    expect(tauri.calls).toContainEqual([
+      'log_write',
+      { level: 'info', code: 'I_NOTE_CREATE_WEB_FAILED', ids: ['31', 'E_SCREENS_OP_FAILED'] },
+    ])
+    expect(posted).toEqual([{ v: 1, id: 31, ok: false, code: 'E_SCREENS_OP_FAILED' }])
+  })
+
   it('listens before it takes the requests that came first, and runs them in order', async () => {
     const order: number[] = []
     const { bridge, posted } = start(

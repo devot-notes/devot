@@ -653,12 +653,15 @@ export function Preview({
     if (href.startsWith('#')) {
       const note = noteNow.current
       const complete = buildAll()
-      const id = fragmentId(decodeURIComponent(href.slice(1)))
       const jump = () => {
-        if (note === noteNow.current)
-          pane.current
-            ?.querySelector(`[id="${CSS.escape(id)}"]`)
-            ?.scrollIntoView({ block: 'start' })
+        if (note !== noteNow.current) return
+        const find = (id: string) => pane.current?.querySelector(`[id="${CSS.escape(id)}"]`)
+        const footnote = link.matches('[data-footnote-ref], [data-footnote-backref]')
+        const id = fragmentId(
+          decodeURIComponent(href.slice(1)),
+          footnote ? undefined : (candidate) => !!find(candidate),
+        )
+        find(id)?.scrollIntoView({ block: 'start' })
       }
       if (complete)
         void complete.then((ready) => {

@@ -119,6 +119,23 @@ export function pageBody(tree: Root, options: PageOptions): PageBody {
   }
 
   const print = options.print ?? false
+  const ids = new Set<string>()
+  const collectIds = (node: Root | RootContent): void => {
+    if (node.type === 'element') {
+      const id = node.properties['id']
+      if (typeof id === 'string' && !(simple && HEADING.test(node.tagName))) ids.add(id)
+    }
+    if ('children' in node) node.children.forEach(collectIds)
+  }
+  collectIds(tree)
+  const hasId = (id: string) => {
+    if (ids.has(id)) return true
+    try {
+      return ids.has(decodeURIComponent(id))
+    } catch {
+      return false
+    }
+  }
   const convert = (node: RootContent, inLink = false): RootContent[] => {
     if (node.type !== 'element') return node.type === 'text' ? [node] : []
     const names = classes(node)
@@ -202,7 +219,11 @@ export function pageBody(tree: Root, options: PageOptions): PageBody {
       const href = id === undefined ? null : (options.noteHref?.(id) ?? null)
       if (href !== null) properties['href'] = href
       const fragment = /^#(.+)$/s.exec(String(node.properties['href'] ?? ''))?.[1]
-      if (fragment !== undefined) properties['href'] = `#${fragmentId(fragment)}`
+      if (fragment !== undefined) {
+        const footnote =
+          'dataFootnoteRef' in node.properties || 'dataFootnoteBackref' in node.properties
+        properties['href'] = `#${fragmentId(fragment, footnote ? undefined : hasId)}`
+      }
     }
     if (names.includes('swatch')) {
       const color = node.properties['dataSwatchColor']

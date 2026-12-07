@@ -227,6 +227,7 @@ export function SettingsWindow() {
       setTarget(null)
       setQuery('')
       setResultIndex(0)
+      searchInput.current?.focus()
     } else if (action.type === 'open') openResult(results[action.index]!)
     else {
       setResultIndex(action.index)

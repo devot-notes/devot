@@ -15,4 +15,5 @@ The kit's private package version (`0.1.0`) is independent of the manifest's `ap
 `DevotManifest` types `devot-plugin.json`.
 
 The command is built from Devot's sources (`pnpm plugin-kit:build` in the Devot repository), so it checks a manifest exactly as the app does: `src/core/plugins/manifest.ts` and the package limits of `src-tauri/src/plugins/package.rs`.
-The plugin API itself is described in [`docs/plugins.md`](../docs/plugins.md).
+Working starter templates live in [`plugins/examples/starter-plugin/`](../plugins/examples/starter-plugin/README.md) and [`plugins/examples/starter-theme/`](../plugins/examples/starter-theme/README.md).
+The plugin API itself is described in [`docs/plugins.md`](../docs/plugins.md), and submission steps are in [`CONTRIBUTING.md`](../CONTRIBUTING.md).

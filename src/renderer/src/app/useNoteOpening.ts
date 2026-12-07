@@ -4,6 +4,7 @@ import { EMPTY_TRAIL, type Trail } from '../../../core/navigation'
 import type { Core } from '../core-client'
 import type { EditorHandle } from '../editor/handle'
 import { BODY_PLACEHOLDER_MS, useLateAttribute } from '../late'
+import { traceNoteSwitch } from '../noteSwitchTrace'
 import { useStable } from '../stable'
 
 /** A note on its way to the window: the trail of notes opened, the body opened ahead, and the title shown meanwhile. */
@@ -35,6 +36,7 @@ export function useNoteOpening({
   // A title another window gave the note being opened, before its own title arrived.
   const openingTitle = useRef<{ noteId: string; title: string } | undefined>(undefined)
   const startOpening = (id: string) => {
+    traceNoteSwitch('open:started', id, openingRef.current)
     openingRef.current = id
     openingTitle.current = undefined
     setOpeningId(id)
@@ -81,6 +83,7 @@ export function useNoteOpening({
   const takeIn = useCallback(
     (change: TakenIn) => {
       if (change.kind === 'title') {
+        traceNoteSwitch('title:received', change.noteId, shownNote.current)
         if (shownNote.current === change.noteId) setTitle(change.title)
         else if (openingRef.current === change.noteId) openingTitle.current = change
         return

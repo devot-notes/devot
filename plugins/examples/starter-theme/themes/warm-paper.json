@@ -1,0 +1,33 @@
+{
+  "colors": {
+    "surface-sidebar-opaque": "#f2eee6",
+    "surface-list": "#f7f4ec",
+    "surface-editor": "#fcfaf5",
+    "surface-window": "#fcfaf5",
+    "surface-popover": "#fcfaf5",
+    "surface-float-bar": "#fcfaf5",
+    "ink-text": "#1f1d1a",
+    "ink-line": "#2d2a26",
+    "text-primary": "#26231f",
+    "text-secondary": "#5c574f",
+    "text-tertiary": "#6e685f",
+    "text-editor": "#23201c",
+    "text-selected": "#171512",
+    "accent-text": "#2c5f8a",
+    "accent-selection": "#dce8f5",
+    "accent-selection-inactive": "#eaeef2",
+    "editor-caret": "#2c5f8a",
+    "editor-quote-bar": "#b8afa0",
+    "code-block-bg": "#f3efe6",
+    "code-block-border": "#e2dcd0",
+    "code-header-bg": "#ebe6dc",
+    "code-line-number": "#7a746a",
+    "quote-bar": "#c5bcb0",
+    "syntax-keyword": "#7a3e9d",
+    "syntax-function": "#1f618d",
+    "syntax-string": "#2e6f40",
+    "syntax-heading": "#1e6060",
+    "syntax-link": "#2c5f8a",
+    "syntax-comment": "#6e685f"
+  }
+}

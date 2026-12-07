@@ -1,4 +1,4 @@
-import { outlineEntries } from '../palette/entries'
+import { outlineEntries } from '../palette/outlineEntries'
 
 export interface OutlineHeading {
   /** Stays the same when lines above it come and go: its level and text, and which of that pair it is. */

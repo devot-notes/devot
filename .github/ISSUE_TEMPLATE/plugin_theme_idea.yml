@@ -1,0 +1,39 @@
+name: Plugin or theme idea
+description: Suggest an official plugin, theme or plugin API capability
+title: '[Plugin/Theme]: '
+labels: ['enhancement', 'needs-triage']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Want to build a plugin or theme yourself? See the [plugin guide](https://github.com/devot-notes/devot/blob/main/docs/plugins.md) and [plugin kit](https://github.com/devot-notes/devot/blob/main/plugin-kit/README.md) (`devot-plugin new`, `validate`, `pack`).
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options:
+        - Plugin idea
+        - Theme idea
+        - Plugin API or manifest capability
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: What should it do?
+      description: Describe the theme appearance, command, preview renderer, import/export format or API hook.
+      placeholder: Describe the plugin or theme...
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Use case and details
+      description: Optional. Who would use it and what permissions or configuration would it need?
+  - type: checkboxes
+    id: interest
+    attributes:
+      label: Contributing
+      options:
+        - label: I am interested in building or maintaining this with the plugin kit
+          required: false

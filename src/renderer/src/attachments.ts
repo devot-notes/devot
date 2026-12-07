@@ -6,6 +6,7 @@ import { attachmentMarkdown, checkUpload, MAX_FILE_BYTES } from '../../core/file
 import { createIdGenerator } from '../../core/ids'
 import { isSvgName } from '../../core/svg'
 import { storage } from './core-client'
+import { traceNoteSwitch } from './noteSwitchTrace'
 import { svgAsPng } from './svgImage'
 
 const newId = createIdGenerator()
@@ -42,7 +43,9 @@ export async function storeImages(noteId: string, files: readonly File[]): Promi
         data = new Uint8Array(await file.arrayBuffer())
       }
       checkUpload(meta, data)
+      traceNoteSwitch('attachment:writing', noteId)
       await storage.putFile(meta, data)
+      traceNoteSwitch('attachment:stored', noteId)
       lines.push(attachmentMarkdown(meta))
     } catch (error) {
       const code = errorCode(error)

@@ -1,0 +1,38 @@
+name: Feature request
+description: Propose a new feature or improvement for Devot
+title: '[Feature]: '
+labels: ['enhancement', 'needs-triage']
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or workflow
+      description: Describe what you are trying to do and where Devot gets in the way.
+      placeholder: I am trying to...
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe how you would like this to work in Devot.
+      placeholder: It would help if Devot...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Editor and live preview
+        - Notebooks, tags and search
+        - Sync (iCloud or self-hosted relay)
+        - AI tools and MCP
+        - iPhone and iPad
+        - CLI, Markdown mirror and browser clipper
+        - Other
+  - type: textarea
+    id: context
+    attributes:
+      label: Alternatives or extra context
+      description: Optional mockups, workarounds or details that help evaluate the change.

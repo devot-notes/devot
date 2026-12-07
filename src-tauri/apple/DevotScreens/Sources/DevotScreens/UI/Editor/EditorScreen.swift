@@ -33,6 +33,7 @@ struct EditorActions {
     var listener: @MainActor () -> SpeechListening = { SystemSpeechListener() }
     /// Where the transcription sheet keeps the language picked last.
     var defaults: UserDefaults = .standard
+    var trace: (String) -> Void = { _ in }
 }
 
 /// A note pushed over its list: the system bar and back swipe around the page's editor, which
@@ -97,9 +98,7 @@ final class EditorScreen: WebHolderScreen {
         primaryAction: UIAction { [weak self] _ in self?.startFind() })
     private(set) lazy var captureItem = UIBarButtonItem(
         image: UIImage(systemName: "plus.circle"),
-        menu: UIMenu(children: [
-            UIDeferredMenuElement.uncached { [weak self] provide in provide(self?.captureMenu() ?? []) }
-        ]))
+        primaryAction: UIAction { [weak self] _ in self?.showCaptureMenu() })
     private(set) lazy var aiItem = UIBarButtonItem(
         image: UIImage(systemName: "sparkles"),
         primaryAction: UIAction { [weak self] _ in self?.suggest() })
@@ -135,7 +134,7 @@ final class EditorScreen: WebHolderScreen {
         noteTitle = title
         screenTab = tab
         self.actions = actions
-        cover = EditorCover(title: title, timeout: coverTimeout)
+        cover = EditorCover(title: title, timeout: coverTimeout, trace: isNew ? actions.trace : nil)
         waitLimit = coverTimeout
         super.init(host: host)
         hidesBottomBarWhenPushed = true
@@ -274,6 +273,7 @@ final class EditorScreen: WebHolderScreen {
 
     /// A pop reveals a note its still already shows, so the still waits for the page instead of a cover.
     override func tookWebView() {
+        if isNew { actions.trace("I_NEW_NOTE_WEB_VIEW holder=\(host.holder === self)") }
         let scroll = host.webView.scrollView
         setContentScrollView(scroll, for: .top)
         scroll.keyboardDismissMode = .interactive
@@ -307,11 +307,14 @@ final class EditorScreen: WebHolderScreen {
     func created(_ id: String) {
         guard isNew, noteId == nil else { return }
         noteId = id
+        let traceNote = UUID(uuidString: id) == nil ? "invalid" : id
+        actions.trace("I_NEW_NOTE_CREATED note=\(traceNote) holder=\(host.holder === self)")
         guard host.holder === self else { return }
         showForTyping(id)
     }
 
     private func showForTyping(_ id: String) {
+        actions.trace("I_NEW_NOTE_SHOW note=\(UUID(uuidString: id) == nil ? "invalid" : id)")
         shownForTyping = true
         actions.show(id, true)
         cover.arm()
@@ -564,21 +567,27 @@ final class EditorScreen: WebHolderScreen {
 
     // MARK: Scan and transcribe
 
+    /// An action sheet avoids the toolbar's context menu raising the software keyboard.
+    private func showCaptureMenu() {
+        guard presentedViewController == nil, let menu = captureMenu() else { return }
+        menu.popoverPresentationController?.barButtonItem = captureItem
+        present(menu, animated: true)
+    }
+
     /// Scan Document where the device has a camera that can, and Transcribe Speech; each goes through the gate.
-    func captureMenu() -> [UIMenuElement] {
-        guard noteId != nil else { return [] }
-        var items: [UIMenuElement] = []
+    func captureMenu() -> UIAlertController? {
+        guard noteId != nil else { return nil }
+        let menu = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
         if DocumentScanner.isSupported {
-            items.append(
-                UIAction(title: L10n.phoneCaptureScan(), image: UIImage(systemName: "doc.viewfinder")) { [weak self] _ in
-                    self?.askCapture(.scan)
-                })
-        }
-        items.append(
-            UIAction(title: L10n.phoneCaptureTranscribe(), image: UIImage(systemName: "waveform")) { [weak self] _ in
-                self?.askCapture(.transcribe)
+            menu.addAction(UIAlertAction(title: L10n.phoneCaptureScan(), style: .default) { [weak self] _ in
+                self?.askCapture(.scan)
             })
-        return items
+        }
+        menu.addAction(UIAlertAction(title: L10n.phoneCaptureTranscribe(), style: .default) { [weak self] _ in
+            self?.askCapture(.transcribe)
+        })
+        menu.addAction(UIAlertAction(title: L10n.dialogCancel(), style: .cancel))
+        return menu
     }
 
     func askCapture(_ kind: CaptureKind) {

@@ -89,6 +89,23 @@ final class EditorBarsTests: XCTestCase {
         keepScreen("the keyboard lowered")
     }
 
+    func testOpeningCaptureMenuKeepsTheKeyboardDown() {
+        newNote(typing: "Capture from this note")
+        formatting.buttons[L10n.phoneNoteHideKeyboard()].tap()
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: waitLimit(5)))
+
+        let capture = app.toolbars.buttons[L10n.phoneCaptureMenu()]
+        XCTAssertTrue(waitUntil { capture.exists && capture.isHittable })
+        capture.tap()
+        let transcribe = app.buttons[L10n.phoneCaptureTranscribe()]
+        XCTAssertTrue(transcribe.waitForExistence(timeout: waitLimit(5)))
+        keepScreen("the capture menu")
+        XCTAssertFalse(keyboard.exists, "opening the capture menu does not raise the keyboard")
+        XCTAssertTrue(transcribe.isHittable, "the menu action is not covered")
+        transcribe.tap()
+        XCTAssertTrue(app.navigationBars[L10n.phoneTranscribeTitle()].waitForExistence(timeout: waitLimit(5)))
+    }
+
     func testADragDownThroughTheKeyboardDismissesIt() {
         newNote(typing: "Drag the keyboard away")
         XCTAssertTrue(formatting.waitForExistence(timeout: waitLimit(5)))

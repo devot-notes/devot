@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { expectWithinBudget } from '../../../../tests/support/budget'
-import { outlineEntries } from './entries'
+import { outlineEntries } from './outlineEntries'
 
 // The palette reads a note's outline whenever its text changes. A heading with a long whitespace
 // run once made the end-anchored heading pattern backtrack over the run; the read is linear now.

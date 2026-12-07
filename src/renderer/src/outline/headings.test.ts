@@ -34,6 +34,15 @@ describe('the outline headings', () => {
     ])
   })
 
+  it('nests a Setext subtitle under a Setext title and jumps to the text lines', () => {
+    const headings = outlineHeadings('Title\n===\n\nSubtitle\n---\n\n# Next')
+    expect(headings.map((h) => [h.label, h.line, h.level, h.parent])).toEqual([
+      ['Title', 1, 1, -1],
+      ['Subtitle', 4, 2, 0],
+      ['Next', 7, 1, -1],
+    ])
+  })
+
   it('keeps a heading’s key when lines come and go above it', () => {
     const before = outlineHeadings('# A\n## Same\n## Same\n')
     const after = outlineHeadings('new\n\n# A\n## Same\n## Same\n')

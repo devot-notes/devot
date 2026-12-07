@@ -74,6 +74,11 @@ describe('the blocks a note holds', () => {
   it('finds none in a note without fences', () => {
     expect(drawingBlocks('Just text.\n').size).toBe(0)
   })
+
+  it('finds a drawing between a dot closer and a body rule', () => {
+    const markdown = '---\ntitle: Plan\n...\n\n```dot\na -> b\n```\n\n---'
+    expect(drawingBlocks(markdown)).toEqual(new Set([`dot\n${blockHash('a -> b')}`]))
+  })
 })
 
 describe('keeping a drawing', () => {

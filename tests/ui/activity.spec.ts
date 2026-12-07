@@ -19,11 +19,9 @@ const showActivity = (page: Page) =>
  */
 async function seed(page: Page) {
   await page.addInitScript(() => {
+    if (window.top !== window) return
     const fixed = new Date(2026, 9, 7, 15).getTime()
     Date.now = () => fixed
-  })
-  await page.goto('/')
-  await page.evaluate(() => {
     const local = (month: number, date: number, hour: number) =>
       new Date(2026, month - 1, date, hour).getTime()
     const note = (id: string, title: string, created: number, updated: number, body: string) => ({
@@ -71,7 +69,7 @@ async function seed(page: Page) {
       ]),
     )
   })
-  await page.reload()
+  await openApp(page)
   await expect(page.getByRole('listbox', { name: 'Notes' }).getByRole('option')).toHaveCount(2)
 }
 

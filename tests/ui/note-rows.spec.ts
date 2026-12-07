@@ -49,6 +49,12 @@ test('a row shows its status as an icon, its task progress and its tags', async 
   await expect(row).toHaveCSS('box-shadow', 'none')
 })
 
+test('row progress does not count tasks written in indented code', async ({ page }) => {
+  await createNote(page, 'Chores and examples', '\t- [x] example\n\n- [ ] real')
+  const row = noteRow(page, 'Chores and examples')
+  await expect(row.locator('.progress-text')).toHaveText('0 of 1')
+})
+
 test('Return in the Filter field focuses the list; the chip reads Best Match', async ({ page }) => {
   await createNote(page, 'Garden plan', 'tomato rows')
   await createNote(page, 'Tax notes', 'receipts')

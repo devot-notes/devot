@@ -1369,6 +1369,22 @@ test('settings search leaves Enter and Escape to the input method', async ({ pag
   await expect(page.getByRole('tabpanel', { name: 'General' })).toBeVisible()
 })
 
+test('search returns focus to the field when Escape clears a focused result', async ({ page }) => {
+  await page.goto('/settings.html?pane=general')
+  const field = page.getByRole('searchbox', { name: 'Search Settings' })
+  await field.fill('line')
+  const results = page.getByRole('listbox', { name: 'Search Results' })
+  const first = results.getByRole('option').first()
+  await first.focus()
+  await expect(first).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(results).toBeHidden()
+  await expect(field).toHaveValue('')
+  await expect(field).toBeFocused()
+  await page.keyboard.type('transparency')
+  await expect(results.getByRole('option').first()).toContainText('Transparency')
+})
+
 test('search scrolls to and focuses a setting, also within the current pane', async ({ page }) => {
   await page.goto('/settings.html?pane=general')
   const field = page.getByRole('searchbox', { name: 'Search Settings' })
@@ -1404,6 +1420,16 @@ test('search focuses Icon Style by the radiogroup accessible name', async ({ pag
   const group = page.getByRole('radiogroup', { name: 'Icon style', exact: true })
   await expect(group.getByRole('radio').first()).toBeFocused()
   await expect(group).toBeInViewport()
+})
+
+test('search opens Appearance and scrolls to Editor Font Size', async ({ page }) => {
+  await page.goto('/settings.html?pane=editing')
+  const field = page.getByRole('searchbox', { name: 'Search Settings' })
+  await field.fill('Editor Font Size')
+  const results = page.getByRole('listbox', { name: 'Search Results' })
+  await expect(results.getByRole('option', { name: 'Editor Font Size Appearance' })).toBeVisible()
+  await field.press('Enter')
+  await expect(fontSize(page)).toBeInViewport()
 })
 
 test('Back and Forward walk the panes visited', async ({ page }) => {

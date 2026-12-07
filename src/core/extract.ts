@@ -1,9 +1,13 @@
 // New Note from Selection: selected text moves into a note of its own, titled after its first line (see NoteService.extract).
 
+import { parser as markdownParser } from '@lezer/markdown'
 import { clipTitle } from './noteLimits'
 import { readFence, type Fence } from './fences'
 import { htmlHeadline, htmlText, isHtmlDocument } from './htmlDocument'
-import { FRONT_MATTER_FENCE, readableText } from './readable'
+import { frontMatterEnd } from './frontMatterHead'
+import { readableText } from './readable'
+
+export { frontMatterEnd } from './frontMatterHead'
 
 const CONTAINER_MARKERS =
   /^(?:[ \t]*(?:>[ \t]?|(?:[-*+]|\d{1,9}[.)])(?=[ \t]|$)[ \t]*(?:\[[ xX]\](?=[ \t]|$))?))*[ \t]*/
@@ -12,7 +16,7 @@ const HEADING = /^#{1,6}(?:[ \t]+(.*?))??(?:[ \t]+#+)?[ \t]*$/
 
 /** Code fences, rules and setext underlines are skipped; inline Markdown stays as typed. Empty when no line has text. */
 export function extractTitle(text: string): string {
-  for (const line of text.split(/\r\n?|\n/)) {
+  for (const line of text.slice(frontMatterEnd(text)).split(/\r\n?|\n/)) {
     const title = lineTitle(line)
     if (title !== '') return clipTitle(title)
   }
@@ -44,13 +48,8 @@ export const HEADLINE_CHARS = 120
 /** Shown, never stored as the title. Only the start of the body is read. Empty when it holds no text. */
 export function headline(markdown: string): string {
   if (isHtmlDocument(markdown)) return [...htmlHeadline(markdown)].slice(0, HEADLINE_CHARS).join('')
-  const lines = markdown.slice(0, HEADLINE_SCAN_CHARS).split(/\r\n?|\n/)
-  let first = 0
-  if (FRONT_MATTER_FENCE.test(lines[0] ?? '')) {
-    const close = lines.findIndex((l, i) => i > 0 && FRONT_MATTER_FENCE.test(l))
-    if (close > 0) first = close + 1
-  }
-  for (const line of lines.slice(first)) {
+  const head = markdown.slice(0, HEADLINE_SCAN_CHARS)
+  for (const line of head.slice(frontMatterEnd(head)).split(/\r\n?|\n/)) {
     const text = lineHeadline(line)
     if (text !== '') return [...text].slice(0, HEADLINE_CHARS).join('')
   }
@@ -79,23 +78,70 @@ export function listExcerpt(markdown: string, title: string): string {
 // U+2028 and U+2029, which do not end a line here, and the CR of a CRLF, so a match there is passed over.
 const TASK_LINES =
   /^(?:((?: {0,3}>[ \t]?)* {0,3}(?:`{3,}|~{3,})[^\n\r]*)|[ \t]*(?:>[ \t]?)*[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[([ xX])\](?=[ \t\r\n]|(?![\s\S])))/gm
+const INDENTED_TASK = /^([ \t>]+)(?:[-*+]|\d{1,9}[.)])[ \t]+\[[ xX]\]/gm
+
+export function hasIndentedTask(text: string): boolean {
+  for (const match of text.matchAll(INDENTED_TASK)) {
+    if (/ {4}|\t/.test(match[1] ?? '')) return true
+  }
+  return false
+}
+
+const FOOTNOTE_LABEL = /\[\^(?:\\[[\]\\]|[^\r\n\t [\]\\]|\\(?![[\]\\])){1,999}\]:[ \t]*/y
+const taskParser = markdownParser.configure({
+  defineNodes: [
+    {
+      name: 'FootnoteDefinition',
+      composite(_cx, line) {
+        if (line.next < 0) return true
+        const base = line.baseIndent + 4
+        if (line.indent < base) return false
+        line.moveBaseColumn(base)
+        return true
+      },
+    },
+  ],
+  parseBlock: [
+    {
+      name: 'FootnoteDefinition',
+      before: 'LinkReference',
+      endLeaf(_cx, line) {
+        FOOTNOTE_LABEL.lastIndex = line.pos
+        return line.next === 91 && FOOTNOTE_LABEL.test(line.text)
+      },
+      parse(cx, line) {
+        if (line.next !== 91 || line.indent >= line.baseIndent + 4) return false
+        FOOTNOTE_LABEL.lastIndex = line.pos
+        if (!FOOTNOTE_LABEL.test(line.text)) return false
+        cx.startComposite('FootnoteDefinition', line.pos)
+        line.moveBase(FOOTNOTE_LABEL.lastIndex)
+        return null
+      },
+    },
+  ],
+})
+
+function indentedCode(text: string): { from: number; to: number }[] {
+  const ranges: { from: number; to: number }[] = []
+  taskParser.parse(text.replace(/\r(?!\n)/g, '\n')).iterate({
+    enter(node) {
+      if (node.name === 'FencedCode') {
+        let parent = node.node.parent
+        while (parent && parent.name !== 'FootnoteDefinition') parent = parent.parent
+        if (!parent) return false
+      } else if (node.name !== 'CodeBlock') return
+      ranges.push({ from: node.from, to: node.to })
+      return false
+    },
+  })
+  return ranges
+}
 // Every line, read while a quoted code block is open: any line can end its quote.
 const EVERY_LINE = /^[^\n\r]*/gm
-const FRONT_MATTER_OPEN = /^---[ \t]*(?:\r\n?|\n|(?![\s\S]))/
-const FRONT_MATTER_CLOSE = /(?:\r\n?|\n)---[ \t]*(?:\r\n?|\n|(?![\s\S]))/g
 
 export interface TaskProgress {
   done: number
   total: number
-}
-
-/** Where the body of `markdown` starts: after its front matter, when it has some. */
-export function frontMatterEnd(markdown: string): number {
-  const open = FRONT_MATTER_OPEN.exec(markdown)
-  if (!open) return 0
-  const close = new RegExp(FRONT_MATTER_CLOSE)
-  close.lastIndex = open[0].length - 1
-  return close.exec(markdown) ? close.lastIndex : 0
 }
 
 /**
@@ -106,6 +152,8 @@ export function tasksIn(text: string, fence?: Fence): TaskProgress & { fence: Fe
   let done = 0
   let total = 0
   const lines = new RegExp(TASK_LINES)
+  const code = hasIndentedTask(text) ? indentedCode(text) : []
+  let range = 0
   const quotedCode = new RegExp(EVERY_LINE)
   let scan = fence?.depth ? quotedCode : lines
   for (let found = scan.exec(text); found; found = scan.exec(text)) {
@@ -135,6 +183,11 @@ export function tasksIn(text: string, fence?: Fence): TaskProgress & { fence: Fe
         scan = quotedCode
       }
       continue
+    }
+    if (range < code.length) {
+      const marker = found.index + found[0].lastIndexOf('[')
+      while (code[range] && code[range]!.to <= marker) range += 1
+      if (code[range] && code[range]!.from <= marker) continue
     }
     total += 1
     if (found[2] !== ' ') done += 1

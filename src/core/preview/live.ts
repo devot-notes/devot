@@ -1,7 +1,7 @@
 // The open note's live preview as the core worker renders it: the pieces, and what the page
 // shows beside them (task progress, line count, linked notes), all read from the text off the
 // page's thread, which then only posts the text and patches the result in.
-import { frontMatterEnd, tasksIn } from '../extract'
+import { frontMatterEnd, hasIndentedTask, taskProgress, tasksIn } from '../extract'
 import { sameFence, type Fence } from '../fences'
 import { noteEmbeds, noteLinks } from '../links'
 import type { TaskProgress } from '../tasks'
@@ -61,6 +61,13 @@ export function createSplitFacts(
   return (markdown) => {
     const { blocks, was } = split(markdown)
     const start = frontMatterEnd(markdown)
+    const last = blocks.at(-1)!
+    const lines = last.line + newlines(last.text)
+    // List and code indentation can depend on containers started before a piece.
+    if (hasIndentedTask(markdown)) {
+      before = []
+      return { tasks: taskProgress(markdown), lines }
+    }
     const counted: (BlockTasks | undefined)[] = []
     let fence: Fence | undefined
     let done = 0
@@ -83,8 +90,7 @@ export function createSplitFacts(
       fence = found.after
     }
     before = counted
-    const last = blocks.at(-1)!
-    return { tasks: { done, total }, lines: last.line + newlines(last.text) }
+    return { tasks: { done, total }, lines }
   }
 }
 

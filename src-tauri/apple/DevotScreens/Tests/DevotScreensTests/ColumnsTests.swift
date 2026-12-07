@@ -229,6 +229,9 @@ final class ColumnsTests: XCTestCase {
         let notes = try showNotes()
         open(first, "First")
         let one = try XCTUnwrap(notes.notes.topViewController as? EditorScreen)
+        harness.settle(until: {
+            self.host.holder === one && self.harness.requests().contains { $0.op == .editorShow }
+        })
         notes.close(one, animated: false)
         harness.settle()
         XCTAssertTrue(notes.notes.topViewController is ColumnPlaceholder)

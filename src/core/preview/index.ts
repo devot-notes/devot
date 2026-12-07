@@ -11,6 +11,7 @@ import remarkMath from 'remark-math'
 import remarkParse from 'remark-parse'
 import remarkRehype from 'remark-rehype'
 import { unified } from 'unified'
+import { DOT_FRONT_MATTER, frontMatterBoundary } from '../frontMatterHead'
 import { BUILTIN_RENDERERS } from './builtins'
 import { createBlockSplitter, type Block, type NoteSplit } from './blocks'
 import {
@@ -127,10 +128,15 @@ const remark = (sanitize: Schema = schema) =>
     .use(rehypeRaw)
     .use(rehypeSanitize, sanitize)
 
-const processor = remark().use(remarkFrontmatter, ['yaml']).freeze()
 /** For the pieces after a note's first: front matter only opens a note. */
 const bodyProcessor = remark().freeze()
+const dashProcessor = remark().use(remarkFrontmatter, ['yaml']).freeze()
+const dotProcessor = remark().use(remarkFrontmatter, [DOT_FRONT_MATTER]).freeze()
 const pluginProcessor = remark(pluginSchema).freeze()
+
+function firstProcessor(markdown: string) {
+  return frontMatterBoundary(markdown)?.dots ? dotProcessor : dashProcessor
+}
 
 // An embedded note's body: its headings take no ids and its front matter was taken off already.
 const EMBEDDED_RENDERERS = BUILTIN_RENDERERS.filter(
@@ -264,7 +270,7 @@ export async function renderPreview(
   options: PreviewOptions,
   registry: PreviewRegistry = defaultRegistry,
 ): Promise<HastRoot> {
-  const tree = await transformed(processor, markdown, options, registry.renderers())
+  const tree = await transformed(firstProcessor(markdown), markdown, options, registry.renderers())
   markLinesAndStripPositions(tree)
   return tree
 }
@@ -286,7 +292,7 @@ export async function renderBody(
 }
 
 async function transformed(
-  parser: typeof processor,
+  parser: typeof bodyProcessor,
   markdown: string,
   options: PreviewOptions,
   renderers: readonly PreviewRenderer[],
@@ -536,7 +542,6 @@ export function createPieceRenderer({
   const renderPiece = async (
     key: string,
     text: string,
-    first: boolean,
     options: PreviewOptions,
     parsed: Parsed,
     context: PieceContext,
@@ -560,13 +565,7 @@ export function createPieceRenderer({
         ? [{ type: 'paragraph', children: context.calls } as MdastContent]
         : []),
     ]
-    const tree = await transformed(
-      first ? processor : bodyProcessor,
-      text,
-      options,
-      renderers,
-      mdast,
-    )
+    const tree = await transformed(bodyProcessor, text, options, renderers, mdast)
     const footnotes = takeFootnotes(tree, markLinesAndStripPositions)
     for (const note of footnotes.notes) {
       // Counted from the note's own start, an item stays the same when text before it changes.
@@ -644,8 +643,6 @@ export function createPieceRenderer({
     })
     const current: NonNullable<typeof last> = { blocks, copies, keys, options: optionsKey }
     if (showing) last = current
-    const parserOf = (i: number) => (i === 0 ? processor : bodyProcessor)
-
     const found = keys.map((key) => {
       const entry = cache.get(key)
       if (entry) {
@@ -665,7 +662,8 @@ export function createPieceRenderer({
       if (!found[i]) for (const label of likelyDefined(block.text)) assumed.add(label)
     }
     const parse = (i: number, labels: Label[], seeded: Label[]): Parsed => {
-      const tree = parseSeeded(parserOf(i), blocks[i]!.text, seeded)
+      const text = blocks[i]!.text
+      const tree = parseSeeded(i === 0 ? firstProcessor(text) : bodyProcessor, text, seeded)
       return { labels, defines: definitionsIn(tree), tree, seeded }
     }
     const parsed = blocks.map((block, i) => {
@@ -770,7 +768,7 @@ export function createPieceRenderer({
         const tree =
           fresh && sameSeeds(fresh, context.seeds) ? fresh : parse(i, labels, context.seeds)
         const pieceOptions = i === 0 && front ? options : bodyOptions
-        rendered.push(await renderPiece(keys[i]!, block.text, i === 0, pieceOptions, tree, context))
+        rendered.push(await renderPiece(keys[i]!, block.text, pieceOptions, tree, context))
       }
     } finally {
       if (showing) shown = opened === closings ? new Set(keys.slice(0, rendered.length)) : new Set()

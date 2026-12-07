@@ -13,6 +13,7 @@ import type { Core } from '../core-client'
 import type { EditorHandle } from '../editor/handle'
 import { invoke } from '../ipc'
 import { openAfter, type ListSelection } from '../listSelection'
+import { traceNoteSwitch } from '../noteSwitchTrace'
 import { saveEdits } from '../saveGuards'
 import { useStable } from '../stable'
 import type { FocusRequest } from './focusRequest'
@@ -82,6 +83,7 @@ export function useOpenNote({
       keepSelection?: boolean
     } = {},
   ): Promise<boolean> => {
+    traceNoteSwitch(core ? 'open:requested' : 'open:no-core', id, selected)
     if (!core) return false
     // Opening a note shows it alone, unless the selection itself moved the
     // open note (`keepSelection`).
@@ -111,6 +113,10 @@ export function useOpenNote({
     // which writes each note's in order, and again on quit, so the open need not wait.
     void saveEdits(core)
     const overtaken = open !== opens.current
+    traceNoteSwitch(
+      overtaken ? 'open:overtaken' : name === undefined ? 'open:no-title' : 'open:title-ready',
+      id,
+    )
     if (another && (overtaken || name === undefined || !body)) void core.unhold(id)
     if (overtaken) return false
     if (name === undefined) {
@@ -122,6 +128,7 @@ export function useOpenNote({
     // Titles from other windows apply to this note from now on, before the render that selects it.
     setShownNote(id)
     setSelected(id)
+    traceNoteSwitch('open:selected', id, selected)
     const relayed = openingTitle.current
     setTitle(relayed?.noteId === id ? relayed.title : name)
     if (!fromTrail) moveTrail(visit(trailRef.current, id))

@@ -47,6 +47,11 @@ test('the summary ends the pill row and counts the note', async ({ page }) => {
   expect(box.x).toBeGreaterThan(add.x)
 })
 
+test('the summary does not count tasks written in indented code', async ({ page }) => {
+  await newNote(page, 'Chores and examples', '    - [x] example\n\n- [ ] real')
+  await expect(summary(page)).toHaveText(/^0\/1 · /)
+})
+
 test('a note with nothing to count says when it was updated', async ({ page }) => {
   await newNote(page, 'Plain', 'Just words.')
   await expect(summary(page)).toHaveText(/^Updated .* · 2 words$/)

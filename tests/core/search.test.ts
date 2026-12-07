@@ -370,6 +370,13 @@ describe('highlighting', () => {
 })
 
 describe('bodyExcerpt', () => {
+  it('starts a long excerpt after a dot-terminated metadata block', () => {
+    const body =
+      '---\r\ntitle: Metadata\r\n...\r\n\r\nBody text\r\n\r\n---\r\n\r\n' + 'rest '.repeat(3000)
+    expect(bodyExcerpt(body, ['Body'])).toMatch(/^Body text/)
+    expect(bodyExcerpt(body, ['Metadata'])).toBeUndefined()
+  })
+
   it('cuts the body around the first term found, folding case beyond ASCII', () => {
     // "\u00c4rger" is the German word "anger" with a capital A umlaut.
     expect(bodyExcerpt('Kein \u00c4rger im Team', ['missing', '\u00e4RGER'])).toBe(

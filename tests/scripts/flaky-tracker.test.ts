@@ -106,6 +106,8 @@ it('tracks a job that passed only when it was run again, and never a gate', () =
     { id: 2, name: 'deny', conclusion: 'timed_out' },
     { id: 3, name: 'rust', conclusion: 'failure' },
     { id: 4, name: 'policy', conclusion: 'success' },
+    { id: 8, name: 'Full run', conclusion: 'failure' },
+    { id: 9, name: 'UI (webkit, 8/14)', conclusion: 'cancelled' },
   ]
   expect(failedJobs(before)).toEqual(['iPhone UI test (editor)', 'deny'])
   const now = [
@@ -113,17 +115,31 @@ it('tracks a job that passed only when it was run again, and never a gate', () =
     { id: 6, name: 'deny', conclusion: 'failure' },
     { id: 7, name: 'rust', conclusion: 'success' },
     { id: 4, name: 'policy', conclusion: 'success' },
+    { id: 10, name: 'Full run', conclusion: 'success' },
+    { id: 11, name: 'UI (webkit, 8/14)', conclusion: 'success' },
   ]
   const job = 'iPhone UI test (editor)'
   expect(rerunSightings(before, now)).toEqual([{ test: job, kind: JOB_KIND, job }])
   expect(issueTitle(job, JOB_KIND)).toBe('Flaky job: iPhone UI test (editor)')
   const open = [{ number: 7, title: 'Flaky job: iPhone UI test (editor)' }]
   expect(plan(rerunSightings(before, now), open)[0]?.issue).toBe(7)
-  expect(redNote(failedJobs(now), 'https://github.com/o/r/actions/runs/1', '0123456789')).toBe(
+  expect(redNote(now, 'https://github.com/o/r/actions/runs/1', '0123456789')).toBe(
     'main is red after its failed jobs ran again: https://github.com/o/r/actions/runs/1 at 0123456. Failed: deny.',
   )
-  const ci = parse(read('.github/workflows/ci.yml')) as { jobs: Record<string, unknown> }
-  for (const gate of GATES) expect(Object.keys(ci.jobs)).toContain(gate)
+  const ci = parse(read('.github/workflows/ci.yml')) as { jobs: Record<string, { name?: string }> }
+  const names = Object.entries(ci.jobs).map(([id, check]) => check.name ?? id)
+  for (const gate of GATES) expect(names).toContain(gate)
+})
+
+it('names the cancelled job when main stays red with no test failure', () => {
+  const jobs = [
+    { id: 1, name: 'macOS tests', conclusion: 'cancelled' },
+    { id: 2, name: 'web', conclusion: 'failure' },
+    { id: 3, name: 'UI (webkit, 1/1)', conclusion: 'success' },
+  ]
+  expect(redNote(jobs, 'https://github.com/o/r/actions/runs/1', '0123456789')).toBe(
+    'main is red after its failed jobs ran again: https://github.com/o/r/actions/runs/1 at 0123456. Cancelled: macOS tests.',
+  )
 })
 
 it("gives main's pass rate, with and without the second attempt, and the flaky tests most seen first", () => {

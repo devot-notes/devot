@@ -24,7 +24,7 @@ xcodebuild test -project DevotStoreTests.xcodeproj -scheme DevotStoreTests \
   -default-test-execution-time-allowance 120 -maximum-test-execution-time-allowance 120 \
   -retry-tests-on-failure -test-iterations 2 \
   >"$log" 2>&1 || status=$?
-grep -E "^Test Case|error: |\*\* TEST|Executed [0-9]+ test" "$log" || tail -n 60 "$log"
+grep -E "^Test Case|^StoreKit refund timing:|error: |\*\* TEST|Executed [0-9]+ test" "$log" || tail -n 60 "$log"
 # A green run whose log still has a failed test passed it on the retry: listed so it is fixed.
 if [ "$status" -eq 0 ]; then
   sed -n "s/^Test Case '-\[\(.*\)\]' failed.*/\1/p" "$log" | sort -u | while read -r test; do

@@ -120,15 +120,30 @@ const optionId = (i: number) => `palette-option-${i}`
  * the picked action (`picked`), if any, and sees to the keyboard once it is done.
  */
 export function CommandPalette(props: {
-  entries: Readonly<Record<PaletteKind, readonly PaletteEntry[]>>
+  entries: Readonly<Record<Exclude<PaletteKind, 'outline'>, readonly PaletteEntry[]>>
   actions: (entry: PaletteEntry) => PaletteActions
+  outlineMarkdown: string
   searchNotes?: PaletteBodySearch | undefined
   initialScope?: PaletteSource | undefined
   /** How many lines the open note has (Go to Line); 0 or none when no note is open. */
   lineCount?: number | undefined
   onClose: (picked?: () => void | Promise<unknown>) => void
 }) {
-  const { entries, actions, searchNotes, onClose } = props
+  const { actions, searchNotes, onClose } = props
+  const [outline, setOutline] = useState<PaletteEntry[]>([])
+  useEffect(() => {
+    if (!props.outlineMarkdown) return
+    let current = true
+    void import('./outlineEntries')
+      .then(({ outlineEntries }) => {
+        if (current) setOutline(outlineEntries(props.outlineMarkdown))
+      })
+      .catch(() => console.warn('W_PALETTE_OUTLINE_FAILED'))
+    return () => {
+      current = false
+    }
+  }, [props.outlineMarkdown])
+  const entries = useMemo(() => ({ ...props.entries, outline }), [props.entries, outline])
   const input = useRef<HTMLInputElement>(null)
   const [state, setState] = useState<PaletteState>(() =>
     props.initialScope ? { scope: props.initialScope, query: '' } : ROOT,

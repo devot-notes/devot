@@ -128,12 +128,12 @@ fn after_front_matter(body: &str) -> usize {
         (line.strip_suffix('\r').unwrap_or(line), next)
     };
     let (first, mut next) = line_at(0);
-    if !readable::is_fence(first) {
+    if !readable::opens_front_matter(first) {
         return 0;
     }
     while let Some(at) = next {
         let (line, after) = line_at(at);
-        if readable::is_fence(line) {
+        if readable::closes_front_matter(line) {
             return after.unwrap_or(body.len());
         }
         next = after;

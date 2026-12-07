@@ -93,6 +93,15 @@ describe('headline', () => {
 })
 
 describe('listExcerpt', () => {
+  it('reads the title, excerpt and tasks after a dot closer', () => {
+    const markdown =
+      '---\r\ntitle: Metadata\r\n- [x] metadata\r\n...\r\n\r\nBody title\r\n---\r\n\r\n- [ ] Body task'
+    expect(headline(markdown)).toBe('Body title')
+    expect(extractTitle(markdown)).toBe('Body title')
+    expect(listExcerpt(markdown, 'Body title')).toBe('Body task')
+    expect(taskProgress(markdown)).toEqual({ done: 0, total: 1 })
+  })
+
   it('is the text an HTML document shows, without the title it repeats', () => {
     const html =
       '<!doctype html><html><head><style>h1{}</style></head><body><h1>Q4 plan</h1><p>Plan B grows faster.</p></body></html>'
@@ -126,6 +135,31 @@ describe('taskProgress', () => {
   it('counts none in code blocks, front matter or plain brackets', () => {
     const body = '---\ntodo: - [ ] no\n---\n```\n- [ ] code\n```\n[ ] not a list\n- [] empty'
     expect(taskProgress(body)).toEqual({ done: 0, total: 0 })
+  })
+
+  it('excludes space- and tab-indented code but keeps equally indented list items', () => {
+    expect(taskProgress('    - [x] literal\n\t- [x] also literal\n\n- [ ] real')).toEqual({
+      done: 0,
+      total: 1,
+    })
+    expect(taskProgress('- [ ] parent\n    - [x] nested\n\t- [x] nested too')).toEqual({
+      done: 2,
+      total: 3,
+    })
+    expect(taskProgress('>     - [x] literal\n\n> - [ ] real')).toEqual({ done: 0, total: 1 })
+  })
+
+  it('counts footnote continuation tasks, but not code indented within the footnote', () => {
+    expect(taskProgress('Note[^1]\n[^1]:\n    - [ ] task')).toEqual({ done: 0, total: 1 })
+    expect(
+      taskProgress('Note[^1]\n\n[^1]: Details\n    - [x] task\n\n    - [ ] after a blank line'),
+    ).toEqual({ done: 1, total: 2 })
+    expect(
+      taskProgress('Note[^1]\n\n[^1]: Details\n\n        - [x] literal\n\n    - [ ] task'),
+    ).toEqual({ done: 0, total: 1 })
+    expect(
+      taskProgress('Note[^1]\n\n[^1]:\n    ~~~\n    - [x] literal\n    ~~~\n    - [ ] task'),
+    ).toEqual({ done: 0, total: 1 })
   })
 
   it('reads code fences as the preview does', () => {

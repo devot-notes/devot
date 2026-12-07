@@ -15,6 +15,7 @@ import {
 import type { NoteSummary, RowDetail, TagRecord } from '../../core'
 import type { StripDay } from '../../core/activity'
 import { dropSelectionLeftBehind } from './focus'
+import { traceNoteSwitch } from './noteSwitchTrace'
 import { withStrips, type RowInfo } from './ActivityStrip'
 import { currentLocale, format, t } from './i18n'
 import { Icon } from './icons/Icon'
@@ -366,6 +367,7 @@ export const NoteList = memo(function NoteList(props: Props) {
   })
 
   const navigate = (id: string) => {
+    traceNoteSwitch('list:navigate', id, selected)
     // Back on the selected row with nothing pending: no selection change comes.
     if (id !== selected || navigated.current !== undefined) navigated.current = id
     openedBySelection.current = undefined
@@ -644,9 +646,11 @@ export const NoteList = memo(function NoteList(props: Props) {
   }, [])
   const mouseDown = useStable((e: MouseEvent<HTMLLIElement>) => {
     pressed.current = e.button === 0 ? e.currentTarget.dataset['noteId'] : undefined
+    traceNoteSwitch('list:mousedown', pressed.current)
     if (onSelection && e.shiftKey) e.preventDefault()
   })
   const click = useStable((id: string, e: MouseEvent<HTMLLIElement>) => {
+    traceNoteSwitch('list:click', id, pressed.current)
     pressed.current = undefined
     const gesture =
       onSelection && e.metaKey ? selectToggle : onSelection && e.shiftKey ? selectRange : undefined
@@ -773,6 +777,7 @@ export const NoteList = memo(function NoteList(props: Props) {
           const id = pressed.current
           if (!id || e.button !== 0) return
           const on = (e.target as Element).closest<HTMLElement>('[data-note-id]')
+          traceNoteSwitch('list:mouseup', on?.dataset['noteId'], id)
           if (on?.dataset['noteId'] === id) return
           pressed.current = undefined
           const plain = !e.metaKey && !e.shiftKey && !e.ctrlKey && !e.altKey
