@@ -242,9 +242,15 @@ export function NoteInfoSummary(props: NoteInfoSummaryProps) {
         const expected = markdown.slice(0, replaceLen)
         const next = withNoteReadingWidth(expected, width)
         if (next === expected) return
-        void handle.moveRange(0, replaceLen, async (current) =>
-          current === expected ? next : null,
-        )
+        if (handle.replacePrefix) {
+          handle.replacePrefix(expected, next)
+          return
+        }
+        if (replaceLen > 0) {
+          void handle.moveRange(0, replaceLen, async (current) =>
+            current === expected ? next : null,
+          )
+        }
       }
     : undefined
   const card = (

@@ -58,6 +58,8 @@ export interface EditorHandle {
     to: number,
     make: (text: string) => Promise<string | null>,
   ) => Promise<boolean>
+  /** Replaces `expected` at the start of the document (including inserting at 0 when `expected` is empty). */
+  replacePrefix?: (expected: string, replacement: string) => boolean
   pastePlain: () => Promise<void>
   suggest: () => void
   /** Takes the inline suggestion shown at the caret; false when none is shown. */
@@ -182,6 +184,11 @@ export function editorHandle(
     moveSelection: (make) => moveSelection(ready, make, isShown),
     linkAtCursor: () => linkForNewNote(ready.state, ready.state.selection.main.head) ?? null,
     moveRange: (from, to, make) => moveRange(ready, from, to, make, isShown),
+    replacePrefix: (expected, replacement) => {
+      if (!isShown() || ready.state.sliceDoc(0, expected.length) !== expected) return false
+      ready.dispatch({ changes: { from: 0, to: expected.length, insert: replacement } })
+      return true
+    },
     pastePlain: () => {
       ready.focus()
       return pastePlain(ready)
