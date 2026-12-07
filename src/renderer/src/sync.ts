@@ -257,6 +257,13 @@ export function usePauseOver(until: number | null): boolean {
   return until !== null && overAt === until
 }
 
+/** Reads the current sync snapshot directly from Rust, even before SyncSection mounts. */
+export async function refreshSyncSnapshot(): Promise<SyncSnapshot> {
+  const next = readSnapshot(await invoke<unknown>('sync_get'))
+  publish(next)
+  return next ?? snapshot.get()
+}
+
 /** Rejects with Rust's code (E_SYNC_RELAY_URL_INVALID, ...); the snapshot stays as it was. */
 export async function changeSync(patch: {
   relayUrl?: string

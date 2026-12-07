@@ -29,7 +29,10 @@ vi.mock('./sync', async (orig) => {
   const actual = await orig<typeof import('./sync')>()
   return {
     ...actual,
-    syncSnapshot: () => mockState.sync ?? { ...actual.SYNC_OFF },
+    syncSnapshot: () => ({ ...actual.SYNC_OFF }),
+    refreshSyncSnapshot: vi.fn<() => Promise<SyncSnapshot>>(
+      async () => mockState.sync ?? { ...actual.SYNC_OFF },
+    ),
     changeSync: vi.fn<
       (patch: {
         relayUrl?: string
