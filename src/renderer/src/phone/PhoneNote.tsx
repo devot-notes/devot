@@ -34,7 +34,8 @@ import { motionReduced } from '../motionPreference'
 import { motionMs } from '../motionTiming'
 import type { Core } from '../core-client'
 import { NoteEditor } from '../NoteEditor'
-import { useNoteReadingWidth } from '../readingWidth'
+import { noteReadingWidth } from '../../../core/readingWidth'
+import { useEditorSettings } from '../editorSettings'
 import type { FindTarget } from '../find/target'
 import { Preview } from '../preview/Preview'
 import { notebookPath } from './library'
@@ -179,6 +180,8 @@ export function PhoneNote(props: {
   const headingField = useRef<HTMLDivElement>(null)
   const [body, setBody] = useState({ id: noteId, text: '' })
   const text = body.id === noteId ? body.text : ''
+  const globalReadingWidth = useEditorSettings().readingWidth
+  const readingWidth = noteReadingWidth(text) ?? globalReadingWidth
   // Preview stays drawn behind Edit, a step behind the typing.
   const previewText = useDeferredValue(text)
   const counter = store.core
@@ -460,7 +463,6 @@ export function PhoneNote(props: {
     .map((id) => store.tags.find((tag) => tag.id === id))
     .filter((tag) => tag !== undefined && tag.deletedAt === null)
   const title = titleDraft ?? note.title
-  const readingWidth = useNoteReadingWidth(body.id === noteId ? body.text : '')
   const back = () => (trail.length > 1 ? setTrail((ids) => ids.slice(0, -1)) : props.onBack())
   // The native screen's pickers ask for Devot Pro when they write, not when they open.
   const pick = (picker: EditorPicker) =>
