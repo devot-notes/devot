@@ -251,11 +251,15 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await settled(dialog)
       for (const name of ['Paper', 'Margins']) {
         const select = dialog.getByRole('combobox', { name })
-        expect((await box(select)).height).toBe(
+        const wrapper = select.locator('..')
+        expect((await box(wrapper)).height).toBe(
           Number.parseFloat(tokenSizes['size.settings-control']),
         )
-        await expect(select).toHaveCSS('border-radius', '999px')
+        await expect(wrapper).toHaveClass(/\bselect\b/)
+        await expect(wrapper).toHaveCSS('border-radius', '14px')
+        await expect(select).toHaveCSS('appearance', 'none')
         await expect(select).toHaveCSS('border-top-width', '0px')
+        await expect(wrapper.locator('.select-chevron')).toBeVisible()
       }
     })
 
