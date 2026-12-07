@@ -66,6 +66,93 @@ const calls = (page: Page, cmd: string) =>
 
 const official = (page: Page) => page.getByRole('list', { name: 'Official plugins' })
 
+test('separates color themes from functional plugins, including mixed-permission packages', async ({
+  page,
+}) => {
+  await fakeRust(page, [
+    offered('install'),
+    {
+      ...offered('install'),
+      id: 'online.devot.theme-github',
+      name: 'GitHub',
+      permissions: ['themes'],
+    },
+    {
+      ...offered('install'),
+      id: 'com.example.mixed',
+      name: 'Mixed',
+      permissions: ['themes', 'commands'],
+    },
+  ])
+  await openSettings(page, 'Plugins')
+  await expect(official(page).getByRole('listitem')).toHaveCount(2)
+  await expect(official(page)).toContainText('Mixed')
+  await expect(official(page)).not.toContainText('GitHub')
+  const themes = page.getByRole('list', { name: 'Official themes' })
+  await expect(themes.getByRole('listitem')).toHaveCount(1)
+  await expect(themes).toContainText('GitHub')
+  await expect(themes.getByRole('button', { name: 'Install GitHub' })).toBeVisible()
+  await expect(page.getByText('No themes are installed.')).toBeVisible()
+})
+
+test('manages installed themes separately and links to Appearance to choose their colors', async ({
+  page,
+}) => {
+  await fakeRust(page, [])
+  await page.addInitScript((base) => {
+    const theme = {
+      ...base,
+      id: 'online.devot.theme-github',
+      name: 'GitHub',
+      apiVersion: 2,
+      permissions: ['themes'],
+      contributes: {
+        themes: [
+          { id: 'light', title: 'GitHub Light', appearance: 'light', path: 'light.json' },
+          { id: 'dark', title: 'GitHub Dark', appearance: 'dark', path: 'dark.json' },
+        ],
+      },
+    }
+    const installed = [
+      { manifest: base, enabled: true, granted: base.permissions },
+      { manifest: theme, enabled: true, granted: theme.permissions },
+    ]
+    window.devotIpcMocks = {
+      ...window.devotIpcMocks,
+      plugins_list: () => installed,
+      plugin_set_enabled: (args: { id: string; enabled: boolean }) => {
+        installed.find((p) => p.manifest.id === args.id)!.enabled = args.enabled
+        window.dispatchEvent(new CustomEvent('devot:plugins-changed'))
+        return null
+      },
+      plugin_remove: (args: { id: string }) => {
+        installed.splice(
+          installed.findIndex((p) => p.manifest.id === args.id),
+          1,
+        )
+        window.dispatchEvent(new CustomEvent('devot:plugins-changed'))
+        return null
+      },
+    }
+  }, manifest)
+  await openSettings(page, 'Plugins')
+  await expect(page.getByRole('list', { name: 'Installed plugins' })).not.toContainText('GitHub')
+  const themes = page.getByRole('list', { name: 'Installed themes' })
+  await expect(themes).toContainText('GitHub Light')
+  await expect(themes).toContainText('GitHub Dark')
+  const toggle = themes.getByRole('switch', { name: 'Turn GitHub on or off' })
+  await toggle.uncheck()
+  await expect(toggle).not.toBeChecked()
+  await themes.getByRole('button', { name: 'Remove GitHub' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect(page.getByText('No themes are installed.')).toBeVisible()
+  await page.getByRole('button', { name: 'Choose a Theme…' }).click()
+  await expect(page.getByRole('tab', { name: 'Appearance', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+})
+
 test('installs an official plugin after the same review as a picked one', async ({ page }) => {
   await fakeRust(page, [offered('install')])
   await openSettings(page, 'Plugins')

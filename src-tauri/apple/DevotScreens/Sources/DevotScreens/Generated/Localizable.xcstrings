@@ -29819,6 +29819,23 @@
         }
       }
     },
+    "plugins.catalogEmpty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No plugins are available."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂无可用插件。"
+          }
+        }
+      }
+    },
     "plugins.catalogFailed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -29989,6 +30006,57 @@
         }
       }
     },
+    "plugins.catalogThemesEmpty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No themes are available."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂无可用主题。"
+          }
+        }
+      }
+    },
+    "plugins.catalogThemesLabel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Official themes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "官方主题"
+          }
+        }
+      }
+    },
+    "plugins.catalogThemesTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Official Themes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "官方主题"
+          }
+        }
+      }
+    },
     "plugins.catalogTitle" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -30053,6 +30121,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法更改插件。"
+          }
+        }
+      }
+    },
+    "plugins.chooseTheme" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Theme Colors"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主题配色"
+          }
+        }
+      }
+    },
+    "plugins.chooseThemeButton" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a Theme…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择主题…"
           }
         }
       }
@@ -30346,19 +30448,36 @@
         }
       }
     },
+    "plugins.installedThemesTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installed Themes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已安装的主题"
+          }
+        }
+      }
+    },
     "plugins.installedTitle" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Installed"
+            "value" : "Installed Plugins"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已安装"
+            "value" : "已安装的插件"
           }
         }
       }
@@ -30903,6 +31022,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "导入时跳过的项目"
+          }
+        }
+      }
+    },
+    "plugins.themesEmpty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No themes are installed."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有安装主题。"
+          }
+        }
+      }
+    },
+    "plugins.themesHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Themes change your colors. After installing, choose a palette in Settings > Appearance."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主题改变界面配色。安装后，请前往「设置 > 外观」选择配色。"
+          }
+        }
+      }
+    },
+    "plugins.themesListLabel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installed themes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已安装的主题"
           }
         }
       }

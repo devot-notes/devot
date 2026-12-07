@@ -5227,7 +5227,47 @@ public enum L10n {
   }
 
   public static func pluginsInstalledTitle() -> String {
-    text("plugins.installedTitle", "Installed")
+    text("plugins.installedTitle", "Installed Plugins")
+  }
+
+  public static func pluginsInstalledThemesTitle() -> String {
+    text("plugins.installedThemesTitle", "Installed Themes")
+  }
+
+  public static func pluginsThemesEmpty() -> String {
+    text("plugins.themesEmpty", "No themes are installed.")
+  }
+
+  public static func pluginsThemesListLabel() -> String {
+    text("plugins.themesListLabel", "Installed themes")
+  }
+
+  public static func pluginsThemesHint() -> String {
+    text("plugins.themesHint", "Themes change your colors. After installing, choose a palette in Settings > Appearance.")
+  }
+
+  public static func pluginsChooseTheme() -> String {
+    text("plugins.chooseTheme", "Theme Colors")
+  }
+
+  public static func pluginsChooseThemeButton() -> String {
+    text("plugins.chooseThemeButton", "Choose a Theme…")
+  }
+
+  public static func pluginsCatalogThemesTitle() -> String {
+    text("plugins.catalogThemesTitle", "Official Themes")
+  }
+
+  public static func pluginsCatalogThemesLabel() -> String {
+    text("plugins.catalogThemesLabel", "Official themes")
+  }
+
+  public static func pluginsCatalogEmpty() -> String {
+    text("plugins.catalogEmpty", "No plugins are available.")
+  }
+
+  public static func pluginsCatalogThemesEmpty() -> String {
+    text("plugins.catalogThemesEmpty", "No themes are available.")
   }
 
   public static func pluginsEmpty() -> String {
