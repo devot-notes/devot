@@ -23,11 +23,11 @@ export function withNoteReadingWidth(markdown: string, width: ReadingWidth | nul
   const innerYaml = inner.join('\n')
 
   if (innerYaml.trim() !== '') {
-    const doc = parseDocument(innerYaml, { schema: 'core', uniqueKeys: false })
+    const doc = parseDocument(innerYaml, { schema: 'failsafe', uniqueKeys: false })
     if (doc.errors.length > 0) return markdown
     if (doc.contents !== null) {
       if (!isMap(doc.contents)) return markdown
-      if (doc.contents.flow) {
+      if (doc.contents.flow || doc.contents.tag) {
         doc.contents.items = doc.contents.items.filter(
           (pair) => !(isScalar(pair.key) && isWidthScalarKey(pair.key.value)),
         )

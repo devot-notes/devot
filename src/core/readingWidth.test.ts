@@ -75,9 +75,13 @@ describe('withNoteReadingWidth', () => {
       '---\n# just a comment\nwidth: full\n---\nBody',
     )
 
-    // Bare keys, trailing comments after flow maps, and multi-word block keys.
+    // Bare keys, trailing comments, quoted '#' in flow maps, large integers, and multi-word/tagged maps.
     expect(noteReadingWidth('---\n{ draft, width: full }\n---\nBody')).toBe('full')
     expect(noteReadingWidth('---\n{ width: wide } # layout\n---\nBody')).toBe('wide')
+    expect(noteReadingWidth('---\n{ title: "Plan #1", width: full }\n---\nBody')).toBe('full')
+    expect(withNoteReadingWidth('---\n{ id: 9007199254740993 }\n---\nBody', 'wide')).toContain(
+      '9007199254740993',
+    )
     expect(withNoteReadingWidth('---\nProject name: Devot\n---\nBody', 'wide')).toBe(
       '---\nProject name: Devot\nwidth: wide\n---\nBody',
     )
