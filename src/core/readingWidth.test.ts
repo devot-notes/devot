@@ -46,4 +46,18 @@ describe('withNoteReadingWidth', () => {
     )
     expect(withNoteReadingWidth('---\nwidth: full\n---\nBody', null)).toBe('Body')
   })
+
+  it('reads and updates YAML flow maps without corrupting properties', () => {
+    expect(noteReadingWidth('---\n{ title: foo, width: wide }\n---\nBody')).toBe('wide')
+    const added = withNoteReadingWidth('---\n{ title: foo }\n---\nBody', 'wide')
+    expect(noteReadingWidth(added)).toBe('wide')
+    expect(added).toContain('title: foo')
+    const removed = withNoteReadingWidth('---\n{ title: foo, width: full }\n---\nBody', null)
+    expect(noteReadingWidth(removed)).toBeUndefined()
+    expect(removed).toContain('title: foo')
+    expect(withNoteReadingWidth('---\n{ width: full }\n---\nBody', null)).toBe('Body')
+    // Non-map or invalid YAML is left untouched rather than corrupted.
+    const invalid = '---\n- just-a-list\n---\nBody'
+    expect(withNoteReadingWidth(invalid, 'wide')).toBe(invalid)
+  })
 })
