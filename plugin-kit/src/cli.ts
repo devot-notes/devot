@@ -2,8 +2,8 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
-import type { PluginManifest } from '../../src/core/plugins/manifest'
-import { PackageError, readPackage } from './package'
+import { parseManifest, type PluginManifest } from '../../src/core/plugins/manifest'
+import { MANIFEST_FILE, PackageError, readPackage } from './package'
 import { templateFiles, type TemplateKind } from './template'
 import { zip } from './zip'
 
@@ -96,12 +96,21 @@ export function run(args: string[], io: Io): number {
         if (existsSync(folder) && readdirSync(folder).length > 0) {
           throw new PackageError('E_KIT_FOLDER_NOT_EMPTY', folder)
         }
-        mkdirSync(folder, { recursive: true })
         const files = templateFiles(
           flags.get('id') ?? idFrom(folder),
           flags.get('name') ?? titleFrom(folder),
           template,
         )
+        try {
+          parseManifest(JSON.parse(files.get(MANIFEST_FILE)!))
+        } catch (error) {
+          const code =
+            error instanceof Error && /^E_[A-Z0-9_]+$/.test(error.message)
+              ? error.message
+              : 'E_PLUGIN_MANIFEST_INVALID'
+          throw new PackageError(code, MANIFEST_FILE)
+        }
+        mkdirSync(folder, { recursive: true })
         for (const [name, text] of files) {
           const dest = join(folder, name)
           mkdirSync(dirname(dest), { recursive: true })

@@ -4,6 +4,12 @@ import { MANIFEST_FILE } from './package'
 
 export type TemplateKind = 'plugin' | 'theme'
 
+const THEME_TITLE_MAX = 60
+const themeTitle = (name: string, variant: 'Light' | 'Dark') => {
+  const full = `${name} ${variant}`
+  return [...full].length <= THEME_TITLE_MAX ? full : variant
+}
+
 const LIGHT_THEME = {
   colors: {
     'surface-sidebar-opaque': '#f2eee6',
@@ -101,8 +107,18 @@ export function templateFiles(
       permissions: ['themes'],
       contributes: {
         themes: [
-          { id: 'light', title: `${name} Light`, appearance: 'light', path: 'themes/light.json' },
-          { id: 'dark', title: `${name} Dark`, appearance: 'dark', path: 'themes/dark.json' },
+          {
+            id: 'light',
+            title: themeTitle(name, 'Light'),
+            appearance: 'light',
+            path: 'themes/light.json',
+          },
+          {
+            id: 'dark',
+            title: themeTitle(name, 'Dark'),
+            appearance: 'dark',
+            path: 'themes/dark.json',
+          },
         ],
       },
     }

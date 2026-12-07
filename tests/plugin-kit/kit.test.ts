@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { inflateRawSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
@@ -247,6 +247,22 @@ describe('devot-plugin', () => {
       'themes/dark.json',
       'themes/light.json',
     ])
+  })
+
+  it('handles 55-60 char theme names without exceeding title limits and leaves no files on invalid manifest', () => {
+    const cwd = tempDir('devot-kit-long-name-')
+    const longName = 'A'.repeat(60)
+    expect(
+      run(['new', 'long-theme', '--template', 'theme', '--name', longName], io(cwd).given),
+    ).toBe(0)
+    const read = readPackage(join(cwd, 'long-theme'))
+    expect(read.manifest.name).toBe(longName)
+    expect(read.manifest.contributes.themes.map((t) => t.title)).toEqual(['Light', 'Dark'])
+
+    const bad = io(cwd)
+    expect(run(['new', 'bad-id', '--id', 'Not An Id'], bad.given)).toBe(1)
+    expect(bad.err).toEqual(['E_PLUGIN_ID_INVALID devot-plugin.json'])
+    expect(existsSync(join(cwd, 'bad-id'))).toBe(false)
   })
 
   it('rejects unknown templates and omits submission notes when manifest metadata is complete', () => {
