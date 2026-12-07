@@ -301,8 +301,13 @@ button {
 }
 
 .window {
+  --list-layout-min-width: var(--size-list-min-width);
   display: flex;
   height: 100%;
+}
+
+.window:is([data-board], [data-gallery]) {
+  --list-layout-min-width: var(--size-board-min-width);
 }
 
 .sidebar,
@@ -614,8 +619,11 @@ button {
   /* Above the list, so the sidebar's soft shadow fades out over it instead of stopping at its edge. */
   position: relative;
   width: var(--sidebar-width, var(--size-sidebar-width));
-  /* A narrow window shrinks the note list to its minimum first, the editor keeps its two panes, and only then does the sidebar give way. */
-  max-width: calc(100% - var(--size-list-min-width) - var(--size-pane-min-width) * 2);
+  /* The sidebar and its margins give way before the list and split panes go below their minimum widths. */
+  max-width: calc(
+    100% - var(--list-layout-min-width) - var(--size-pane-min-width) * 2 -
+      var(--size-sidebar-inset) * 2
+  );
   min-width: var(--size-sidebar-min-width);
   flex-shrink: 0;
   display: flex;
@@ -1796,7 +1804,7 @@ button {
   width: var(--list-width, var(--size-list-default-width));
   max-width: var(--size-list-max-width);
   flex-shrink: 1;
-  min-width: var(--size-list-min-width);
+  min-width: var(--list-layout-min-width);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -2533,7 +2541,6 @@ button {
 .list:is(.board, .gallery, .table-layout) {
   width: var(--list-width);
   max-width: none;
-  min-width: var(--size-board-min-width);
 }
 
 .list-filter-tools {
