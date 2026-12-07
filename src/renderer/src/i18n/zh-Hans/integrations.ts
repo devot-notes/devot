@@ -205,6 +205,7 @@ export const messages: Record<keyof typeof en, string> = {
   'plugins.catalogTitle': '官方插件',
   'plugins.catalogLabel': '官方插件',
   'plugins.catalogLoading': '正在载入官方插件…',
+  'plugins.catalogEmpty': '暂无可用的官方插件。',
   'plugins.catalogFailed': '无法列出官方插件。请检查网络连接。',
   'plugins.catalogRetry': '重试',
   'plugins.catalogInstall': '安装…',

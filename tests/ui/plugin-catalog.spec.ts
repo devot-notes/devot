@@ -174,6 +174,9 @@ test('says when the list cannot be loaded and tries again', async ({ page }) => 
   })
   await page.getByRole('button', { name: 'Try Again' }).click()
   await expect(page.getByText(/could not be listed/)).toBeHidden()
+  const empty = page.getByText('No official plugins are available.', { exact: true })
+  await expect(empty).toBeVisible()
+  await expect(official(page)).toHaveCount(0)
   expect((await calls(page, 'plugin_catalog')).length).toBe(2)
 })
 

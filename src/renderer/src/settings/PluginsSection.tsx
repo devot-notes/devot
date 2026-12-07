@@ -387,6 +387,8 @@ function OfficialPlugins(props: {
             </button>
           </div>
         </div>
+      ) : catalog.list.length === 0 ? (
+        <p>{t('plugins.catalogEmpty')}</p>
       ) : (
         <ul className="plugin-list" aria-label={t('plugins.catalogLabel')}>
           {catalog.list.map((p) => {

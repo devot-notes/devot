@@ -214,6 +214,7 @@ export const messages = {
   'plugins.catalogTitle': 'Official Plugins',
   'plugins.catalogLabel': 'Official plugins',
   'plugins.catalogLoading': 'Loading the official plugins…',
+  'plugins.catalogEmpty': 'No official plugins are available.',
   'plugins.catalogFailed': 'The official plugins could not be listed. Check your connection.',
   'plugins.catalogRetry': 'Try Again',
   'plugins.catalogInstall': 'Install…',

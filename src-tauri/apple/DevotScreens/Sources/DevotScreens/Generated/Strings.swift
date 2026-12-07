@@ -5322,6 +5322,10 @@ public enum L10n {
     text("plugins.catalogLoading", "Loading the official plugins…")
   }
 
+  public static func pluginsCatalogEmpty() -> String {
+    text("plugins.catalogEmpty", "No official plugins are available.")
+  }
+
   public static func pluginsCatalogFailed() -> String {
     text("plugins.catalogFailed", "The official plugins could not be listed. Check your connection.")
   }
