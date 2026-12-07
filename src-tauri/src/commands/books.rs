@@ -243,6 +243,21 @@ mod tests {
     }
 
     #[test]
+    fn accepts_catalog_kubai_icons_only_under_their_prefix() {
+        let mut iconed = book();
+        iconed.icon_hlc = HLC.into();
+        for (icon, expected) in [
+            ("kubai:coffee", Ok(())),
+            ("kubai:no-such-icon", Err("E_BOOK_ICON_INVALID")),
+            ("kubai:coffee:fill", Err("E_BOOK_ICON_INVALID")),
+            ("kubai:", Err("E_BOOK_ICON_INVALID")),
+        ] {
+            iconed.icon = Some(icon.into());
+            assert_eq!(validate(&iconed), expected, "{icon}");
+        }
+    }
+
+    #[test]
     fn an_icon_takes_no_custom_colour() {
         let mut tinted = book();
         tinted.icon_color = Some("#ff00aa".into());

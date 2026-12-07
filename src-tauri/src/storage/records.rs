@@ -131,6 +131,8 @@ const NOTEBOOK_SYMBOLS_JSON: &str = include_str!("../../../design/icons/notebook
 
 const NOTEBOOK_LUCIDE_JSON: &str = include_str!("../../../design/icons/notebook-lucide.json");
 const LUCIDE_ICON_PREFIX: &str = "lucide:";
+const NOTEBOOK_KUBAI_JSON: &str = include_str!("../../../design/icons/notebook-kubai.json");
+const KUBAI_ICON_PREFIX: &str = "kubai:";
 
 // The catalogs ship inside the binary and a test parses them, so a failure
 // here is a build mistake: no name is then accepted.
@@ -152,14 +154,21 @@ pub fn notebook_symbol(name: &str) -> bool {
         .contains(name)
 }
 
-/// What `books.icon` may hold: a catalog SF Symbol, or `lucide:` and a catalog Lucide name.
+/// What `books.icon` may hold: a catalog SF Symbol or a prefixed Lucide or Kubai name.
 pub fn notebook_icon(name: &str) -> bool {
     static LUCIDE: std::sync::OnceLock<std::collections::HashSet<String>> =
+        std::sync::OnceLock::new();
+    static KUBAI: std::sync::OnceLock<std::collections::HashSet<String>> =
         std::sync::OnceLock::new();
     notebook_symbol(name)
         || name.strip_prefix(LUCIDE_ICON_PREFIX).is_some_and(|glyph| {
             LUCIDE
                 .get_or_init(|| catalog_names(NOTEBOOK_LUCIDE_JSON))
+                .contains(glyph)
+        })
+        || name.strip_prefix(KUBAI_ICON_PREFIX).is_some_and(|glyph| {
+            KUBAI
+                .get_or_init(|| catalog_names(NOTEBOOK_KUBAI_JSON))
                 .contains(glyph)
         })
 }

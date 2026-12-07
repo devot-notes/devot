@@ -1033,6 +1033,19 @@ fn notebooks_read_lucide_icons_and_merge_them_like_any_icon() {
 }
 
 #[test]
+fn notebooks_read_catalog_kubai_icons() {
+    let (_dir, mut store) = temp_store();
+    let mut iconed = book("b1", "Work", "0000000000000010-0000-a");
+    iconed.icon = Some("kubai:coffee".into());
+    iconed.icon_color = Some("green".into());
+    iconed.icon_hlc = "0000000000000030-0000-a".into();
+    store.put_book(&iconed).unwrap();
+    let found = &store.list_books().unwrap()[0];
+    assert_eq!(found.icon.as_deref(), Some("kubai:coffee"));
+    assert_eq!(found.icon_color.as_deref(), Some("green"));
+}
+
+#[test]
 fn the_book_icon_migration_keeps_the_notebooks() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("devot.sqlite");

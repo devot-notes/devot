@@ -262,7 +262,7 @@ export const messages = {
   'appearanceSettings.editorFontSize': 'Editor Font Size',
   'appearanceSettings.previewFontSize': 'Preview Font Size',
   'appearanceSettings.iconStyleHint':
-    'Applies to sidebar and toolbar icons. Custom notebook icons stay as symbols.',
+    'Applies to sidebar and toolbar icons. Custom notebook icons keep their chosen style.',
   'appearanceSettings.themeDefault': 'Default',
   'appearanceSettings.themeIvory': 'Ivory',
   'appearanceSettings.themeDawn': 'Dawn',

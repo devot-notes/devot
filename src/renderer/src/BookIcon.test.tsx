@@ -42,6 +42,17 @@ describe('BookIcon', () => {
     expect(html).not.toContain('data-symbol')
   })
 
+  it('keeps a Kubai icon in Kubai in the SF style, including on a phone row', () => {
+    state.style = 'sfSymbols'
+    const html = renderToStaticMarkup(
+      <BookIcon icon="kubai:coffee" color="green" size="phone-row" />,
+    )
+    expect(html).toContain('data-kubai="coffee"')
+    expect(html).toContain('icon-phone-row')
+    expect(html).toContain('tag-color-green')
+    expect(html).not.toContain('data-symbol')
+  })
+
   it('draws the default icon as an SF Symbol in the SF style', () => {
     state.style = 'sfSymbols'
     const html = renderToStaticMarkup(<BookIcon icon={null} color={null} size="md" />)

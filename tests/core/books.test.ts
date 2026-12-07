@@ -318,6 +318,16 @@ describe('notebook icons', () => {
     expect(await iconOf(books, id)).toEqual({ icon: null, iconColor: null })
   })
 
+  it('stores a Kubai notebook icon without changing its set', async () => {
+    const { books } = setup()
+    const id = await books.create('Work', null)
+    await books.setIcon(id, 'kubai:coffee', 'green')
+    expect(await iconOf(books, id)).toEqual({ icon: 'kubai:coffee', iconColor: 'green' })
+    await expect(books.setIcon(id, 'kubai:no-such-icon', null)).rejects.toThrow(
+      'E_BOOK_ICON_INVALID',
+    )
+  })
+
   it('reads a name or colour this version does not know as unset', async () => {
     const { storage, books } = setup()
     const id = await books.create('Work', null)

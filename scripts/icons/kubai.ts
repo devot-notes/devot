@@ -8,6 +8,7 @@ import type { KubaiIconData, KubaiLineVariant } from 'kubai-icons'
 export const GLYPHS_TS = 'src/renderer/src/icons/kubaiGlyphs.ts'
 export const GLYPHS_CSS = 'src/renderer/src/icons/kubaiGlyphs.css'
 const CATALOG = 'design/icons/kubai.json'
+const NOTEBOOK_CATALOG = 'design/icons/notebook-kubai.json'
 
 const STROKE_WIDTH = 2
 const VARIANTS: Readonly<Record<string, KubaiLineVariant>> = {
@@ -76,10 +77,13 @@ function parseKey(key: string): { icon: string; variant: KubaiLineVariant } {
   return { icon, variant }
 }
 
-/** The two generated files, from the catalog's Kubai names. */
-export function render(catalog: { symbols: Record<string, string> }): { ts: string; css: string } {
+/** The two generated files, from the app and notebook catalogs' Kubai names. */
+export function render(
+  catalog: { symbols: Record<string, string> },
+  notebookNames: readonly string[] = [],
+): { ts: string; css: string } {
   const icons = kubai as unknown as Record<string, KubaiIconData | undefined>
-  const keys = [...new Set(Object.values(catalog.symbols))].sort()
+  const keys = [...new Set([...Object.values(catalog.symbols), ...notebookNames])].sort()
   const paints = new Map<string, string>()
   const glyphs = keys.map((key) => {
     const { icon, variant } = parseKey(key)
@@ -122,7 +126,9 @@ ${[...paints].map(([paint, name]) => `.${name} { ${paint}; }`).join('\n')}
 }
 
 function main() {
-  const { ts, css } = render(JSON.parse(readFileSync(CATALOG, 'utf8')))
+  const catalog = JSON.parse(readFileSync(CATALOG, 'utf8'))
+  const notebooks = JSON.parse(readFileSync(NOTEBOOK_CATALOG, 'utf8'))
+  const { ts, css } = render(catalog, Object.keys(notebooks.symbols))
   const files = [
     [GLYPHS_TS, ts],
     [GLYPHS_CSS, css],

@@ -5,9 +5,11 @@ import catalog from '../../design/icons/notebook-symbols.json'
 import raw from '../../design/icons/notebook-symbols.json?raw'
 import {
   CATEGORY_ICONS,
+  CATEGORY_KUBAI_GLYPHS,
   CATEGORY_LUCIDE_GLYPHS,
   DEFAULT_NOTEBOOK_SYMBOL,
   isNotebookIcon,
+  kubaiGlyphOf,
   LUCIDE_ICON_PREFIX,
   lucideGlyphOf,
   NOTEBOOK_LUCIDE_ICONS,
@@ -132,6 +134,27 @@ describe('searchNotebookSymbols', () => {
     expect(names('')).toEqual([])
     expect(names('   ')).toEqual([])
     expect(names('zzzz')).toEqual([])
+  })
+})
+
+describe('the Kubai notebook catalog', () => {
+  it('has a browsable set of icons and a glyph for every category', () => {
+    for (const category of NOTEBOOK_ICON_CATEGORIES) {
+      expect(symbolsInCategory(category, 'kubai').length).toBeGreaterThanOrEqual(15)
+      expect(isNotebookIcon(`kubai:${CATEGORY_KUBAI_GLYPHS[category]}`)).toBe(true)
+    }
+  })
+
+  it('keeps stored names distinct from Lucide and searches without the storage prefix', () => {
+    expect(isNotebookIcon('kubai:coffee')).toBe(true)
+    expect(isNotebookIcon('kubai:no-such-icon')).toBe(false)
+    expect(kubaiGlyphOf('kubai:coffee')).toBe('coffee')
+    expect(kubaiGlyphOf('lucide:coffee')).toBeNull()
+    expect(notebookIconSet('kubai:coffee')).toBe('kubai')
+    expect(searchNotebookSymbols('kubai', 'kubai')).toEqual([])
+    expect(searchNotebookSymbols('coffee', 'kubai').map(({ name }) => name)).toContain(
+      'kubai:coffee',
+    )
   })
 })
 

@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import catalog from '../../../../design/icons/kubai.json'
+import notebooks from '../../../../design/icons/notebook-kubai.json'
 import { KUBAI_GLYPHS } from './kubaiGlyphs'
 import { ICONS } from './symbols'
 
@@ -32,7 +33,7 @@ describe('the Kubai icon set', () => {
     const missing = Object.values(catalog.symbols).filter((glyph) => !(glyph in KUBAI_GLYPHS))
     expect(missing).toEqual([])
     expect(Object.keys(KUBAI_GLYPHS).sort()).toEqual(
-      [...new Set(Object.values(catalog.symbols))].sort(),
+      [...new Set([...Object.values(catalog.symbols), ...Object.keys(notebooks.symbols)])].sort(),
     )
   })
 

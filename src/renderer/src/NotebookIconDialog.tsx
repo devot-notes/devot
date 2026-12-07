@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { flushSync } from 'react-dom'
 import {
   CATEGORY_ICONS,
+  CATEGORY_KUBAI_GLYPHS,
   CATEGORY_LUCIDE_GLYPHS,
+  kubaiGlyphOf,
   lucideGlyphOf,
   NOTEBOOK_ICON_CATEGORIES,
   notebookIcon,
@@ -17,7 +19,13 @@ import { bookIconClass } from './BookIcon'
 import { t, type MessageKey } from './i18n'
 import { isImeKey } from './ime'
 import { useEditorSetting } from './editorSettings'
-import { loadNotebookGlyphs, NotebookLucideIcon, preloadSymbols, SymbolIcon } from './icons/Icon'
+import {
+  KubaiGlyph,
+  loadNotebookGlyphs,
+  NotebookLucideIcon,
+  preloadSymbols,
+  SymbolIcon,
+} from './icons/Icon'
 import { useSegmentSlide } from './segmentSlide'
 import { ColorSwatches } from './ColorSwatches'
 import { columnsOf, gridStep } from './iconGrid'
@@ -28,6 +36,7 @@ const ICON_SEARCH_DELAY = 300
 const ICON_SETS: readonly { id: NotebookIconSet; label: MessageKey }[] = [
   { id: 'sfSymbols', label: 'appearanceSettings.iconStyleSfSymbols' },
   { id: 'lucide', label: 'appearanceSettings.iconStyleLucide' },
+  { id: 'kubai', label: 'appearanceSettings.iconStyleKubai' },
 ]
 
 const categoryLabel = (id: NotebookIconCategory) => t(`notebookIcon.category.${id}` as MessageKey)
@@ -55,11 +64,7 @@ export function NotebookIconDialog(props: {
   )
   const appIconStyle = useEditorSetting('iconStyle')
   const [iconSet, setIconSet] = useState<NotebookIconSet>(() =>
-    book.icon && notebookIcon(book.icon)
-      ? notebookIconSet(book.icon)
-      : appIconStyle === 'sfSymbols'
-        ? 'sfSymbols'
-        : 'lucide',
+    book.icon && notebookIcon(book.icon) ? notebookIconSet(book.icon) : appIconStyle,
   )
   const setGroup = useRef<HTMLDivElement>(null)
   useSegmentSlide(
@@ -205,7 +210,9 @@ export function NotebookIconDialog(props: {
               onPointerEnter={() => preloadCategory(id)}
               onFocus={() => preloadCategory(id)}
             >
-              {iconSet === 'lucide' ? (
+              {iconSet === 'kubai' ? (
+                <KubaiGlyph glyph={CATEGORY_KUBAI_GLYPHS[id]} size="md" />
+              ) : iconSet === 'lucide' ? (
                 <NotebookLucideIcon glyph={CATEGORY_LUCIDE_GLYPHS[id]} size="md" />
               ) : (
                 <SymbolIcon symbol={CATEGORY_ICONS[id]} size="md" />
@@ -224,8 +231,9 @@ export function NotebookIconDialog(props: {
             onKeyDown={onGridKey}
           >
             {shown.map((s, i) => {
-              const glyph = lucideGlyphOf(s.name)
-              const label = glyph ?? s.name
+              const kubai = kubaiGlyphOf(s.name)
+              const lucide = lucideGlyphOf(s.name)
+              const label = kubai ?? lucide ?? s.name
               return (
                 <button
                   key={s.name}
@@ -240,10 +248,12 @@ export function NotebookIconDialog(props: {
                   title={label}
                   onClick={() => props.onPick(s.name, color)}
                 >
-                  {glyph === null ? (
-                    <SymbolIcon symbol={s.name} size="lg" lazy className={bookIconClass(color)} />
+                  {kubai !== null ? (
+                    <KubaiGlyph glyph={kubai} size="lg" className={bookIconClass(color)} />
+                  ) : lucide !== null ? (
+                    <NotebookLucideIcon glyph={lucide} size="lg" className={bookIconClass(color)} />
                   ) : (
-                    <NotebookLucideIcon glyph={glyph} size="lg" className={bookIconClass(color)} />
+                    <SymbolIcon symbol={s.name} size="lg" lazy className={bookIconClass(color)} />
                   )}
                 </button>
               )

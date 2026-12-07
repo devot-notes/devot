@@ -236,7 +236,7 @@ export const messages: Record<keyof typeof en, string> = {
   'appearanceSettings.groupTypography': '排版',
   'appearanceSettings.editorFontSize': '编辑器字号',
   'appearanceSettings.previewFontSize': '预览字号',
-  'appearanceSettings.iconStyleHint': '适用于边栏和工具栏图标。笔记本的自定义图标仍为符号。',
+  'appearanceSettings.iconStyleHint': '适用于边栏和工具栏图标。笔记本的自定义图标保留所选样式。',
   'appearanceSettings.themeDefault': '默认',
   'appearanceSettings.themeIvory': '象牙白',
   'appearanceSettings.themeDawn': '晨曦',

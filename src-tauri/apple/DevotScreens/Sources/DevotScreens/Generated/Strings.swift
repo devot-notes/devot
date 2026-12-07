@@ -8463,7 +8463,7 @@ public enum L10n {
   }
 
   public static func appearanceSettingsIconStyleHint() -> String {
-    text("appearanceSettings.iconStyleHint", "Applies to sidebar and toolbar icons. Custom notebook icons stay as symbols.")
+    text("appearanceSettings.iconStyleHint", "Applies to sidebar and toolbar icons. Custom notebook icons keep their chosen style.")
   }
 
   public static func appearanceSettingsThemeDefault() -> String {

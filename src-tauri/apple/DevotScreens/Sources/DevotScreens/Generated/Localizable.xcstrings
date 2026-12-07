@@ -3866,13 +3866,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Applies to sidebar and toolbar icons. Custom notebook icons stay as symbols."
+            "value" : "Applies to sidebar and toolbar icons. Custom notebook icons keep their chosen style."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "适用于边栏和工具栏图标。笔记本的自定义图标仍为符号。"
+            "value" : "适用于边栏和工具栏图标。笔记本的自定义图标保留所选样式。"
           }
         }
       }

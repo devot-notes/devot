@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { zhHans } from '../../src/renderer/src/i18n/zh-Hans'
 import {
   bookPicker,
   changeEditorSettingsElsewhere,
@@ -200,11 +201,21 @@ test('a symbol paints nothing until its image is in; a category switch keeps the
   expect(await box.evaluate((el) => el.getBoundingClientRect().height)).toBe(height)
 })
 
-test('icon-set labels fit on one line in two equal segments that fill the track', async ({
+test('three icon-set labels fit on one line in equal segments at 512px in Chinese', async ({
   page,
 }) => {
   await openIconDialog(page, 'Work')
-  const track = dialog(page).getByRole('group', { name: 'Icon set' })
+  await page.setViewportSize({ width: 512, height: 800 })
+  await page.evaluate(() =>
+    window.dispatchEvent(
+      new CustomEvent('devot:app-language-changed', {
+        detail: { chosen: 'zh-Hans', shown: 'zh-Hans', available: true },
+      }),
+    ),
+  )
+  const picker = page.getByRole('dialog', { name: zhHans['notebookIcon.title'] })
+  const track = picker.getByRole('group', { name: zhHans['notebookIcon.set'] })
+  await expect(track.getByRole('button')).toHaveText(['SF Symbols', 'Lucide', 'Kubai'])
   const layout = await track.evaluate((group) => {
     const trackBox = group.getBoundingClientRect()
     const { paddingLeft, paddingRight } = getComputedStyle(group)
@@ -228,14 +239,49 @@ test('icon-set labels fit on one line in two equal segments that fill the track'
     }
   })
 
-  expect(layout.segments).toHaveLength(2)
-  const [sf, lucide] = layout.segments
-  expect(sf!.labelLines).toBe(1)
-  expect(lucide!.labelLines).toBe(1)
-  expect(sf!.labelFits && lucide!.labelFits).toBe(true)
-  expect(sf!.width).toBeCloseTo(lucide!.width, 1)
-  expect(sf!.left).toBeCloseTo(layout.innerLeft, 1)
-  expect(lucide!.right).toBeCloseTo(layout.innerRight, 1)
+  for (const segment of layout.segments) {
+    expect(segment.labelLines).toBe(1)
+    expect(segment.labelFits).toBe(true)
+    expect(segment.width).toBeCloseTo(layout.segments[0]!.width, 1)
+  }
+  expect(layout.segments[0]!.left).toBeCloseTo(layout.innerLeft, 1)
+  expect(layout.segments.at(-1)!.right).toBeCloseTo(layout.innerRight, 1)
+})
+
+test('a Kubai notebook icon stays Kubai across reloads and does not depend on the app style', async ({
+  page,
+}) => {
+  await openIconDialog(page, 'Work')
+  await dialog(page).getByRole('button', { name: 'Kubai', exact: true }).click()
+  await tab(page, 'Nature').click()
+  await expect(cell(page, 'leaf').locator('svg[data-kubai="leaf"]')).toBeVisible()
+  await search(page).fill('coffee')
+  await expect(cell(page, 'coffee').locator('svg[data-kubai="coffee"]')).toBeVisible()
+  await dialog(page).getByRole('radio', { name: 'Blue' }).click()
+  await cell(page, 'coffee').click()
+  await expect(rowIcon(page, 'Work')).toHaveAttribute('data-kubai', 'coffee')
+  await expect(rowIcon(page, 'Work')).toHaveClass(/tag-color-blue/)
+  await row(page, 'Work').click()
+  await expect(page.locator('.toolbar-title .book-icon')).toHaveAttribute('data-kubai', 'coffee')
+  await page.reload()
+  await expect(row(page, 'Work').locator('svg[data-kubai="coffee"]')).toBeVisible()
+
+  await openIconDialog(page, 'Work')
+  await expect(dialog(page).getByRole('button', { name: 'Kubai', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(tab(page, 'Home')).toHaveAttribute('aria-selected', 'true')
+  await expect(cell(page, 'coffee')).toHaveAttribute('aria-pressed', 'true')
+  await dialog(page).getByRole('button', { name: 'Revert to Default' }).click()
+  await expect(rowIcon(page, 'Work')).toHaveAttribute('data-symbol', 'book.closed')
+
+  await changeEditorSettingsElsewhere(page, { iconStyle: 'kubai' })
+  await openIconDialog(page, 'Home')
+  await expect(dialog(page).getByRole('button', { name: 'Kubai', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
 })
 
 test('a Lucide icon can be picked in the SF style and stays Lucide; Revert follows the style again', async ({

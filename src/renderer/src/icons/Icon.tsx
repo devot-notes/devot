@@ -4,7 +4,7 @@ import { localStore } from '../localStore'
 import { version } from '../../../../package.json'
 import type { IconStyleChoice } from '../../../core/editorSettings'
 import { editorSettings, useEditorSetting } from '../editorSettings'
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { shownAppearance, subscribeAppearance } from '../theme/appearance'
 import type { LucideIcon } from 'lucide-react'
 import { LUCIDE_FILLS, LUCIDE_ICONS, lucideStroke } from './lucide'
@@ -236,27 +236,24 @@ export function NotebookLucideIcon({
   )
 }
 
-/** A Kubai glyph; it paints nothing until its chunk is in, and Lucide's if that chunk cannot load. */
-function KubaiGlyph({
-  name,
+/** A Kubai glyph; it paints nothing until its chunk is in. */
+export function KubaiGlyph({
   glyph,
   size,
-  weight,
   className,
+  fallback,
 }: {
-  name: IconName
   glyph: string
   size: IconSize
-  weight?: SymbolWeight | undefined
   className?: string | undefined
+  fallback?: ReactNode
 }) {
   const loaded = useSyncExternalStore(subscribeKubaiGlyphs, kubaiGlyphs, kubaiGlyphs)
   const [id] = useState(kubaiInstanceId)
   useEffect(() => {
     if (loaded.phase === 'loading') void loadKubaiGlyphs()
   }, [loaded.phase])
-  if (loaded.phase === 'failed')
-    return <LucideGlyph name={name} size={size} weight={weight} className={className} />
+  if (loaded.phase === 'failed' && fallback) return fallback
   const classes = `icon-${size}${className ? ` ${className}` : ''}`
   const content = loaded.phase === 'ready' ? loaded.glyphs[glyph] : undefined
   if (content === undefined)
@@ -296,7 +293,12 @@ export function StyledIcon({
   const kubai = style === 'kubai' ? KUBAI_ICONS[name] : undefined
   if (kubai !== undefined)
     return (
-      <KubaiGlyph name={name} glyph={kubai} size={size} weight={weight} className={className} />
+      <KubaiGlyph
+        glyph={kubai}
+        size={size}
+        className={className}
+        fallback={<LucideGlyph name={name} size={size} weight={weight} className={className} />}
+      />
     )
   if (style !== 'sfSymbols')
     return <LucideGlyph name={name} size={size} weight={weight} className={className} />
