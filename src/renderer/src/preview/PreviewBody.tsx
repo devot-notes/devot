@@ -343,8 +343,8 @@ export function Preview({
     const note = noteNow.current
     const source = shown.current
     const select = () => {
-      if (!pane.current || note !== noteNow.current || source !== shown.current) return false
-      selectAllIn(pane.current, window.getSelection())
+      if (!host.current || note !== noteNow.current || source !== shown.current) return false
+      selectAllIn(host.current, window.getSelection())
       return true
     }
     const complete = buildAll()
@@ -439,8 +439,8 @@ export function Preview({
   useEffect(() => stopRestoring, [stopRestoring])
 
   useEffect(() => {
-    if (!pane.current) return
-    const target = previewFindTarget(pane.current, { complete: buildAll })
+    if (!pane.current || !host.current) return
+    const target = previewFindTarget(host.current, { complete: buildAll })
     findHandle.current?.(target)
     const scrolling = previewScrollPane(pane.current, { reach: reachLine })
     scroll.current = scrolling
@@ -807,7 +807,7 @@ export function Preview({
           void copySelection(selection).catch(async () => {
             if ((await selection) && note === noteNow.current && source === shown.current) {
               buildAll()
-              if (pane.current) selectAllIn(pane.current, window.getSelection())
+              if (host.current) selectAllIn(host.current, window.getSelection())
               console.warn('W_PREVIEW_COPY_FAILED')
             }
           })
