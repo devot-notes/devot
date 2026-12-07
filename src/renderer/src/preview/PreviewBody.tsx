@@ -449,8 +449,8 @@ export function Preview({
   useEffect(() => stopRestoring, [stopRestoring])
 
   useEffect(() => {
-    if (!pane.current || !host.current) return
-    const target = previewFindTarget(host.current, { complete: buildAll })
+    if (!pane.current) return
+    const target = previewFindTarget(pane.current, { complete: buildAll })
     findHandle.current?.(target)
     const scrolling = previewScrollPane(pane.current, { reach: reachLine })
     scroll.current = scrolling
@@ -842,6 +842,7 @@ export function Preview({
             className="preview-remote-images-banner"
             role="status"
             data-devot-part="remote-images-banner"
+            data-find-skip=""
           >
             <span className="preview-remote-images-text">{t('image.remoteBlockedNote')}</span>
             <button
