@@ -9191,8 +9191,14 @@ button.popup:focus-visible {
 }
 
 .icon-sets {
-  align-self: center;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   margin-bottom: var(--space-4);
+}
+
+.icon-sets > button {
+  width: auto;
+  white-space: nowrap;
 }
 
 .icon-tabs {

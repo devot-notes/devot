@@ -200,6 +200,44 @@ test('a symbol paints nothing until its image is in; a category switch keeps the
   expect(await box.evaluate((el) => el.getBoundingClientRect().height)).toBe(height)
 })
 
+test('icon-set labels fit on one line in two equal segments that fill the track', async ({
+  page,
+}) => {
+  await openIconDialog(page, 'Work')
+  const track = dialog(page).getByRole('group', { name: 'Icon set' })
+  const layout = await track.evaluate((group) => {
+    const trackBox = group.getBoundingClientRect()
+    const { paddingLeft, paddingRight } = getComputedStyle(group)
+    const segments = Array.from(group.querySelectorAll('button'), (button) => {
+      const { left, right, width } = button.getBoundingClientRect()
+      const range = document.createRange()
+      range.selectNodeContents(button)
+      const label = range.getBoundingClientRect()
+      return {
+        left,
+        right,
+        width,
+        labelLines: range.getClientRects().length,
+        labelFits: label.left >= left && label.right <= right,
+      }
+    })
+    return {
+      segments,
+      innerLeft: trackBox.left + Number.parseFloat(paddingLeft),
+      innerRight: trackBox.right - Number.parseFloat(paddingRight),
+    }
+  })
+
+  expect(layout.segments).toHaveLength(2)
+  const [sf, lucide] = layout.segments
+  expect(sf!.labelLines).toBe(1)
+  expect(lucide!.labelLines).toBe(1)
+  expect(sf!.labelFits && lucide!.labelFits).toBe(true)
+  expect(sf!.width).toBeCloseTo(lucide!.width, 1)
+  expect(sf!.left).toBeCloseTo(layout.innerLeft, 1)
+  expect(lucide!.right).toBeCloseTo(layout.innerRight, 1)
+})
+
 test('a Lucide icon can be picked in the SF style and stays Lucide; Revert follows the style again', async ({
   page,
 }) => {
