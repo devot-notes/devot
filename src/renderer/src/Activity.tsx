@@ -225,7 +225,7 @@ export function Activity(props: { core: Core; onClose: () => void }) {
         </>
       ) : null}
       <div className="confirm-actions">
-        <button type="button" className="button" onClick={props.onClose}>
+        <button type="button" className="button button-default" onClick={props.onClose}>
           {t('activity.done')}
         </button>
       </div>

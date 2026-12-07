@@ -299,7 +299,12 @@ export function RevisionHistory(props: {
           </button>
         )}
         {!props.inline && (
-          <button type="button" className="button" disabled={busy} onClick={props.onClose}>
+          <button
+            type="button"
+            className="button button-default"
+            disabled={busy}
+            onClick={props.onClose}
+          >
             {t('history.done')}
           </button>
         )}

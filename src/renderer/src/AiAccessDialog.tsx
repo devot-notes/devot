@@ -89,7 +89,7 @@ export function AiAccessDialog(props: {
         </button>
         <button
           type="button"
-          className="button"
+          className="button button-default"
           disabled={changes.length === 0}
           onClick={() => props.onApply(changes)}
         >

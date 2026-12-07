@@ -6532,8 +6532,12 @@ button.model-popup[aria-disabled='true'] {
 
 .page-setup select {
   box-sizing: border-box;
-  height: var(--size-segment-height);
-  border-radius: var(--radius-control);
+  height: var(--size-settings-control);
+  padding: 0 var(--space-6) 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-capsule);
+  background: var(--color-fill-control);
+  color: var(--color-text-primary);
   font: inherit;
   font-size: var(--font-size-body);
 }
