@@ -1,8 +1,11 @@
+import { isMap, isScalar, parseDocument } from 'yaml'
 import type { ReadingWidth } from './editorSettings'
 import { frontMatterHead } from './frontMatterHead'
-import { parseFlowFrontMatter, unquoteYamlKey, WIDTH_KEY, WIDTH_LINE } from './readingWidth'
+import { WIDTH_KEY, WIDTH_LINE } from './readingWidth'
 
-const MAP_KEY = /^(?:[A-Za-z0-9_.-]+|"[^"]+"|'[^']+')\s*:/
+function isWidthScalarKey(key: unknown): boolean {
+  return typeof key === 'string' && WIDTH_KEY.test(key)
+}
 
 /**
  * Returns `markdown` with the front matter `width` property set to `width`, or removed when `width`
@@ -17,25 +20,38 @@ export function withNoteReadingWidth(markdown: string, width: ReadingWidth | nul
   const close = lines[lines.length - 1] ?? '---'
   const inner = lines.slice(1, -1)
   const rest = markdown.slice(head.length)
+  const innerYaml = inner.join('\n')
 
-  const flow = parseFlowFrontMatter(inner)
-  if (flow) {
-    const next = flow.entries.filter(([k]) => !WIDTH_KEY.test(unquoteYamlKey(k))).map((e) => e[2])
-    if (width !== null) next.push(`width: ${width}`)
-    const comments = [...flow.leading, ...flow.trailing].filter((l) => l.trim())
-    if (!next.length) {
-      return comments.length
-        ? `${open}${eol}${comments.join(eol)}${eol}${close}${rest}`
-        : rest.replace(/^\r?\n/, '')
+  if (innerYaml.trim() !== '') {
+    const doc = parseDocument(innerYaml, { schema: 'core', uniqueKeys: false })
+    if (doc.errors.length > 0) return markdown
+    if (doc.contents !== null) {
+      if (!isMap(doc.contents)) return markdown
+      if (doc.contents.flow) {
+        doc.contents.items = doc.contents.items.filter(
+          (pair) => !(isScalar(pair.key) && isWidthScalarKey(pair.key.value)),
+        )
+        if (width !== null) {
+          doc.set('width', width)
+        }
+        if (doc.contents.items.length === 0) {
+          const comments = [
+            doc.commentBefore,
+            doc.contents.commentBefore,
+            doc.contents.comment,
+            doc.comment,
+          ]
+            .filter((c): c is string => Boolean(c))
+            .flatMap((c) => c.split(/\r?\n/).map((line) => `#${line}`))
+          return comments.length
+            ? `${open}${eol}${comments.join(eol)}${eol}${close}${rest}`
+            : rest.replace(/^\r?\n/, '')
+        }
+        const nextYaml = doc.toString().trimEnd().replace(/\r?\n/g, eol)
+        return `${open}${eol}${nextYaml}${eol}${close}${rest}`
+      }
     }
-    const out = [...flow.leading, `{ ${next.join(', ')} }`, ...flow.trailing]
-    return `${open}${eol}${out.join(eol)}${eol}${close}${rest}`
   }
-
-  if (
-    inner.some((l) => l.trim() && !l.trim().startsWith('#') && !/^\s/.test(l) && !MAP_KEY.test(l))
-  )
-    return markdown
 
   const kept: string[] = []
   let replaced = false

@@ -45,6 +45,7 @@ export function parseFlowFrontMatter(lines: readonly string[]) {
   const body = lines
     .slice(first, last + 1)
     .join('\n')
+    .replace(/\s+#[^\n]*$/, '')
     .trim()
   if (!body.endsWith('}')) return null
   const inner = body.slice(1, -1).trim()
@@ -56,7 +57,7 @@ export function parseFlowFrontMatter(lines: readonly string[]) {
       const t = item.trim()
       if (!t) continue
       const pair = splitTop(t, ':')
-      if (!pair || !pair[0]!.trim()) return null
+      if (!pair || pair.length < 2 || !pair[0]!.trim()) continue
       entries.push([pair[0]!.trim(), pair[1]!.trim(), t])
     }
   }

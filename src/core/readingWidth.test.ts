@@ -74,5 +74,12 @@ describe('withNoteReadingWidth', () => {
     expect(withNoteReadingWidth(commentOnly, 'full')).toBe(
       '---\n# just a comment\nwidth: full\n---\nBody',
     )
+
+    // Bare keys, trailing comments after flow maps, and multi-word block keys.
+    expect(noteReadingWidth('---\n{ draft, width: full }\n---\nBody')).toBe('full')
+    expect(noteReadingWidth('---\n{ width: wide } # layout\n---\nBody')).toBe('wide')
+    expect(withNoteReadingWidth('---\nProject name: Devot\n---\nBody', 'wide')).toBe(
+      '---\nProject name: Devot\nwidth: wide\n---\nBody',
+    )
   })
 })
