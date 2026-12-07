@@ -46,7 +46,12 @@ it('provides valid GitHub issue forms and a pull request template', () => {
   const formFiles = readdirSync(ISSUE_TEMPLATE_DIR)
     .filter((file) => file.endsWith('.yml') && file !== 'config.yml')
     .sort()
-  expect(formFiles).toEqual(['bug_report.yml', 'feature_request.yml', 'plugin_theme_idea.yml'])
+  expect(formFiles).toEqual([
+    'bug_report.yml',
+    'feature_request.yml',
+    'plugin_theme_idea.yml',
+    'plugin_theme_submission.yml',
+  ])
 
   for (const file of formFiles) {
     const form = parse(readFileSync(join(ISSUE_TEMPLATE_DIR, file), 'utf8')) as IssueForm

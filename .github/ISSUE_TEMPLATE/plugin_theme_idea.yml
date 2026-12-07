@@ -6,7 +6,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        Want to build a plugin or theme yourself? See the [plugin guide](https://github.com/devot-notes/devot/blob/main/docs/plugins.md) and [plugin kit](https://github.com/devot-notes/devot/blob/main/plugin-kit/README.md) (`devot-plugin new`, `validate`, `pack`).
+        Want to build a plugin or theme yourself? See [`CONTRIBUTING.md`](https://github.com/devot-notes/devot/blob/main/CONTRIBUTING.md), the [plugin guide](https://github.com/devot-notes/devot/blob/main/docs/plugins.md) and [plugin kit](https://github.com/devot-notes/devot/blob/main/plugin-kit/README.md) (`devot-plugin new`, `validate`, `pack`).
+        Already built one? Use the [Submit a plugin or theme](https://github.com/devot-notes/devot/issues/new?template=plugin_theme_submission.yml) form instead.
   - type: dropdown
     id: kind
     attributes:
