@@ -310,6 +310,10 @@ button {
   --list-layout-min-width: var(--size-board-min-width);
 }
 
+.window:is([data-board], [data-gallery]):has(> .content > .panes-split) {
+  --sidebar-list-reserve: calc(var(--list-layout-min-width) + var(--size-sidebar-inset) * 2);
+}
+
 .sidebar,
 .list {
   -webkit-user-select: none;
@@ -619,10 +623,9 @@ button {
   /* Above the list, so the sidebar's soft shadow fades out over it instead of stopping at its edge. */
   position: relative;
   width: var(--sidebar-width, var(--size-sidebar-width));
-  /* The sidebar and its margins give way before the list and split panes go below their minimum widths. */
+  /* The list gives way first, then the sidebar; the editor keeps room for two Split panes. */
   max-width: calc(
-    100% - var(--list-layout-min-width) - var(--size-pane-min-width) * 2 -
-      var(--size-sidebar-inset) * 2
+    100% - var(--sidebar-list-reserve, var(--size-list-min-width)) - var(--size-pane-min-width) * 2
   );
   min-width: var(--size-sidebar-min-width);
   flex-shrink: 0;
