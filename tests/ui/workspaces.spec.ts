@@ -182,6 +182,11 @@ test('workspace names and breadcrumbs follow the notebook direction and expose t
   expect(await name.evaluate((el) => el.scrollWidth)).toBeGreaterThan(
     await name.evaluate((el) => el.clientWidth),
   )
+
+  const headline = header(page)
+  await expect(headline).toHaveText(child)
+  await expect(headline).toHaveCSS('direction', 'rtl')
+  expect(await headline.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
 })
 
 test('a reload opens the workspace again', async ({ page }) => {

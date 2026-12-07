@@ -84,7 +84,7 @@ export function ListHeader(props: ListHeaderProps) {
               {props.icon}
             </span>
           ) : null}
-          <span className="headline" title={title}>
+          <span className="headline" dir="auto" title={title}>
             {title}
           </span>
           <span role="status" className="visually-hidden">
