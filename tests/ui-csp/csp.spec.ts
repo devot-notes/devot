@@ -569,6 +569,7 @@ test('images under their lines and the image viewer are styled under the policy'
   page,
 }) => {
   await start(page)
+  await changeEditorSettingsElsewhere(page, { loadRemoteImages: true })
   const file = 'devot://file/0192a6f0-0000-7000-8000-00000000f001'
   // The attachment does not load here and stays a placeholder; the viewer opens on a web image.
   const web = 'https://example.com/shot.png'
@@ -598,6 +599,7 @@ test('an image from the web loads in the preview and under its line, within the 
   page,
 }) => {
   await start(page)
+  await changeEditorSettingsElsewhere(page, { loadRemoteImages: true })
   // A 1x1 PNG served for the web address; nothing leaves the machine.
   const png = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
