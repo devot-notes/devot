@@ -74,9 +74,13 @@ import {
 
 const NOTE_LINK = /^devot:\/\/note\/([0-9a-f-]{36})$/
 
+const measuredTableKey = new WeakMap<HTMLTableElement, string>()
+
 /**
  * Tags direct-child tables whose intrinsic width exceeds the reading column so they expand into
  * the wider breakout band while narrower tables stay content-width and left-aligned with prose.
+ * Batches DOM writes and reads and caches per-table results by column width to avoid layout
+ * thrashing during resize, mode switches, and live typing in long notes.
  */
 function updateWideTables(body: HTMLElement | null) {
   if (!body) return
@@ -86,15 +90,27 @@ function updateWideTables(body: HTMLElement | null) {
   if (tables.length === 0) return
   const colPx = Number.parseFloat(getComputedStyle(body).getPropertyValue('--note-reading-width'))
   if (!Number.isFinite(colPx) || colPx <= 0) {
-    for (const table of tables) delete table.dataset['wideTable']
+    for (const table of tables) {
+      if (table.dataset['wideTable']) delete table.dataset['wideTable']
+      measuredTableKey.delete(table)
+    }
     return
   }
+  const cacheKey = `${colPx}:${body.clientWidth > colPx ? 1 : 0}`
+  const pending: HTMLTableElement[] = []
   for (const table of tables) {
-    // Measure at the breakout track so multi-column tables that would wrap at 760px reveal their preferred width.
+    if (measuredTableKey.get(table) === cacheKey) continue
+    pending.push(table)
     table.dataset['wideTable'] = 'true'
-    const needed = Math.max(table.scrollWidth, ...Array.from(table.rows, (row) => row.scrollWidth))
-    if (needed <= colPx + 1) delete table.dataset['wideTable']
   }
+  if (pending.length === 0) return
+  const narrow: HTMLTableElement[] = []
+  for (const table of pending) {
+    const needed = Math.max(table.scrollWidth, ...Array.from(table.rows, (row) => row.scrollWidth))
+    if (needed <= colPx + 1) narrow.push(table)
+    measuredTableKey.set(table, cacheKey)
+  }
+  for (const table of narrow) delete table.dataset['wideTable']
 }
 
 interface RenderInput {

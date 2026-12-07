@@ -293,40 +293,16 @@
     overflow-y: hidden;
   }
 
-  /* Centered reading column on wide panes, with a wider breakout band for code, diagrams, images, and wide tables. */
-  :is([data-reading-width='moderate'], [data-reading-width='wide'])
-    .preview[data-devot-part='preview']
-    :is(.preview-body, .preview-chunk) {
-    --_col: var(--note-reading-width, var(--size-reading-width));
-    --_max-wing: max(
-      0px,
-      calc((var(--note-breakout-width, var(--size-reading-width-breakout)) - var(--_col)) / 2)
-    );
-    display: grid;
-    grid-template-columns:
-      [full-start] minmax(0, 1fr)
-      [breakout-start] clamp(0px, calc((100% - var(--_col)) / 2), var(--_max-wing))
-      [content-start] min(var(--_col), 100%)
-      [content-end] clamp(0px, calc((100% - var(--_col)) / 2), var(--_max-wing))
-      [breakout-end] minmax(0, 1fr)
-      [full-end];
-    align-content: start;
-  }
-
+  /* Centered reading column on wide panes, with a wider breakout band for code, diagrams, images, and wide tables.
+     Uses normal block flow (not CSS Grid) so vertical margins collapse across blocks and .preview-chunk boundaries
+     and WebKit lays out long notes in linear time. */
   :is([data-reading-width='moderate'], [data-reading-width='wide'])
     .preview[data-devot-part='preview']
     :is(.preview-body, .preview-chunk)
-    > * {
-    grid-column: content;
-    min-width: 0;
-  }
-
-  /* Keep each preview-chunk full-width so its own grid aligns identically with .preview-body. */
-  :is([data-reading-width='moderate'], [data-reading-width='wide'])
-    .preview[data-devot-part='preview']
-    > .preview-body
-    > .preview-chunk {
-    grid-column: full;
+    > :where(:not(.preview-chunk)) {
+    box-sizing: border-box;
+    max-width: var(--note-reading-width, var(--size-reading-width));
+    margin-inline: auto;
   }
 
   :is([data-reading-width='moderate'], [data-reading-width='wide'])
@@ -340,7 +316,8 @@
       p:has(> img.image-block),
       p:has(> a > img.image-block)
     ) {
-    grid-column: breakout;
+    max-width: var(--note-breakout-width, var(--size-reading-width-breakout));
+    margin-inline: auto;
   }
 
   :is([data-reading-width='moderate'], [data-reading-width='wide'])
@@ -361,16 +338,20 @@
     .preview[data-devot-part='preview']
     :is(.preview-body, .preview-chunk)
     > table {
-    grid-column: content;
-    justify-self: start;
+    max-width: min(100%, var(--note-reading-width, var(--size-reading-width)));
+    margin-inline-start: max(
+      0px,
+      calc((100% - var(--note-reading-width, var(--size-reading-width))) / 2)
+    );
+    margin-inline-end: auto;
   }
 
   :is([data-reading-width='moderate'], [data-reading-width='wide'])
     .preview[data-devot-part='preview']
     :is(.preview-body, .preview-chunk)
     > table[data-wide-table] {
-    grid-column: breakout;
-    justify-self: center;
+    max-width: min(100%, var(--note-breakout-width, var(--size-reading-width-breakout)));
+    margin-inline: auto;
   }
 }
 

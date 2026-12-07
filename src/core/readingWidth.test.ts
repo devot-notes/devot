@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { noteReadingWidth, withNoteReadingWidth } from './readingWidth'
+import { noteReadingWidth } from './readingWidth'
+import { withNoteReadingWidth } from './readingWidthWrite'
 
 describe('noteReadingWidth', () => {
   it('returns undefined when there is no front matter or no width property', () => {

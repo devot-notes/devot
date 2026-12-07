@@ -6,7 +6,7 @@ import { PropertyEditor } from './PropertyEditor'
 import { createPortal } from 'react-dom'
 import type { ReadingWidth } from '../../../core/editorSettings'
 import { frontMatterHead } from '../../../core/frontMatterHead'
-import { noteReadingWidth, withNoteReadingWidth } from '../../../core/readingWidth'
+import { noteReadingWidth } from '../../../core/readingWidth'
 import type { NoteFacts } from '../../../core/noteFacts'
 import { propertyCount } from '../../../core/preview/propertyCount'
 import { errorCode } from '../../../core/errors'
@@ -241,17 +241,20 @@ export function NoteInfoSummary(props: NoteInfoSummaryProps) {
                   : 0
           const replaceLen = currentHead === null ? 0 : currentHead.length + eolLen
           const expected = markdown.slice(0, replaceLen)
-          const next = withNoteReadingWidth(expected, width)
-          if (next === expected) return
-          if (handle.replacePrefix) {
-            handle.replacePrefix(expected, next)
-            return
-          }
-          if (replaceLen > 0) {
-            void handle.moveRange(0, replaceLen, async (current) =>
-              current === expected ? next : null,
-            )
-          }
+          void import('../../../core/readingWidthWrite').then(({ withNoteReadingWidth }) => {
+            if (props.editor?.current !== handle || handle.noteId !== info.noteId) return
+            const next = withNoteReadingWidth(expected, width)
+            if (next === expected) return
+            if (handle.replacePrefix) {
+              handle.replacePrefix(expected, next)
+              return
+            }
+            if (replaceLen > 0) {
+              void handle.moveRange(0, replaceLen, async (current) =>
+                current === expected ? next : null,
+              )
+            }
+          })
         }
       : undefined
   const card = (
