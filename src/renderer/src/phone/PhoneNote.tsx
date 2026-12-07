@@ -34,6 +34,7 @@ import { motionReduced } from '../motionPreference'
 import { motionMs } from '../motionTiming'
 import type { Core } from '../core-client'
 import { NoteEditor } from '../NoteEditor'
+import { useNoteReadingWidth } from '../readingWidth'
 import type { FindTarget } from '../find/target'
 import { Preview } from '../preview/Preview'
 import { notebookPath } from './library'
@@ -459,6 +460,7 @@ export function PhoneNote(props: {
     .map((id) => store.tags.find((tag) => tag.id === id))
     .filter((tag) => tag !== undefined && tag.deletedAt === null)
   const title = titleDraft ?? note.title
+  const readingWidth = useNoteReadingWidth(body.id === noteId ? body.text : '')
   const back = () => (trail.length > 1 ? setTrail((ids) => ids.slice(0, -1)) : props.onBack())
   // The native screen's pickers ask for Devot Pro when they write, not when they open.
   const pick = (picker: EditorPicker) =>
@@ -468,7 +470,7 @@ export function PhoneNote(props: {
 
   return (
     <section ref={screen} aria-label={note.title || t('note.untitled')} className="phone-screen">
-      <div className="phone-scroll phone-note-scroll">
+      <div className="phone-scroll phone-note-scroll" data-reading-width={readingWidth}>
         <div ref={headingField} className="phone-note-heading-field" data-title={title}>
           <textarea
             ref={titleField}
@@ -561,6 +563,7 @@ export function PhoneNote(props: {
               key={native ? undefined : noteId}
               core={core}
               noteId={noteId}
+              readingWidth={readingWidth}
               autoFocus={false}
               hidden={mode === 'preview' && !moving}
               {...(props.takePreopened ? { takePreopened: props.takePreopened } : {})}
