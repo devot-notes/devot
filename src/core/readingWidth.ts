@@ -21,14 +21,22 @@ function isWidthKey(key: unknown): boolean {
   return typeof key === 'string' && WIDTH_KEYS.has(key.toLowerCase())
 }
 
+function firstContentLine(lines: readonly string[]): string {
+  for (const line of lines) {
+    const trimmed = line.trim()
+    if (trimmed === '' || trimmed.startsWith('#')) continue
+    return trimmed
+  }
+  return ''
+}
+
 /** The per-note reading width set in front matter, or `undefined` when the note follows the global setting. */
 export function noteReadingWidth(markdown: string): ReadingWidth | undefined {
   const head = frontMatterHead(markdown)
   if (head === null) return undefined
   const lines = head.split(/\r?\n/).slice(1, -1)
-  const innerYaml = lines.join('\n')
-  if (innerYaml.trimStart().startsWith('{')) {
-    const doc = parseDocument(innerYaml, { schema: 'core', uniqueKeys: false })
+  if (firstContentLine(lines).startsWith('{')) {
+    const doc = parseDocument(lines.join('\n'), { schema: 'core', uniqueKeys: false })
     if (doc.errors.length > 0 || !isMap(doc.contents)) return undefined
     let found: ReadingWidth | undefined
     for (const pair of doc.contents.items) {
@@ -67,19 +75,36 @@ export function withNoteReadingWidth(markdown: string, width: ReadingWidth | nul
 
   if (innerYaml.trim() !== '') {
     const doc = parseDocument(innerYaml, { schema: 'core', uniqueKeys: false })
-    if (doc.errors.length > 0 || !isMap(doc.contents)) return markdown
-    if (doc.contents.flow) {
-      doc.contents.items = doc.contents.items.filter(
-        (pair) => !(isScalar(pair.key) && isWidthKey(pair.key.value)),
-      )
-      if (width !== null) {
-        doc.set('width', width)
+    if (doc.errors.length > 0) return markdown
+    if (doc.contents !== null) {
+      if (!isMap(doc.contents)) return markdown
+      if (doc.contents.flow) {
+        doc.contents.items = doc.contents.items.filter(
+          (pair) => !(isScalar(pair.key) && isWidthKey(pair.key.value)),
+        )
+        if (width !== null) {
+          doc.set('width', width)
+        }
+        if (doc.contents.items.length === 0) {
+          const hasComments = Boolean(
+            doc.commentBefore || doc.comment || doc.contents.commentBefore || doc.contents.comment,
+          )
+          if (!hasComments) {
+            return rest.replace(/^\r?\n/, '')
+          }
+          const preservedComments = [
+            doc.commentBefore,
+            doc.contents.commentBefore,
+            doc.contents.comment,
+            doc.comment,
+          ]
+            .filter((c): c is string => Boolean(c))
+            .flatMap((c) => c.split(/\r?\n/).map((line) => `#${line}`))
+          return `${open}${eol}${preservedComments.join(eol)}${eol}${close}${rest}`
+        }
+        const nextYaml = doc.toString().trimEnd().replace(/\r?\n/g, eol)
+        return `${open}${eol}${nextYaml}${eol}${close}${rest}`
       }
-      if (doc.contents.items.length === 0) {
-        return rest.replace(/^\r?\n/, '')
-      }
-      const nextYaml = doc.toString().trimEnd().replace(/\r?\n/g, eol)
-      return `${open}${eol}${nextYaml}${eol}${close}${rest}`
     }
   }
 

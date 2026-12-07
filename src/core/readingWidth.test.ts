@@ -60,4 +60,18 @@ describe('withNoteReadingWidth', () => {
     const invalid = '---\n- just-a-list\n---\nBody'
     expect(withNoteReadingWidth(invalid, 'wide')).toBe(invalid)
   })
+
+  it('handles comments before flow maps, comment-only front matter, and keeps comments on flow-map reset', () => {
+    const commentedFlow = '---\n# note header\n{ width: wide }\n---\nBody'
+    expect(noteReadingWidth(commentedFlow)).toBe('wide')
+    const resetFlow = withNoteReadingWidth(commentedFlow, null)
+    expect(noteReadingWidth(resetFlow)).toBeUndefined()
+    expect(resetFlow).toContain('# note header')
+    expect(resetFlow).toContain('Body')
+
+    const commentOnly = '---\n# just a comment\n---\nBody'
+    expect(withNoteReadingWidth(commentOnly, 'full')).toBe(
+      '---\n# just a comment\nwidth: full\n---\nBody',
+    )
+  })
 })
