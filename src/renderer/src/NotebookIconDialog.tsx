@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { flushSync } from 'react-dom'
 import {
-  CATEGORY_ICONS,
   CATEGORY_KUBAI_GLYPHS,
+  notebookIcon,
+  searchNotebookSymbols,
+  symbolsInCategory,
+} from '../../core/notebookIconPicker'
+import {
+  CATEGORY_ICONS,
   CATEGORY_LUCIDE_GLYPHS,
   kubaiGlyphOf,
   lucideGlyphOf,
   NOTEBOOK_ICON_CATEGORIES,
-  notebookIcon,
   notebookIconSet,
-  searchNotebookSymbols,
-  symbolsInCategory,
   type NotebookIconCategory,
   type NotebookIconSet,
 } from '../../core/notebookIcons'

@@ -4,8 +4,12 @@ import lucideRaw from '../../design/icons/notebook-lucide.json?raw'
 import catalog from '../../design/icons/notebook-symbols.json'
 import raw from '../../design/icons/notebook-symbols.json?raw'
 import {
-  CATEGORY_ICONS,
   CATEGORY_KUBAI_GLYPHS,
+  searchNotebookSymbols,
+  symbolsInCategory,
+} from './notebookIconPicker'
+import {
+  CATEGORY_ICONS,
   CATEGORY_LUCIDE_GLYPHS,
   DEFAULT_NOTEBOOK_SYMBOL,
   isNotebookIcon,
@@ -17,8 +21,6 @@ import {
   NOTEBOOK_ICON_CATEGORIES,
   NOTEBOOK_SYMBOLS,
   isNotebookSymbol,
-  searchNotebookSymbols,
-  symbolsInCategory,
 } from './notebookIcons'
 
 /**

@@ -1,9 +1,13 @@
+import { lazy, Suspense } from 'react'
 import { flattenBookTree } from '../../../core/books'
 import { MoveBookDialog } from '../MoveBookDialog'
-import { NotebookIconDialog } from '../NotebookIconDialog'
 import { TagMenu } from '../TagMenuPanel'
 import { TagSettingsDialog } from '../TagSettingsDialog'
 import type { SidebarView } from './view'
+
+const NotebookIconDialog = lazy(() =>
+  import('../NotebookIconDialog').then((module) => ({ default: module.NotebookIconDialog })),
+)
 
 /** The dialogs and the tag menu the sidebar's menus open. */
 export function sidebarDialogs(v: SidebarView) {
@@ -43,19 +47,21 @@ export function sidebarDialogs(v: SidebarView) {
         />
       ) : null}
       {iconBook ? (
-        <NotebookIconDialog
-          book={iconBook}
-          onPick={(icon, color) => {
-            if (icon !== iconBook.icon || color !== iconBook.iconColor)
-              props.onSetBookIcon(iconBook.id, icon, color)
-            setIconBookId(undefined)
-          }}
-          onRevert={() => {
-            props.onSetBookIcon(iconBook.id, null, null)
-            setIconBookId(undefined)
-          }}
-          onCancel={() => setIconBookId(undefined)}
-        />
+        <Suspense fallback={null}>
+          <NotebookIconDialog
+            book={iconBook}
+            onPick={(icon, color) => {
+              if (icon !== iconBook.icon || color !== iconBook.iconColor)
+                props.onSetBookIcon(iconBook.id, icon, color)
+              setIconBookId(undefined)
+            }}
+            onRevert={() => {
+              props.onSetBookIcon(iconBook.id, null, null)
+              setIconBookId(undefined)
+            }}
+            onCancel={() => setIconBookId(undefined)}
+          />
+        </Suspense>
       ) : null}
       {shownTagMenu && tagMenu ? (
         <TagMenu

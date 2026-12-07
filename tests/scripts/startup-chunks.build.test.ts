@@ -21,6 +21,8 @@ const VIM = /\/node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?@replit\/codemirr
 const WORKER_LAZY =
   /\/src\/(?:core\/(?:sync\/engine|mirror|import|htmlImport|export|htmlExport|ai|preview\/card|plugins\/(?:import|protocol))|renderer\/src\/importWorker)\.ts$/
 const IMPORT_UI = /\/src\/(?:core\/import(?:Tree|Layout)\.ts|renderer\/src\/ImportDialog\.tsx)$/
+const NOTEBOOK_ICON_PICKER =
+  /\/(?:design\/icons\/notebook-kubai\.json|src\/renderer\/src\/NotebookIconDialog\.tsx)$/
 
 interface Chunk {
   name: string
@@ -113,6 +115,11 @@ it('the main window loads no Markdown parsing or server rendering before its fir
   expect(modulesOf(chunks, VIM)).toEqual([])
   expect(modulesOf([...main.values()], VIM)).toEqual(['@replit/codemirror-vim'])
   expect(bytesOf(chunks)).toBeLessThan(MAIN_EAGER_BUDGET)
+})
+
+it('loads the Kubai picker catalog only when the notebook icon dialog opens', () => {
+  expect(modulesOf(eager(main, 'main'), NOTEBOOK_ICON_PICKER)).toEqual([])
+  expect(modulesOf([...main.values()], NOTEBOOK_ICON_PICKER)).toHaveLength(2)
 })
 
 it('the Settings window loads extension-registration controls and their messages', () => {
