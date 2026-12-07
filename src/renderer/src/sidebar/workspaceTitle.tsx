@@ -83,7 +83,7 @@ export const workspaceTitle = (v: SidebarView, space: SidebarWorkspace) => {
                     props.onOpenWorkspace?.(parent.id)
                   }}
                 >
-                  {parent.name}
+                  <span dir="auto">{parent.name}</span>
                 </button>
               ))}
             </span>
@@ -101,7 +101,9 @@ export const workspaceTitle = (v: SidebarView, space: SidebarWorkspace) => {
               }}
             />
           ) : (
-            <span className="sidebar-workspace-name">{book.name}</span>
+            <span className="sidebar-workspace-name" dir="auto" title={book.name}>
+              {book.name}
+            </span>
           )}
         </span>
       </div>

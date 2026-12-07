@@ -970,6 +970,7 @@ button {
 }
 
 .sidebar-workspace-parent {
+  display: flex;
   flex: 0 1 auto;
   min-width: 0;
   padding: 0;
@@ -977,6 +978,9 @@ button {
   background: transparent;
   color: inherit;
   font: inherit;
+}
+
+.sidebar-workspace-parent > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -988,6 +992,7 @@ button {
 
 .sidebar-workspace-parent + .sidebar-workspace-parent::before {
   content: '/';
+  flex: none;
   padding-inline: var(--space-1);
 }
 
