@@ -184,6 +184,7 @@ impl Device {
             .set(SettingsPatch {
                 relay_url: Some(relay.to_string()),
                 enabled: None,
+                icloud_auto_join: None,
             })
             .unwrap();
         Self {
@@ -737,6 +738,7 @@ fn a_device_holding_another_vault_is_refused_before_the_code_is_used_up() {
         .set(SettingsPatch {
             relay_url: Some(second.url.as_str().to_string()),
             enabled: None,
+            icloud_auto_join: None,
         })
         .unwrap();
     let mac = Device::first(second.url.as_str());
@@ -793,6 +795,7 @@ fn a_removed_device_does_not_enroll_again_on_its_own_under_another_address_of_th
         .set(SettingsPatch {
             relay_url: Some(alias),
             enabled: None,
+            icloud_auto_join: None,
         })
         .unwrap();
     assert_eq!(phone.service.connect(false).err(), Some("E_SYNC_REVOKED"));

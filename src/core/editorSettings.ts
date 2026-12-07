@@ -30,6 +30,14 @@ export type AnimationsChoice = 'always' | 'system' | 'off'
 export type PagePaper = 'a4' | 'letter' | 'a4Landscape' | 'slide'
 export type PageMargins = 'narrow' | 'normal' | 'wide'
 
+/** Values remembered before Privacy Mode turned them off, so turning it off restores them. */
+export interface PrivacyPrevious {
+  loadRemoteImages: boolean
+  loadRemoteEmbeds: boolean
+  autoDownloadUpdates: boolean
+  icloudAutoJoin: boolean
+}
+
 export interface EditorSettings {
   lineNumbers: boolean
   lineWrapping: LineWrappingMode
@@ -62,6 +70,11 @@ export interface EditorSettings {
   inlineImages: boolean
   /** Off: an image from the web waits for Load (Settings > Preview). */
   loadRemoteImages: boolean
+  /** Off: video links and direct-host embeds wait for Load (Settings > Preview). */
+  loadRemoteEmbeds: boolean
+  /** Preset that turns off and locks risky external/auto-join settings, restoring them when off. */
+  privacyMode: boolean
+  privacyPrevious: PrivacyPrevious | null
   appearance: AppearanceChoice
   /** The theme while the light appearance shows; `themeInEffect` picks between the two. */
   lightTheme: ThemeChoice
@@ -144,7 +157,10 @@ export const DEFAULT_EDITOR_SETTINGS: Readonly<EditorSettings> = Object.freeze({
   pasteUrl: 'link',
   syncScroll: true,
   inlineImages: true,
-  loadRemoteImages: true,
+  loadRemoteImages: false,
+  loadRemoteEmbeds: false,
+  privacyMode: false,
+  privacyPrevious: null,
   appearance: 'system',
   lightTheme: 'default',
   darkTheme: 'default',
@@ -291,6 +307,23 @@ const isFontFileName = (v: unknown): v is string =>
 
 const orNull = (check: (v: unknown) => boolean) => (v: unknown) => v === null || check(v)
 
+const PRIVACY_PREVIOUS_KEYS = [
+  'loadRemoteImages',
+  'loadRemoteEmbeds',
+  'autoDownloadUpdates',
+  'icloudAutoJoin',
+] as const
+
+const isPrivacyPrevious = (v: unknown): v is PrivacyPrevious | null => {
+  if (v === null) return true
+  if (typeof v !== 'object' || Array.isArray(v)) return false
+  const entries = Object.entries(v as Record<string, unknown>)
+  if (entries.length !== PRIVACY_PREVIOUS_KEYS.length) return false
+  return PRIVACY_PREVIOUS_KEYS.every(
+    (key) => Object.hasOwn(v, key) && typeof (v as Record<string, unknown>)[key] === 'boolean',
+  )
+}
+
 const VALID: { readonly [K in keyof EditorSettings]: (v: unknown) => boolean } = {
   lineNumbers: isFlag,
   lineWrapping: oneOf(LINE_WRAPPING_MODES),
@@ -320,6 +353,9 @@ const VALID: { readonly [K in keyof EditorSettings]: (v: unknown) => boolean } =
   syncScroll: isFlag,
   inlineImages: isFlag,
   loadRemoteImages: isFlag,
+  loadRemoteEmbeds: isFlag,
+  privacyMode: isFlag,
+  privacyPrevious: isPrivacyPrevious,
   appearance: oneOf(APPEARANCES),
   lightTheme: oneOf(THEMES),
   darkTheme: oneOf(THEMES),

@@ -113,6 +113,11 @@ export const messages = {
     'Devot did not save the note in time. Your text is kept here; open Devot and try again.',
   'quickCapture.stillSaving':
     'Devot is still saving this note. It will appear in your notes; check there before saving it again.',
+  'generalSettings.privacy': 'Privacy',
+  'generalSettings.privacyMode': 'Privacy Mode',
+  'generalSettings.privacyModeHint':
+    'Turns off and locks remote images, remote video embeds, automatic update downloads, and iCloud auto-join. Turning it off restores your previous settings.',
+  'generalSettings.privacyModeLockedHint': 'Turned off and locked while Privacy Mode is on.',
   'generalSettings.autoDownloadUpdates': 'Automatically Download Updates',
   'generalSettings.autoDownloadUpdatesHint':
     'Download new versions in the background, then offer to restart. Off, Devot asks before downloading.',
@@ -228,7 +233,10 @@ export const messages = {
     'Whether the editor and the preview scroll together in split view.',
   'previewSettings.remoteImages': 'Load Images from the Web',
   'previewSettings.remoteImagesHint':
-    "Whether images from the web load by themselves. When off, each site's images wait for Load until Devot quits.",
+    "Whether images from the web load by themselves. When off, each note's remote images wait for Load until Devot quits.",
+  'previewSettings.remoteEmbeds': 'Load Remote Video Embeds',
+  'previewSettings.remoteEmbedsHint':
+    'Whether video links and embedded players load by themselves. When off, each embed waits for Load.',
   'previewSettings.failed': 'The preview settings could not be saved.',
   'appearanceSettings.title': 'Appearance',
   'appearanceSettings.groupAppearance': 'Appearance',

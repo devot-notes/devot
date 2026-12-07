@@ -100,6 +100,11 @@ export const messages: Record<keyof typeof en, string> = {
   'quickCapture.noAnswer': 'Devot 没能及时保存这篇笔记。你的文字保留在这里；请打开 Devot 后重试。',
   'quickCapture.stillSaving':
     'Devot 仍在保存这篇笔记。它会出现在你的笔记中；再次保存之前请先去那里看看。',
+  'generalSettings.privacy': '隐私',
+  'generalSettings.privacyMode': '隐私模式',
+  'generalSettings.privacyModeHint':
+    '关闭并锁定网络图片、远程视频嵌入、自动下载更新与 iCloud 自动加入。关闭后恢复之前的设置。',
+  'generalSettings.privacyModeLockedHint': '隐私模式开启时已关闭并锁定。',
   'generalSettings.autoDownloadUpdates': '自动下载更新',
   'generalSettings.autoDownloadUpdatesHint':
     '在后台下载新版本，然后提示重新启动。关闭时，Devot 会在下载前询问。',
@@ -204,7 +209,10 @@ export const messages: Record<keyof typeof en, string> = {
   'previewSettings.syncScrollHint': '分栏视图中编辑器和预览是否一起滚动。',
   'previewSettings.remoteImages': '载入网络图片',
   'previewSettings.remoteImagesHint':
-    '网络图片是否自动载入。关闭时，在 Devot 退出之前，每个网站的图片都要等你点按“载入”。',
+    '网络图片是否自动载入。关闭时，在 Devot 退出之前，每篇笔记的网络图片都要等你点按“载入”。',
+  'previewSettings.remoteEmbeds': '载入远程视频嵌入',
+  'previewSettings.remoteEmbedsHint':
+    '视频链接和嵌入播放器是否自动载入。关闭时，每个嵌入内容都要等你点按“载入”。',
   'previewSettings.failed': '无法保存预览设置。',
   'appearanceSettings.title': '外观',
   'appearanceSettings.groupAppearance': '外观',

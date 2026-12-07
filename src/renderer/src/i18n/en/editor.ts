@@ -143,6 +143,8 @@ export const messages = {
   'embed.videoTitle': 'Embedded video',
   'image.remoteFrom': 'Image from {origin}',
   'image.remoteLoad': 'Load',
+  'image.remoteBlockedNote': 'Remote images are blocked in this note.',
+  'image.loadAll': 'Load images',
   'mermaid.label': 'Diagram',
   'mermaid.labelNamed': 'Diagram: {name}',
   'mermaid.error': 'This diagram has an error and cannot be drawn.',

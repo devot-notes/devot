@@ -16,6 +16,7 @@ import {
   KEPT_DRAWING_ISLAND,
   PREVIEW_API_VERSION,
   type AlertKind,
+  type PreviewLabels,
   type PreviewNote,
   type PreviewRenderer,
   type RemoteImageWait,
@@ -396,10 +397,21 @@ function safeFrame(src: string, title: string): Element {
   })
 }
 
+function embedPlaceholder(src: string, origin: string, labels: PreviewLabels): Element {
+  return el('div', { className: ['embed-placeholder'], dataEmbedSrc: src }, [
+    el('span', { className: ['embed-placeholder-text'] }, [
+      txt(fillPlaceholders(labels.embedFrom, { origin })),
+    ]),
+    el('button', { type: 'button', className: ['embed-load'], dataEmbedLoad: true }, [
+      txt(labels.embedLoad),
+    ]),
+  ])
+}
+
 const videoEmbeds: PreviewRenderer = {
   id: 'devot.video-embeds',
   apiVersion: PREVIEW_API_VERSION,
-  transform(tree, { labels }) {
+  transform(tree, { labels, loadedEmbeds, loadRemoteEmbeds }) {
     rewrite(tree, (node) => {
       if (node.tagName !== 'p') return undefined
       const content = node.children.filter((c) => !isBlank(c))
@@ -408,9 +420,11 @@ const videoEmbeds: PreviewRenderer = {
       const href = only.properties['href']
       if (typeof href !== 'string' || textOf(only).trim() !== href) return undefined
       const src = videoEmbedUrl(href)
-      return src
-        ? el('div', { className: ['embed-video'] }, [safeFrame(src, labels.videoTitle)])
-        : undefined
+      if (!src) return undefined
+      if (loadRemoteEmbeds === false && !loadedEmbeds.includes(src)) {
+        return embedPlaceholder(src, new URL(src).hostname, labels)
+      }
+      return el('div', { className: ['embed-video'] }, [safeFrame(src, labels.videoTitle)])
     })
   },
 }
@@ -418,28 +432,22 @@ const videoEmbeds: PreviewRenderer = {
 const iframes: PreviewRenderer = {
   id: 'devot.iframes',
   apiVersion: PREVIEW_API_VERSION,
-  transform(tree, { labels, loadedEmbeds }) {
+  transform(tree, { labels, loadedEmbeds, loadRemoteEmbeds }) {
     rewrite(tree, (node) => {
       if (node.tagName !== 'iframe') return undefined
       const url = parseHttps(node.properties['src'])
       if (!url) return null
       const src = videoEmbedUrl(url.href) ?? url.href
       const host = new URL(src).hostname
-      if (DIRECT_HOSTS.has(host) || loadedEmbeds.includes(src)) {
+      const direct = loadRemoteEmbeds !== false && DIRECT_HOSTS.has(host)
+      if (direct || loadedEmbeds.includes(src)) {
         // A video player is a video; any other page is named by its host.
         const title = DIRECT_HOSTS.has(host)
           ? labels.videoTitle
           : fillPlaceholders(labels.embedFrom, { origin: host })
         return safeFrame(src, title)
       }
-      return el('div', { className: ['embed-placeholder'], dataEmbedSrc: src }, [
-        el('span', { className: ['embed-placeholder-text'] }, [
-          txt(fillPlaceholders(labels.embedFrom, { origin: url.hostname })),
-        ]),
-        el('button', { type: 'button', className: ['embed-load'], dataEmbedLoad: true }, [
-          txt(labels.embedLoad),
-        ]),
-      ])
+      return embedPlaceholder(src, url.hostname, labels)
     })
   },
 }

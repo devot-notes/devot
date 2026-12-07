@@ -39,7 +39,7 @@ import type { Core } from '../core-client'
 import { isMissingImage, watchMissingImages } from '../missingImages'
 import { previewsFor } from '../notePreview'
 import { useEditorSetting } from '../editorSettings'
-import { loadImagesFrom, useLoadedImageHosts } from '../remoteImages'
+import { loadImagesFrom, loadImagesFromAll, useLoadedImageHosts } from '../remoteImages'
 import { NoteHover } from './NoteHover'
 import type { TextStore } from '../textStore'
 import type { FindTarget } from '../find/target'
@@ -79,6 +79,7 @@ interface RenderInput {
   /** Read when the render starts, so renders that a newer one replaces never read the text. */
   read: () => string
   loadedEmbeds: string[]
+  loadRemoteEmbeds: boolean
   remoteImages: RemoteImageWait | undefined
   frontMatterInInfo: boolean
 }
@@ -189,6 +190,7 @@ export function Preview({
   const host = useRef<HTMLDivElement>(null)
   const [loadedEmbeds, setLoadedEmbeds] = useState<string[]>([])
   const loadRemoteImages = useEditorSetting('loadRemoteImages')
+  const loadRemoteEmbeds = useEditorSetting('loadRemoteEmbeds')
   const loadedHosts = useLoadedImageHosts()
   const remoteFrom = t('image.remoteFrom')
   const remoteLoad = t('image.remoteLoad')
@@ -196,6 +198,7 @@ export function Preview({
     () => (loadRemoteImages ? undefined : { loadedHosts, from: remoteFrom, load: remoteLoad }),
     [loadRemoteImages, loadedHosts, remoteFrom, remoteLoad],
   )
+  const [blockedImageHosts, setBlockedImageHosts] = useState<string[]>([])
   const [refusedLink, setRefusedLink] = useState<string>()
   const appearance = useAppearance()
   const theme = useSyncExternalStore(subscribeAppearance, shownTheme, () => '')
@@ -258,6 +261,14 @@ export function Preview({
       () => scroll.current?.changed(),
     )
     const blocks = pieceCodeBlocks(pieces.current)
+    const blocked = Array.from(
+      new Set(
+        Array.from(el.querySelectorAll<HTMLElement>('[data-remote-image-host]'))
+          .map((node) => node.getAttribute('data-remote-image-host'))
+          .filter((site): site is string => !!site),
+      ),
+    )
+    setBlockedImageHosts((now) => (sameItems(now, blocked) ? now : blocked))
     opening.clear('commit')
     if (hasPending(pieces.current) || opening.waiting) return
     opening.set(
@@ -473,6 +484,7 @@ export function Preview({
               labels: previewLabels(),
               ...(languages.length > 0 ? { keptLanguages: languages } : {}),
               loadedEmbeds: input.loadedEmbeds,
+              loadRemoteEmbeds: input.loadRemoteEmbeds,
               ...(input.remoteImages ? { remoteImages: input.remoteImages } : {}),
               ...(input.frontMatterInInfo ? { frontMatterInInfo: true } : {}),
             },
@@ -581,12 +593,25 @@ export function Preview({
   const read = useCallback(() => text.get(), [text])
   // A note opened renders when its text arrives, which follows its id.
   useEffect(
-    () => render.current?.({ read, loadedEmbeds, remoteImages, frontMatterInInfo }),
-    [read, loadedEmbeds, remoteImages, frontMatterInInfo],
+    () =>
+      render.current?.({
+        read,
+        loadedEmbeds,
+        loadRemoteEmbeds,
+        remoteImages,
+        frontMatterInInfo,
+      }),
+    [read, loadedEmbeds, loadRemoteEmbeds, remoteImages, frontMatterInInfo],
   )
-  const input = useRef<RenderInput>({ read, loadedEmbeds, remoteImages, frontMatterInInfo })
+  const input = useRef<RenderInput>({
+    read,
+    loadedEmbeds,
+    loadRemoteEmbeds,
+    remoteImages,
+    frontMatterInInfo,
+  })
   useInsertionEffect(() => {
-    input.current = { read, loadedEmbeds, remoteImages, frontMatterInInfo }
+    input.current = { read, loadedEmbeds, loadRemoteEmbeds, remoteImages, frontMatterInInfo }
   })
   useEffect(() => text.subscribe(() => render.current?.(input.current)), [text])
   useEffect(() => onPluginRenderersChanged(() => render.current?.(input.current)), [])
@@ -802,6 +827,22 @@ export function Preview({
           if (!scrollTarget.current) scrolled.current?.(event.currentTarget.scrollTop)
         }}
       >
+        {blockedImageHosts.length > 0 ? (
+          <div
+            className="preview-remote-images-banner"
+            role="status"
+            data-devot-part="remote-images-banner"
+          >
+            <span className="preview-remote-images-text">{t('image.remoteBlockedNote')}</span>
+            <button
+              type="button"
+              className="button"
+              onClick={() => loadImagesFromAll(blockedImageHosts)}
+            >
+              {t('image.loadAll')}
+            </button>
+          </div>
+        ) : null}
         <div ref={host} className="preview-body" />
         {refusedLink ? (
           <div className="notice preview-notice" data-devot-part="notice">

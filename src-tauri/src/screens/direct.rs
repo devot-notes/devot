@@ -926,6 +926,7 @@ mod tests {
         let relay = SettingsPatch {
             relay_url: Some("https://relay.example.com".into()),
             enabled: Some(false),
+            icloud_auto_join: None,
         };
         let commanded = json(block_on(sync::sync_set_inner(sync, relay)));
         assert!(commanded.is_ok());
@@ -948,6 +949,7 @@ mod tests {
         let not_a_relay = SettingsPatch {
             relay_url: Some("not a url".into()),
             enabled: None,
+            icloud_auto_join: None,
         };
         for (op, args, commanded) in [
             (

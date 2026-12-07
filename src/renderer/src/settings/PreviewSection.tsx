@@ -27,9 +27,26 @@ export function PreviewSection() {
 
         <SettingToggle
           label="previewSettings.remoteImages"
-          description="previewSettings.remoteImagesHint"
+          description={
+            settings.privacyMode
+              ? 'generalSettings.privacyModeLockedHint'
+              : 'previewSettings.remoteImagesHint'
+          }
           checked={settings.loadRemoteImages}
+          disabled={settings.privacyMode}
           onChange={(loadRemoteImages) => change({ loadRemoteImages })}
+        />
+
+        <SettingToggle
+          label="previewSettings.remoteEmbeds"
+          description={
+            settings.privacyMode
+              ? 'generalSettings.privacyModeLockedHint'
+              : 'previewSettings.remoteEmbedsHint'
+          }
+          checked={settings.loadRemoteEmbeds}
+          disabled={settings.privacyMode}
+          onChange={(loadRemoteEmbeds) => change({ loadRemoteEmbeds })}
         />
       </SettingsSection>
     </section>

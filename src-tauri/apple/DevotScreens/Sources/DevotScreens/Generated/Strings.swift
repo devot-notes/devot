@@ -2562,6 +2562,14 @@ public enum L10n {
     text("image.remoteLoad", "Load")
   }
 
+  public static func imageRemoteBlockedNote() -> String {
+    text("image.remoteBlockedNote", "Remote images are blocked in this note.")
+  }
+
+  public static func imageLoadAll() -> String {
+    text("image.loadAll", "Load images")
+  }
+
   public static func mermaidLabel() -> String {
     text("mermaid.label", "Diagram")
   }
@@ -7950,6 +7958,22 @@ public enum L10n {
     text("quickCapture.stillSaving", "Devot is still saving this note. It will appear in your notes; check there before saving it again.")
   }
 
+  public static func generalSettingsPrivacy() -> String {
+    text("generalSettings.privacy", "Privacy")
+  }
+
+  public static func generalSettingsPrivacyMode() -> String {
+    text("generalSettings.privacyMode", "Privacy Mode")
+  }
+
+  public static func generalSettingsPrivacyModeHint() -> String {
+    text("generalSettings.privacyModeHint", "Turns off and locks remote images, remote video embeds, automatic update downloads, and iCloud auto-join. Turning it off restores your previous settings.")
+  }
+
+  public static func generalSettingsPrivacyModeLockedHint() -> String {
+    text("generalSettings.privacyModeLockedHint", "Turned off and locked while Privacy Mode is on.")
+  }
+
   public static func generalSettingsAutoDownloadUpdates() -> String {
     text("generalSettings.autoDownloadUpdates", "Automatically Download Updates")
   }
@@ -8340,6 +8364,14 @@ public enum L10n {
 
   public static func previewSettingsRemoteImagesHint() -> String {
     text("previewSettings.remoteImagesHint", "Off, each site waits for Load")
+  }
+
+  public static func previewSettingsRemoteEmbeds() -> String {
+    text("previewSettings.remoteEmbeds", "Load Remote Video Embeds")
+  }
+
+  public static func previewSettingsRemoteEmbedsHint() -> String {
+    text("previewSettings.remoteEmbedsHint", "Whether video links and embedded players load by themselves. When off, each embed waits for Load.")
   }
 
   public static func previewSettingsFailed() -> String {
@@ -9902,6 +9934,18 @@ public enum L10n {
     fill(text("syncSettings.icloudJoinAsk", "Join with the {count} notes here?"), ["count": p0])
   }
 
+  public static func syncSettingsIcloudJoinAskEmpty() -> String {
+    text("syncSettings.icloudJoinAskEmpty", "Your Apple ID already syncs a Devot vault. Join it to sync your notes on this device?")
+  }
+
+  public static func syncSettingsIcloudAutoJoin() -> String {
+    text("syncSettings.icloudAutoJoin", "Auto-Join Same Apple ID Vault")
+  }
+
+  public static func syncSettingsIcloudAutoJoinHint() -> String {
+    text("syncSettings.icloudAutoJoinHint", "When off, a new device with no notes asks for confirmation before joining your Apple ID’s iCloud vault.")
+  }
+
   public static func syncSettingsIcloudJoin() -> String {
     text("syncSettings.icloudJoin", "Join")
   }
@@ -10324,6 +10368,10 @@ public enum L10n {
 
   public static func syncNoticeIcloudJoinAsk(count p0: String) -> String {
     fill(text("sync.notice.icloudJoinAsk", "Your Apple ID syncs a Devot vault. To join it with the {count} notes here, open Settings > Sync."), ["count": p0])
+  }
+
+  public static func syncNoticeIcloudJoinAskEmpty() -> String {
+    text("sync.notice.icloudJoinAskEmpty", "Your Apple ID syncs a Devot vault. Open Settings > Sync to join it.")
   }
 
   public static func syncNoticeIcloudKeychainMissing() -> String {

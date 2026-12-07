@@ -165,6 +165,15 @@ impl Appearance {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PrivacyPrevious {
+    pub load_remote_images: bool,
+    pub load_remote_embeds: bool,
+    pub auto_download_updates: bool,
+    pub icloud_auto_join: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EditorSettings {
@@ -203,6 +212,11 @@ pub struct EditorSettings {
     pub inline_images: bool,
     /// Settings > Preview > Load Images from the Web: off, a remote image waits for Load.
     pub load_remote_images: bool,
+    /// Settings > Preview > Load Remote Video Embeds: off, video links and direct-host embeds wait for Load.
+    pub load_remote_embeds: bool,
+    /// Settings > General > Privacy Mode: preset that turns off and locks risky switches.
+    pub privacy_mode: bool,
+    pub privacy_previous: Option<PrivacyPrevious>,
     pub appearance: Appearance,
     /// Ivory ignores the system accent.
     pub light_theme: Theme,
@@ -284,7 +298,10 @@ impl Default for EditorSettings {
             paste_url: PasteUrl::Link,
             sync_scroll: true,
             inline_images: true,
-            load_remote_images: true,
+            load_remote_images: false,
+            load_remote_embeds: false,
+            privacy_mode: false,
+            privacy_previous: None,
             appearance: Appearance::System,
             light_theme: Theme::Default,
             dark_theme: Theme::Default,
@@ -429,6 +446,14 @@ impl EditorSettings {
             "syncScroll" => self.sync_scroll = flag(value)?,
             "inlineImages" => self.inline_images = flag(value)?,
             "loadRemoteImages" => self.load_remote_images = flag(value)?,
+            "loadRemoteEmbeds" => self.load_remote_embeds = flag(value)?,
+            "privacyMode" => self.privacy_mode = flag(value)?,
+            "privacyPrevious" => {
+                self.privacy_previous = match value {
+                    Value::Null => None,
+                    other => Some(choice(other)?),
+                }
+            }
             "appearance" => self.appearance = choice(value)?,
             "lightTheme" => self.light_theme = choice(value)?,
             "darkTheme" => self.dark_theme = choice(value)?,
@@ -889,9 +914,15 @@ mod tests {
         assert!(!d.menu_bar, "menu bar mode is opt-in");
         assert!(d.inline_images);
         assert!(
-            d.load_remote_images,
-            "remote images load unless the owner turns it off"
+            !d.load_remote_images,
+            "remote images are blocked by default until the owner opts in"
         );
+        assert!(
+            !d.load_remote_embeds,
+            "remote embeds are blocked by default until the owner opts in"
+        );
+        assert!(!d.privacy_mode);
+        assert!(d.privacy_previous.is_none());
         assert_eq!(d.appearance, Appearance::System);
         assert_eq!(d.light_theme, Theme::Default);
         assert_eq!(d.dark_theme, Theme::Default);
@@ -904,7 +935,10 @@ mod tests {
         let mut value = serde_json::to_value(EditorSettings::default()).unwrap();
         // Checked apart: one json! of every key passes the macro recursion limit.
         let map = value.as_object_mut().unwrap();
-        assert_eq!(map.remove("loadRemoteImages"), Some(Value::Bool(true)));
+        assert_eq!(map.remove("loadRemoteImages"), Some(Value::Bool(false)));
+        assert_eq!(map.remove("loadRemoteEmbeds"), Some(Value::Bool(false)));
+        assert_eq!(map.remove("privacyMode"), Some(Value::Bool(false)));
+        assert_eq!(map.remove("privacyPrevious"), Some(Value::Null));
         assert_eq!(map.remove("materialTransparency"), Some(json!(0)));
         assert_eq!(map.remove("gradientStrength"), Some(json!(0)));
         let keys: Vec<String> = map
@@ -1358,6 +1392,10 @@ mod tests {
             json!({ "inlineImages": null }),
             json!({ "loadRemoteImages": "off" }),
             json!({ "loadRemoteImages": 0 }),
+            json!({ "loadRemoteEmbeds": "off" }),
+            json!({ "privacyMode": "on" }),
+            json!({ "privacyPrevious": "yes" }),
+            json!({ "privacyPrevious": { "loadRemoteImages": true } }),
             json!({ "appearance": "auto" }),
             json!({ "appearance": "Dark" }),
             json!({ "appearance": true }),

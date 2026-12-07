@@ -11,6 +11,13 @@ export function loadImagesFrom(host: string): void {
   loaded.set([...loaded.get(), host])
 }
 
+export function loadImagesFromAll(hosts: readonly string[]): void {
+  const current = loaded.get()
+  const added = hosts.filter((host) => !current.includes(host))
+  if (added.length === 0) return
+  loaded.set([...current, ...added])
+}
+
 export const onLoadedImageHosts = loaded.subscribe
 
 export const useLoadedImageHosts = loaded.use

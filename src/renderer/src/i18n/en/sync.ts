@@ -229,6 +229,11 @@ export const messages = {
     'This device found your vault through the iCloud Keychain and joined it. Sync is on.',
   'syncSettings.icloudJoinAsk':
     'Your Apple ID already syncs a Devot vault. Join it? The {count} notes here go into it and reach your other devices.',
+  'syncSettings.icloudJoinAskEmpty':
+    'Your Apple ID already syncs a Devot vault. Join it to sync your notes on this device?',
+  'syncSettings.icloudAutoJoin': 'Auto-Join Same Apple ID Vault',
+  'syncSettings.icloudAutoJoinHint':
+    'When off, a new device with no notes asks for confirmation before joining your Apple ID’s iCloud vault.',
   'syncSettings.icloudJoin': 'Join',
   'syncSettings.icloudDecline': 'Not Now',
   'syncSettings.icloudDeclined':
@@ -404,6 +409,8 @@ export const messages = {
     'This device found your vault through the iCloud Keychain and joined it. Sync is on.',
   'sync.notice.icloudJoinAsk':
     'Your Apple ID syncs a Devot vault. To join it with the {count} notes here, open Settings > Sync.',
+  'sync.notice.icloudJoinAskEmpty':
+    'Your Apple ID syncs a Devot vault. Open Settings > Sync to join it.',
   'sync.notice.icloudKeychainMissing':
     'Your Apple ID syncs a Devot vault, but its key has not reached this device. Join with a pairing code or the recovery key in Settings > Sync.',
   'sync.notice.icloudOtherItem':

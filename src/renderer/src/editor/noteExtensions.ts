@@ -7,7 +7,7 @@ import type { Suggester } from '../../../core/aiSuggest'
 import type { Core } from '../core-client'
 import { setInertFormats } from '../commands/formatMenu'
 import type { MenuPoint } from '../contextMenu'
-import type { useEditorSettings } from '../editorSettings'
+import { editorSettings, type useEditorSettings } from '../editorSettings'
 import { logFailure } from '../failure'
 import { t } from '../i18n'
 import { imageMenuTarget, type ShowImageMenu } from '../imageMenu'
@@ -132,6 +132,7 @@ const blockRenderer = (core: Core): WriteRenderer => ({
         {
           labels: previewLabels(),
           loadedEmbeds: [...loadedEmbeds],
+          loadRemoteEmbeds: editorSettings().loadRemoteEmbeds,
           ...(remoteImages
             ? { remoteImages: { ...remoteImages, loadedHosts: [...remoteImages.loadedHosts] } }
             : {}),

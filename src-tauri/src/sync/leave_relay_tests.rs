@@ -37,6 +37,7 @@ impl Device {
             .set(SettingsPatch {
                 relay_url: Some(relay.url.as_str().to_string()),
                 enabled: None,
+                icloud_auto_join: None,
             })
             .unwrap();
         Self {
@@ -286,6 +287,7 @@ fn a_leave_that_failed_part_way_keeps_the_key_and_is_retried_to_the_same_end() {
         .set(SettingsPatch {
             relay_url: Some(relay.url.as_str().to_string()),
             enabled: None,
+            icloud_auto_join: None,
         })
         .unwrap();
     let code = mac.service.pairing_open().unwrap().code;

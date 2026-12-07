@@ -106,6 +106,8 @@ export const messages: Record<keyof typeof en, string> = {
   'embed.videoTitle': '嵌入的视频',
   'image.remoteFrom': '来自 {origin} 的图片',
   'image.remoteLoad': '载入',
+  'image.remoteBlockedNote': '这篇笔记中的网络图片已阻止载入。',
+  'image.loadAll': '载入图片',
   'mermaid.label': '图表',
   'mermaid.labelNamed': '图表：{name}',
   'mermaid.error': '这个图表有错误，无法绘制。',

@@ -330,6 +330,7 @@ impl SyncService {
         Snapshot {
             relay_url: settings.relay_url,
             enabled: settings.enabled,
+            icloud_auto_join: settings.icloud_auto_join,
             transport,
             vault: vault.is_some(),
             enrolled,
@@ -366,6 +367,9 @@ impl SyncService {
                 settings.call_off_move();
             }
             settings.enabled = enabled;
+        }
+        if let Some(auto_join) = patch.icloud_auto_join {
+            settings.icloud_auto_join = auto_join;
         }
         self.settings.set(&settings)?;
         Ok(self.changed())

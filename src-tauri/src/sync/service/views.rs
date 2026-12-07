@@ -91,6 +91,7 @@ impl StatusView {
 pub(crate) struct Snapshot {
     pub relay_url: String,
     pub enabled: bool,
+    pub icloud_auto_join: bool,
     /// Where this device's vault syncs: `relay` or `icloud`.
     pub transport: &'static str,
     /// The keychain holds a vault key.
@@ -151,6 +152,7 @@ impl ICloudJoinView {
 pub(crate) struct SettingsPatch {
     pub relay_url: Option<String>,
     pub enabled: Option<bool>,
+    pub icloud_auto_join: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

@@ -1202,15 +1202,93 @@ test('Preview has synced scrolling; its font size sits in Appearance', async ({ 
   await expect(editor(page).getByRole('switch', { name: 'Synced Scrolling' })).toHaveCount(0)
 })
 
-test('Preview loads images from the web by default and can make them wait', async ({ page }) => {
+test('Preview blocks remote images and video embeds by default and lets users enable them', async ({
+  page,
+}) => {
   await page.addInitScript(() => {
     window.devotIpcMocks = { usage_list: [] }
   })
   await openSettings(page, 'Preview')
   const remote = preview(page).getByRole('switch', { name: 'Load Images from the Web' })
-  await expect(remote).toBeChecked()
-  await remote.uncheck()
-  await expect.poll(() => setCalls(page)).toEqual([{ loadRemoteImages: false }])
+  const embeds = preview(page).getByRole('switch', { name: 'Load Remote Video Embeds' })
+  await expect(remote).not.toBeChecked()
+  await expect(embeds).not.toBeChecked()
+  await remote.check()
+  await embeds.check()
+  await expect
+    .poll(() => setCalls(page))
+    .toEqual([{ loadRemoteImages: true }, { loadRemoteEmbeds: true }])
+})
+
+test('Privacy Mode turns off and locks risky switches, then restores them when turned off', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.devotIpcMocks = { usage_list: [] }
+  })
+  await openSettings(page, 'Preview')
+  await preview(page).getByRole('switch', { name: 'Load Images from the Web' }).check()
+  await preview(page).getByRole('switch', { name: 'Load Remote Video Embeds' }).check()
+
+  await tab(page, 'Sync').click()
+  const autoJoin = page.getByRole('switch', { name: 'Auto-Join Same Apple ID Vault' })
+  await expect(autoJoin).not.toBeChecked()
+  await autoJoin.check()
+  await expect(autoJoin).toBeChecked()
+
+  await tab(page, 'General').click()
+  const privacy = page.getByRole('switch', { name: 'Privacy Mode' })
+  const autoUpdate = page.getByRole('switch', { name: 'Automatically Download Updates' })
+  await expect(privacy).not.toBeChecked()
+  await expect(autoUpdate).toBeChecked()
+
+  await privacy.check()
+  await expect(privacy).toBeChecked()
+  await expect(autoUpdate).not.toBeChecked()
+  await expect(autoUpdate).toBeDisabled()
+
+  await tab(page, 'Preview').click()
+  await expect(
+    preview(page).getByRole('switch', { name: 'Load Images from the Web' }),
+  ).toBeDisabled()
+  await expect(
+    preview(page).getByRole('switch', { name: 'Load Images from the Web' }),
+  ).not.toBeChecked()
+  await expect(
+    preview(page).getByRole('switch', { name: 'Load Remote Video Embeds' }),
+  ).toBeDisabled()
+  await expect(
+    preview(page).getByRole('switch', { name: 'Load Remote Video Embeds' }),
+  ).not.toBeChecked()
+
+  await tab(page, 'Sync').click()
+  await expect(page.getByRole('switch', { name: 'Auto-Join Same Apple ID Vault' })).toBeDisabled()
+  await expect(
+    page.getByRole('switch', { name: 'Auto-Join Same Apple ID Vault' }),
+  ).not.toBeChecked()
+
+  await tab(page, 'General').click()
+  await page.getByRole('switch', { name: 'Privacy Mode' }).uncheck()
+  await expect(autoUpdate).toBeEnabled()
+  await expect(autoUpdate).toBeChecked()
+
+  await tab(page, 'Preview').click()
+  await expect(
+    preview(page).getByRole('switch', { name: 'Load Images from the Web' }),
+  ).toBeEnabled()
+  await expect(
+    preview(page).getByRole('switch', { name: 'Load Images from the Web' }),
+  ).toBeChecked()
+  await expect(
+    preview(page).getByRole('switch', { name: 'Load Remote Video Embeds' }),
+  ).toBeEnabled()
+  await expect(
+    preview(page).getByRole('switch', { name: 'Load Remote Video Embeds' }),
+  ).toBeChecked()
+
+  await tab(page, 'Sync').click()
+  await expect(page.getByRole('switch', { name: 'Auto-Join Same Apple ID Vault' })).toBeEnabled()
+  await expect(page.getByRole('switch', { name: 'Auto-Join Same Apple ID Vault' })).toBeChecked()
 })
 
 test('Integrations says under AI Tools when no notebook allows AI access, and opens nothing', async ({

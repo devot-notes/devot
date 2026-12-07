@@ -37,6 +37,7 @@ impl Device {
             .set(SettingsPatch {
                 relay_url: Some(relay.url.as_str().to_string()),
                 enabled: None,
+                icloud_auto_join: None,
             })
             .unwrap();
         Self {

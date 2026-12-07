@@ -66,7 +66,7 @@ impl SyncService {
             }
             (None, None) => match self.claim_new(Vault::generate().map_err(|e| e.code())?)? {
                 Some(vault) => vault,
-                None => return self.icloud_look(notes),
+                None => return self.icloud_look_inner(notes, true),
             },
         };
         let vault = self.keep_icloud(vault, recovery_key.is_some())?;
