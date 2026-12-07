@@ -39,7 +39,12 @@ import type { Core } from '../core-client'
 import { isMissingImage, watchMissingImages } from '../missingImages'
 import { previewsFor } from '../notePreview'
 import { useEditorSetting } from '../editorSettings'
-import { loadImagesFrom, loadImagesFromAll, useLoadedImageHosts } from '../remoteImages'
+import {
+  loadImagesForNote,
+  loadImagesFrom,
+  useLoadedImageHosts,
+  useLoadedImageNotes,
+} from '../remoteImages'
 import { NoteHover } from './NoteHover'
 import type { TextStore } from '../textStore'
 import type { FindTarget } from '../find/target'
@@ -192,11 +197,16 @@ export function Preview({
   const loadRemoteImages = useEditorSetting('loadRemoteImages')
   const loadRemoteEmbeds = useEditorSetting('loadRemoteEmbeds')
   const loadedHosts = useLoadedImageHosts()
+  const loadedNotes = useLoadedImageNotes()
+  const [loadedUnnamed, setLoadedUnnamed] = useState(false)
+  const noteAllowsRemoteImages =
+    loadRemoteImages || (noteId !== undefined ? loadedNotes.includes(noteId) : loadedUnnamed)
   const remoteFrom = t('image.remoteFrom')
   const remoteLoad = t('image.remoteLoad')
   const remoteImages = useMemo(
-    () => (loadRemoteImages ? undefined : { loadedHosts, from: remoteFrom, load: remoteLoad }),
-    [loadRemoteImages, loadedHosts, remoteFrom, remoteLoad],
+    () =>
+      noteAllowsRemoteImages ? undefined : { loadedHosts, from: remoteFrom, load: remoteLoad },
+    [noteAllowsRemoteImages, loadedHosts, remoteFrom, remoteLoad],
   )
   const [blockedImageHosts, setBlockedImageHosts] = useState<string[]>([])
   const [refusedLink, setRefusedLink] = useState<string>()
@@ -837,7 +847,9 @@ export function Preview({
             <button
               type="button"
               className="button"
-              onClick={() => loadImagesFromAll(blockedImageHosts)}
+              onClick={() =>
+                noteId !== undefined ? loadImagesForNote(noteId) : setLoadedUnnamed(true)
+              }
             >
               {t('image.loadAll')}
             </button>

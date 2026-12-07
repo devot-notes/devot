@@ -52,10 +52,22 @@ test('by default, an image from the web is blocked until Load or Load images is 
   const shown = preview(page).locator(`img[src="${ADDRESS}"]`)
   await expect(shown).toBeVisible()
   await expect(banner).toHaveCount(0)
-  await expect(page.locator('.cm-inline-images img')).toHaveAttribute('src', ADDRESS)
-  await expect(under).toHaveCount(0)
   expect(requests.length).toBeGreaterThan(0)
   expect(requests.every((referer) => referer === undefined)).toBe(true)
+
+  // Consent from the per-note "Load images" banner stays scoped to that note.
+  const countBeforeSecondNote = requests.length
+  await newNote(page, `![Pixel](${ADDRESS})\n\nsecond note`)
+  await expect(preview(page).locator('.preview-remote-images-banner')).toBeVisible()
+  await expect(preview(page).locator('img')).toHaveCount(0)
+  await page.waitForTimeout(300)
+  expect(requests.length).toBe(countBeforeSecondNote)
+
+  // Clicking the per-site "Load" button loads that host in preview and inline editor widgets.
+  await preview(page).locator('.image-placeholder').getByRole('button', { name: 'Load' }).click()
+  await expect(preview(page).locator(`img[src="${ADDRESS}"]`)).toBeVisible()
+  await expect(page.locator('.cm-inline-images img')).toHaveAttribute('src', ADDRESS)
+  await expect(under).toHaveCount(0)
 })
 
 test('when enabled, images from the web load by themselves, sending no referrer', async ({
