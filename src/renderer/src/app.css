@@ -1900,6 +1900,7 @@ button {
   flex: 1;
   width: auto;
   min-width: 0;
+  container: list-search / inline-size;
 }
 
 .list-filter .list-create {
@@ -2048,6 +2049,31 @@ button {
 
 .list-filter .search-field:has(> .search-pills) input {
   min-width: 56px;
+}
+
+@container list-search (width < 260px) {
+  .list-filter .search-field:has(> .search-pills) {
+    flex-wrap: wrap;
+    height: auto;
+    padding-block-start: var(--space-1);
+    border-radius: var(--radius-field);
+  }
+
+  .search-pills {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .search-pill {
+    box-sizing: border-box;
+    max-width: 100%;
+  }
+
+  .list-filter .search-field:has(> .search-pills) input {
+    min-width: 0;
+    height: var(--size-toolbar-control);
+    padding-inline-start: var(--space-4);
+  }
 }
 
 .tag-suggestions.search-suggestions {

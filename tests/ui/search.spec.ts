@@ -198,3 +198,20 @@ test('inline filter pills and syntax autocomplete stay bidirectionally synced', 
   await expect(pills).toHaveCount(2)
   await expect(box).toHaveValue('-pinned:true')
 })
+
+test('applied filters remain visible and removable at minimum list width', async ({ page }) => {
+  await page.setViewportSize({ width: 760, height: 700 })
+  await page.locator('.list-resize').press('Home')
+  const box = search(page)
+  await box.fill('is:active -pinned:true outline')
+
+  const pills = page.locator('.search-pill')
+  await expect(pills).toHaveCount(2)
+  const remove = pills.last().getByRole('button')
+  await expect(remove).toBeInViewport({ ratio: 1 })
+  await expect(pills.last()).toBeInViewport({ ratio: 1 })
+  await remove.click()
+  await expect(pills).toHaveCount(1)
+  await expect(pills.first()).toContainText('active')
+  await expect(box).toHaveValue('outline')
+})
