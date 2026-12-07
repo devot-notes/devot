@@ -3818,26 +3818,12 @@ div.card-placeholder {
   padding-inline-start: var(--size-window-controls-inset);
 }
 
-.window[data-focus] .content[data-reading-width='full'] > :not(.toolbar, .editor-counts) {
+/* With Split in Focus Mode, the title and metadata line up with the two panes. */
+.window[data-focus] .content:has(> .panes-split) > :is(.title, .note-meta) {
   box-sizing: border-box;
-  width: min(var(--size-reading-width), 100% - var(--space-10) * 2);
-  margin-inline: auto;
-}
-
-.window[data-focus] .content[data-reading-width='full'] > .title,
-.window[data-focus] .content[data-reading-width='full'] > .note-meta {
+  width: 100%;
+  margin-inline: 0;
   padding-inline: var(--space-9);
-}
-
-.window[data-focus] .content[data-reading-width='full'] > .panes-split {
-  width: min(var(--size-reading-width) * 2, 100% - var(--space-10) * 2);
-}
-
-/* With Split, the title and metadata line up with the two panes, not the single reading column. */
-.window[data-focus]
-  .content[data-reading-width='full']:has(> .panes-split)
-  > :is(.title, .note-meta) {
-  width: min(var(--size-reading-width) * 2, 100% - var(--space-10) * 2);
 }
 
 .segmented {

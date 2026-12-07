@@ -403,3 +403,28 @@ test('reading width follows the global setting and a per-note front matter overr
   await changeEditorSettingsElsewhere(page, { readingWidth: 'wide' })
   await expect(content).toHaveAttribute('data-reading-width', 'wide')
 })
+
+test('Note Info can set a reading width on a plain note without front matter, and Full width stays wide in Focus Mode', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await openNote(page, 'Plain note without front matter.')
+  await page
+    .getByRole('group', { name: 'View mode' })
+    .getByRole('button', { name: 'Preview' })
+    .click()
+  const content = page.locator('main.content')
+  await expect(content).toHaveAttribute('data-reading-width', 'moderate')
+
+  await page.locator('.note-summary').click()
+  const widthSelect = page.getByRole('combobox', { name: 'Reading Width' })
+  await expect(widthSelect).toHaveValue('')
+  await widthSelect.selectOption('full')
+  await expect(content).toHaveAttribute('data-reading-width', 'full')
+
+  await page.getByRole('button', { name: 'Focus Mode' }).click()
+  await expect(page.locator('.window')).toHaveAttribute('data-focus', 'true')
+  const fullBox = await preview(page).locator('p').first().boundingBox()
+  if (!fullBox) throw new Error('missing focused paragraph')
+  expect(fullBox.width).toBeGreaterThan(1100)
+})
