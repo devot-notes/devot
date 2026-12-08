@@ -60,6 +60,7 @@ import { TagEditor } from '../TagEditor'
 import { ToolTips } from '../ToolTips'
 import { textStore } from '../textStore'
 import { bridgeEvent } from '../windowEvents'
+import { useNoteReadingWidth } from '../readingWidth'
 import { useEditorSetting } from '../editorSettings'
 import { Inspector, useInspectorTab } from '../outline/Inspector'
 import { lineStore } from '../outline/lineStore'
@@ -432,6 +433,7 @@ export function NoteWindow() {
 
   const discardLinkedNote = linkedNoteDiscard(() => core)
 
+  const readingWidth = useNoteReadingWidth(openText)
   const quickTagKey = commandKeys('note.quickTag')[0]
   const quickTagShortcut = quickTagKey ? shortcutLabel(quickTagKey) : undefined
 
@@ -447,7 +449,7 @@ export function NoteWindow() {
 
   return (
     <div className="window note-window" data-ready={core ? '' : undefined}>
-      <main className="content" data-devot-part="editor">
+      <main className="content" data-devot-part="editor" data-reading-width={readingWidth}>
         <div className="toolbar editor-toolbar" data-devot-part="toolbar" data-tauri-drag-region>
           {core ? <ModeControl mode={mode} onChange={setMode} /> : null}
         </div>
@@ -550,6 +552,7 @@ export function NoteWindow() {
                 autoFocus
                 hidden={mode === 'preview'}
                 write={mode === 'write'}
+                readingWidth={readingWidth}
                 onText={openText.changed}
                 onFind={setEditorFind}
                 onCounts={countsShown ? editorCounts.set : undefined}

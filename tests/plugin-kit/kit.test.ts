@@ -1,11 +1,13 @@
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { inflateRawSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { run, type Io } from '../../plugin-kit/src/cli'
 import { PACKAGE_LIMITS, readPackage } from '../../plugin-kit/src/package'
 import { zip } from '../../plugin-kit/src/zip'
-import { THEME_LIMITS } from '../../src/core/plugins/themeFile'
+import { parseThemeFile, THEME_LIMITS } from '../../src/core/plugins/themeFile'
+import { THEME_COLORS } from '../../src/renderer/src/theme/pluginThemes'
 import { tempDir } from '../support/temp-dirs'
 
 const MANIFEST = {
@@ -200,8 +202,91 @@ describe('devot-plugin', () => {
     expect(checked.out[0]).toBe('com.example.word-tools 0.1.0: valid for plugin API 3, 3 files')
     const packed = io(cwd)
     expect(run(['pack', 'word-tools'], packed.given)).toBe(0)
-    const zipped = unzip(readFileSync(join(cwd, 'com.example.word-tools-0.1.0.zip')))
+    const archiveBytes = readFileSync(join(cwd, 'com.example.word-tools-0.1.0.zip'))
+    const expectedHash = createHash('sha256').update(archiveBytes).digest('hex')
+    expect(packed.out[1]).toBe(`SHA-256: ${expectedHash} (${archiveBytes.length} bytes)`)
+    const zipped = unzip(archiveBytes)
     expect([...zipped.keys()]).toEqual(['README.md', 'devot-plugin.json', 'main.js'])
+  })
+
+  it('starts a theme plugin with light and dark palettes using valid overridable tokens', () => {
+    const cwd = tempDir('devot-kit-theme-')
+    const made = io(cwd)
+    expect(
+      run(['new', 'solar-ink', '--template', 'theme', '--id', 'org.acme.solar-ink'], made.given),
+    ).toBe(0)
+    const read = readPackage(join(cwd, 'solar-ink'))
+    expect(read.manifest).toMatchObject({
+      id: 'org.acme.solar-ink',
+      name: 'Solar Ink',
+      apiVersion: 3,
+      permissions: ['themes'],
+    })
+    expect(read.manifest.contributes.themes.map((t) => t.appearance)).toEqual(['light', 'dark'])
+    for (const theme of read.manifest.contributes.themes) {
+      const colors = parseThemeFile(read.files.get(theme.path)!)
+      expect(Object.keys(colors).filter((key) => !THEME_COLORS.has(key))).toEqual([])
+    }
+    const checked = io(cwd)
+    expect(run(['validate', 'solar-ink'], checked.given)).toBe(0)
+    expect(checked.out).toContain('Contributes: 2 themes')
+    expect(checked.out).toContain(
+      'Note: add a short "description" in devot-plugin.json before submitting.',
+    )
+    expect(checked.out).toContain('Note: set "author" in devot-plugin.json before submitting.')
+    expect(checked.out.some((line) => line.includes('placeholder id'))).toBe(false)
+
+    const packed = io(cwd)
+    expect(run(['pack', 'solar-ink'], packed.given)).toBe(0)
+    const archiveBytes = readFileSync(join(cwd, 'org.acme.solar-ink-0.1.0.zip'))
+    const zipped = unzip(archiveBytes)
+    expect([...zipped.keys()]).toEqual([
+      'README.md',
+      'devot-plugin.json',
+      'main.js',
+      'themes/dark.json',
+      'themes/light.json',
+    ])
+  })
+
+  it('handles 55-60 char theme names without exceeding title limits and leaves no files on invalid manifest', () => {
+    const cwd = tempDir('devot-kit-long-name-')
+    const longName = 'A'.repeat(60)
+    expect(
+      run(['new', 'long-theme', '--template', 'theme', '--name', longName], io(cwd).given),
+    ).toBe(0)
+    const read = readPackage(join(cwd, 'long-theme'))
+    expect(read.manifest.name).toBe(longName)
+    expect(read.manifest.contributes.themes.map((t) => t.title)).toEqual(['Light', 'Dark'])
+
+    const bad = io(cwd)
+    expect(run(['new', 'bad-id', '--id', 'Not An Id'], bad.given)).toBe(1)
+    expect(bad.err).toEqual(['E_PLUGIN_ID_INVALID devot-plugin.json'])
+    expect(existsSync(join(cwd, 'bad-id'))).toBe(false)
+  })
+
+  it('rejects unknown templates and omits submission notes when manifest metadata is complete', () => {
+    const cwd = tempDir('devot-kit-unknown-')
+    const bad = io(cwd)
+    expect(run(['new', 'x', '--template', 'widget'], bad.given)).toBe(1)
+    expect(bad.err).toEqual(['E_KIT_TEMPLATE_UNKNOWN widget'])
+
+    const ready = folder({
+      'devot-plugin.json': JSON.stringify({
+        ...MANIFEST,
+        id: 'org.acme.ready',
+        description: 'Ready to publish.',
+        author: 'Acme',
+      }),
+      'main.js': '',
+    })
+    const checked = io(ready)
+    expect(run(['validate'], checked.given)).toBe(0)
+    expect(checked.out).toEqual([
+      'org.acme.ready 1.0.0: valid for plugin API 2, 2 files',
+      'Permissions: commands',
+      'Contributes: 1 commands',
+    ])
   })
 
   it('takes an id and name, and never writes into a folder with files', () => {

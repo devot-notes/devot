@@ -384,8 +384,8 @@ test('with the readable width, hiding the sidebar slides the lines from where th
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await createNote(page, 'Quiet', 'The first line of the body')
-  await changeEditorSettingsElsewhere(page, { readableWidth: true })
-  await expect(page.locator('.cm-content')).toHaveCSS('max-width', '740px')
+  await changeEditorSettingsElsewhere(page, { readingWidth: 'moderate' })
+  await expect(page.locator('.cm-content')).toHaveCSS('max-width', '772px')
   for (const name of ['Hide Sidebar', 'Show Sidebar']) {
     await startSampling(page, 'column')
     await page.getByRole('button', { name }).click()
@@ -400,8 +400,8 @@ test('with line numbers and the readable width, the numbers stay with the editor
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await createNote(page, 'Quiet', 'The first line of the body')
-  await changeEditorSettingsElsewhere(page, { readableWidth: true, lineNumbers: true })
-  await expect(page.locator('.cm-content')).toHaveCSS('max-width', '740px')
+  await changeEditorSettingsElsewhere(page, { readingWidth: 'moderate', lineNumbers: true })
+  await expect(page.locator('.cm-content')).toHaveCSS('max-width', '772px')
   await expect(page.locator('.cm-lineNumbers')).toBeVisible()
   const toggles = [
     page.getByRole('button', { name: 'Hide Sidebar' }),

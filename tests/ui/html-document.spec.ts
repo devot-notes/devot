@@ -37,13 +37,11 @@ test('an HTML document shows as its page, running its scripts without the networ
   await expect(page.locator('main .preview')).toHaveCount(0)
 })
 
-test('with Load Images from the Web off, the page loads no image from the web', async ({
+test('with Load Images from the Web off by default, the page loads no image from the web until turned on', async ({
   page,
 }) => {
   await mode(page, 'Page').click()
   const frame = page.locator('iframe.html-page-frame')
-  await expect(frame).toHaveAttribute('src', /__devot-page\/$/)
-  await changeEditorSettingsElsewhere(page, { loadRemoteImages: false })
   await expect(frame).toHaveAttribute('src', /__devot-page\/local$/)
   await expect(htmlDocument(page).locator('#ran')).toHaveText('script ran')
   await expect(
@@ -51,6 +49,10 @@ test('with Load Images from the Web off, the page loads no image from the web', 
       .frameLocator('iframe.html-page-frame')
       .locator('meta[http-equiv="Content-Security-Policy"]'),
   ).toHaveAttribute('content', /img-src data: blob:;/)
+  await changeEditorSettingsElsewhere(page, { loadRemoteImages: true })
+  await expect(frame).toHaveAttribute('src', /__devot-page\/$/)
+  await changeEditorSettingsElsewhere(page, { loadRemoteImages: false })
+  await expect(frame).toHaveAttribute('src', /__devot-page\/local$/)
 })
 
 test('an HTML document switches between its source, both and its page', async ({ page }) => {

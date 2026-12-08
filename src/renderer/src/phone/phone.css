@@ -838,9 +838,10 @@ button.phone-grouped-open:active:not(:disabled) {
  * Inside them a screen wider than a reading column (an iPad) centres the note in one.
  */
 .phone-scroll.phone-note-scroll {
+  --phone-note-column: var(--size-reading-width);
   --phone-note-side: max(
     var(--size-phone-list-edge),
-    (100% - env(safe-area-inset-left) - env(safe-area-inset-right) - var(--size-reading-width)) / 2
+    (100% - env(safe-area-inset-left) - env(safe-area-inset-right) - var(--phone-note-column)) / 2
   );
   padding: calc(var(--phone-safe-top) + var(--size-phone-content-top))
     calc(env(safe-area-inset-right) + var(--phone-note-side))
@@ -849,6 +850,14 @@ button.phone-grouped-open:active:not(:disabled) {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.phone-scroll.phone-note-scroll[data-reading-width='wide'] {
+  --phone-note-column: var(--size-reading-width-wide);
+}
+
+.phone-scroll.phone-note-scroll[data-reading-width='full'] {
+  --phone-note-side: var(--size-phone-list-edge);
 }
 
 /* The hidden copy of the title gives the field its height, at any width and text size. */

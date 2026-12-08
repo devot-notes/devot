@@ -9,7 +9,7 @@ export const zhHansPhone: Partial<Messages> = {
   'editorSettings.highlightActiveLineHint': '',
   'editorSettings.lineWrappingHint': '可让代码和表格不换行',
   'editorSettings.inlineImagesHint': '图片显示在所在行下方',
-  'editorSettings.readableWidthHint': '',
+  'editorSettings.readingWidthHint': '',
   'editorSettings.scrollPastEndHint': '',
   'editorSettings.cursorScrollMarginHint': '光标周围保留的空间',
   'editorSettings.listMarkerHint': '用于新的项目符号',
