@@ -8,7 +8,8 @@ import {
 } from '../../../core/plugins'
 import { errorCode } from '../../../core/errors'
 import { ConfirmDialog } from '../ConfirmDialog'
-import { format, t, type MessageKey } from '../i18n'
+import { format, registerMessages, t, type MessageKey } from '../i18n'
+import { messages as pluginSettingsMessages } from '../i18n/en/pluginSettings'
 import { Select, Setting, SettingsSection } from './controls'
 import {
   cancelInstall,
@@ -32,6 +33,8 @@ import { useModalDialog } from '../modalDialog'
 import { useStable } from '../stable'
 import { isThemePlugin } from '../plugins/category'
 import { showPane } from './panes'
+
+registerMessages(pluginSettingsMessages)
 
 function CatalogOffers(props: {
   list: OfferedPlugin[]
