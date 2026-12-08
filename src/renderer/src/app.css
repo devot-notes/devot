@@ -9388,6 +9388,36 @@ button.popup:focus-visible {
   gap: var(--space-4);
 }
 
+.plugin-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: var(--space-6);
+  padding: var(--space-6) 0;
+}
+
+.plugin-theme-grid .plugin-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-5);
+  margin: 0;
+  padding: var(--space-6);
+  border: 1px solid var(--color-line-hairline);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-editor);
+}
+
+.plugin-theme-grid .setting-text {
+  flex: 1;
+}
+
+.plugin-theme-grid .plugin-row::before {
+  content: none;
+}
+
+.plugin-theme-grid .setting-control {
+  align-self: flex-end;
+}
+
 /* Remove… is secondary to the switch beside it: a borderless label until the pointer is on it. */
 .settings-card .plugin-row .button-quiet {
   padding: 0 var(--space-5);

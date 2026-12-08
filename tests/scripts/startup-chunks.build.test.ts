@@ -3,6 +3,7 @@ import { build, type Plugin } from 'vite'
 import { beforeAll, expect, it, vi } from 'vitest'
 import { tempDir } from '../support/temp-dirs'
 import { messages as browserExtensions } from '../../src/renderer/src/i18n/en/browserExtensions'
+import { en } from '../../src/renderer/src/i18n/en'
 
 // What a window parses before its first paint, and the worker before `init` answers (#742).
 // The budgets hold the gain: raise one only with a reason in the pull request.
@@ -17,6 +18,7 @@ const SERVER_RENDERING =
 const BROWSER_ONLY = /\/src\/renderer\/src\/i18n\/(?:en|zh-Hans)\/clipper\.ts$/
 const EXTENSION_SETTINGS =
   /\/src\/renderer\/src\/(?:settings\/(?:HttpApiSection\.tsx|httpApi\.ts)|i18n\/(?:en|zh-Hans)\/browserExtensions\.ts)$/
+const PLUGIN_SETTINGS = /\/src\/renderer\/src\/i18n\/en\/pluginSettings\.ts$/
 const VIM = /\/node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?@replit\/codemirror-vim\//
 const WORKER_LAZY =
   /\/src\/(?:core\/(?:sync\/engine|mirror|import|htmlImport|export|htmlExport|ai|preview\/card|plugins\/(?:import|protocol))|renderer\/src\/importWorker)\.ts$/
@@ -104,6 +106,8 @@ it('the main window loads no Markdown parsing or server rendering before its fir
   expect(modulesOf(chunks, SERVER_RENDERING)).toEqual([])
   expect(modulesOf(chunks, BROWSER_ONLY)).toEqual([])
   expect(modulesOf(chunks, EXTENSION_SETTINGS)).toEqual([])
+  expect(modulesOf(chunks, PLUGIN_SETTINGS)).toEqual([])
+  expect(chunks.some((chunk) => chunk.code.includes(en['plugins.themesHint']))).toBe(false)
   expect(
     chunks.some((chunk) => chunk.code.includes(browserExtensions['browserExtensions.hint'])),
   ).toBe(false)
@@ -118,6 +122,8 @@ it('the main window loads no Markdown parsing or server rendering before its fir
 it('the Settings window loads extension-registration controls and their messages', () => {
   const chunks = eager(main, 'settings')
   expect(modulesOf(chunks, EXTENSION_SETTINGS)).toHaveLength(3)
+  expect(modulesOf(chunks, PLUGIN_SETTINGS)).toHaveLength(1)
+  expect(chunks.some((chunk) => chunk.code.includes(en['plugins.themesHint']))).toBe(true)
   expect(
     chunks.some((chunk) => chunk.code.includes(browserExtensions['browserExtensions.hint'])),
   ).toBe(true)

@@ -5,6 +5,19 @@ import { enPhone } from './phone'
 import { zhHans, zhHansPhone } from './zh-Hans'
 
 describe('i18n', () => {
+  it('loads plugin management English only with its settings section, preserving locale fallbacks', async () => {
+    vi.resetModules()
+    const i18n = await import('.')
+    expect(() => i18n.englishText('plugins.themesHint')).toThrow('E_I18N_MESSAGE_UNLOADED')
+    const { messages } = await import('./en/pluginSettings')
+    i18n.registerMessages(messages)
+    expect(i18n.t('plugins.themesHint')).toBe(en['plugins.themesHint'])
+    await i18n.setLocale('zh-hans')
+    expect(i18n.t('plugins.themesHint')).toBe(zhHans['plugins.themesHint'])
+    await i18n.setLocale('en')
+    expect(i18n.t('plugins.themesHint')).toBe(en['plugins.themesHint'])
+  })
+
   it('registers settings-only English fallbacks without loading them in other windows', async () => {
     vi.resetModules()
     const i18n = await import('.')
