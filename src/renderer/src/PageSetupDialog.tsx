@@ -8,7 +8,7 @@ import {
 import { editorSettings } from './editorSettings'
 import { t } from './i18n'
 import { useModalDialog } from './modalDialog'
-import { Select } from './settings/controls'
+import { Select } from './Select'
 
 const PAGE_SETUP_KEYS = [
   'pagePaper',
