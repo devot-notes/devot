@@ -81,6 +81,8 @@ export const messages: Record<keyof typeof en, string> = {
   'noteInfo.open': '笔记信息：{summary}',
   'noteInfo.editProperties': '编辑属性',
   'noteInfo.properties': '属性',
+  'noteInfo.readingWidth': '阅读宽度',
+  'noteInfo.readingWidthDefault': '跟随默认',
   'noteInfo.backlinks': '反向链接',
   'noteInfo.noBacklinks': '还没有笔记链接到这里',
   'noteInfo.tasks': '任务',

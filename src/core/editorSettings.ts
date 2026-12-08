@@ -19,6 +19,7 @@ export type ListMarker = '-' | '*' | '+'
 export type FontWeightId = 'normal' | '300' | '400' | '500' | '600' | '700'
 export type PasteUrlStyle = 'plain' | 'autolink' | 'link' | 'choose'
 export type LineWrappingMode = 'off' | 'all' | 'prose' | 'unwrapAtCursor'
+export type ReadingWidth = 'moderate' | 'wide' | 'full'
 export type AppearanceChoice = 'system' | 'light' | 'dark'
 export type ThemeChoice = 'default' | 'ivory' | GradientTheme
 export type IconStyleChoice = 'sfSymbols' | 'lucide' | 'kubai'
@@ -41,7 +42,7 @@ export interface PrivacyPrevious {
 export interface EditorSettings {
   lineNumbers: boolean
   lineWrapping: LineWrappingMode
-  readableWidth: boolean
+  readingWidth: ReadingWidth
   fontSize: number
   fontFamily: FontFamilyId
   installedFont: string | null
@@ -133,7 +134,7 @@ export interface EditorSettings {
 export const DEFAULT_EDITOR_SETTINGS: Readonly<EditorSettings> = Object.freeze({
   lineNumbers: false,
   lineWrapping: 'unwrapAtCursor',
-  readableWidth: false,
+  readingWidth: 'moderate',
   fontSize: 13,
   fontFamily: 'mono',
   installedFont: null,
@@ -243,6 +244,7 @@ export const LINE_WRAPPING_MODES: readonly LineWrappingMode[] = [
   'prose',
   'unwrapAtCursor',
 ]
+export const READING_WIDTHS: readonly ReadingWidth[] = ['moderate', 'wide', 'full']
 
 export const LIST_DATES_STYLES: readonly ListDatesStyle[] = ['relative', 'absolute']
 export const ANIMATIONS: readonly AnimationsChoice[] = ['always', 'system', 'off']
@@ -327,7 +329,7 @@ const isPrivacyPrevious = (v: unknown): v is PrivacyPrevious | null => {
 const VALID: { readonly [K in keyof EditorSettings]: (v: unknown) => boolean } = {
   lineNumbers: isFlag,
   lineWrapping: oneOf(LINE_WRAPPING_MODES),
-  readableWidth: isFlag,
+  readingWidth: oneOf(READING_WIDTHS),
   fontSize: wholeIn(FONT_SIZE_MIN, FONT_SIZE_MAX),
   fontFamily: oneOf(FONT_FAMILIES),
   installedFont: orNull(isFontFamilyName),
@@ -401,13 +403,17 @@ const record = (value: unknown): Record<string, unknown> =>
 
 /**
  * Line wrapping was on/off before it became a mode: on is unwrap at cursor.
+ * Readable width was on/off before it became a choice: on is moderate, off is full.
  * One `theme` came before a theme per appearance: it fills whichever of the two is unset.
  */
 function migrate(from: Record<string, unknown>): Record<string, unknown> {
   const old = from.lineWrapping
   const out =
     typeof old === 'boolean' ? { ...from, lineWrapping: old ? 'unwrapAtCursor' : 'off' } : from
-  const { theme, ...rest } = out
+  const { theme, readableWidth, ...rest } = out
+  if (typeof readableWidth === 'boolean' && !VALID.readingWidth(rest.readingWidth)) {
+    rest.readingWidth = readableWidth ? 'moderate' : 'full'
+  }
   if (VALID.lightTheme(theme)) {
     if (!VALID.lightTheme(rest.lightTheme)) rest.lightTheme = theme
     if (!VALID.darkTheme(rest.darkTheme)) rest.darkTheme = theme

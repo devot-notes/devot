@@ -42,11 +42,28 @@ describe('editor settings', () => {
     }
   })
 
+  it('validates readingWidth and migrates legacy readableWidth booleans', () => {
+    expect(parseEditorSettings({}).readingWidth).toBe('moderate')
+    for (const readingWidth of ['moderate', 'wide', 'full'] as const) {
+      expect(parseEditorSettings({ readingWidth }).readingWidth).toBe(readingWidth)
+      expect(checkEditorSettingsPatch({ readingWidth })).toEqual({ readingWidth })
+    }
+    for (const readingWidth of [null, true, false, 'narrow', 760]) {
+      expect(parseEditorSettings({ readingWidth }).readingWidth).toBe('moderate')
+      expect(() => checkEditorSettingsPatch({ readingWidth })).toThrow('E_EDITOR_SETTINGS_INVALID')
+    }
+    expect(parseEditorSettings({ readableWidth: true }).readingWidth).toBe('moderate')
+    expect(parseEditorSettings({ readableWidth: false }).readingWidth).toBe('full')
+    expect(parseEditorSettings({ readableWidth: false, readingWidth: 'wide' }).readingWidth).toBe(
+      'wide',
+    )
+  })
+
   it('has roomy defaults, the new ones for settings the user never set', () => {
     expect(DEFAULT_EDITOR_SETTINGS).toEqual({
       lineNumbers: false,
       lineWrapping: 'unwrapAtCursor',
-      readableWidth: false,
+      readingWidth: 'moderate',
       fontSize: 13,
       fontFamily: 'mono',
       installedFont: null,

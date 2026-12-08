@@ -113,6 +113,8 @@ export const messages = {
   'noteInfo.open': 'Note info: {summary}',
   'noteInfo.editProperties': 'Edit Properties',
   'noteInfo.properties': 'Properties',
+  'noteInfo.readingWidth': 'Reading Width',
+  'noteInfo.readingWidthDefault': 'Default',
   'noteInfo.backlinks': 'Backlinks',
   'noteInfo.noBacklinks': 'No notes link here yet',
   'noteInfo.mentions': 'Unlinked Mentions',
