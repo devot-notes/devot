@@ -34,6 +34,8 @@ import { motionReduced } from '../motionPreference'
 import { motionMs } from '../motionTiming'
 import type { Core } from '../core-client'
 import { NoteEditor } from '../NoteEditor'
+import { noteReadingWidth } from '../../../core/readingWidth'
+import { useEditorSettings } from '../editorSettings'
 import type { FindTarget } from '../find/target'
 import { Preview } from '../preview/Preview'
 import { notebookPath } from './library'
@@ -178,6 +180,8 @@ export function PhoneNote(props: {
   const headingField = useRef<HTMLDivElement>(null)
   const [body, setBody] = useState({ id: noteId, text: '' })
   const text = body.id === noteId ? body.text : ''
+  const globalReadingWidth = useEditorSettings().readingWidth
+  const readingWidth = noteReadingWidth(text) ?? globalReadingWidth
   // Preview stays drawn behind Edit, a step behind the typing.
   const previewText = useDeferredValue(text)
   const counter = store.core
@@ -468,7 +472,7 @@ export function PhoneNote(props: {
 
   return (
     <section ref={screen} aria-label={note.title || t('note.untitled')} className="phone-screen">
-      <div className="phone-scroll phone-note-scroll">
+      <div className="phone-scroll phone-note-scroll" data-reading-width={readingWidth}>
         <div ref={headingField} className="phone-note-heading-field" data-title={title}>
           <textarea
             ref={titleField}
@@ -561,6 +565,7 @@ export function PhoneNote(props: {
               key={native ? undefined : noteId}
               core={core}
               noteId={noteId}
+              readingWidth={readingWidth}
               autoFocus={false}
               hidden={mode === 'preview' && !moving}
               {...(props.takePreopened ? { takePreopened: props.takePreopened } : {})}

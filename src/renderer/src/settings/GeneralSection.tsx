@@ -5,6 +5,7 @@ import { QUICK_CAPTURE_KEY } from '../commands/registry'
 import { DAILY_TITLE_FORMATS, dailyTitle, type DailyTitleFormat } from '../../../core/dailyNotes'
 import type { ListDatesStyle } from '../../../core/editorSettings'
 import { useEditorSetting } from '../editorSettings'
+import { setPrivacyMode } from '../privacyMode'
 import { format, t, type MessageKey } from '../i18n'
 import {
   readNotebooks,
@@ -86,6 +87,7 @@ export function GeneralSection() {
   const boardDropped = useEditorSetting('boardDropped')
   const activityStrip = useEditorSetting('activityStrip')
   const autoDownload = useEditorSetting('autoDownloadUpdates')
+  const privacyMode = useEditorSetting('privacyMode')
   const menuBar = useEditorSetting('menuBar')
   useEffect(() => startUpdateStatus(), [])
   const update = useUpdateStatus()
@@ -132,6 +134,14 @@ export function GeneralSection() {
         </p>
       ) : null}
       <LanguageSetting />
+      <SettingsSection title="generalSettings.privacy">
+        <SettingToggle
+          label="generalSettings.privacyMode"
+          description="generalSettings.privacyModeHint"
+          checked={privacyMode}
+          onChange={(on) => run(() => setPrivacyMode(on), 'editorSettings.failed')}
+        />
+      </SettingsSection>
       <SettingsSection title="generalSettings.defaults">
         <Setting
           label="generalSettings.defaultNotebook"
@@ -321,8 +331,13 @@ export function GeneralSection() {
         <SettingsSection title="generalSettings.updates">
           <SettingToggle
             label="generalSettings.autoDownloadUpdates"
-            description="generalSettings.autoDownloadUpdatesHint"
+            description={
+              privacyMode
+                ? 'generalSettings.privacyModeLockedHint'
+                : 'generalSettings.autoDownloadUpdatesHint'
+            }
             checked={autoDownload}
+            disabled={privacyMode}
             onChange={(on) => change({ autoDownloadUpdates: on })}
           />
           <Setting

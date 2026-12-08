@@ -44,6 +44,7 @@ import { COMMANDS, commandKeys, defaultKeys } from '../commands/registry'
 import { t } from '../i18n'
 import { listBullet } from './blocks'
 import { inlineImages, remoteImagesWait } from './images'
+import { remoteEmbedsWait } from './write/rendered'
 import { pasteUrlStyle } from './paste'
 import { registryKeys } from './registryKeys'
 import { toolbarOff } from './toolbarState'
@@ -196,13 +197,13 @@ const activeLineGutter = highlightActiveLineGutter()
 const activeLine = highlightActiveLine()
 const spellCheck = EditorView.contentAttributes.of({ spellcheck: 'true' })
 /**
- * Lines no wider than the reading width, in the middle of the editor. The
- * split view sets `--editor-reading-width` to `none` (app.css): there each
- * pane takes half the note area.
+ * Reading width keeps `.cm-content` to the same text column as the preview
+ * (`--editor-reading-width` + the line's horizontal padding on each side) and
+ * centres it in its own pane.
  */
-const readableWidth = EditorView.theme({
+const readingWidthTheme = EditorView.theme({
   '.cm-content': {
-    maxWidth: 'var(--editor-reading-width, var(--size-reading-width))',
+    maxWidth: 'calc(var(--editor-reading-width, var(--size-reading-width)) + var(--space-3) * 2)',
     marginInline: 'auto',
   },
 })
@@ -211,7 +212,7 @@ const readableWidth = EditorView.theme({
  * With blocks that do not wrap, the reading column scrolls sideways itself:
  * a long code or table line stays inside the column, whose edge stays straight.
  */
-const readableWidthScroll = EditorView.theme({
+const readingWidthScroll = EditorView.theme({
   '.cm-content': { overflowX: 'auto' },
 })
 
@@ -269,10 +270,10 @@ const PARTS = {
   wrapping: (s: EditorSettings): Extension => wrappingModes[s.lineWrapping],
   // Only wrapped lines can keep to a width; an unwrapped block scrolls inside it.
   width: (s: EditorSettings): Extension => {
-    if (!s.readableWidth || s.lineWrapping === 'off') return []
+    if (s.readingWidth === 'full' || s.lineWrapping === 'off') return []
     return s.lineWrapping === 'all'
-      ? readableWidth
-      : [readableWidth, readableWidthScroll, keepCaretInColumn]
+      ? readingWidthTheme
+      : [readingWidthTheme, readingWidthScroll, keepCaretInColumn]
   },
   indent: (s: EditorSettings): Extension => [
     indentUnit.of(indentText(s.indentUnit)),
@@ -283,6 +284,7 @@ const PARTS = {
   pasteUrl: (s: EditorSettings): Extension => pasteUrlStyle.of(s.pasteUrl),
   images: (s: EditorSettings): Extension => (s.inlineImages ? inlineImages : []),
   remoteImages: (s: EditorSettings): Extension => remoteImagesWait.of(!s.loadRemoteImages),
+  remoteEmbeds: (s: EditorSettings): Extension => remoteEmbedsWait.of(!s.loadRemoteEmbeds),
   toolbar: (s: EditorSettings): Extension => (s.toolbar ? [] : toolbarOff.of(true)),
   scrollPastEnd: (s: EditorSettings): Extension => (s.scrollPastEnd ? pastEnd : []),
   scrollMargin: (s: EditorSettings): Extension => {
@@ -301,13 +303,14 @@ const READS: Readonly<Record<Part, readonly (keyof EditorSettings)[]>> = {
   gutter: ['lineNumbers', 'highlightActiveLine'],
   activeLine: ['highlightActiveLine'],
   wrapping: ['lineWrapping'],
-  width: ['readableWidth', 'lineWrapping'],
+  width: ['readingWidth', 'lineWrapping'],
   indent: ['indentUnit', 'tabWidth'],
   spelling: ['spellCheck'],
   bullet: ['listMarker'],
   pasteUrl: ['pasteUrl'],
   images: ['inlineImages'],
   remoteImages: ['loadRemoteImages'],
+  remoteEmbeds: ['loadRemoteEmbeds'],
   toolbar: ['toolbar'],
   scrollPastEnd: ['scrollPastEnd'],
   scrollMargin: ['cursorScrollMargin', 'scrollPastEnd', 'fontSize', 'lineHeight'],

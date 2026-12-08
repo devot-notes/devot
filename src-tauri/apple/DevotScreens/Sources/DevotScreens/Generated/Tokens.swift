@@ -3729,7 +3729,9 @@ public enum Tokens {
     public static let windowControlsInset: CGFloat = 84
     public static let sidebarToggleWidth: CGFloat = 44
     public static let popupMaxWidth: CGFloat = 240
-    public static let readingWidth: CGFloat = 740
+    public static let readingWidth: CGFloat = 760
+    public static let readingWidthWide: CGFloat = 960
+    public static let readingWidthBreakout: CGFloat = 1100
     public static let settingsNavWidth: CGFloat = 200
     public static let toolbarHeight: CGFloat = 52
     public static let sidebarRow: CGFloat = 30

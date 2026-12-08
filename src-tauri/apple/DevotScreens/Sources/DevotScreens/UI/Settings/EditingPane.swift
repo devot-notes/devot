@@ -14,7 +14,7 @@ struct EditingPane: View {
                 flag("highlightActiveLine")
                 choice("lineWrapping", Self.wrapping)
                 flag("inlineImages")
-                flag("readableWidth", disabled: store.editor["lineWrapping"]?.string == "off")
+                choice("readingWidth", Self.readingWidths)
                 flag("scrollPastEnd")
                 choice("cursorScrollMargin", numbers("cursorScrollMargin", Self.margins, whole))
             } header: {
@@ -46,6 +46,9 @@ struct EditingPane: View {
     static let wrapping = ["off", "all", "prose", "unwrapAtCursor"].map {
         Choice(value: .string($0), title: catalog("editorSettings.lineWrapping.\($0)"))
     }
+    static let readingWidths = ["moderate", "wide", "full"].map {
+        Choice(value: .string($0), title: catalog("editorSettings.readingWidth.\($0)"))
+    }
     static let markers = [("-", "dash"), ("*", "star"), ("+", "plus")].map {
         Choice(value: .string($0.0), title: catalog("editorSettings.marker.\($0.1)"))
     }
@@ -73,12 +76,10 @@ struct EditingPane: View {
         .numbers(values, stored: store.editor[key]?.number, format: format)
     }
 
-    private func flag(_ key: String, disabled: Bool = false) -> some View {
-        let note = disabled ? catalog("editorSettings.readableWidthNote") : catalog("editorSettings.\(key)Hint")
-        return ToggleRow(title: catalog("editorSettings.\(key)"), detail: note, isOn: store.flag(key)) {
+    private func flag(_ key: String) -> some View {
+        ToggleRow(title: catalog("editorSettings.\(key)"), detail: catalog("editorSettings.\(key)Hint"), isOn: store.flag(key)) {
             store.setEditor(key, .bool($0))
         }
-        .disabled(disabled)
     }
 
     private func choice(_ key: String, _ choices: [Choice]) -> some View {

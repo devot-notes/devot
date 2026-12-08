@@ -29,8 +29,14 @@ export interface WriteRenderer {
     markdown: string,
     loadedEmbeds: readonly string[],
     remoteImages?: RemoteImageWait,
+    loadRemoteEmbeds?: boolean,
   ): Promise<readonly RootContent[]>
 }
+
+/** True while remote video embeds wait for Load (the setting is off). */
+export const remoteEmbedsWait = Facet.define<boolean, boolean>({
+  combine: (values) => values.some(Boolean),
+})
 
 export const writeRenderer = Facet.define<WriteRenderer, WriteRenderer | null>({
   combine: (values) => values[0] ?? null,
@@ -80,10 +86,15 @@ function waitingHosts(view: EditorView, source: string): string[] | null {
   })
 }
 
-const keyOf = (block: WriteBlock, embeds: readonly string[], waiting: string[] | null = null) =>
-  `${block.kind}\u0000${block.source}${block.kind === 'embed' ? `\u0000${embeds.join(' ')}` : ''}${
-    waiting && waiting.length > 0 ? `\u0000wait ${waiting.join(' ')}` : ''
-  }`
+const keyOf = (
+  block: WriteBlock,
+  embeds: readonly string[],
+  waiting: string[] | null = null,
+  waitEmbeds = false,
+) =>
+  `${block.kind}\u0000${block.source}${
+    block.kind === 'embed' ? `\u0000${waitEmbeds ? 'wait' : 'load'} ${embeds.join(' ')}` : ''
+  }${waiting && waiting.length > 0 ? `\u0000wait ${waiting.join(' ')}` : ''}`
 
 const learning = new Set<string>()
 
@@ -192,17 +203,23 @@ function blockOf(view: EditorView, box: HTMLElement): WriteBlock | null {
   return writeBlocksOf(view.state).find((b) => b.from === at || b.to === at) ?? null
 }
 
-/** Draws the blocks again when images from the web start or stop waiting, or a site is loaded. */
+/** Draws the blocks again when images or embeds start or stop waiting, or a site is loaded. */
 export const remoteImageRedraw = ViewPlugin.define((view) => {
-  const redraw = () => {
+  const redrawImages = () => {
     for (const box of view.dom.querySelectorAll<HTMLElement>('.cm-wm-block-image'))
       drawn.get(box)?.draw(embedsOf(view))
   }
-  const stop = onLoadedImageHosts(redraw)
+  const redrawEmbeds = () => {
+    for (const box of view.dom.querySelectorAll<HTMLElement>('.cm-wm-block-embed'))
+      drawn.get(box)?.draw(embedsOf(view))
+  }
+  const stop = onLoadedImageHosts(redrawImages)
   return {
     update(update) {
       if (update.startState.facet(remoteImagesWait) !== update.state.facet(remoteImagesWait))
-        redraw()
+        redrawImages()
+      if (update.startState.facet(remoteEmbedsWait) !== update.state.facet(remoteEmbedsWait))
+        redrawEmbeds()
     },
     destroy: stop,
   }
@@ -332,7 +349,8 @@ export class RenderedBlockWidget extends WidgetType {
     const draw = (embeds: readonly string[]) => {
       const now = shown.block
       const waiting = waitingHosts(view, now.source)
-      const key = keyOf(now, embeds, waiting)
+      const waitEmbeds = view.state.facet(remoteEmbedsWait)
+      const key = keyOf(now, embeds, waiting, waitEmbeds)
       shown.key = key
       const known = trees.get(key)
       if (known) return place(known)
@@ -345,7 +363,7 @@ export class RenderedBlockWidget extends WidgetType {
             load: t('image.remoteLoad'),
           }
         : undefined
-      renderer.render(now.source, embeds, remote).then(
+      renderer.render(now.source, embeds, remote, !waitEmbeds).then(
         (nodes) => {
           trees.set(key, nodes)
           if (shown.key === key && drawn.get(box) === shown) place(nodes)
