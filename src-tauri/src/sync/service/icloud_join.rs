@@ -67,17 +67,27 @@ impl SyncService {
         }
     }
 
-    /// Looks for the Apple ID's vault, as at launch and when the account changes. A device that
-    /// holds no vault joins it on its own when the handover item names it and the library holds no
-    /// `notes`; with notes it asks, once. Declined, or with no item, Settings offers the fallback.
+    /// Looks for the Apple ID's vault, as at launch and when the account changes. By default a
+    /// device that holds no vault asks first; only when `icloud_auto_join` is on and the library
+    /// holds no `notes` does it join on its own. Declined, or with no item, Settings offers the
+    /// fallback.
     pub(crate) fn icloud_look(&self, notes: u64) -> Result<Snapshot, &'static str> {
+        self.icloud_look_inner(notes, false)
+    }
+
+    pub(super) fn icloud_look_inner(
+        &self,
+        notes: u64,
+        explicit: bool,
+    ) -> Result<Snapshot, &'static str> {
         let view = match self.find() {
             Found::Held => return Ok(self.snapshot()),
             Found::View(view) => view,
             Found::Vault(vault) => {
-                if self.settings.get().icloud_declined == vault.id().to_string() {
+                let settings = self.settings.get();
+                if !explicit && settings.icloud_declined == vault.id().to_string() {
                     ICloudJoinView::is("declined")
-                } else if notes > 0 {
+                } else if (!explicit && !settings.icloud_auto_join) || notes > 0 {
                     ICloudJoinView {
                         notes: Some(notes),
                         ..ICloudJoinView::is("ask")

@@ -241,6 +241,65 @@ for (const colorScheme of ['light', 'dark'] as const) {
       expect(dialogBox.x + dialogBox.width - (last.x + last.width)).toBeCloseTo(12, 0)
       expect(dialogBox.y + dialogBox.height - (last.y + last.height)).toBeCloseTo(12, 0)
     })
+
+    test('page setup selects use the 28px capsule control style', async ({ page }) => {
+      await start(page)
+      await page.getByRole('button', { name: 'New Note', exact: true }).click()
+      await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('')
+      await pickNoteMore(page, 'Print\u2026')
+      const dialog = page.getByRole('dialog', { name: 'Page Setup' })
+      await settled(dialog)
+      for (const name of ['Paper', 'Margins']) {
+        const select = dialog.getByRole('combobox', { name })
+        const wrapper = select.locator('..')
+        expect((await box(wrapper)).height).toBe(
+          Number.parseFloat(tokenSizes['size.settings-control']),
+        )
+        await expect(wrapper).toHaveClass(/\bselect\b/)
+        await expect(wrapper).toHaveCSS('border-radius', '14px')
+        await expect(select).toHaveCSS('appearance', 'none')
+        await expect(select).toHaveCSS('border-top-width', '0px')
+        await expect(wrapper.locator('.select-chevron')).toBeVisible()
+      }
+    })
+
+    test('activity, revision history, and AI access mark their primary action as default', async ({
+      page,
+    }) => {
+      await start(page)
+      await page.getByRole('button', { name: 'New Notebook' }).click()
+      const nb = page.getByRole('textbox', { name: 'Notebook name' })
+      await nb.fill('Work')
+      await nb.press('Enter')
+      await page.getByRole('button', { name: 'New Note', exact: true }).click()
+      await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('')
+
+      await page.evaluate(() => window.dispatchEvent(new CustomEvent('devot:show-activity')))
+      const activity = page.getByRole('dialog', { name: 'Activity' })
+      await settled(activity)
+      await expect(activity.getByRole('button', { name: 'Done' })).toHaveClass(/\bbutton-default\b/)
+      await page.keyboard.press('Escape')
+      await expect(activity).toBeHidden()
+
+      await page.evaluate(() => window.dispatchEvent(new CustomEvent('devot:show-history')))
+      const history = page.getByRole('dialog', { name: 'Revision History' })
+      await settled(history)
+      await expect(history.getByRole('button', { name: 'Done' })).toHaveClass(/\bbutton-default\b/)
+      await page.keyboard.press('Escape')
+      await expect(history).toBeHidden()
+
+      await page.evaluate(() => {
+        window.devotAiAccessAsked = true
+        window.dispatchEvent(new CustomEvent('devot:choose-ai-access'))
+      })
+      const aiAccess = page.getByRole('dialog', { name: 'Allow AI Access' })
+      await settled(aiAccess)
+      await expect(aiAccess.getByRole('button', { name: 'Apply' })).toHaveClass(
+        /\bbutton-default\b/,
+      )
+      await page.keyboard.press('Escape')
+      await expect(aiAccess).toBeHidden()
+    })
   })
 }
 

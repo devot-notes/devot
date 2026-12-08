@@ -26,6 +26,7 @@ enum SettingsIndex {
 
   static let entries: [Entry] = [
     Entry(pane: "general", label: "generalSettings.language", only: nil),
+    Entry(pane: "general", label: "generalSettings.privacyMode", only: .mac),
     Entry(pane: "general", label: "generalSettings.defaultNotebook", only: nil),
     Entry(pane: "general", label: "generalSettings.dailyNotes", only: .mac),
     Entry(pane: "general", label: "generalSettings.listDates", only: .mac),
@@ -57,7 +58,7 @@ enum SettingsIndex {
     Entry(pane: "editing", label: "editorSettings.highlightActiveLine", only: nil),
     Entry(pane: "editing", label: "editorSettings.lineWrapping", only: nil),
     Entry(pane: "editing", label: "editorSettings.inlineImages", only: nil),
-    Entry(pane: "editing", label: "editorSettings.readableWidth", only: nil),
+    Entry(pane: "editing", label: "editorSettings.readingWidth", only: nil),
     Entry(pane: "editing", label: "editorSettings.scrollPastEnd", only: nil),
     Entry(pane: "editing", label: "editorSettings.showCounts", only: .mac),
     Entry(pane: "editing", label: "editorSettings.cursorScrollMargin", only: nil),
@@ -72,6 +73,7 @@ enum SettingsIndex {
     Entry(pane: "editing", label: "editorSettings.highlightTrailingWhitespace", only: nil),
     Entry(pane: "preview", label: "previewSettings.syncScroll", only: .mac),
     Entry(pane: "preview", label: "previewSettings.remoteImages", only: nil),
+    Entry(pane: "preview", label: "previewSettings.remoteEmbeds", only: .mac),
     Entry(pane: "mirror", label: "mirror.folderLabel", only: nil),
     Entry(pane: "mirror", label: "mirror.readBack", only: nil),
     Entry(pane: "mirror", label: "mirror.includeAttachments", only: nil),
@@ -80,6 +82,7 @@ enum SettingsIndex {
     Entry(pane: "sync", label: "syncSettings.setup", only: nil),
     Entry(pane: "sync", label: "syncSettings.usage.title", only: nil),
     Entry(pane: "sync", label: "syncSettings.enabled", only: nil),
+    Entry(pane: "sync", label: "syncSettings.icloudAutoJoin", only: .mac),
     Entry(pane: "sync", label: "syncSettings.status", only: nil),
     Entry(pane: "ai", label: "phone.ai.provider", only: .phone),
     Entry(pane: "ai", label: "aiSettings.model", only: nil),

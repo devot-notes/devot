@@ -1,0 +1,85 @@
+name: Submit a plugin or theme
+description: Submit a community plugin or color theme for Official Plugins (or an update to an existing listing)
+title: '[Plugin/Theme Submission]: '
+labels: ['enhancement', 'needs-triage']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for building for Devot! Before submitting, follow [`CONTRIBUTING.md`](https://github.com/devot-notes/devot/blob/main/CONTRIBUTING.md) to validate and pack your package with `devot-plugin validate` and `devot-plugin pack`.
+        Have an idea rather than a finished package? Use the [Plugin or theme idea](https://github.com/devot-notes/devot/issues/new?template=plugin_theme_idea.yml) form instead.
+  - type: dropdown
+    id: submission_type
+    attributes:
+      label: Submission type
+      options:
+        - New plugin
+        - New theme
+        - New plugin with themes
+        - Update to an existing official plugin or theme
+    validations:
+      required: true
+  - type: input
+    id: plugin_id
+    attributes:
+      label: Plugin ID
+      description: Lowercase reverse-DNS identifier from `devot-plugin.json` (cannot start with `devot.` or `com.example.`).
+      placeholder: com.yourname.my-plugin
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version and API version
+      description: Semantic version, `apiVersion` (and `minAppVersion` if declared).
+      placeholder: 1.0.0 (apiVersion 3)
+    validations:
+      required: true
+  - type: input
+    id: repository
+    attributes:
+      label: Public repository URL and license
+      description: Source repository URL and open-source SPDX license (for example MIT or Apache-2.0).
+      placeholder: https://github.com/yourname/devot-my-plugin (MIT)
+    validations:
+      required: true
+  - type: textarea
+    id: archive
+    attributes:
+      label: Packed archive URL, byte size and SHA-256
+      description: 'Link to the `.zip` built by `devot-plugin pack` (such as a GitHub Release asset) along with the `SHA-256: <hex> (<n> bytes)` line it printed.'
+      placeholder: |
+        Release archive: https://github.com/yourname/devot-my-plugin/releases/download/v1.0.0/com.yourname.my-plugin-1.0.0.zip
+        SHA-256: <64-char hex> (<n> bytes)
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Description and permissions
+      description: One-sentence description for the catalog, plus every permission in `devot-plugin.json` and why it is needed.
+      placeholder: |
+        Description: ...
+        Permissions:
+        - themes: provides light and dark palettes
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots and testing notes
+      description: For themes, attach both Light and Dark screenshots from Devot on Mac. For plugins, show the command, menu, preview renderer or import/export result.
+      placeholder: Paste screenshots and any notes for reviewers...
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Submission checklist
+      options:
+        - label: '`devot-plugin validate` passes with no placeholder ID, empty description or missing author'
+          required: true
+        - label: Packed with `devot-plugin pack` and tested locally in Devot on Mac (Settings > Plugins > Install from Archive)
+          required: true
+        - label: Requests only the minimal permissions needed and uses no network access or telemetry
+          required: true
+        - label: Source repository is public with an open-source license and attribution for any third-party palette or code
+          required: true

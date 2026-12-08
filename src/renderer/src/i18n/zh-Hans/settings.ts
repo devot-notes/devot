@@ -100,6 +100,11 @@ export const messages: Record<keyof typeof en, string> = {
   'quickCapture.noAnswer': 'Devot 没能及时保存这篇笔记。你的文字保留在这里；请打开 Devot 后重试。',
   'quickCapture.stillSaving':
     'Devot 仍在保存这篇笔记。它会出现在你的笔记中；再次保存之前请先去那里看看。',
+  'generalSettings.privacy': '隐私',
+  'generalSettings.privacyMode': '隐私模式',
+  'generalSettings.privacyModeHint':
+    '关闭并锁定网络图片、远程视频嵌入、自动下载更新与 iCloud 自动加入。关闭后恢复之前的设置。',
+  'generalSettings.privacyModeLockedHint': '隐私模式开启时已关闭并锁定。',
   'generalSettings.autoDownloadUpdates': '自动下载更新',
   'generalSettings.autoDownloadUpdatesHint':
     '在后台下载新版本，然后提示重新启动。关闭时，Devot 会在下载前询问。',
@@ -128,9 +133,12 @@ export const messages: Record<keyof typeof en, string> = {
   'editorSettings.lineWrapping.unwrapAtCursor': '光标处不换行',
   'editorSettings.inlineImages': '行内图片',
   'editorSettings.inlineImagesHint': '是否在编辑器中把图片显示在所在行的下方。',
-  'editorSettings.readableWidth': '易读行宽',
-  'editorSettings.readableWidthHint': '把编辑器宽度限制在 740 像素，让文字行保持易读。',
-  'editorSettings.readableWidthNote': '仅在自动换行时生效。',
+  'editorSettings.readingWidth': '阅读宽度',
+  'editorSettings.readingWidthHint':
+    '在宽窗口下将笔记居中排布在舒适的阅读栏中；代码块、表格、图表和图片可适当加宽展示。',
+  'editorSettings.readingWidth.moderate': '适中',
+  'editorSettings.readingWidth.wide': '较宽',
+  'editorSettings.readingWidth.full': '全宽',
   'editorSettings.scrollPastEnd': '可滚动到末尾之后',
   'editorSettings.scrollPastEndHint': '编辑器能否滚动到笔记末尾之后。',
   'editorSettings.showCounts': '字数和字符数',
@@ -204,7 +212,10 @@ export const messages: Record<keyof typeof en, string> = {
   'previewSettings.syncScrollHint': '分栏视图中编辑器和预览是否一起滚动。',
   'previewSettings.remoteImages': '载入网络图片',
   'previewSettings.remoteImagesHint':
-    '网络图片是否自动载入。关闭时，在 Devot 退出之前，每个网站的图片都要等你点按“载入”。',
+    '网络图片是否自动载入。关闭时，在 Devot 退出之前，每篇笔记的网络图片都要等你点按“载入”。',
+  'previewSettings.remoteEmbeds': '载入远程视频嵌入',
+  'previewSettings.remoteEmbedsHint':
+    '视频链接和嵌入播放器是否自动载入。关闭时，每个嵌入内容都要等你点按“载入”。',
   'previewSettings.failed': '无法保存预览设置。',
   'appearanceSettings.title': '外观',
   'appearanceSettings.groupAppearance': '外观',

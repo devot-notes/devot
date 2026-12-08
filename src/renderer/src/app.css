@@ -301,8 +301,17 @@ button {
 }
 
 .window {
+  --list-layout-min-width: var(--size-list-min-width);
   display: flex;
   height: 100%;
+}
+
+.window:is([data-board], [data-gallery]) {
+  --list-layout-min-width: var(--size-board-min-width);
+}
+
+.window:is([data-board], [data-gallery]):has(> .content > .panes-split) {
+  --sidebar-list-reserve: calc(var(--list-layout-min-width) + var(--size-sidebar-inset) * 2);
 }
 
 .sidebar,
@@ -614,8 +623,10 @@ button {
   /* Above the list, so the sidebar's soft shadow fades out over it instead of stopping at its edge. */
   position: relative;
   width: var(--sidebar-width, var(--size-sidebar-width));
-  /* A narrow window shrinks the note list to its minimum first, the editor keeps its two panes, and only then does the sidebar give way. */
-  max-width: calc(100% - var(--size-list-min-width) - var(--size-pane-min-width) * 2);
+  /* The list gives way first, then the sidebar; the editor keeps room for two Split panes. */
+  max-width: calc(
+    100% - var(--sidebar-list-reserve, var(--size-list-min-width)) - var(--size-pane-min-width) * 2
+  );
   min-width: var(--size-sidebar-min-width);
   flex-shrink: 0;
   display: flex;
@@ -970,6 +981,7 @@ button {
 }
 
 .sidebar-workspace-parent {
+  display: flex;
   flex: 0 1 auto;
   min-width: 0;
   padding: 0;
@@ -977,6 +989,9 @@ button {
   background: transparent;
   color: inherit;
   font: inherit;
+}
+
+.sidebar-workspace-parent > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -988,6 +1003,7 @@ button {
 
 .sidebar-workspace-parent + .sidebar-workspace-parent::before {
   content: '/';
+  flex: none;
   padding-inline: var(--space-1);
 }
 
@@ -1791,7 +1807,7 @@ button {
   width: var(--list-width, var(--size-list-default-width));
   max-width: var(--size-list-max-width);
   flex-shrink: 1;
-  min-width: var(--size-list-min-width);
+  min-width: var(--list-layout-min-width);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -1900,6 +1916,7 @@ button {
   flex: 1;
   width: auto;
   min-width: 0;
+  container: list-search / inline-size;
 }
 
 .list-filter .list-create {
@@ -2048,6 +2065,31 @@ button {
 
 .list-filter .search-field:has(> .search-pills) input {
   min-width: 56px;
+}
+
+@container list-search (width < 260px) {
+  .list-filter .search-field:has(> .search-pills) {
+    flex-wrap: wrap;
+    height: auto;
+    padding-block-start: var(--space-1);
+    border-radius: var(--radius-field);
+  }
+
+  .search-pills {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .search-pill {
+    box-sizing: border-box;
+    max-width: 100%;
+  }
+
+  .list-filter .search-field:has(> .search-pills) input {
+    min-width: 0;
+    height: var(--size-toolbar-control);
+    padding-inline-start: var(--space-4);
+  }
 }
 
 .tag-suggestions.search-suggestions {
@@ -2502,7 +2544,6 @@ button {
 .list:is(.board, .gallery, .table-layout) {
   width: var(--list-width);
   max-width: none;
-  min-width: var(--size-board-min-width);
 }
 
 .list-filter-tools {
@@ -3194,8 +3235,8 @@ div.card-placeholder {
   visibility: hidden;
 }
 
-/* Beside a board or a gallery the editor gives way only to the width its toolbar and header need; the board's columns scroll sideways instead. */
-.window:is([data-board], [data-gallery]) .content {
+/* Without Split, the editor beside a board, gallery or table only needs room for its toolbar and header. */
+.window:is([data-board], [data-gallery]) .content:not(:has(> .panes-split)) {
   min-width: var(--size-board-editor-min-width);
 }
 
@@ -3776,28 +3817,54 @@ div.card-placeholder {
 
 /* Clear the window controls, which now sit over the editor toolbar. No
    transition: its items slide with the panes (paneMotion.ts). */
+/* Reading width modes (moderate / wide / full), set globally or per note in front matter. */
+[data-reading-width='moderate'] {
+  --note-reading-width: var(--size-reading-width);
+  --note-breakout-width: var(--size-reading-width-breakout);
+  --editor-reading-width: var(--size-reading-width);
+}
+
+[data-reading-width='wide'] {
+  --note-reading-width: var(--size-reading-width-wide);
+  --note-breakout-width: var(--size-reading-width-breakout);
+  --editor-reading-width: var(--size-reading-width-wide);
+}
+
+[data-reading-width='full'] {
+  --note-reading-width: none;
+  --note-breakout-width: none;
+  --editor-reading-width: none;
+}
+
+/* Single-pane modes align the title and note metadata with the centred reading column. */
+.content:is([data-reading-width='moderate'], [data-reading-width='wide']):not(:has(> .panes-split))
+  > :is(.title, .note-meta) {
+  box-sizing: border-box;
+  width: min(var(--note-reading-width), 100% - var(--size-editor-keyline) * 2);
+  margin-inline: auto;
+}
+
+.note-info-select {
+  max-width: 100%;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-line-hairline);
+  border-radius: var(--radius-control);
+  background: var(--color-fill-track);
+  color: var(--color-text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
 .window[data-focus] .editor-toolbar {
   padding-inline-start: var(--size-window-controls-inset);
 }
 
-.window[data-focus] .content > :not(.toolbar, .editor-counts) {
-  box-sizing: border-box;
-  width: min(var(--size-reading-width), 100% - var(--space-10) * 2);
-  margin-inline: auto;
-}
-
-.window[data-focus] .content > .title,
-.window[data-focus] .content > .note-meta {
-  padding-inline: var(--space-9);
-}
-
-.window[data-focus] .content > .panes-split {
-  width: min(var(--size-reading-width) * 2, 100% - var(--space-10) * 2);
-}
-
-/* With Split, the title and metadata line up with the two panes, not the single reading column. */
+/* With Split in Focus Mode, the title and metadata line up with the two panes. */
 .window[data-focus] .content:has(> .panes-split) > :is(.title, .note-meta) {
-  width: min(var(--size-reading-width) * 2, 100% - var(--space-10) * 2);
+  box-sizing: border-box;
+  width: 100%;
+  margin-inline: 0;
+  padding-inline: var(--space-9);
 }
 
 .segmented {
@@ -4045,9 +4112,7 @@ div.card-placeholder {
   color: var(--color-text-tertiary);
 }
 
-.panes-split .editor {
-  --editor-reading-width: none;
-}
+/* Each split pane computes its own reading column width from its own available width. */
 
 /* The box inside the shadow root scrolls and takes this padding (NoteEditor.tsx); the host clips nothing, so a popup over the first lines can reach up over the title. */
 .editor {
@@ -4091,6 +4156,23 @@ div.card-placeholder {
   position: sticky;
   bottom: 0;
   margin: var(--space-6) auto 0;
+}
+
+.preview-remote-images-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5);
+  max-width: var(--measure-preview, 100%);
+  margin: 0 auto var(--space-6);
+  padding: var(--space-3) var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--color-fill-track);
+  color: var(--color-text-secondary);
+}
+
+.preview-remote-images-text {
+  min-width: 0;
 }
 
 .preview:focus-visible {
@@ -6530,12 +6612,9 @@ button.model-popup[aria-disabled='true'] {
   margin: 0;
 }
 
-.page-setup select {
-  box-sizing: border-box;
-  height: var(--size-segment-height);
-  border-radius: var(--radius-control);
-  font: inherit;
-  font-size: var(--font-size-body);
+.page-setup-choice .select,
+.page-setup-choice .select > select {
+  width: 100%;
 }
 
 .page-setup-band {
@@ -9352,6 +9431,36 @@ button.popup:focus-visible {
   flex-direction: row;
   align-items: center;
   gap: var(--space-4);
+}
+
+.plugin-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: var(--space-6);
+  padding: var(--space-6) 0;
+}
+
+.plugin-theme-grid .plugin-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-5);
+  margin: 0;
+  padding: var(--space-6);
+  border: 1px solid var(--color-line-hairline);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-editor);
+}
+
+.plugin-theme-grid .setting-text {
+  flex: 1;
+}
+
+.plugin-theme-grid .plugin-row::before {
+  content: none;
+}
+
+.plugin-theme-grid .setting-control {
+  align-self: flex-end;
 }
 
 /* Remove… is secondary to the switch beside it: a borderless label until the pointer is on it. */

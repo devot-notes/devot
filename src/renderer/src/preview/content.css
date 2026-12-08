@@ -292,6 +292,67 @@
     overflow-x: auto;
     overflow-y: hidden;
   }
+
+  /* Centered reading column on wide panes, with a wider breakout band for code, diagrams, images, and wide tables.
+     Uses normal block flow (not CSS Grid) so vertical margins collapse across blocks and .preview-chunk boundaries
+     and WebKit lays out long notes in linear time. */
+  :is([data-reading-width='moderate'], [data-reading-width='wide'])
+    .preview[data-devot-part='preview']
+    :is(.preview-body, .preview-chunk)
+    > :where(:not(.preview-chunk)) {
+    box-sizing: border-box;
+    max-width: var(--note-reading-width, var(--size-reading-width));
+    margin-inline: auto;
+  }
+
+  :is([data-reading-width='moderate'], [data-reading-width='wide'])
+    .preview[data-devot-part='preview']
+    :is(.preview-body, .preview-chunk)
+    > :is(
+      pre,
+      .code-block,
+      .island,
+      .math-display,
+      p:has(> img.image-block),
+      p:has(> a > img.image-block)
+    ) {
+    max-width: var(--note-breakout-width, var(--size-reading-width-breakout));
+    margin-inline: auto;
+  }
+
+  :is([data-reading-width='moderate'], [data-reading-width='wide'])
+    .preview[data-devot-part='preview']
+    :is(.preview-body, .preview-chunk)
+    > p:has(> img.image-block)
+    > img.image-block,
+  :is([data-reading-width='moderate'], [data-reading-width='wide'])
+    .preview[data-devot-part='preview']
+    :is(.preview-body, .preview-chunk)
+    > p:has(> a > img.image-block)
+    > a
+    > img.image-block {
+    margin-inline: auto;
+  }
+
+  :is([data-reading-width='moderate'], [data-reading-width='wide'])
+    .preview[data-devot-part='preview']
+    :is(.preview-body, .preview-chunk)
+    > table {
+    max-width: min(100%, var(--note-reading-width, var(--size-reading-width)));
+    margin-inline-start: max(
+      0px,
+      calc((100% - var(--note-reading-width, var(--size-reading-width))) / 2)
+    );
+    margin-inline-end: auto;
+  }
+
+  :is([data-reading-width='moderate'], [data-reading-width='wide'])
+    .preview[data-devot-part='preview']
+    :is(.preview-body, .preview-chunk)
+    > table[data-wide-table] {
+    max-width: min(100%, var(--note-breakout-width, var(--size-reading-width-breakout)));
+    margin-inline: auto;
+  }
 }
 
 .preview :is(th, td) {

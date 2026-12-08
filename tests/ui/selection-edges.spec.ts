@@ -166,7 +166,7 @@ test('a selection of whole rows is one block across formats, and a partial row s
 
 test('a wrapped selection is the same block, quote and prose', async ({ page }) => {
   await page.goto('/')
-  await changeEditorSettingsElsewhere(page, { lineWrapping: 'all', readableWidth: false })
+  await changeEditorSettingsElsewhere(page, { lineWrapping: 'all', readingWidth: 'full' })
   const long =
     'a quoted line that goes on and on with enough words to wrap over more than one row in this note, then some more words to be sure'
   await newNote(

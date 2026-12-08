@@ -40,6 +40,10 @@ pub(crate) struct SyncSettings {
     /// The Apple ID's vault this device was asked to join and declined, so it is asked once.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub icloud_declined: String,
+    /// Whether a device with no vault and no notes joins the Apple ID's iCloud vault on its own.
+    /// Off by default: Devot asks first instead of joining silently.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub icloud_auto_join: bool,
     /// The vault this device started moving from its relay to iCloud and has not switched yet:
     /// recorded before the moved marker is left, so a device that quits in between finishes the
     /// move when its engine finds that marker.
@@ -64,6 +68,10 @@ pub(crate) struct SyncSettings {
 
 fn is_zero(n: &u32) -> bool {
     *n == 0
+}
+
+fn is_false(flag: &bool) -> bool {
+    !*flag
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -347,5 +355,26 @@ mod tests {
             .path()
             .join(format!("{FILE}{}", crate::atomic_file::DAMAGED_SUFFIX));
         assert_eq!(std::fs::read(kept).unwrap(), br#"{"enabled":"yes"}"#);
+    }
+
+    #[test]
+    fn icloud_auto_join_defaults_to_false_and_persists_when_enabled() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE);
+        let store = SettingsStore::new(&path);
+        assert!(!store.get().icloud_auto_join);
+
+        store
+            .update(|settings| settings.icloud_auto_join = true)
+            .unwrap();
+        assert!(store.get().icloud_auto_join);
+
+        store
+            .update(|settings| settings.icloud_auto_join = false)
+            .unwrap();
+        assert!(!store.get().icloud_auto_join);
+        let written: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(written.get("icloudAutoJoin"), None);
     }
 }

@@ -63,7 +63,7 @@ test('the defaults give the editor room', async ({ page }) => {
   await expect(content(page)).toHaveClass(/cm-lineWrapping/)
   await expect(content(page)).toHaveCSS('font-size', '13px')
   await expect(content(page)).toHaveAttribute('spellcheck', 'true')
-  await expect(content(page)).toHaveCSS('max-width', 'none')
+  await expect(content(page)).toHaveCSS('max-width', '772px')
   await expect(content(page)).toHaveCSS('tab-size', '2')
   await expect(scroller(page)).toHaveCSS('line-height', '19.5px')
   await expect(scroller(page)).toHaveCSS('font-family', /SF Mono|ui-monospace|Menlo|monospace/)
@@ -95,7 +95,7 @@ test('a change from another window applies to the open editor at once', async ({
   await changed(page, {
     lineNumbers: false,
     lineWrapping: 'off',
-    readableWidth: true,
+    readingWidth: 'moderate',
     fontSize: 20,
     fontFamily: 'menlo',
     lineHeight: 2,
@@ -120,11 +120,11 @@ test('a change from another window applies to the open editor at once', async ({
   await expect(body(page)).toBeFocused()
   await expect(body(page)).toContainText('alpha')
 
-  await changed(page, { readableWidth: true })
-  await expect(content(page)).toHaveCSS('max-width', '740px')
+  await changed(page, { readingWidth: 'moderate' })
+  await expect(content(page)).toHaveCSS('max-width', '772px')
   await expect(page.locator('.cm-editor')).toHaveAttribute('data-probe', '1')
 
-  await changed(page, { lineNumbers: true })
+  await changed(page, { lineNumbers: true, readingWidth: 'full' })
   await expect(page.locator('.cm-lineNumbers')).toHaveCount(1)
   await expect(page.locator('.cm-activeLine')).toHaveCount(0)
   await expect(content(page)).toHaveClass(/cm-lineWrapping/)
@@ -352,7 +352,7 @@ test('prose only never wraps code blocks and tables, wherever the caret is', asy
 test('with the reading width an unwrapped table scrolls inside the column', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 700 })
   await newNote(page, `Prose before.\n\n${TABLE}\n\nProse after.`)
-  await changed(page, { lineWrapping: 'prose', readableWidth: true })
+  await changed(page, { lineWrapping: 'prose', readingWidth: 'moderate' })
   await expect(page.locator('.cm-line.cm-unwrap')).toHaveCount(3)
   const box = await content(page).evaluate((el) => ({
     scrolls: el.scrollWidth > el.clientWidth,
@@ -389,7 +389,7 @@ test('typing at the end of a long unwrapped line keeps the caret inside the colu
 }) => {
   await page.setViewportSize({ width: 1400, height: 700 })
   await newNote(page, `\`\`\`\nconst x = '${LONG_CELL}${LONG_CELL}'\n\`\`\``)
-  await changed(page, { lineWrapping: 'prose', readableWidth: true })
+  await changed(page, { lineWrapping: 'prose', readingWidth: 'moderate' })
   await page.keyboard.press('ArrowUp')
   await page.keyboard.press('End')
   await page.keyboard.type('!')

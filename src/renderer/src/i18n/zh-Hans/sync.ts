@@ -206,6 +206,11 @@ export const messages: Record<keyof typeof en, string> = {
   'syncSettings.icloudJoined': '这台设备通过 iCloud 钥匙串找到了你的保险库并已加入。同步已打开。',
   'syncSettings.icloudJoinAsk':
     '你的 Apple 账户已在同步一个 Devot 保险库。要加入吗？这里的 {count} 篇笔记会放进去，并同步到你的其他设备。',
+  'syncSettings.icloudJoinAskEmpty':
+    '你的 Apple 账户已在同步一个 Devot 保险库。要加入并在这台设备上同步笔记吗？',
+  'syncSettings.icloudAutoJoin': '自动加入同 Apple 账户保险库',
+  'syncSettings.icloudAutoJoinHint':
+    '关闭时，没有笔记的新设备在加入同一 Apple 账户的 iCloud 保险库前会先请求确认。',
   'syncSettings.icloudJoin': '加入',
   'syncSettings.icloudDecline': '以后再说',
   'syncSettings.icloudDeclined':
@@ -369,6 +374,8 @@ export const messages: Record<keyof typeof en, string> = {
   'sync.notice.icloudJoined': '这台设备通过 iCloud 钥匙串找到了你的保险库并已加入。同步已打开。',
   'sync.notice.icloudJoinAsk':
     '你的 Apple 账户在同步一个 Devot 保险库。要带着这里的 {count} 篇笔记加入它，请打开“设置 > 同步”。',
+  'sync.notice.icloudJoinAskEmpty':
+    '你的 Apple 账户在同步一个 Devot 保险库。请打开“设置 > 同步”以加入。',
   'sync.notice.icloudKeychainMissing':
     '你的 Apple 账户在同步一个 Devot 保险库，但它的密钥还没有到达这台设备。请在“设置 > 同步”中用配对码或恢复密钥加入。',
   'sync.notice.icloudOtherItem':

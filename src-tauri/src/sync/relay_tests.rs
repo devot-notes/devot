@@ -297,6 +297,7 @@ fn the_service_says_whether_sync_is_on() {
         .set(SettingsPatch {
             relay_url: None,
             enabled: Some(true),
+            icloud_auto_join: None,
         })
         .unwrap();
     assert!(service.enabled());
@@ -320,6 +321,7 @@ fn the_service_creates_the_vault_once_and_connects_with_the_kept_token() {
         .set(SettingsPatch {
             relay_url: Some(format!("{}/", relay.url.as_str())),
             enabled: None,
+            icloud_auto_join: None,
         })
         .unwrap();
     assert_eq!(service.snapshot().relay_url, relay.url.as_str());
@@ -392,6 +394,7 @@ pub(super) fn service_with(
         .set(SettingsPatch {
             relay_url: Some(relay.url.as_str().to_string()),
             enabled: Some(true),
+            icloud_auto_join: None,
         })
         .unwrap();
     service

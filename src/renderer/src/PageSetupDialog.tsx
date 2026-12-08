@@ -8,6 +8,7 @@ import {
 import { editorSettings } from './editorSettings'
 import { t } from './i18n'
 import { useModalDialog } from './modalDialog'
+import { Select } from './Select'
 
 const PAGE_SETUP_KEYS = [
   'pagePaper',
@@ -78,7 +79,7 @@ export function PageSetupDialog(props: {
         <div className="page-setup-choices">
           <label className="page-setup-choice">
             <span className="sheet-detail">{t('pageSetup.paper')}</span>
-            <select
+            <Select
               value={setup.pagePaper}
               onChange={(e) => change({ pagePaper: e.target.value as PageSetup['pagePaper'] })}
             >
@@ -87,11 +88,11 @@ export function PageSetupDialog(props: {
                   {t(`pageSetup.paper.${paper}`)}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <label className="page-setup-choice">
             <span className="sheet-detail">{t('pageSetup.margins')}</span>
-            <select
+            <Select
               value={setup.pageMargins}
               onChange={(e) => change({ pageMargins: e.target.value as PageSetup['pageMargins'] })}
             >
@@ -100,7 +101,7 @@ export function PageSetupDialog(props: {
                   {t(`pageSetup.margins.${margins}`)}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
         </div>
         {BANDS.map((band) => (

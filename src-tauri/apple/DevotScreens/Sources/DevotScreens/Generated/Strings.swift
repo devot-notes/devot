@@ -2442,6 +2442,14 @@ public enum L10n {
     text("noteInfo.properties", "Properties")
   }
 
+  public static func noteInfoReadingWidth() -> String {
+    text("noteInfo.readingWidth", "Reading Width")
+  }
+
+  public static func noteInfoReadingWidthDefault() -> String {
+    text("noteInfo.readingWidthDefault", "Default")
+  }
+
   public static func noteInfoBacklinks() -> String {
     text("noteInfo.backlinks", "Backlinks")
   }
@@ -2560,6 +2568,14 @@ public enum L10n {
 
   public static func imageRemoteLoad() -> String {
     text("image.remoteLoad", "Load")
+  }
+
+  public static func imageRemoteBlockedNote() -> String {
+    text("image.remoteBlockedNote", "Remote images are blocked in this note.")
+  }
+
+  public static func imageLoadAll() -> String {
+    text("image.loadAll", "Load images")
   }
 
   public static func mermaidLabel() -> String {
@@ -5202,164 +5218,12 @@ public enum L10n {
     text("plugins.title", "Plugins")
   }
 
-  public static func pluginsDetail() -> String {
-    text("plugins.detail", "Plugins add commands, menu items, shortcuts, preview drawings and file formats. Each runs apart from Devot and your notes, with no network access, and can do only what you approve when you install it.")
-  }
-
-  public static func pluginsInstallFolder() -> String {
-    text("plugins.installFolder", "Install from Folder…")
-  }
-
-  public static func pluginsInstallArchive() -> String {
-    text("plugins.installArchive", "Install from Archive…")
-  }
-
-  public static func pluginsInstallTitle() -> String {
-    text("plugins.installTitle", "Install")
-  }
-
-  public static func pluginsInstallLabel() -> String {
-    text("plugins.installLabel", "Install a Plugin")
-  }
-
-  public static func pluginsInstallHint() -> String {
-    text("plugins.installHint", "From a folder or an archive. You review what it can do before it is installed.")
-  }
-
-  public static func pluginsInstalledTitle() -> String {
-    text("plugins.installedTitle", "Installed")
-  }
-
-  public static func pluginsEmpty() -> String {
-    text("plugins.empty", "No plugins are installed.")
-  }
-
-  public static func pluginsListLabel() -> String {
-    text("plugins.listLabel", "Installed plugins")
-  }
-
-  public static func pluginsVersion(version p0: String) -> String {
-    fill(text("plugins.version", "Version {version}"), ["version": p0])
-  }
-
-  public static func pluginsVersionBy(version p0: String, author p1: String) -> String {
-    fill(text("plugins.versionBy", "Version {version} by {author}"), ["version": p0, "author": p1])
-  }
-
-  public static func pluginsOn(name p0: String) -> String {
-    fill(text("plugins.on", "Turn {name} on or off"), ["name": p0])
-  }
-
   public static func pluginsPermissions() -> String {
     text("plugins.permissions", "It can:")
   }
 
-  public static func pluginsNoPermissions() -> String {
-    text("plugins.noPermissions", "It asks for no permissions.")
-  }
-
-  public static func pluginsRemove() -> String {
-    text("plugins.remove", "Remove…")
-  }
-
-  public static func pluginsRemoveLabel(name p0: String) -> String {
-    fill(text("plugins.removeLabel", "Remove {name}"), ["name": p0])
-  }
-
-  public static func pluginsRemoveConfirm(name p0: String) -> String {
-    fill(text("plugins.removeConfirm", "Remove “{name}”?"), ["name": p0])
-  }
-
-  public static func pluginsRemoveDetail() -> String {
-    text("plugins.removeDetail", "Its files are deleted. Changes it made to notes stay.")
-  }
-
-  public static func pluginsRemoveButton() -> String {
-    text("plugins.removeButton", "Remove")
-  }
-
-  public static func pluginsReviewTitle(name p0: String) -> String {
-    fill(text("plugins.reviewTitle", "Install “{name}”?"), ["name": p0])
-  }
-
-  public static func pluginsReviewReplace(old p0: String, version p1: String) -> String {
-    fill(text("plugins.reviewReplace", "This replaces version {old} with version {version}."), ["old": p0, "version": p1])
-  }
-
-  public static func pluginsReviewDetail(version p0: String) -> String {
-    fill(text("plugins.reviewDetail", "Version {version}. It runs apart from Devot and your notes, with no network access. Install it only if you trust where it came from."), ["version": p0])
-  }
-
   public static func pluginsReviewAsks() -> String {
     text("plugins.reviewAsks", "It asks to:")
-  }
-
-  public static func pluginsInstall() -> String {
-    text("plugins.install", "Install")
-  }
-
-  public static func pluginsLoadFailed() -> String {
-    text("plugins.loadFailed", "The plugins could not be listed.")
-  }
-
-  public static func pluginsChangeFailed() -> String {
-    text("plugins.changeFailed", "The plugin could not be changed.")
-  }
-
-  public static func pluginsInstallFailed() -> String {
-    text("plugins.installFailed", "The plugin could not be installed.")
-  }
-
-  public static func pluginsCatalogTitle() -> String {
-    text("plugins.catalogTitle", "Official Plugins")
-  }
-
-  public static func pluginsCatalogLabel() -> String {
-    text("plugins.catalogLabel", "Official plugins")
-  }
-
-  public static func pluginsCatalogLoading() -> String {
-    text("plugins.catalogLoading", "Loading the official plugins…")
-  }
-
-  public static func pluginsCatalogFailed() -> String {
-    text("plugins.catalogFailed", "The official plugins could not be listed. Check your connection.")
-  }
-
-  public static func pluginsCatalogRetry() -> String {
-    text("plugins.catalogRetry", "Try Again")
-  }
-
-  public static func pluginsCatalogInstall() -> String {
-    text("plugins.catalogInstall", "Install…")
-  }
-
-  public static func pluginsCatalogInstallLabel(name p0: String) -> String {
-    fill(text("plugins.catalogInstallLabel", "Install {name}"), ["name": p0])
-  }
-
-  public static func pluginsCatalogUpdate() -> String {
-    text("plugins.catalogUpdate", "Update…")
-  }
-
-  public static func pluginsCatalogUpdateLabel(name p0: String, version p1: String) -> String {
-    fill(text("plugins.catalogUpdateLabel", "Update {name} to version {version}"), ["name": p0, "version": p1])
-  }
-
-  public static func pluginsCatalogFetching() -> String {
-    text("plugins.catalogFetching", "Downloading…")
-  }
-
-  public static func pluginsCatalogInstalled() -> String {
-    text("plugins.catalogInstalled", "Installed")
-  }
-
-  public static func pluginsCatalogNeedsApp() -> String {
-    text("plugins.catalogNeedsApp", "Needs a newer Devot")
-  }
-
-  public static func pluginsCatalogNotListed() -> String {
-    text("plugins.catalogNotListed", "That link names no official plugin.")
   }
 
   public static func pluginsDrawingEdit() -> String {
@@ -5468,6 +5332,198 @@ public enum L10n {
 
   public static func pluginsTrialEnded() -> String {
     text("plugins.trialEnded", "Your Devot trial has ended, so a plugin cannot change notes. Add a license in Settings > License.")
+  }
+
+  public static func pluginsDetail() -> String {
+    text("plugins.detail", "Plugins add commands, menu items, shortcuts, preview drawings and file formats. Each runs apart from Devot and your notes, with no network access, and can do only what you approve when you install it.")
+  }
+
+  public static func pluginsInstallFolder() -> String {
+    text("plugins.installFolder", "Install from Folder…")
+  }
+
+  public static func pluginsInstallArchive() -> String {
+    text("plugins.installArchive", "Install from Archive…")
+  }
+
+  public static func pluginsInstallTitle() -> String {
+    text("plugins.installTitle", "Install")
+  }
+
+  public static func pluginsInstallLabel() -> String {
+    text("plugins.installLabel", "Install a Plugin")
+  }
+
+  public static func pluginsInstallHint() -> String {
+    text("plugins.installHint", "From a folder or an archive. You review what it can do before it is installed.")
+  }
+
+  public static func pluginsInstalledTitle() -> String {
+    text("plugins.installedTitle", "Installed Plugins")
+  }
+
+  public static func pluginsInstalledThemesTitle() -> String {
+    text("plugins.installedThemesTitle", "Installed Themes")
+  }
+
+  public static func pluginsThemesEmpty() -> String {
+    text("plugins.themesEmpty", "No themes are installed.")
+  }
+
+  public static func pluginsThemesListLabel() -> String {
+    text("plugins.themesListLabel", "Installed themes")
+  }
+
+  public static func pluginsThemesHint() -> String {
+    text("plugins.themesHint", "Themes change your colors. After installing, choose a palette in Settings > Appearance.")
+  }
+
+  public static func pluginsChooseTheme() -> String {
+    text("plugins.chooseTheme", "Theme Colors")
+  }
+
+  public static func pluginsChooseThemeButton() -> String {
+    text("plugins.chooseThemeButton", "Choose a Theme…")
+  }
+
+  public static func pluginsCatalogThemesTitle() -> String {
+    text("plugins.catalogThemesTitle", "Official Themes")
+  }
+
+  public static func pluginsCatalogThemesLabel() -> String {
+    text("plugins.catalogThemesLabel", "Official themes")
+  }
+
+  public static func pluginsCatalogEmpty() -> String {
+    text("plugins.catalogEmpty", "No plugins are available.")
+  }
+
+  public static func pluginsCatalogThemesEmpty() -> String {
+    text("plugins.catalogThemesEmpty", "No themes are available.")
+  }
+
+  public static func pluginsEmpty() -> String {
+    text("plugins.empty", "No plugins are installed.")
+  }
+
+  public static func pluginsListLabel() -> String {
+    text("plugins.listLabel", "Installed plugins")
+  }
+
+  public static func pluginsVersion(version p0: String) -> String {
+    fill(text("plugins.version", "Version {version}"), ["version": p0])
+  }
+
+  public static func pluginsVersionBy(version p0: String, author p1: String) -> String {
+    fill(text("plugins.versionBy", "Version {version} by {author}"), ["version": p0, "author": p1])
+  }
+
+  public static func pluginsOn(name p0: String) -> String {
+    fill(text("plugins.on", "Turn {name} on or off"), ["name": p0])
+  }
+
+  public static func pluginsNoPermissions() -> String {
+    text("plugins.noPermissions", "It asks for no permissions.")
+  }
+
+  public static func pluginsRemove() -> String {
+    text("plugins.remove", "Remove…")
+  }
+
+  public static func pluginsRemoveLabel(name p0: String) -> String {
+    fill(text("plugins.removeLabel", "Remove {name}"), ["name": p0])
+  }
+
+  public static func pluginsRemoveConfirm(name p0: String) -> String {
+    fill(text("plugins.removeConfirm", "Remove “{name}”?"), ["name": p0])
+  }
+
+  public static func pluginsRemoveDetail() -> String {
+    text("plugins.removeDetail", "Its files are deleted. Changes it made to notes stay.")
+  }
+
+  public static func pluginsRemoveButton() -> String {
+    text("plugins.removeButton", "Remove")
+  }
+
+  public static func pluginsReviewTitle(name p0: String) -> String {
+    fill(text("plugins.reviewTitle", "Install “{name}”?"), ["name": p0])
+  }
+
+  public static func pluginsReviewReplace(old p0: String, version p1: String) -> String {
+    fill(text("plugins.reviewReplace", "This replaces version {old} with version {version}."), ["old": p0, "version": p1])
+  }
+
+  public static func pluginsReviewDetail(version p0: String) -> String {
+    fill(text("plugins.reviewDetail", "Version {version}. It runs apart from Devot and your notes, with no network access. Install it only if you trust where it came from."), ["version": p0])
+  }
+
+  public static func pluginsInstall() -> String {
+    text("plugins.install", "Install")
+  }
+
+  public static func pluginsLoadFailed() -> String {
+    text("plugins.loadFailed", "The plugins could not be listed.")
+  }
+
+  public static func pluginsChangeFailed() -> String {
+    text("plugins.changeFailed", "The plugin could not be changed.")
+  }
+
+  public static func pluginsInstallFailed() -> String {
+    text("plugins.installFailed", "The plugin could not be installed.")
+  }
+
+  public static func pluginsCatalogTitle() -> String {
+    text("plugins.catalogTitle", "Official Plugins")
+  }
+
+  public static func pluginsCatalogLabel() -> String {
+    text("plugins.catalogLabel", "Official plugins")
+  }
+
+  public static func pluginsCatalogLoading() -> String {
+    text("plugins.catalogLoading", "Loading the official plugins…")
+  }
+
+  public static func pluginsCatalogFailed() -> String {
+    text("plugins.catalogFailed", "The official plugins could not be listed. Check your connection.")
+  }
+
+  public static func pluginsCatalogRetry() -> String {
+    text("plugins.catalogRetry", "Try Again")
+  }
+
+  public static func pluginsCatalogInstall() -> String {
+    text("plugins.catalogInstall", "Install…")
+  }
+
+  public static func pluginsCatalogInstallLabel(name p0: String) -> String {
+    fill(text("plugins.catalogInstallLabel", "Install {name}"), ["name": p0])
+  }
+
+  public static func pluginsCatalogUpdate() -> String {
+    text("plugins.catalogUpdate", "Update…")
+  }
+
+  public static func pluginsCatalogUpdateLabel(name p0: String, version p1: String) -> String {
+    fill(text("plugins.catalogUpdateLabel", "Update {name} to version {version}"), ["name": p0, "version": p1])
+  }
+
+  public static func pluginsCatalogFetching() -> String {
+    text("plugins.catalogFetching", "Downloading…")
+  }
+
+  public static func pluginsCatalogInstalled() -> String {
+    text("plugins.catalogInstalled", "Installed")
+  }
+
+  public static func pluginsCatalogNeedsApp() -> String {
+    text("plugins.catalogNeedsApp", "Needs a newer Devot")
+  }
+
+  public static func pluginsCatalogNotListed() -> String {
+    text("plugins.catalogNotListed", "That link names no official plugin.")
   }
 
   public static func intentAddTitle() -> String {
@@ -7950,6 +8006,22 @@ public enum L10n {
     text("quickCapture.stillSaving", "Devot is still saving this note. It will appear in your notes; check there before saving it again.")
   }
 
+  public static func generalSettingsPrivacy() -> String {
+    text("generalSettings.privacy", "Privacy")
+  }
+
+  public static func generalSettingsPrivacyMode() -> String {
+    text("generalSettings.privacyMode", "Privacy Mode")
+  }
+
+  public static func generalSettingsPrivacyModeHint() -> String {
+    text("generalSettings.privacyModeHint", "Turns off and locks remote images, remote video embeds, automatic update downloads, and iCloud auto-join. Turning it off restores your previous settings.")
+  }
+
+  public static func generalSettingsPrivacyModeLockedHint() -> String {
+    text("generalSettings.privacyModeLockedHint", "Turned off and locked while Privacy Mode is on.")
+  }
+
   public static func generalSettingsAutoDownloadUpdates() -> String {
     text("generalSettings.autoDownloadUpdates", "Automatically Download Updates")
   }
@@ -8054,16 +8126,24 @@ public enum L10n {
     text("editorSettings.inlineImagesHint", "Images under their lines")
   }
 
-  public static func editorSettingsReadableWidth() -> String {
-    text("editorSettings.readableWidth", "Readable Line Length")
+  public static func editorSettingsReadingWidth() -> String {
+    text("editorSettings.readingWidth", "Reading Width")
   }
 
-  public static func editorSettingsReadableWidthHint() -> String {
-    text("editorSettings.readableWidthHint", "")
+  public static func editorSettingsReadingWidthHint() -> String {
+    text("editorSettings.readingWidthHint", "")
   }
 
-  public static func editorSettingsReadableWidthNote() -> String {
-    text("editorSettings.readableWidthNote", "Applies only when lines wrap.")
+  public static func editorSettingsReadingWidthModerate() -> String {
+    text("editorSettings.readingWidth.moderate", "Moderate")
+  }
+
+  public static func editorSettingsReadingWidthWide() -> String {
+    text("editorSettings.readingWidth.wide", "Wide")
+  }
+
+  public static func editorSettingsReadingWidthFull() -> String {
+    text("editorSettings.readingWidth.full", "Full width")
   }
 
   public static func editorSettingsScrollPastEnd() -> String {
@@ -8340,6 +8420,14 @@ public enum L10n {
 
   public static func previewSettingsRemoteImagesHint() -> String {
     text("previewSettings.remoteImagesHint", "Off, each site waits for Load")
+  }
+
+  public static func previewSettingsRemoteEmbeds() -> String {
+    text("previewSettings.remoteEmbeds", "Load Remote Video Embeds")
+  }
+
+  public static func previewSettingsRemoteEmbedsHint() -> String {
+    text("previewSettings.remoteEmbedsHint", "Whether video links and embedded players load by themselves. When off, each embed waits for Load.")
   }
 
   public static func previewSettingsFailed() -> String {
@@ -9902,6 +9990,18 @@ public enum L10n {
     fill(text("syncSettings.icloudJoinAsk", "Join with the {count} notes here?"), ["count": p0])
   }
 
+  public static func syncSettingsIcloudJoinAskEmpty() -> String {
+    text("syncSettings.icloudJoinAskEmpty", "Your Apple ID already syncs a Devot vault. Join it to sync your notes on this device?")
+  }
+
+  public static func syncSettingsIcloudAutoJoin() -> String {
+    text("syncSettings.icloudAutoJoin", "Auto-Join Same Apple ID Vault")
+  }
+
+  public static func syncSettingsIcloudAutoJoinHint() -> String {
+    text("syncSettings.icloudAutoJoinHint", "When off, a new device with no notes asks for confirmation before joining your Apple ID’s iCloud vault.")
+  }
+
   public static func syncSettingsIcloudJoin() -> String {
     text("syncSettings.icloudJoin", "Join")
   }
@@ -10324,6 +10424,10 @@ public enum L10n {
 
   public static func syncNoticeIcloudJoinAsk(count p0: String) -> String {
     fill(text("sync.notice.icloudJoinAsk", "Your Apple ID syncs a Devot vault. To join it with the {count} notes here, open Settings > Sync."), ["count": p0])
+  }
+
+  public static func syncNoticeIcloudJoinAskEmpty() -> String {
+    text("sync.notice.icloudJoinAskEmpty", "Your Apple ID syncs a Devot vault. Open Settings > Sync to join it.")
   }
 
   public static func syncNoticeIcloudKeychainMissing() -> String {

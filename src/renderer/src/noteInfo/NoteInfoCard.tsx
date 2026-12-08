@@ -1,5 +1,6 @@
 import { useId, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { READING_WIDTHS, type ReadingWidth } from '../../../core/editorSettings'
 import type { NoteFacts } from '../../../core/noteFacts'
 import type { PropertyRow } from '../../../core/preview/frontMatterView'
 import { clampIntoView } from '../dropdownPlacement'
@@ -210,11 +211,13 @@ export function NoteInfoCard(props: {
   onLinkMention?: ((id: string) => void) | undefined
   onSetDates?: SetNoteDates | undefined
   onApplyFrontMatter?: ((change: FrontMatterChange) => void) | undefined
+  readingWidth?: ReadingWidth | undefined
+  onSetReadingWidth?: ((width: ReadingWidth | null) => void) | undefined
   aiAccess?: NoteAiAccess | undefined
   onClose: () => void
 }) {
   const { info, facts, backlinks, mentions, onOpenNote, onLinkMention, aiAccess } = props
-  const { onSetDates, onApplyFrontMatter, onClose } = props
+  const { onSetDates, onApplyFrontMatter, readingWidth, onSetReadingWidth, onClose } = props
   const locale = currentLocale()
   const card = useRef<HTMLDivElement>(null)
   const rows = useRef<Partial<Record<DateField, HTMLButtonElement | null>>>({})
@@ -398,6 +401,26 @@ export function NoteInfoCard(props: {
         <div className="note-info-dates">
           {dateRow('created', 'date.created', info.createdAt)}
           {dateRow('updated', 'date.updated', info.updatedAt)}
+          {onSetReadingWidth ? (
+            <Row label={t('noteInfo.readingWidth')} className="note-info-reading-width">
+              <select
+                className="note-info-select"
+                aria-label={t('noteInfo.readingWidth')}
+                value={readingWidth ?? ''}
+                onChange={(event) => {
+                  const value = event.currentTarget.value
+                  onSetReadingWidth(value === '' ? null : (value as ReadingWidth))
+                }}
+              >
+                <option value="">{t('noteInfo.readingWidthDefault')}</option>
+                {READING_WIDTHS.map((width) => (
+                  <option key={width} value={width}>
+                    {t(`editorSettings.readingWidth.${width}`)}
+                  </option>
+                ))}
+              </select>
+            </Row>
+          ) : null}
         </div>
         {front ? (
           <Section

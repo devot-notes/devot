@@ -69,6 +69,8 @@ export interface SyncSnapshot {
   }
   /** What the last look for the Apple ID's vault found, while the app runs. */
   icloudJoin: ICloudJoin | null
+  /** Whether an empty library joins a same-Apple-ID iCloud vault without asking first. */
+  icloudAutoJoin: boolean
   /** This device started moving its relay vault to iCloud and has not switched yet. */
   moveStarted: boolean
   /** The vault's key was changed on another device: only its successor may be joined. */
@@ -111,6 +113,7 @@ export const SYNC_OFF: SyncSnapshot = {
     skipped: 0,
   },
   icloudJoin: null,
+  icloudAutoJoin: false,
   moveStarted: false,
   rotated: false,
 }
@@ -190,6 +193,7 @@ export function readSnapshot(value: unknown): SyncSnapshot | undefined {
       skipped,
     },
     icloudJoin: readICloudJoin(v['icloudJoin']),
+    icloudAutoJoin: v['icloudAutoJoin'] === true,
     moveStarted: v['moveStarted'] === true,
     rotated: v['rotated'] === true,
   }
@@ -253,8 +257,19 @@ export function usePauseOver(until: number | null): boolean {
   return until !== null && overAt === until
 }
 
+/** Reads the current sync snapshot directly from Rust, even before SyncSection mounts. */
+export async function refreshSyncSnapshot(): Promise<SyncSnapshot> {
+  const next = readSnapshot(await invoke<unknown>('sync_get'))
+  publish(next)
+  return next ?? snapshot.get()
+}
+
 /** Rejects with Rust's code (E_SYNC_RELAY_URL_INVALID, ...); the snapshot stays as it was. */
-export async function changeSync(patch: { relayUrl?: string; enabled?: boolean }) {
+export async function changeSync(patch: {
+  relayUrl?: string
+  enabled?: boolean
+  icloudAutoJoin?: boolean
+}) {
   const next = readSnapshot(await invoke<unknown>('sync_set', { patch }))
   publish(next)
   return next

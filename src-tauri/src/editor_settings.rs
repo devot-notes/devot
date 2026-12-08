@@ -50,6 +50,14 @@ pub enum FontFamily {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub enum ReadingWidth {
+    Moderate,
+    Wide,
+    Full,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum IndentUnit {
     Tab,
     Spaces2,
@@ -165,12 +173,21 @@ impl Appearance {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PrivacyPrevious {
+    pub load_remote_images: bool,
+    pub load_remote_embeds: bool,
+    pub auto_download_updates: bool,
+    pub icloud_auto_join: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EditorSettings {
     pub line_numbers: bool,
     pub line_wrapping: LineWrapping,
-    pub readable_width: bool,
+    pub reading_width: ReadingWidth,
     pub font_size: u64,
     pub font_family: FontFamily,
     pub installed_font: Option<String>,
@@ -203,6 +220,11 @@ pub struct EditorSettings {
     pub inline_images: bool,
     /// Settings > Preview > Load Images from the Web: off, a remote image waits for Load.
     pub load_remote_images: bool,
+    /// Settings > Preview > Load Remote Video Embeds: off, video links and direct-host embeds wait for Load.
+    pub load_remote_embeds: bool,
+    /// Settings > General > Privacy Mode: preset that turns off and locks risky switches.
+    pub privacy_mode: bool,
+    pub privacy_previous: Option<PrivacyPrevious>,
     pub appearance: Appearance,
     /// Ivory ignores the system accent.
     pub light_theme: Theme,
@@ -260,7 +282,7 @@ impl Default for EditorSettings {
         Self {
             line_numbers: false,
             line_wrapping: LineWrapping::UnwrapAtCursor,
-            readable_width: false,
+            reading_width: ReadingWidth::Moderate,
             font_size: 13,
             font_family: FontFamily::Mono,
             installed_font: None,
@@ -284,7 +306,10 @@ impl Default for EditorSettings {
             paste_url: PasteUrl::Link,
             sync_scroll: true,
             inline_images: true,
-            load_remote_images: true,
+            load_remote_images: false,
+            load_remote_embeds: false,
+            privacy_mode: false,
+            privacy_previous: None,
             appearance: Appearance::System,
             light_theme: Theme::Default,
             dark_theme: Theme::Default,
@@ -383,7 +408,7 @@ impl EditorSettings {
         match key {
             "lineNumbers" => self.line_numbers = flag(value)?,
             "lineWrapping" => self.line_wrapping = choice(value)?,
-            "readableWidth" => self.readable_width = flag(value)?,
+            "readingWidth" => self.reading_width = choice(value)?,
             "fontSize" => self.font_size = whole(value, FONT_SIZE_MIN, FONT_SIZE_MAX)?,
             "fontFamily" => self.font_family = choice(value)?,
             "installedFont" => {
@@ -429,6 +454,14 @@ impl EditorSettings {
             "syncScroll" => self.sync_scroll = flag(value)?,
             "inlineImages" => self.inline_images = flag(value)?,
             "loadRemoteImages" => self.load_remote_images = flag(value)?,
+            "loadRemoteEmbeds" => self.load_remote_embeds = flag(value)?,
+            "privacyMode" => self.privacy_mode = flag(value)?,
+            "privacyPrevious" => {
+                self.privacy_previous = match value {
+                    Value::Null => None,
+                    other => Some(choice(other)?),
+                }
+            }
             "appearance" => self.appearance = choice(value)?,
             "lightTheme" => self.light_theme = choice(value)?,
             "darkTheme" => self.dark_theme = choice(value)?,
@@ -510,6 +543,7 @@ impl EditorSettings {
         if let Value::Object(map) = value {
             let mut map = map.clone();
             migrate_theme(&mut map);
+            migrate_reading_width(&mut map);
             for (key, value) in &map {
                 let _ = out.set(key, value);
             }
@@ -534,6 +568,20 @@ fn migrate_theme(stored: &mut Map<String, Value>) {
         if !valid {
             stored.insert(key.into(), old.clone());
         }
+    }
+}
+
+/// Readable width was on/off before it became a choice: on means moderate, off means full.
+fn migrate_reading_width(stored: &mut Map<String, Value>) {
+    let Some(old) = stored.remove("readableWidth").and_then(|v| v.as_bool()) else {
+        return;
+    };
+    let valid = stored
+        .get("readingWidth")
+        .is_some_and(|v| serde_json::from_value::<ReadingWidth>(v.clone()).is_ok());
+    if !valid {
+        let mode = if old { "moderate" } else { "full" };
+        stored.insert("readingWidth".into(), Value::from(mode));
     }
 }
 
@@ -618,6 +666,7 @@ impl EditorSettingsStore {
                 stored.insert("lineWrapping".into(), Value::from(mode));
             }
             migrate_theme(&mut stored);
+            migrate_reading_width(&mut stored);
             stored
                 .into_iter()
                 .filter(|(key, value)| settings.set(key, value).is_ok())
@@ -854,7 +903,8 @@ mod tests {
         assert!(!d.vim_mode);
         assert!(!d.line_numbers && !d.highlight_active_line);
         assert_eq!(d.line_wrapping, LineWrapping::UnwrapAtCursor);
-        assert!(!d.readable_width && d.spell_check);
+        assert_eq!(d.reading_width, ReadingWidth::Moderate);
+        assert!(d.spell_check);
         assert_eq!(d.font_size, 13);
         assert_eq!(d.app_font_family, FontFamily::System);
         assert_eq!(d.font_family, FontFamily::Mono);
@@ -889,9 +939,15 @@ mod tests {
         assert!(!d.menu_bar, "menu bar mode is opt-in");
         assert!(d.inline_images);
         assert!(
-            d.load_remote_images,
-            "remote images load unless the owner turns it off"
+            !d.load_remote_images,
+            "remote images are blocked by default until the owner opts in"
         );
+        assert!(
+            !d.load_remote_embeds,
+            "remote embeds are blocked by default until the owner opts in"
+        );
+        assert!(!d.privacy_mode);
+        assert!(d.privacy_previous.is_none());
         assert_eq!(d.appearance, Appearance::System);
         assert_eq!(d.light_theme, Theme::Default);
         assert_eq!(d.dark_theme, Theme::Default);
@@ -904,7 +960,10 @@ mod tests {
         let mut value = serde_json::to_value(EditorSettings::default()).unwrap();
         // Checked apart: one json! of every key passes the macro recursion limit.
         let map = value.as_object_mut().unwrap();
-        assert_eq!(map.remove("loadRemoteImages"), Some(Value::Bool(true)));
+        assert_eq!(map.remove("loadRemoteImages"), Some(Value::Bool(false)));
+        assert_eq!(map.remove("loadRemoteEmbeds"), Some(Value::Bool(false)));
+        assert_eq!(map.remove("privacyMode"), Some(Value::Bool(false)));
+        assert_eq!(map.remove("privacyPrevious"), Some(Value::Null));
         assert_eq!(map.remove("materialTransparency"), Some(json!(0)));
         assert_eq!(map.remove("gradientStrength"), Some(json!(0)));
         let keys: Vec<String> = map
@@ -960,7 +1019,7 @@ mod tests {
             json!({
                 "lineNumbers": false,
                 "lineWrapping": "unwrapAtCursor",
-                "readableWidth": false,
+                "readingWidth": "moderate",
                 "fontSize": 13,
                 "fontFamily": "mono",
                 "installedFont": null,
@@ -1065,7 +1124,7 @@ mod tests {
             .with(&patch(json!({
                 "lineNumbers": false,
                 "lineWrapping": "off",
-                "readableWidth": true,
+                "readingWidth": "wide",
                 "fontSize": 32,
                 "fontFamily": "courierNew",
                 "lineHeight": 2.5,
@@ -1169,7 +1228,31 @@ mod tests {
             assert_eq!(read.line_wrapping, mode);
         }
         assert!(!next.sync_scroll);
-        assert!(next.readable_width && next.spell_check);
+        assert_eq!(next.reading_width, ReadingWidth::Wide);
+        assert!(next.spell_check);
+        for (name, width) in [
+            ("moderate", ReadingWidth::Moderate),
+            ("wide", ReadingWidth::Wide),
+            ("full", ReadingWidth::Full),
+        ] {
+            let read = EditorSettings::default()
+                .with(&patch(json!({ "readingWidth": name })))
+                .unwrap();
+            assert_eq!(read.reading_width, width);
+        }
+        assert_eq!(
+            EditorSettings::from_stored(&json!({ "readableWidth": true })).reading_width,
+            ReadingWidth::Moderate
+        );
+        assert_eq!(
+            EditorSettings::from_stored(&json!({ "readableWidth": false })).reading_width,
+            ReadingWidth::Full
+        );
+        assert_eq!(
+            EditorSettings::from_stored(&json!({ "readableWidth": false, "readingWidth": "wide" }))
+                .reading_width,
+            ReadingWidth::Wide
+        );
         assert_eq!(next.font_size, 32);
         assert_eq!(next.font_family, FontFamily::CourierNew);
         assert_eq!(next.line_height, 2.5);
@@ -1358,6 +1441,10 @@ mod tests {
             json!({ "inlineImages": null }),
             json!({ "loadRemoteImages": "off" }),
             json!({ "loadRemoteImages": 0 }),
+            json!({ "loadRemoteEmbeds": "off" }),
+            json!({ "privacyMode": "on" }),
+            json!({ "privacyPrevious": "yes" }),
+            json!({ "privacyPrevious": { "loadRemoteImages": true } }),
             json!({ "appearance": "auto" }),
             json!({ "appearance": "Dark" }),
             json!({ "appearance": true }),

@@ -40,7 +40,7 @@ export function ImportDetails(props: {
         })}
       </ul>
       <div className="confirm-actions">
-        <button type="button" className="button primary" onClick={props.onClose} autoFocus>
+        <button type="button" className="button button-default" onClick={props.onClose} autoFocus>
           {t('import.done')}
         </button>
       </div>

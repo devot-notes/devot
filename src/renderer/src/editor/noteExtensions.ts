@@ -7,7 +7,7 @@ import type { Suggester } from '../../../core/aiSuggest'
 import type { Core } from '../core-client'
 import { setInertFormats } from '../commands/formatMenu'
 import type { MenuPoint } from '../contextMenu'
-import type { useEditorSettings } from '../editorSettings'
+import { editorSettings, type useEditorSettings } from '../editorSettings'
 import { logFailure } from '../failure'
 import { t } from '../i18n'
 import { imageMenuTarget, type ShowImageMenu } from '../imageMenu'
@@ -125,13 +125,14 @@ export const writeFor = (on: boolean, core: Core) =>
 
 /** Write mode's images, formulas and diagrams, by the preview's renderers in the core. */
 const blockRenderer = (core: Core): WriteRenderer => ({
-  render: (markdown, loadedEmbeds, remoteImages) =>
+  render: (markdown, loadedEmbeds, remoteImages, loadRemoteEmbeds) =>
     core
       .renderPreviewPieces(
         markdown,
         {
           labels: previewLabels(),
           loadedEmbeds: [...loadedEmbeds],
+          loadRemoteEmbeds: loadRemoteEmbeds ?? editorSettings().loadRemoteEmbeds,
           ...(remoteImages
             ? { remoteImages: { ...remoteImages, loadedHosts: [...remoteImages.loadedHosts] } }
             : {}),

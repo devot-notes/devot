@@ -490,6 +490,7 @@ test('an image under its line has the image menu', async ({ page }) => {
 })
 
 test('an image under its line opens the viewer on a double-click', async ({ page }) => {
+  await changeEditorSettingsElsewhere(page, { loadRemoteImages: true })
   const remote = `https://images.test${BIG}`
   await page.route(remote, (route) =>
     route.fulfill({

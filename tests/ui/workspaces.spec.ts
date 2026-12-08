@@ -162,6 +162,33 @@ test('the title goes up, and a parent in it opens as the workspace', async ({ pa
   await expect(anyWorkspace(page)).toHaveCount(0)
 })
 
+test('workspace names and breadcrumbs follow the notebook direction and expose the full title', async ({
+  page,
+}) => {
+  const parent = 'دفتر العمل A'
+  const child = 'ملاحظات المشروع الأسبوعية ومراجعة الخطة وجدول العمل B'
+  await createBook(page, parent)
+  await createBook(page, child)
+  await row(page, child).dragTo(row(page, parent))
+  await expect(book(page, child)).toHaveAttribute('aria-level', '2')
+  await openFromMenu(page, child)
+
+  const group = workspace(page, child)
+  const name = group.locator('.sidebar-workspace-name')
+  const breadcrumb = group.getByRole('button', { name: `Open ${parent} as Workspace` })
+  await expect(name).toHaveCSS('direction', 'rtl')
+  await expect(breadcrumb.getByText(parent, { exact: true })).toHaveCSS('direction', 'rtl')
+  await expect(name).toHaveAttribute('title', child)
+  expect(await name.evaluate((el) => el.scrollWidth)).toBeGreaterThan(
+    await name.evaluate((el) => el.clientWidth),
+  )
+
+  const headline = header(page)
+  await expect(headline).toHaveText(child)
+  await expect(headline).toHaveCSS('direction', 'rtl')
+  expect(await headline.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+})
+
 test('a reload opens the workspace again', async ({ page }) => {
   await setUp(page)
   await openFromMenu(page, 'Work')

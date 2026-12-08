@@ -4,7 +4,6 @@ import {
   useId,
   useRef,
   useState,
-  type ComponentProps,
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
@@ -78,17 +77,7 @@ export function SettingsSection({
   )
 }
 
-/** A pop-up as a capsule: the value, then a round button with the up and down chevron. */
-export function Select(props: ComponentProps<'select'>) {
-  return (
-    <span className="select">
-      <select {...props} />
-      <span className="select-chevron" aria-hidden="true">
-        <Icon name="popup" size="sm" />
-      </span>
-    </span>
-  )
-}
+export { Select } from '../Select'
 
 /** Two to four short choices that take effect at once, as segments rather than a pop-up. */
 export function SegmentChoice<V extends string>({

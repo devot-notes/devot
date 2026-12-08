@@ -8,7 +8,8 @@ import {
 } from '../../../core/plugins'
 import { errorCode } from '../../../core/errors'
 import { ConfirmDialog } from '../ConfirmDialog'
-import { format, t, type MessageKey } from '../i18n'
+import { format, registerMessages, t, type MessageKey } from '../i18n'
+import { messages as pluginSettingsMessages } from '../i18n/en/pluginSettings'
 import { Select, Setting, SettingsSection } from './controls'
 import {
   cancelInstall,
@@ -30,6 +31,53 @@ import {
 import { failureText, logFailure } from '../failure'
 import { useModalDialog } from '../modalDialog'
 import { useStable } from '../stable'
+import { isThemePlugin } from '../plugins/category'
+import { showPane } from './panes'
+
+registerMessages(pluginSettingsMessages)
+
+function CatalogOffers(props: {
+  list: OfferedPlugin[]
+  fetching: string | undefined
+  onFetch: (id: string) => void
+  themes?: boolean
+}) {
+  return props.list.length === 0 ? (
+    <p>{t(props.themes ? 'plugins.catalogThemesEmpty' : 'plugins.catalogEmpty')}</p>
+  ) : (
+    <ul
+      className={props.themes ? 'plugin-list plugin-theme-grid' : 'plugin-list'}
+      aria-label={t(props.themes ? 'plugins.catalogThemesLabel' : 'plugins.catalogLabel')}
+    >
+      {props.list.map((p) => {
+        const titleId = `official-plugin-${p.id}`
+        return (
+          <li key={p.id} className="setting plugin-row" aria-labelledby={titleId}>
+            <div className="setting-text">
+              <span id={titleId} className="setting-label">
+                {p.name}
+              </span>
+              <span className="setting-description">
+                {p.author
+                  ? format(t('plugins.versionBy'), { version: p.version, author: p.author })
+                  : format(t('plugins.version'), { version: p.version })}
+              </span>
+              {p.description ? <span className="setting-description">{p.description}</span> : null}
+            </div>
+            <div className="setting-control">
+              <OfferButton
+                plugin={p}
+                busy={props.fetching !== undefined}
+                fetching={props.fetching === p.id}
+                onFetch={() => props.onFetch(p.id)}
+              />
+            </div>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
 
 const PERMISSION_TEXT: Readonly<Record<PluginPermission, MessageKey>> = {
   'note.read': 'plugins.permission.note.read',
@@ -364,62 +412,49 @@ function OfficialPlugins(props: {
   }, [serveOffer])
 
   return (
-    <SettingsSection title="plugins.catalogTitle">
-      {catalog.phase === 'loading' ? (
-        <p role="status">{t('plugins.catalogLoading')}</p>
-      ) : catalog.phase === 'failed' ? (
-        <div className="setting">
-          <div className="setting-text">
-            <span className="setting-description">
-              {failureText('plugins.catalogFailed', catalog.code)}
-            </span>
+    <>
+      <SettingsSection title="plugins.catalogTitle">
+        {catalog.phase === 'loading' ? (
+          <p role="status">{t('plugins.catalogLoading')}</p>
+        ) : catalog.phase === 'failed' ? (
+          <div className="setting">
+            <div className="setting-text">
+              <span className="setting-description">
+                {failureText('plugins.catalogFailed', catalog.code)}
+              </span>
+            </div>
+            <div className="setting-control">
+              <button
+                type="button"
+                className="button"
+                onClick={() => {
+                  setCatalog({ phase: 'loading' })
+                  load()
+                }}
+              >
+                {t('plugins.catalogRetry')}
+              </button>
+            </div>
           </div>
-          <div className="setting-control">
-            <button
-              type="button"
-              className="button"
-              onClick={() => {
-                setCatalog({ phase: 'loading' })
-                load()
-              }}
-            >
-              {t('plugins.catalogRetry')}
-            </button>
-          </div>
-        </div>
-      ) : (
-        <ul className="plugin-list" aria-label={t('plugins.catalogLabel')}>
-          {catalog.list.map((p) => {
-            const titleId = `official-plugin-${p.id}`
-            return (
-              <li key={p.id} className="setting plugin-row" aria-labelledby={titleId}>
-                <div className="setting-text">
-                  <span id={titleId} className="setting-label">
-                    {p.name}
-                  </span>
-                  <span className="setting-description">
-                    {p.author
-                      ? format(t('plugins.versionBy'), { version: p.version, author: p.author })
-                      : format(t('plugins.version'), { version: p.version })}
-                  </span>
-                  {p.description ? (
-                    <span className="setting-description">{p.description}</span>
-                  ) : null}
-                </div>
-                <div className="setting-control">
-                  <OfferButton
-                    plugin={p}
-                    busy={fetching !== undefined}
-                    fetching={fetching === p.id}
-                    onFetch={() => fetchPlugin(p.id)}
-                  />
-                </div>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-    </SettingsSection>
+        ) : (
+          <CatalogOffers
+            list={catalog.list.filter((p) => !isThemePlugin(p))}
+            fetching={fetching}
+            onFetch={fetchPlugin}
+          />
+        )}
+      </SettingsSection>
+      {catalog.phase === 'ready' ? (
+        <SettingsSection title="plugins.catalogThemesTitle" footnote={t('plugins.themesHint')}>
+          <CatalogOffers
+            list={catalog.list.filter(isThemePlugin)}
+            fetching={fetching}
+            onFetch={fetchPlugin}
+            themes
+          />
+        </SettingsSection>
+      ) : null}
+    </>
   )
 }
 
@@ -531,69 +566,95 @@ export function PluginsSection() {
           </div>
         </Setting>
       </SettingsSection>
-      {plugins === undefined ? null : (
-        <SettingsSection title="plugins.installedTitle">
-          {plugins.length === 0 ? (
-            <p>{t('plugins.empty')}</p>
-          ) : (
-            <ul className="plugin-list" aria-label={t('plugins.listLabel')}>
-              {plugins.map((p) => {
-                const m = p.manifest
-                const titleId = `plugin-${m.id}`
-                return (
-                  <Fragment key={m.id}>
-                    <li className="setting setting-toggle plugin-row" aria-labelledby={titleId}>
-                      <div className="setting-text">
-                        <span id={titleId} className="setting-label">
-                          {m.name}
-                        </span>
-                        <span className="setting-description">
-                          {m.author
-                            ? format(t('plugins.versionBy'), {
-                                version: m.version,
-                                author: m.author,
-                              })
-                            : format(t('plugins.version'), { version: m.version })}
-                        </span>
-                        {m.description ? (
-                          <span className="setting-description">{m.description}</span>
-                        ) : null}
-                        <Permissions list={p.granted} label="plugins.permissions" />
-                      </div>
-                      <div className="setting-control">
-                        <button
-                          type="button"
-                          className="button button-quiet"
-                          aria-label={format(t('plugins.removeLabel'), { name: m.name })}
-                          onClick={() => setRemoving(p)}
-                        >
-                          {t('plugins.remove')}
-                        </button>
-                        <input
-                          type="checkbox"
-                          role="switch"
-                          className="plugin-switch"
-                          checked={p.enabled}
-                          aria-label={format(t('plugins.on'), { name: m.name })}
-                          onChange={(e) =>
-                            void settle(
-                              setPluginEnabled(m.id, e.currentTarget.checked),
-                              'plugins.changeFailed',
-                            )
-                          }
-                        />
-                      </div>
-                    </li>
-                    {m.contributes.settings.length > 0 ? (
-                      <PluginSettings plugin={p} onFailure={settingFailed} />
-                    ) : null}
-                  </Fragment>
-                )
-              })}
-            </ul>
-          )}
-        </SettingsSection>
-      )}
+      {plugins === undefined
+        ? null
+        : [false, true].map((themes) => {
+            const list = plugins.filter((p) => isThemePlugin(p.manifest) === themes)
+            return (
+              <SettingsSection
+                key={String(themes)}
+                title={themes ? 'plugins.installedThemesTitle' : 'plugins.installedTitle'}
+              >
+                {list.length === 0 ? (
+                  <p>{t(themes ? 'plugins.themesEmpty' : 'plugins.empty')}</p>
+                ) : (
+                  <ul
+                    className="plugin-list"
+                    aria-label={t(themes ? 'plugins.themesListLabel' : 'plugins.listLabel')}
+                  >
+                    {list.map((p) => {
+                      const m = p.manifest
+                      const titleId = `plugin-${m.id}`
+                      return (
+                        <Fragment key={m.id}>
+                          <li
+                            className="setting setting-toggle plugin-row"
+                            aria-labelledby={titleId}
+                          >
+                            <div className="setting-text">
+                              <span id={titleId} className="setting-label">
+                                {m.name}
+                              </span>
+                              <span className="setting-description">
+                                {m.author
+                                  ? format(t('plugins.versionBy'), {
+                                      version: m.version,
+                                      author: m.author,
+                                    })
+                                  : format(t('plugins.version'), { version: m.version })}
+                              </span>
+                              {m.description ? (
+                                <span className="setting-description">{m.description}</span>
+                              ) : null}
+                              {themes ? (
+                                <span className="setting-description">
+                                  {m.contributes.themes.map((theme) => theme.title).join(' · ')}
+                                </span>
+                              ) : null}
+                              <Permissions list={p.granted} label="plugins.permissions" />
+                            </div>
+                            <div className="setting-control">
+                              <button
+                                type="button"
+                                className="button button-quiet"
+                                aria-label={format(t('plugins.removeLabel'), { name: m.name })}
+                                onClick={() => setRemoving(p)}
+                              >
+                                {t('plugins.remove')}
+                              </button>
+                              <input
+                                type="checkbox"
+                                role="switch"
+                                className="plugin-switch"
+                                checked={p.enabled}
+                                aria-label={format(t('plugins.on'), { name: m.name })}
+                                onChange={(e) =>
+                                  void settle(
+                                    setPluginEnabled(m.id, e.currentTarget.checked),
+                                    'plugins.changeFailed',
+                                  )
+                                }
+                              />
+                            </div>
+                          </li>
+                          {m.contributes.settings.length > 0 ? (
+                            <PluginSettings plugin={p} onFailure={settingFailed} />
+                          ) : null}
+                        </Fragment>
+                      )
+                    })}
+                  </ul>
+                )}
+                {themes ? (
+                  <Setting label="plugins.chooseTheme" description={t('plugins.themesHint')}>
+                    <button type="button" className="button" onClick={() => showPane('appearance')}>
+                      {t('plugins.chooseThemeButton')}
+                    </button>
+                  </Setting>
+                ) : null}
+              </SettingsSection>
+            )
+          })}
       {staged ? <Review staged={staged} onInstall={install} onCancel={cancel} /> : null}
       {removing ? (
         <ConfirmDialog

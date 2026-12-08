@@ -59,6 +59,7 @@ export interface TestWindow {
   devotEditorMenu?: { items: EditorMenuEntry[]; answer: (pick: unknown) => void } | undefined
   /** Only the settings that were set; the rest are defaults. */
   devotEditorSettings?: Record<string, unknown>
+  devotSync?: Record<string, unknown>
   devotEditorRevision?: number
   devotShortcutOverrides?: Record<string, string[]>
   devotShortcutRevision?: number
@@ -236,8 +237,30 @@ export async function mockTauri(page: Page): Promise<void> {
               enabled: false,
               vault: false,
               enrolled: false,
+              icloudAutoJoin: false,
               status: { state: 'off', lastSync: null, code: null, tooLarge: 0 },
+              ...w.devotSync,
             }
+          if (cmd === 'sync_set') {
+            const patch = (args['patch'] ?? {}) as Record<string, unknown>
+            w.devotSync = {
+              relayUrl: '',
+              enabled: false,
+              vault: false,
+              enrolled: false,
+              icloudAutoJoin: false,
+              status: { state: 'off', lastSync: null, code: null, tooLarge: 0 },
+              ...w.devotSync,
+              ...patch,
+            }
+            const win = window
+            win.dispatchEvent(
+              new win.CustomEvent('devot:sync-changed', {
+                detail: w.devotSync,
+              }),
+            )
+            return w.devotSync
+          }
           if (cmd === 'sync_recovery_key') return null
           // The relay is out of reach unless a test fakes its storage (sync-settings.spec.ts).
           if (cmd === 'sync_usage') throw 'E_SYNC_OFFLINE'

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useReducer, useRef, useState } from 'react'
 import { errorCode } from '../../../core/errors'
 import { QUOTA } from '../../../core/sync/transport'
+import { useEditorSetting } from '../editorSettings'
 import { countOf, fullDate, untilTime, uploadCounts } from '../format'
 import { currentLocale, format, sentences, t, type MessageKey } from '../i18n'
 import { licenceEntitlements, startLicence, useLicence, useTrialOver } from '../licence'
@@ -171,6 +172,7 @@ export function SyncSection() {
   const ids = useId()
   const id = (name: string) => `${ids}-${name}`
   const snapshot = useSyncSnapshot()
+  const privacyMode = useEditorSetting('privacyMode')
   const pauseOver = usePauseOver(snapshot.status.pausedUntil)
   const [url, setUrl] = useState<string>()
   const [secret, setSecret] = useState('')
@@ -679,6 +681,22 @@ export function SyncSection() {
           disabled={toggleOff}
           onChange={(on) =>
             void changeSync({ enabled: on }).then(
+              () => setError(undefined),
+              failed('syncSettings.changeFailed'),
+            )
+          }
+        />
+        <SettingToggle
+          label="syncSettings.icloudAutoJoin"
+          description={
+            privacyMode
+              ? 'generalSettings.privacyModeLockedHint'
+              : 'syncSettings.icloudAutoJoinHint'
+          }
+          checked={snapshot.icloudAutoJoin}
+          disabled={privacyMode}
+          onChange={(icloudAutoJoin) =>
+            void changeSync({ icloudAutoJoin }).then(
               () => setError(undefined),
               failed('syncSettings.changeFailed'),
             )

@@ -1,6 +1,8 @@
+import { messages as pluginSettings } from './pluginSettings.ts'
+
 export const prefixes = ['integrations', 'mcpAccess', 'httpApi', 'plugins', 'deepLink']
 
-export const messages = {
+export const startup = {
   'integrations.grok': 'Grok Bot',
   'integrations.grokOpen': 'Open Devot',
   'integrations.grokBrowserHint':
@@ -181,49 +183,8 @@ export const messages = {
     'The license for {licensee} was added, but it does not unlock Devot. Settings > License says why.',
   'deepLink.licenceSame': 'This license is already on this device.',
   'plugins.title': 'Plugins',
-  'plugins.detail':
-    'Plugins add commands, menu items, shortcuts, preview drawings and file formats. Each runs apart from Devot and your notes, with no network access, and can do only what you approve when you install it.',
-  'plugins.installFolder': 'Install from Folder…',
-  'plugins.installArchive': 'Install from Archive…',
-  'plugins.installTitle': 'Install',
-  'plugins.installLabel': 'Install a Plugin',
-  'plugins.installHint':
-    'From a folder or an archive. You review what it can do before it is installed.',
-  'plugins.installedTitle': 'Installed',
-  'plugins.empty': 'No plugins are installed.',
-  'plugins.listLabel': 'Installed plugins',
-  'plugins.version': 'Version {version}',
-  'plugins.versionBy': 'Version {version} by {author}',
-  'plugins.on': 'Turn {name} on or off',
   'plugins.permissions': 'It can:',
-  'plugins.noPermissions': 'It asks for no permissions.',
-  'plugins.remove': 'Remove…',
-  'plugins.removeLabel': 'Remove {name}',
-  'plugins.removeConfirm': 'Remove “{name}”?',
-  'plugins.removeDetail': 'Its files are deleted. Changes it made to notes stay.',
-  'plugins.removeButton': 'Remove',
-  'plugins.reviewTitle': 'Install “{name}”?',
-  'plugins.reviewReplace': 'This replaces version {old} with version {version}.',
-  'plugins.reviewDetail':
-    'Version {version}. It runs apart from Devot and your notes, with no network access. Install it only if you trust where it came from.',
   'plugins.reviewAsks': 'It asks to:',
-  'plugins.install': 'Install',
-  'plugins.loadFailed': 'The plugins could not be listed.',
-  'plugins.changeFailed': 'The plugin could not be changed.',
-  'plugins.installFailed': 'The plugin could not be installed.',
-  'plugins.catalogTitle': 'Official Plugins',
-  'plugins.catalogLabel': 'Official plugins',
-  'plugins.catalogLoading': 'Loading the official plugins…',
-  'plugins.catalogFailed': 'The official plugins could not be listed. Check your connection.',
-  'plugins.catalogRetry': 'Try Again',
-  'plugins.catalogInstall': 'Install…',
-  'plugins.catalogInstallLabel': 'Install {name}',
-  'plugins.catalogUpdate': 'Update…',
-  'plugins.catalogUpdateLabel': 'Update {name} to version {version}',
-  'plugins.catalogFetching': 'Downloading…',
-  'plugins.catalogInstalled': 'Installed',
-  'plugins.catalogNeedsApp': 'Needs a newer Devot',
-  'plugins.catalogNotListed': 'That link names no official plugin.',
   'plugins.drawingEdit': 'Edit',
   'plugins.drawingFailed': 'The plugin could not draw this block.',
   'plugins.drawingLabel': 'Drawing from a plugin',
@@ -254,3 +215,5 @@ export const messages = {
   'plugins.trialEnded':
     'Your Devot trial has ended, so a plugin cannot change notes. Add a license in Settings > License.',
 } as const
+
+export const messages = /* @__PURE__ */ Object.assign({}, startup, pluginSettings)
