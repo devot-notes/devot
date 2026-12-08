@@ -33,6 +33,7 @@ import { LiveNoteInfoSummary } from '../noteInfo/NoteInfoSummary'
 import { LivePreview } from '../preview/Preview'
 import { HtmlPage } from '../htmlPage/HtmlPage'
 import { useHtmlDocument } from '../htmlPage/useHtmlDocument'
+import { useNoteReadingWidth } from '../readingWidth'
 import { tagChanges, type FrontMatterChange } from '../preview/frontMatterApply'
 import type { ScrollPane } from '../preview/scrollSync'
 import { SelectionSummary } from '../SelectionSummary'
@@ -185,6 +186,7 @@ export function NotePane({
   const { restoreKeyboard, takeEditorPlace, editorPlaced, takePreviewScroll, previewScrolled } =
     lastState
   const htmlDocument = useHtmlDocument(openText)
+  const readingWidth = useNoteReadingWidth(openText)
   const shown = shownMode(mode, htmlDocument)
   const selectedTags = (selectedNote?.tagIds ?? []).flatMap(
     (id) => tags.find((tag) => tag.id === id) ?? [],
@@ -224,7 +226,12 @@ export function NotePane({
   const quickTagShortcut = quickTagKey ? shortcutLabel(quickTagKey) : undefined
 
   return (
-    <main className="content" data-devot-part="editor" inert={making.making}>
+    <main
+      className="content"
+      data-devot-part="editor"
+      data-reading-width={readingWidth}
+      inert={making.making}
+    >
       <div className="toolbar editor-toolbar" data-devot-part="toolbar" data-tauri-drag-region>
         <div className="trail-buttons" data-tauri-drag-region>
           <button
@@ -431,6 +438,7 @@ export function NotePane({
               autoFocusIfFree={selected === restoreKeyboard.current}
               hidden={shown === 'preview'}
               write={shown === 'write'}
+              readingWidth={readingWidth}
               onText={openText.changed}
               links={{
                 find: findLinkTargets,

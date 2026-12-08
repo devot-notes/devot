@@ -1,7 +1,7 @@
 import { isolateHistory } from '@codemirror/commands'
 import { EditorSelection, EditorState, type Extension } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import * as Y from 'yjs'
 import { readWrites, type AgentWrite } from '../../core/authorship'
@@ -79,7 +79,7 @@ import {
 import { refusedEdits } from './editor/refusedEdits'
 import { reconfigureRegistryKeys } from './editor/registryKeys'
 import { subscribeKeymap } from './commands/shortcutSettings'
-import { FONT_SLOTS } from '../../core/editorSettings'
+import { FONT_SLOTS, type ReadingWidth } from '../../core/editorSettings'
 import { subscribeFontsLoaded } from './fonts'
 import { useEditorSettings } from './editorSettings'
 import type { FindTarget } from './find/target'
@@ -263,6 +263,8 @@ interface Props {
   readOnly?: boolean
   /** While read-only, the text takes no caret either, so a tap raises no keyboard. */
   noKeyboard?: boolean
+  /** Per-note reading width override; when set, replaces the global readingWidth for this note. */
+  readingWidth?: ReadingWidth | undefined
 }
 
 export function NoteEditor({
@@ -302,6 +304,7 @@ export function NoteEditor({
   onOpenNote,
   readOnly = false,
   noKeyboard = false,
+  readingWidth,
 }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const lock = readOnly ? (noKeyboard ? 'noKeyboard' : 'readOnly') : 'none'
@@ -309,7 +312,14 @@ export function NoteEditor({
   // Read once, when the note has loaded.
   const focusOnOpen = useRef(autoFocus)
   const focusOnlyIfFree = useRef(autoFocusIfFree)
-  const settings = useEditorSettings()
+  const globalSettings = useEditorSettings()
+  const settings = useMemo(
+    () =>
+      readingWidth && readingWidth !== globalSettings.readingWidth
+        ? { ...globalSettings, readingWidth }
+        : globalSettings,
+    [globalSettings, readingWidth],
+  )
   const latestSettings = useRef(settings)
   const box = useRef<ReturnType<typeof shadowContainer> | null>(null)
   const editor = useRef<EditorBox | null>(null)

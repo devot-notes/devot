@@ -13,6 +13,7 @@ export interface SettingsEntry {
 
 export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
   { pane: 'general', label: 'generalSettings.language' },
+  { pane: 'general', label: 'generalSettings.privacyMode', only: 'mac' },
   { pane: 'general', label: 'generalSettings.defaultNotebook' },
   { pane: 'general', label: 'generalSettings.dailyNotes', only: 'mac' },
   { pane: 'general', label: 'generalSettings.listDates', only: 'mac' },
@@ -44,7 +45,7 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
   { pane: 'editing', label: 'editorSettings.highlightActiveLine' },
   { pane: 'editing', label: 'editorSettings.lineWrapping' },
   { pane: 'editing', label: 'editorSettings.inlineImages' },
-  { pane: 'editing', label: 'editorSettings.readableWidth' },
+  { pane: 'editing', label: 'editorSettings.readingWidth' },
   { pane: 'editing', label: 'editorSettings.scrollPastEnd' },
   { pane: 'editing', label: 'editorSettings.showCounts', only: 'mac' },
   { pane: 'editing', label: 'editorSettings.cursorScrollMargin' },
@@ -59,6 +60,7 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
   { pane: 'editing', label: 'editorSettings.highlightTrailingWhitespace' },
   { pane: 'preview', label: 'previewSettings.syncScroll', only: 'mac' },
   { pane: 'preview', label: 'previewSettings.remoteImages' },
+  { pane: 'preview', label: 'previewSettings.remoteEmbeds', only: 'mac' },
   { pane: 'mirror', label: 'mirror.folderLabel' },
   { pane: 'mirror', label: 'mirror.readBack' },
   { pane: 'mirror', label: 'mirror.includeAttachments' },
@@ -67,6 +69,7 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
   { pane: 'sync', label: 'syncSettings.setup' },
   { pane: 'sync', label: 'syncSettings.usage.title' },
   { pane: 'sync', label: 'syncSettings.enabled' },
+  { pane: 'sync', label: 'syncSettings.icloudAutoJoin', only: 'mac' },
   { pane: 'sync', label: 'syncSettings.status' },
   { pane: 'ai', label: 'phone.ai.provider', only: 'phone' },
   { pane: 'ai', label: 'aiSettings.model' },

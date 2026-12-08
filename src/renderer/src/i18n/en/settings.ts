@@ -113,6 +113,11 @@ export const messages = {
     'Devot did not save the note in time. Your text is kept here; open Devot and try again.',
   'quickCapture.stillSaving':
     'Devot is still saving this note. It will appear in your notes; check there before saving it again.',
+  'generalSettings.privacy': 'Privacy',
+  'generalSettings.privacyMode': 'Privacy Mode',
+  'generalSettings.privacyModeHint':
+    'Turns off and locks remote images, remote video embeds, automatic update downloads, and iCloud auto-join. Turning it off restores your previous settings.',
+  'generalSettings.privacyModeLockedHint': 'Turned off and locked while Privacy Mode is on.',
   'generalSettings.autoDownloadUpdates': 'Automatically Download Updates',
   'generalSettings.autoDownloadUpdatesHint':
     'Download new versions in the background, then offer to restart. Off, Devot asks before downloading.',
@@ -143,10 +148,12 @@ export const messages = {
   'editorSettings.lineWrapping.unwrapAtCursor': 'Unwrap at cursor',
   'editorSettings.inlineImages': 'Inline Image Widgets',
   'editorSettings.inlineImagesHint': 'Whether to show images under their lines in the editor.',
-  'editorSettings.readableWidth': 'Readable Line Length',
-  'editorSettings.readableWidthHint':
-    'Limits the width of the editor to 740 pixels, so lines of text stay easy to read.',
-  'editorSettings.readableWidthNote': 'Applies only when lines wrap.',
+  'editorSettings.readingWidth': 'Reading Width',
+  'editorSettings.readingWidthHint':
+    'Centers notes in a comfortable column on wide windows; code blocks, tables, diagrams, and images can expand wider.',
+  'editorSettings.readingWidth.moderate': 'Moderate',
+  'editorSettings.readingWidth.wide': 'Wide',
+  'editorSettings.readingWidth.full': 'Full width',
   'editorSettings.scrollPastEnd': 'Scroll Past End',
   'editorSettings.scrollPastEndHint': 'Whether the editor can scroll past the end of the note.',
   'editorSettings.showCounts': 'Word and Character Counts',
@@ -228,7 +235,10 @@ export const messages = {
     'Whether the editor and the preview scroll together in split view.',
   'previewSettings.remoteImages': 'Load Images from the Web',
   'previewSettings.remoteImagesHint':
-    "Whether images from the web load by themselves. When off, each site's images wait for Load until Devot quits.",
+    "Whether images from the web load by themselves. When off, each note's remote images wait for Load until Devot quits.",
+  'previewSettings.remoteEmbeds': 'Load Remote Video Embeds',
+  'previewSettings.remoteEmbedsHint':
+    'Whether video links and embedded players load by themselves. When off, each embed waits for Load.',
   'previewSettings.failed': 'The preview settings could not be saved.',
   'appearanceSettings.title': 'Appearance',
   'appearanceSettings.groupAppearance': 'Appearance',

@@ -13,7 +13,7 @@ export const enPhone: Partial<Messages> = {
   'editorSettings.highlightActiveLineHint': '',
   'editorSettings.lineWrappingHint': 'Can spare code and tables',
   'editorSettings.inlineImagesHint': 'Images under their lines',
-  'editorSettings.readableWidthHint': '',
+  'editorSettings.readingWidthHint': '',
   'editorSettings.scrollPastEndHint': '',
   'editorSettings.cursorScrollMarginHint': 'Space kept around the cursor',
   'editorSettings.listMarkerHint': 'For new bulleted items',

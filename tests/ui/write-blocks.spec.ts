@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { expect, test, openApp } from './fixtures'
+import { changeEditorSettingsElsewhere, expect, test, openApp } from './fixtures'
 import { expectSource } from './writeSource'
 
 // Write mode's rendered blocks (src/renderer/src/editor/write/rendered.ts): images, formulas and
@@ -133,6 +133,7 @@ test('inline math shows as the preview draws it, and its source while the caret 
 test('an image shows its Markdown over it from a click, and opens on a double click', async ({
   page,
 }) => {
+  await changeEditorSettingsElsewhere(page, { loadRemoteImages: true })
   await page.route(REMOTE, (route) =>
     route.fulfill({
       contentType: 'image/svg+xml',
@@ -291,6 +292,7 @@ test('an alert reads upright with its title in its colour; a plain quote stays i
 test('an image that does not load shows the block placeholder with its alt text', async ({
   page,
 }) => {
+  await changeEditorSettingsElsewhere(page, { loadRemoteImages: true })
   const broken = 'https://images.test/write/missing.png'
   await page.route(broken, (route) => route.fulfill({ status: 404, body: '' }))
   await createNote(page, 'Broken', `Top\n![Site plan](${broken})\nEnd`)

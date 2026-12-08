@@ -27,16 +27,19 @@ async function newNote(page: Page, text: string) {
 
 const preview = (page: Page) => page.getByRole('article', { name: 'Preview' })
 
-test('with the setting off, an image from the web is fetched only after Load', async ({ page }) => {
+test('by default, an image from the web is blocked until Load or Load images is clicked', async ({
+  page,
+}) => {
   const requests = await serve(page)
   await openApp(page)
-  await changeEditorSettingsElsewhere(page, { loadRemoteImages: false })
   await newNote(page, `![Pixel](${ADDRESS})\n\nafter`)
   await page
     .getByRole('group', { name: 'View mode' })
     .getByRole('button', { name: 'Split' })
     .click()
 
+  const banner = preview(page).locator('.preview-remote-images-banner')
+  await expect(banner).toContainText('Remote images are blocked in this note.')
   const waiting = preview(page).locator('.image-placeholder')
   await expect(waiting).toContainText('Image from pixel.example')
   const under = page.locator('.cm-inline-images .cm-remote-image')
@@ -45,18 +48,34 @@ test('with the setting off, an image from the web is fetched only after Load', a
   await page.waitForTimeout(300)
   expect(requests).toEqual([])
 
-  await waiting.getByRole('button', { name: 'Load' }).click()
+  await banner.getByRole('button', { name: 'Load images' }).click()
   const shown = preview(page).locator(`img[src="${ADDRESS}"]`)
   await expect(shown).toBeVisible()
-  await expect(page.locator('.cm-inline-images img')).toHaveAttribute('src', ADDRESS)
-  await expect(under).toHaveCount(0)
+  await expect(banner).toHaveCount(0)
   expect(requests.length).toBeGreaterThan(0)
   expect(requests.every((referer) => referer === undefined)).toBe(true)
+
+  // Consent from the per-note "Load images" banner stays scoped to that note.
+  const countBeforeSecondNote = requests.length
+  await newNote(page, `![Pixel](${ADDRESS})\n\nsecond note`)
+  await expect(preview(page).locator('.preview-remote-images-banner')).toBeVisible()
+  await expect(preview(page).locator('img')).toHaveCount(0)
+  await page.waitForTimeout(300)
+  expect(requests.length).toBe(countBeforeSecondNote)
+
+  // Clicking the per-site "Load" button loads that host in preview and inline editor widgets.
+  await preview(page).locator('.image-placeholder').getByRole('button', { name: 'Load' }).click()
+  await expect(preview(page).locator(`img[src="${ADDRESS}"]`)).toBeVisible()
+  await expect(page.locator('.cm-inline-images img')).toHaveAttribute('src', ADDRESS)
+  await expect(under).toHaveCount(0)
 })
 
-test('images from the web load by themselves by default, sending no referrer', async ({ page }) => {
+test('when enabled, images from the web load by themselves, sending no referrer', async ({
+  page,
+}) => {
   const requests = await serve(page)
   await openApp(page)
+  await changeEditorSettingsElsewhere(page, { loadRemoteImages: true })
   await newNote(page, `![Pixel](${ADDRESS})`)
   await page
     .getByRole('group', { name: 'View mode' })
@@ -66,15 +85,15 @@ test('images from the web load by themselves by default, sending no referrer', a
   await expect.poll(() => requests.length).toBeGreaterThan(0)
   expect(requests.every((referer) => referer === undefined)).toBe(true)
   await expect(preview(page).locator('.image-placeholder')).toHaveCount(0)
+  await expect(preview(page).locator('.preview-remote-images-banner')).toHaveCount(0)
 })
 
 test.describe('in Write mode', () => {
   test.use({ install: 'new' })
 
-  test('an image block from the web waits for Load, then draws', async ({ page }) => {
+  test('an image block from the web waits for Load by default, then draws', async ({ page }) => {
     const requests = await serve(page)
     await openApp(page)
-    await changeEditorSettingsElsewhere(page, { loadRemoteImages: false })
     await newNote(page, `Top\n![Pixel](${ADDRESS})\nEnd`)
     const block = page.locator('.cm-wm-block-image')
     await expect(block.locator('.image-placeholder')).toContainText('Image from pixel.example')

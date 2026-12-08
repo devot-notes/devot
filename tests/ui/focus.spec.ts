@@ -23,10 +23,10 @@ test('the toolbar button enters and leaves focus mode', async ({ page }) => {
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Quiet')
 
   const main = await page.getByRole('main').boundingBox()
-  const body = await page.locator('.panes').boundingBox()
+  const body = await page.locator('.cm-content').boundingBox()
   expect(main?.width).toBe(1600)
-  expect(body?.width).toBeLessThanOrEqual(740)
-  expect(Math.abs((body?.x ?? 0) * 2 + (body?.width ?? 0) - 1600)).toBeLessThanOrEqual(1)
+  expect(body?.width).toBeLessThanOrEqual(772)
+  expect(Math.abs((body?.x ?? 0) * 2 + (body?.width ?? 0) - 1600)).toBeLessThanOrEqual(2)
 
   await focusButton(page).click()
   await expect(focusButton(page)).toHaveAttribute('aria-pressed', 'false')

@@ -198,20 +198,20 @@ for (const scheme of ['light', 'dark'] as const) {
   })
 }
 
-test('split mode gives the editor and the preview half each, with no rule and no reading width', async ({
+test('split mode gives the editor and the preview half each, with no rule and each pane keeping its own reading width', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1800, height: 900 })
   await openNote(page, 'text')
-  await changeEditorSettingsElsewhere(page, { lineWrapping: 'all', readableWidth: true })
+  await changeEditorSettingsElsewhere(page, { lineWrapping: 'all', readingWidth: 'moderate' })
   const content = page.locator('.cm-content')
-  await expect(content).toHaveCSS('max-width', '740px')
+  await expect(content).toHaveCSS('max-width', '772px')
   await page
     .getByRole('group', { name: 'View mode' })
     .getByRole('button', { name: 'Split' })
     .click()
   await expect(preview(page)).toHaveCSS('border-left-width', '0px')
-  await expect(content).toHaveCSS('max-width', 'none')
+  await expect(content).toHaveCSS('max-width', '772px')
   const editorBox = await page.locator('.editor').boundingBox()
   const previewBox = await preview(page).boundingBox()
   if (!editorBox || !previewBox) throw new Error('no panes')
@@ -307,4 +307,124 @@ test('the title field waits while another note opens, so typing never lands on t
   await expect(row('Food')).toHaveCount(1)
   await expect(row('Note 1')).toHaveCount(1)
   await expect(row('Note 2')).toHaveCount(0)
+})
+
+test('wide windows centre prose at 760px, let code blocks and wide tables break out to 1100px, and keep narrow tables aligned left', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  const note = [
+    'An ordinary paragraph that sits inside the centred reading column.',
+    '',
+    '> [!NOTE]',
+    '> An alert that follows the reading column.',
+    '',
+    '| Key | Value |',
+    '| --- | --- |',
+    '| a | 1 |',
+    '',
+    '| Method | Path | Handler | Authentication | Rate Limit | Response Format | Description |',
+    '| --- | --- | --- | --- | --- | --- | --- |',
+    '| GET | /api/v2/workspaces/{id}/notes/search | handleWorkspaceNoteSearch | Bearer JWT + Workspace Scope | 120 req/min | application/json | Full-text search across notes and properties |',
+    '',
+    '```ts:example.ts',
+    'export function greet(name: string): string { return `Hello, ${name}` }',
+    '```',
+  ].join('\n')
+  await openNote(page, note)
+  await page
+    .getByRole('group', { name: 'View mode' })
+    .getByRole('button', { name: 'Preview' })
+    .click()
+  const p = preview(page).locator('p').first()
+  const alert = preview(page).locator('.alert').first()
+  const narrowTable = preview(page).locator('table').nth(0)
+  const wideTable = preview(page).locator('table').nth(1)
+  const codeBlock = preview(page).locator('.code-block').first()
+  await expect(codeBlock).toBeVisible()
+  await expect(wideTable).toHaveAttribute('data-wide-table', 'true')
+
+  const boxes = await Promise.all([
+    p.boundingBox(),
+    alert.boundingBox(),
+    narrowTable.boundingBox(),
+    wideTable.boundingBox(),
+    codeBlock.boundingBox(),
+  ])
+  const [pBox, alertBox, narrowBox, wideBox, codeBox] = boxes
+  if (!pBox || !alertBox || !narrowBox || !wideBox || !codeBox) throw new Error('missing boxes')
+
+  expect(Math.abs(pBox.width - 760)).toBeLessThan(2)
+  expect(Math.abs(alertBox.width - 760)).toBeLessThan(2)
+  expect(Math.abs(alertBox.x - pBox.x)).toBeLessThan(2)
+  // Narrow table stays content-width and left-aligned with prose.
+  expect(narrowBox.width).toBeLessThan(400)
+  expect(Math.abs(narrowBox.x - pBox.x)).toBeLessThan(2)
+  // Wide table and code block expand into the 1100px breakout band.
+  expect(wideBox.width).toBeGreaterThan(800)
+  expect(wideBox.width).toBeLessThanOrEqual(1102)
+  expect(Math.abs(codeBox.width - 1100)).toBeLessThan(2)
+
+  // Switching to Edit keeps the text column at the same horizontal position.
+  await page.getByRole('group', { name: 'View mode' }).getByRole('button', { name: 'Edit' }).click()
+  const lineBox = await page.locator('.cm-line').first().boundingBox()
+  if (!lineBox) throw new Error('missing editor line')
+  // .cm-line has 8px horizontal padding inside the 776px .cm-content box, so text starts at lineBox.x + 8.
+  expect(Math.abs(lineBox.x + 8 - pBox.x)).toBeLessThan(3)
+})
+
+test('reading width follows the global setting and a per-note front matter override', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await openNote(page, '---\nwidth: full\n---\n\nFull-width note paragraph.')
+  await page
+    .getByRole('group', { name: 'View mode' })
+    .getByRole('button', { name: 'Preview' })
+    .click()
+  const content = page.locator('main.content')
+  await expect(content).toHaveAttribute('data-reading-width', 'full')
+  const fullBox = await preview(page).locator('p').first().boundingBox()
+  if (!fullBox) throw new Error('missing full paragraph')
+  expect(fullBox.width).toBeGreaterThan(1100)
+
+  // Note Info can switch the per-note override to Wide and back to Default.
+  await page.locator('.note-summary').click()
+  const widthSelect = page.getByRole('combobox', { name: 'Reading Width' })
+  await expect(widthSelect).toHaveValue('full')
+  await widthSelect.selectOption('wide')
+  await expect(content).toHaveAttribute('data-reading-width', 'wide')
+  await expect
+    .poll(async () => (await preview(page).locator('p').first().boundingBox())?.width ?? 0)
+    .toBeCloseTo(960, 0)
+
+  await widthSelect.selectOption('')
+  await expect(content).toHaveAttribute('data-reading-width', 'moderate')
+  await changeEditorSettingsElsewhere(page, { readingWidth: 'wide' })
+  await expect(content).toHaveAttribute('data-reading-width', 'wide')
+})
+
+test('Note Info can set a reading width on a plain note without front matter, and Full width stays wide in Focus Mode', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await openNote(page, 'Plain note without front matter.')
+  await page
+    .getByRole('group', { name: 'View mode' })
+    .getByRole('button', { name: 'Preview' })
+    .click()
+  const content = page.locator('main.content')
+  await expect(content).toHaveAttribute('data-reading-width', 'moderate')
+
+  await page.locator('.note-summary').click()
+  const widthSelect = page.getByRole('combobox', { name: 'Reading Width' })
+  await expect(widthSelect).toHaveValue('')
+  await widthSelect.selectOption('full')
+  await expect(content).toHaveAttribute('data-reading-width', 'full')
+
+  await page.getByRole('button', { name: 'Focus Mode' }).click()
+  await expect(page.locator('.window')).toHaveAttribute('data-focus', 'true')
+  const fullBox = await preview(page).locator('p').first().boundingBox()
+  if (!fullBox) throw new Error('missing focused paragraph')
+  expect(fullBox.width).toBeGreaterThan(1100)
 })

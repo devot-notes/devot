@@ -301,8 +301,9 @@ Open **Settings > Plugins > Official Plugins** to browse, install and update off
 Devot displays every permission a plugin requests before you approve it, and runs plugins inside a sandbox.
 Plugins can add themes, commands, preview renderers and import or export formats.
 
-Want to build your own plugin or theme?
-Start from the fork-friendly [starter plugin](plugins/examples/starter-plugin/README.md) or [starter theme](plugins/examples/starter-theme/README.md), use the [plugin kit](plugin-kit/README.md) (`devot-plugin new`, `validate`, `pack`) to check and package against Devot's own manifest rules, and see [`CONTRIBUTING.md`](CONTRIBUTING.md) to share or submit your extension.
+Want to contribute a plugin or your favorite color theme?
+Scaffold one with the [plugin kit](plugin-kit/README.md) (`devot-plugin new`, `devot-plugin new my-theme --template theme`, `validate`, `pack`) or start from the fork-friendly [starter plugin](plugins/examples/starter-plugin/README.md) or [starter theme](plugins/examples/starter-theme/README.md).
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the full build, validation and publishing guide, or open a [Plugin or theme submission](https://github.com/devot-notes/devot/issues/new?template=plugin_theme_submission.yml) to list your work in Official Plugins.
 
 ## Limitations and boundaries
 
@@ -340,7 +341,7 @@ Ways to get involved or build on Devot:
 
 - **Report bugs or propose improvements** in [GitHub Issues](https://github.com/devot-notes/devot/issues).
 - **Fork the repository** to build Devot from source, self-host or customise the [sync relay](docs/sync-relay.md) (`relay/`), package the [browser clipper](clipper/) or contribute code back.
-- **Build an extension** from the [starter plugin](plugins/examples/starter-plugin/README.md), [starter theme](plugins/examples/starter-theme/README.md) or [plugin kit](plugin-kit/README.md) for custom themes, commands, preview renderers or import/export formats (see [`CONTRIBUTING.md`](CONTRIBUTING.md)).
+- **Contribute a plugin or your favorite theme** using the [plugin kit](plugin-kit/README.md), [starter plugin](plugins/examples/starter-plugin/README.md) or [starter theme](plugins/examples/starter-theme/README.md), then share it or submit it for Official Plugins via [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 To submit a pull request:
 

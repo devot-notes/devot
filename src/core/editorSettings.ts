@@ -19,6 +19,7 @@ export type ListMarker = '-' | '*' | '+'
 export type FontWeightId = 'normal' | '300' | '400' | '500' | '600' | '700'
 export type PasteUrlStyle = 'plain' | 'autolink' | 'link' | 'choose'
 export type LineWrappingMode = 'off' | 'all' | 'prose' | 'unwrapAtCursor'
+export type ReadingWidth = 'moderate' | 'wide' | 'full'
 export type AppearanceChoice = 'system' | 'light' | 'dark'
 export type ThemeChoice = 'default' | 'ivory' | GradientTheme
 export type IconStyleChoice = 'sfSymbols' | 'lucide' | 'kubai'
@@ -30,10 +31,18 @@ export type AnimationsChoice = 'always' | 'system' | 'off'
 export type PagePaper = 'a4' | 'letter' | 'a4Landscape' | 'slide'
 export type PageMargins = 'narrow' | 'normal' | 'wide'
 
+/** Values remembered before Privacy Mode turned them off, so turning it off restores them. */
+export interface PrivacyPrevious {
+  loadRemoteImages: boolean
+  loadRemoteEmbeds: boolean
+  autoDownloadUpdates: boolean
+  icloudAutoJoin: boolean
+}
+
 export interface EditorSettings {
   lineNumbers: boolean
   lineWrapping: LineWrappingMode
-  readableWidth: boolean
+  readingWidth: ReadingWidth
   fontSize: number
   fontFamily: FontFamilyId
   installedFont: string | null
@@ -62,6 +71,11 @@ export interface EditorSettings {
   inlineImages: boolean
   /** Off: an image from the web waits for Load (Settings > Preview). */
   loadRemoteImages: boolean
+  /** Off: video links and direct-host embeds wait for Load (Settings > Preview). */
+  loadRemoteEmbeds: boolean
+  /** Preset that turns off and locks risky external/auto-join settings, restoring them when off. */
+  privacyMode: boolean
+  privacyPrevious: PrivacyPrevious | null
   appearance: AppearanceChoice
   /** The theme while the light appearance shows; `themeInEffect` picks between the two. */
   lightTheme: ThemeChoice
@@ -120,7 +134,7 @@ export interface EditorSettings {
 export const DEFAULT_EDITOR_SETTINGS: Readonly<EditorSettings> = Object.freeze({
   lineNumbers: false,
   lineWrapping: 'unwrapAtCursor',
-  readableWidth: false,
+  readingWidth: 'moderate',
   fontSize: 13,
   fontFamily: 'mono',
   installedFont: null,
@@ -144,7 +158,10 @@ export const DEFAULT_EDITOR_SETTINGS: Readonly<EditorSettings> = Object.freeze({
   pasteUrl: 'link',
   syncScroll: true,
   inlineImages: true,
-  loadRemoteImages: true,
+  loadRemoteImages: false,
+  loadRemoteEmbeds: false,
+  privacyMode: false,
+  privacyPrevious: null,
   appearance: 'system',
   lightTheme: 'default',
   darkTheme: 'default',
@@ -227,6 +244,7 @@ export const LINE_WRAPPING_MODES: readonly LineWrappingMode[] = [
   'prose',
   'unwrapAtCursor',
 ]
+export const READING_WIDTHS: readonly ReadingWidth[] = ['moderate', 'wide', 'full']
 
 export const LIST_DATES_STYLES: readonly ListDatesStyle[] = ['relative', 'absolute']
 export const ANIMATIONS: readonly AnimationsChoice[] = ['always', 'system', 'off']
@@ -291,10 +309,27 @@ const isFontFileName = (v: unknown): v is string =>
 
 const orNull = (check: (v: unknown) => boolean) => (v: unknown) => v === null || check(v)
 
+const PRIVACY_PREVIOUS_KEYS = [
+  'loadRemoteImages',
+  'loadRemoteEmbeds',
+  'autoDownloadUpdates',
+  'icloudAutoJoin',
+] as const
+
+const isPrivacyPrevious = (v: unknown): v is PrivacyPrevious | null => {
+  if (v === null) return true
+  if (typeof v !== 'object' || Array.isArray(v)) return false
+  const entries = Object.entries(v as Record<string, unknown>)
+  if (entries.length !== PRIVACY_PREVIOUS_KEYS.length) return false
+  return PRIVACY_PREVIOUS_KEYS.every(
+    (key) => Object.hasOwn(v, key) && typeof (v as Record<string, unknown>)[key] === 'boolean',
+  )
+}
+
 const VALID: { readonly [K in keyof EditorSettings]: (v: unknown) => boolean } = {
   lineNumbers: isFlag,
   lineWrapping: oneOf(LINE_WRAPPING_MODES),
-  readableWidth: isFlag,
+  readingWidth: oneOf(READING_WIDTHS),
   fontSize: wholeIn(FONT_SIZE_MIN, FONT_SIZE_MAX),
   fontFamily: oneOf(FONT_FAMILIES),
   installedFont: orNull(isFontFamilyName),
@@ -320,6 +355,9 @@ const VALID: { readonly [K in keyof EditorSettings]: (v: unknown) => boolean } =
   syncScroll: isFlag,
   inlineImages: isFlag,
   loadRemoteImages: isFlag,
+  loadRemoteEmbeds: isFlag,
+  privacyMode: isFlag,
+  privacyPrevious: isPrivacyPrevious,
   appearance: oneOf(APPEARANCES),
   lightTheme: oneOf(THEMES),
   darkTheme: oneOf(THEMES),
@@ -365,13 +403,17 @@ const record = (value: unknown): Record<string, unknown> =>
 
 /**
  * Line wrapping was on/off before it became a mode: on is unwrap at cursor.
+ * Readable width was on/off before it became a choice: on is moderate, off is full.
  * One `theme` came before a theme per appearance: it fills whichever of the two is unset.
  */
 function migrate(from: Record<string, unknown>): Record<string, unknown> {
   const old = from.lineWrapping
   const out =
     typeof old === 'boolean' ? { ...from, lineWrapping: old ? 'unwrapAtCursor' : 'off' } : from
-  const { theme, ...rest } = out
+  const { theme, readableWidth, ...rest } = out
+  if (typeof readableWidth === 'boolean' && !VALID.readingWidth(rest.readingWidth)) {
+    rest.readingWidth = readableWidth ? 'moderate' : 'full'
+  }
   if (VALID.lightTheme(theme)) {
     if (!VALID.lightTheme(rest.lightTheme)) rest.lightTheme = theme
     if (!VALID.darkTheme(rest.darkTheme)) rest.darkTheme = theme
