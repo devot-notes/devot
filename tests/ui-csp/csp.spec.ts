@@ -477,16 +477,16 @@ test('the editor settings work under the policy in both windows', async ({ page 
   await page.addInitScript(() => {
     const w = window
     w.devotEditorRevision = 1
-    w.devotEditorSettings = { fontSize: 18, fontFamily: 'menlo', readableWidth: true }
+    w.devotEditorSettings = { fontSize: 18, fontFamily: 'menlo', readingWidth: 'moderate' }
   })
   await start(page)
   await newNote(page, 'Some text')
   const content = page.locator('.cm-content')
   await expect(content).toHaveCSS('font-size', '18px')
-  // Split gives each pane half the note area; Edit keeps the reading width.
-  await expect(content).toHaveCSS('max-width', 'none')
+  // Split keeps each pane's own reading width; Edit uses the same column width.
+  await expect(content).toHaveCSS('max-width', '772px')
   await page.getByRole('button', { name: 'Edit', exact: true }).click()
-  await expect(content).toHaveCSS('max-width', '740px')
+  await expect(content).toHaveCSS('max-width', '772px')
   await page.keyboard.press('Meta+Equal')
   await expect(content).toHaveCSS('font-size', '19px')
   await changeEditorSettingsElsewhere(page, { lineNumbers: false, spellCheck: true, tabWidth: 8 })

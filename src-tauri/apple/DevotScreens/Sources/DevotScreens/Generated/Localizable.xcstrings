@@ -11544,24 +11544,75 @@
         }
       }
     },
-    "editorSettings.readableWidth" : {
+    "editorSettings.readingWidth" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Readable Line Length"
+            "value" : "Reading Width"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "易读行宽"
+            "value" : "阅读宽度"
           }
         }
       }
     },
-    "editorSettings.readableWidthHint" : {
+    "editorSettings.readingWidth.full" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Full width"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全宽"
+          }
+        }
+      }
+    },
+    "editorSettings.readingWidth.moderate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moderate"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "适中"
+          }
+        }
+      }
+    },
+    "editorSettings.readingWidth.wide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wide"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "较宽"
+          }
+        }
+      }
+    },
+    "editorSettings.readingWidthHint" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -11574,23 +11625,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : ""
-          }
-        }
-      }
-    },
-    "editorSettings.readableWidthNote" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Applies only when lines wrap."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "仅在自动换行时生效。"
           }
         }
       }
@@ -22930,6 +22964,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "{count} 个属性"
+          }
+        }
+      }
+    },
+    "noteInfo.readingWidth" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading Width"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "阅读宽度"
+          }
+        }
+      }
+    },
+    "noteInfo.readingWidthDefault" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跟随默认"
           }
         }
       }

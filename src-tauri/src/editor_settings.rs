@@ -50,6 +50,14 @@ pub enum FontFamily {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub enum ReadingWidth {
+    Moderate,
+    Wide,
+    Full,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum IndentUnit {
     Tab,
     Spaces2,
@@ -170,7 +178,7 @@ impl Appearance {
 pub struct EditorSettings {
     pub line_numbers: bool,
     pub line_wrapping: LineWrapping,
-    pub readable_width: bool,
+    pub reading_width: ReadingWidth,
     pub font_size: u64,
     pub font_family: FontFamily,
     pub installed_font: Option<String>,
@@ -260,7 +268,7 @@ impl Default for EditorSettings {
         Self {
             line_numbers: false,
             line_wrapping: LineWrapping::UnwrapAtCursor,
-            readable_width: false,
+            reading_width: ReadingWidth::Moderate,
             font_size: 13,
             font_family: FontFamily::Mono,
             installed_font: None,
@@ -383,7 +391,7 @@ impl EditorSettings {
         match key {
             "lineNumbers" => self.line_numbers = flag(value)?,
             "lineWrapping" => self.line_wrapping = choice(value)?,
-            "readableWidth" => self.readable_width = flag(value)?,
+            "readingWidth" => self.reading_width = choice(value)?,
             "fontSize" => self.font_size = whole(value, FONT_SIZE_MIN, FONT_SIZE_MAX)?,
             "fontFamily" => self.font_family = choice(value)?,
             "installedFont" => {
@@ -510,6 +518,7 @@ impl EditorSettings {
         if let Value::Object(map) = value {
             let mut map = map.clone();
             migrate_theme(&mut map);
+            migrate_reading_width(&mut map);
             for (key, value) in &map {
                 let _ = out.set(key, value);
             }
@@ -534,6 +543,20 @@ fn migrate_theme(stored: &mut Map<String, Value>) {
         if !valid {
             stored.insert(key.into(), old.clone());
         }
+    }
+}
+
+/// Readable width was on/off before it became a choice: on means moderate, off means full.
+fn migrate_reading_width(stored: &mut Map<String, Value>) {
+    let Some(old) = stored.remove("readableWidth").and_then(|v| v.as_bool()) else {
+        return;
+    };
+    let valid = stored
+        .get("readingWidth")
+        .is_some_and(|v| serde_json::from_value::<ReadingWidth>(v.clone()).is_ok());
+    if !valid {
+        let mode = if old { "moderate" } else { "full" };
+        stored.insert("readingWidth".into(), Value::from(mode));
     }
 }
 
@@ -618,6 +641,7 @@ impl EditorSettingsStore {
                 stored.insert("lineWrapping".into(), Value::from(mode));
             }
             migrate_theme(&mut stored);
+            migrate_reading_width(&mut stored);
             stored
                 .into_iter()
                 .filter(|(key, value)| settings.set(key, value).is_ok())
@@ -854,7 +878,8 @@ mod tests {
         assert!(!d.vim_mode);
         assert!(!d.line_numbers && !d.highlight_active_line);
         assert_eq!(d.line_wrapping, LineWrapping::UnwrapAtCursor);
-        assert!(!d.readable_width && d.spell_check);
+        assert_eq!(d.reading_width, ReadingWidth::Moderate);
+        assert!(d.spell_check);
         assert_eq!(d.font_size, 13);
         assert_eq!(d.app_font_family, FontFamily::System);
         assert_eq!(d.font_family, FontFamily::Mono);
@@ -960,7 +985,7 @@ mod tests {
             json!({
                 "lineNumbers": false,
                 "lineWrapping": "unwrapAtCursor",
-                "readableWidth": false,
+                "readingWidth": "moderate",
                 "fontSize": 13,
                 "fontFamily": "mono",
                 "installedFont": null,
@@ -1065,7 +1090,7 @@ mod tests {
             .with(&patch(json!({
                 "lineNumbers": false,
                 "lineWrapping": "off",
-                "readableWidth": true,
+                "readingWidth": "wide",
                 "fontSize": 32,
                 "fontFamily": "courierNew",
                 "lineHeight": 2.5,
@@ -1169,7 +1194,31 @@ mod tests {
             assert_eq!(read.line_wrapping, mode);
         }
         assert!(!next.sync_scroll);
-        assert!(next.readable_width && next.spell_check);
+        assert_eq!(next.reading_width, ReadingWidth::Wide);
+        assert!(next.spell_check);
+        for (name, width) in [
+            ("moderate", ReadingWidth::Moderate),
+            ("wide", ReadingWidth::Wide),
+            ("full", ReadingWidth::Full),
+        ] {
+            let read = EditorSettings::default()
+                .with(&patch(json!({ "readingWidth": name })))
+                .unwrap();
+            assert_eq!(read.reading_width, width);
+        }
+        assert_eq!(
+            EditorSettings::from_stored(&json!({ "readableWidth": true })).reading_width,
+            ReadingWidth::Moderate
+        );
+        assert_eq!(
+            EditorSettings::from_stored(&json!({ "readableWidth": false })).reading_width,
+            ReadingWidth::Full
+        );
+        assert_eq!(
+            EditorSettings::from_stored(&json!({ "readableWidth": false, "readingWidth": "wide" }))
+                .reading_width,
+            ReadingWidth::Wide
+        );
         assert_eq!(next.font_size, 32);
         assert_eq!(next.font_family, FontFamily::CourierNew);
         assert_eq!(next.line_height, 2.5);

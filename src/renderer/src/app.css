@@ -3776,28 +3776,54 @@ div.card-placeholder {
 
 /* Clear the window controls, which now sit over the editor toolbar. No
    transition: its items slide with the panes (paneMotion.ts). */
+/* Reading width modes (moderate / wide / full), set globally or per note in front matter. */
+[data-reading-width='moderate'] {
+  --note-reading-width: var(--size-reading-width);
+  --note-breakout-width: var(--size-reading-width-breakout);
+  --editor-reading-width: var(--size-reading-width);
+}
+
+[data-reading-width='wide'] {
+  --note-reading-width: var(--size-reading-width-wide);
+  --note-breakout-width: var(--size-reading-width-breakout);
+  --editor-reading-width: var(--size-reading-width-wide);
+}
+
+[data-reading-width='full'] {
+  --note-reading-width: none;
+  --note-breakout-width: none;
+  --editor-reading-width: none;
+}
+
+/* Single-pane modes align the title and note metadata with the centred reading column. */
+.content:is([data-reading-width='moderate'], [data-reading-width='wide']):not(:has(> .panes-split))
+  > :is(.title, .note-meta) {
+  box-sizing: border-box;
+  width: min(var(--note-reading-width), 100% - var(--size-editor-keyline) * 2);
+  margin-inline: auto;
+}
+
+.note-info-select {
+  max-width: 100%;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-line-hairline);
+  border-radius: var(--radius-control);
+  background: var(--color-fill-track);
+  color: var(--color-text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
 .window[data-focus] .editor-toolbar {
   padding-inline-start: var(--size-window-controls-inset);
 }
 
-.window[data-focus] .content > :not(.toolbar, .editor-counts) {
-  box-sizing: border-box;
-  width: min(var(--size-reading-width), 100% - var(--space-10) * 2);
-  margin-inline: auto;
-}
-
-.window[data-focus] .content > .title,
-.window[data-focus] .content > .note-meta {
-  padding-inline: var(--space-9);
-}
-
-.window[data-focus] .content > .panes-split {
-  width: min(var(--size-reading-width) * 2, 100% - var(--space-10) * 2);
-}
-
-/* With Split, the title and metadata line up with the two panes, not the single reading column. */
+/* With Split in Focus Mode, the title and metadata line up with the two panes. */
 .window[data-focus] .content:has(> .panes-split) > :is(.title, .note-meta) {
-  width: min(var(--size-reading-width) * 2, 100% - var(--space-10) * 2);
+  box-sizing: border-box;
+  width: 100%;
+  margin-inline: 0;
+  padding-inline: var(--space-9);
 }
 
 .segmented {
@@ -4045,9 +4071,7 @@ div.card-placeholder {
   color: var(--color-text-tertiary);
 }
 
-.panes-split .editor {
-  --editor-reading-width: none;
-}
+/* Each split pane computes its own reading column width from its own available width. */
 
 /* The box inside the shadow root scrolls and takes this padding (NoteEditor.tsx); the host clips nothing, so a popup over the first lines can reach up over the title. */
 .editor {

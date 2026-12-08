@@ -8,12 +8,14 @@ import {
   LINE_WRAPPING_MODES,
   LIST_MARKERS,
   PASTE_URL_STYLES,
+  READING_WIDTHS,
   TAB_WIDTHS,
   type FontWeightId,
   type IndentUnitId,
   type LineWrappingMode,
   type ListMarker,
   type PasteUrlStyle,
+  type ReadingWidth,
 } from '../../../core/editorSettings'
 import { useKeymap } from '../commands/shortcutSettings'
 import { useEditorSettings } from '../editorSettings'
@@ -50,6 +52,12 @@ const WRAPPING_LABELS: Readonly<Record<LineWrappingMode, MessageKey>> = {
   unwrapAtCursor: 'editorSettings.lineWrapping.unwrapAtCursor',
 }
 
+const READING_WIDTH_LABELS: Readonly<Record<ReadingWidth, MessageKey>> = {
+  moderate: 'editorSettings.readingWidth.moderate',
+  wide: 'editorSettings.readingWidth.wide',
+  full: 'editorSettings.readingWidth.full',
+}
+
 const PASTE_URL_LABELS: Readonly<Record<PasteUrlStyle, MessageKey>> = {
   plain: 'editorSettings.pasteUrl.plain',
   autolink: 'editorSettings.pasteUrl.autolink',
@@ -63,7 +71,6 @@ type Flag =
   | 'lineNumbers'
   | 'highlightActiveLine'
   | 'inlineImages'
-  | 'readableWidth'
   | 'scrollPastEnd'
   | 'showCounts'
   | 'spellCheck'
@@ -79,10 +86,6 @@ const FLAGS: Readonly<Record<Flag, { label: MessageKey; hint: MessageKey }>> = {
     hint: 'editorSettings.highlightActiveLineHint',
   },
   inlineImages: { label: 'editorSettings.inlineImages', hint: 'editorSettings.inlineImagesHint' },
-  readableWidth: {
-    label: 'editorSettings.readableWidth',
-    hint: 'editorSettings.readableWidthHint',
-  },
   scrollPastEnd: {
     label: 'editorSettings.scrollPastEnd',
     hint: 'editorSettings.scrollPastEndHint',
@@ -171,11 +174,19 @@ export function EditingSection() {
           </Select>
         </Setting>
         {flag('inlineImages')}
-        {/* Only wrapped lines can keep to a width (see editor/settings.ts). */}
-        {flag(
-          'readableWidth',
-          settings.lineWrapping !== 'off' ? undefined : 'editorSettings.readableWidthNote',
-        )}
+        <Setting
+          label="editorSettings.readingWidth"
+          description={t('editorSettings.readingWidthHint')}
+          descriptionId={id('reading-width-hint')}
+        >
+          <SegmentChoice<ReadingWidth>
+            label="editorSettings.readingWidth"
+            describedBy={id('reading-width-hint')}
+            value={settings.readingWidth}
+            choices={READING_WIDTHS.map((w) => ({ value: w, label: t(READING_WIDTH_LABELS[w]) }))}
+            onChange={(readingWidth) => change({ readingWidth })}
+          />
+        </Setting>
         {flag('scrollPastEnd')}
         {flag('showCounts')}
         <Setting

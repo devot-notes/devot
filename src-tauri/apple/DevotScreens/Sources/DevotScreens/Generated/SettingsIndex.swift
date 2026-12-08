@@ -57,7 +57,7 @@ enum SettingsIndex {
     Entry(pane: "editing", label: "editorSettings.highlightActiveLine", only: nil),
     Entry(pane: "editing", label: "editorSettings.lineWrapping", only: nil),
     Entry(pane: "editing", label: "editorSettings.inlineImages", only: nil),
-    Entry(pane: "editing", label: "editorSettings.readableWidth", only: nil),
+    Entry(pane: "editing", label: "editorSettings.readingWidth", only: nil),
     Entry(pane: "editing", label: "editorSettings.scrollPastEnd", only: nil),
     Entry(pane: "editing", label: "editorSettings.showCounts", only: .mac),
     Entry(pane: "editing", label: "editorSettings.cursorScrollMargin", only: nil),
