@@ -227,8 +227,14 @@ function filled(key: MessageKey, attention: ICloudAttention, pauseOver: boolean)
     if (attention.until === null || pauseOver) return t('syncSettings.resumingICloud')
     return format(t(key), { time: untilTime(attention.until, Date.now(), currentLocale()) })
   }
-  if (attention.kind === 'ask')
+  if (attention.kind === 'ask') {
+    if (attention.notes === 0) {
+      return t(
+        key === NOTICES.ask ? 'sync.notice.icloudJoinAskEmpty' : 'syncSettings.icloudJoinAskEmpty',
+      )
+    }
     return format(t(key), { count: new Intl.NumberFormat(currentLocale()).format(attention.notes) })
+  }
   if (attention.kind === 'fallback' && attention.reason === 'otherVault')
     return t(
       key === NOTICES.fallback ? 'sync.notice.icloudOtherItem' : 'syncSettings.icloudOtherItem',

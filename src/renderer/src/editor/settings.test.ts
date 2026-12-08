@@ -94,12 +94,19 @@ describe('editor setup from the settings', () => {
   it('keeps lines to the reading width in any wrapping mode but off', () => {
     const css = (state: EditorState) =>
       JSON.stringify(state.facet(EditorView.styleModule).map((m) => Object.values(m)))
-    for (const lineWrapping of ['all', 'prose', 'unwrapAtCursor'] as const)
+    for (const lineWrapping of ['all', 'prose', 'unwrapAtCursor'] as const) {
       expect(
-        css(make({ ...DEFAULT_EDITOR_SETTINGS, lineWrapping, readableWidth: true })),
+        css(make({ ...DEFAULT_EDITOR_SETTINGS, lineWrapping, readingWidth: 'moderate' })),
       ).toContain('--size-reading-width')
+      expect(
+        css(make({ ...DEFAULT_EDITOR_SETTINGS, lineWrapping, readingWidth: 'wide' })),
+      ).toContain('--size-reading-width')
+      expect(
+        css(make({ ...DEFAULT_EDITOR_SETTINGS, lineWrapping, readingWidth: 'full' })),
+      ).not.toContain('--size-reading-width')
+    }
     expect(
-      css(make({ ...DEFAULT_EDITOR_SETTINGS, lineWrapping: 'off', readableWidth: true })),
+      css(make({ ...DEFAULT_EDITOR_SETTINGS, lineWrapping: 'off', readingWidth: 'moderate' })),
     ).not.toContain('--size-reading-width')
   })
 
@@ -108,11 +115,13 @@ describe('editor setup from the settings', () => {
       JSON.stringify(state.facet(EditorView.styleModule).map((m) => Object.values(m))).split(
         'overflow-x',
       ).length
-    const count = (lineWrapping: 'all' | 'prose' | 'unwrapAtCursor', readableWidth: boolean) =>
-      scrolls(make({ ...DEFAULT_EDITOR_SETTINGS, lineWrapping, readableWidth }))
+    const count = (
+      lineWrapping: 'all' | 'prose' | 'unwrapAtCursor',
+      readingWidth: 'moderate' | 'wide' | 'full',
+    ) => scrolls(make({ ...DEFAULT_EDITOR_SETTINGS, lineWrapping, readingWidth }))
     for (const mode of ['prose', 'unwrapAtCursor'] as const)
-      expect(count(mode, true)).toBeGreaterThan(count(mode, false))
-    expect(count('all', true)).toBe(count('all', false))
+      expect(count(mode, 'moderate')).toBeGreaterThan(count(mode, 'full'))
+    expect(count('all', 'moderate')).toBe(count('all', 'full'))
   })
 
   it('keeps the caret line in place when the wrapping mode changes', () => {

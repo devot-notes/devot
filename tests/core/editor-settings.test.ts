@@ -42,11 +42,28 @@ describe('editor settings', () => {
     }
   })
 
+  it('validates readingWidth and migrates legacy readableWidth booleans', () => {
+    expect(parseEditorSettings({}).readingWidth).toBe('moderate')
+    for (const readingWidth of ['moderate', 'wide', 'full'] as const) {
+      expect(parseEditorSettings({ readingWidth }).readingWidth).toBe(readingWidth)
+      expect(checkEditorSettingsPatch({ readingWidth })).toEqual({ readingWidth })
+    }
+    for (const readingWidth of [null, true, false, 'narrow', 760]) {
+      expect(parseEditorSettings({ readingWidth }).readingWidth).toBe('moderate')
+      expect(() => checkEditorSettingsPatch({ readingWidth })).toThrow('E_EDITOR_SETTINGS_INVALID')
+    }
+    expect(parseEditorSettings({ readableWidth: true }).readingWidth).toBe('moderate')
+    expect(parseEditorSettings({ readableWidth: false }).readingWidth).toBe('full')
+    expect(parseEditorSettings({ readableWidth: false, readingWidth: 'wide' }).readingWidth).toBe(
+      'wide',
+    )
+  })
+
   it('has roomy defaults, the new ones for settings the user never set', () => {
     expect(DEFAULT_EDITOR_SETTINGS).toEqual({
       lineNumbers: false,
       lineWrapping: 'unwrapAtCursor',
-      readableWidth: false,
+      readingWidth: 'moderate',
       fontSize: 13,
       fontFamily: 'mono',
       installedFont: null,
@@ -70,7 +87,10 @@ describe('editor settings', () => {
       pasteUrl: 'link',
       syncScroll: true,
       inlineImages: true,
-      loadRemoteImages: true,
+      loadRemoteImages: false,
+      loadRemoteEmbeds: false,
+      privacyMode: false,
+      privacyPrevious: null,
       appearance: 'system',
       lightTheme: 'default',
       darkTheme: 'default',
@@ -295,6 +315,24 @@ describe('editor settings', () => {
     expect(checkEditorSettingsPatch({ loadRemoteImages: false })).toEqual({
       loadRemoteImages: false,
     })
+    expect(checkEditorSettingsPatch({ loadRemoteEmbeds: true })).toEqual({
+      loadRemoteEmbeds: true,
+    })
+    expect(checkEditorSettingsPatch({ privacyMode: true })).toEqual({
+      privacyMode: true,
+    })
+    const prev = {
+      loadRemoteImages: true,
+      loadRemoteEmbeds: false,
+      autoDownloadUpdates: true,
+      icloudAutoJoin: true,
+    }
+    expect(checkEditorSettingsPatch({ privacyPrevious: prev })).toEqual({
+      privacyPrevious: prev,
+    })
+    expect(checkEditorSettingsPatch({ privacyPrevious: null })).toEqual({
+      privacyPrevious: null,
+    })
     expect(checkEditorSettingsPatch({ autoDownloadUpdates: false })).toEqual({
       autoDownloadUpdates: false,
     })
@@ -356,6 +394,20 @@ describe('editor settings', () => {
       { inlineImages: 1 },
       { loadRemoteImages: 'off' },
       { loadRemoteImages: 0 },
+      { loadRemoteEmbeds: 'off' },
+      { privacyMode: 'on' },
+      { privacyPrevious: 'yes' },
+      { privacyPrevious: [] },
+      { privacyPrevious: { loadRemoteImages: true } },
+      {
+        privacyPrevious: {
+          loadRemoteImages: true,
+          loadRemoteEmbeds: false,
+          autoDownloadUpdates: true,
+          icloudAutoJoin: false,
+          extra: true,
+        },
+      },
       { appearance: 'auto' },
       { appearance: true },
       { systemAccent: 'on' },

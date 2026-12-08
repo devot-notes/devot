@@ -543,7 +543,32 @@ fn join_state(snapshot: &super::service::Snapshot) -> Option<&'static str> {
 }
 
 #[test]
-fn a_device_with_an_empty_library_joins_the_apple_id_s_vault_with_no_code() {
+fn a_device_with_an_empty_library_asks_before_joining_by_default() {
+    let kit = Arc::new(Fake::new());
+    let keychain = Arc::new(Secrets::default());
+    let mac = device_with(&kit, &keychain);
+    mac.service.use_icloud(None, 0).unwrap();
+    let vault = held(&mac).unwrap();
+    assert!(
+        handed_over(keychain.as_ref()).unwrap().same(&vault),
+        "made: handed over"
+    );
+
+    let phone = device_with(&kit, &keychain);
+    let asked = phone.service.icloud_look(0).unwrap();
+    let view = asked.icloud_join.clone().unwrap();
+    assert_eq!((view.state, view.notes), ("ask", Some(0)));
+    assert!(!asked.vault && !asked.enabled && !asked.icloud_auto_join);
+    assert!(held(&phone).is_none(), "never joins silently by default");
+
+    let accepted = phone.service.icloud_join(true).unwrap();
+    assert_eq!(join_state(&accepted), Some("joined"));
+    assert!(accepted.enabled && accepted.vault);
+    assert!(held(&phone).unwrap().same(&vault));
+}
+
+#[test]
+fn a_device_with_an_empty_library_joins_when_auto_join_is_enabled() {
     let kit = Arc::new(Fake::new());
     let keychain = Arc::new(Secrets::default());
     let mac = device_with(&kit, &keychain);
@@ -559,9 +584,16 @@ fn a_device_with_an_empty_library_joins_the_apple_id_s_vault_with_no_code() {
         .unwrap();
 
     let phone = device_with(&kit, &keychain);
+    phone
+        .service
+        .set(super::service::SettingsPatch {
+            icloud_auto_join: Some(true),
+            ..super::service::SettingsPatch::default()
+        })
+        .unwrap();
     let snapshot = phone.service.icloud_look(0).unwrap();
     assert_eq!(join_state(&snapshot), Some("joined"));
-    assert!(snapshot.enabled && snapshot.vault);
+    assert!(snapshot.enabled && snapshot.vault && snapshot.icloud_auto_join);
     assert_eq!(snapshot.transport, "icloud");
     assert!(held(&phone).unwrap().same(&vault));
     assert!(phone.service.recovery_key().unwrap().is_none());
@@ -1208,7 +1240,7 @@ fn two_in_the_vault(kit: &Arc<Fake>, keychain: &Arc<Secrets>) -> (Device, Device
         .push(NOTE, 0, &b64(b"first"), "record", "")
         .unwrap();
     let phone = device_with(kit, keychain);
-    phone.service.icloud_look(0).unwrap();
+    phone.service.icloud_join(true).unwrap();
     phone.service.connect(true).unwrap();
     assert_eq!(phone.service.pull("").unwrap().records.len(), 1);
     (mac, phone)
@@ -1366,7 +1398,7 @@ fn a_device_that_connects_part_way_through_a_leave_stops_instead_of_making_the_v
     let keychain = Arc::new(Secrets::default());
     let (mac, phone) = two_in_the_vault(&kit, &keychain);
     let joiner = device_with(&kit, &keychain);
-    joiner.service.icloud_look(0).unwrap();
+    joiner.service.icloud_join(true).unwrap();
     let zone = vault_zone(&held(&mac).unwrap().id().to_string());
     let key = recovery_key_of(&mac);
 
@@ -1464,12 +1496,12 @@ fn a_device_that_never_synced_stops_after_a_leave_instead_of_making_the_vault_ag
     mac.service.connect(true).unwrap();
     let vault = held(&mac).unwrap().id().to_string();
     let phone = device_with(&kit, &keychain);
-    phone.service.icloud_look(0).unwrap();
+    phone.service.icloud_join(true).unwrap();
     phone.service.connect(false).unwrap();
     phone.service.disconnect();
     // Joined through the keychain before the leave, and connects only after it.
     let joiner = device_with(&kit, &keychain);
-    joiner.service.icloud_look(0).unwrap();
+    joiner.service.icloud_join(true).unwrap();
 
     mac.service.icloud_leave(&recovery_key_of(&mac)).unwrap();
     let (saves, zones) = (kit.calls(Op::Save), kit.calls(Op::SaveZones));
@@ -1911,6 +1943,7 @@ mod moving_from_a_relay {
             .set(super::super::service::SettingsPatch {
                 relay_url: None,
                 enabled: Some(false),
+                icloud_auto_join: None,
             })
             .unwrap();
         assert!(!off.move_started);
@@ -1929,6 +1962,7 @@ mod moving_from_a_relay {
             .set(super::super::service::SettingsPatch {
                 relay_url: Some(relay.url.as_str().to_string()),
                 enabled: None,
+                icloud_auto_join: None,
             })
             .unwrap();
         assert!(same.move_started);
@@ -1938,6 +1972,7 @@ mod moving_from_a_relay {
             .set(super::super::service::SettingsPatch {
                 relay_url: Some("https://relay.example.com".into()),
                 enabled: None,
+                icloud_auto_join: None,
             })
             .unwrap();
         assert!(!elsewhere.move_started);

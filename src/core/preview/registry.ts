@@ -77,6 +77,8 @@ export interface PreviewNote {
 export interface PreviewOptions {
   labels: PreviewLabels
   loadedEmbeds: readonly string[]
+  /** Off: video links and direct-host embeds wait for Load, like other iframes. */
+  loadRemoteEmbeds?: boolean
   /** Given only while images from the web wait for Load: each one from a site not in `loadedHosts` shows a placeholder. */
   remoteImages?: RemoteImageWait
   /** Without it (exported pages) note links stay plain links; a link to a note missing here is a broken link. */

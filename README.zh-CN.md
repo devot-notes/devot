@@ -303,8 +303,9 @@ devot export doc.md -o doc.pdf                   # 把独立的 Markdown 文件�
 在你批准之前，Devot 会列出插件申请的每一项权限，并在沙盒中运行插件。
 插件可以添加主题、命令、预览渲染器，以及导入或导出格式。
 
-想自己开发插件？
-使用[插件开发套件](plugin-kit/README.md)（`devot-plugin new`、`validate`、`pack`），按照 Devot 自己的清单规则创建、类型检查和打包插件。
+欢迎贡献自己的插件或喜欢的配色主题！
+可以使用[插件开发套件](plugin-kit/README.md)（`devot-plugin new`、`devot-plugin new my-theme --template theme`、`validate`、`pack`）快速脚手架，或直接从[插件模板](plugins/examples/starter-plugin/README.md)和[主题模板](plugins/examples/starter-theme/README.md)开始。
+完整的开发、校验、打包和提交流程见 [`CONTRIBUTING.md`](CONTRIBUTING.md)，也可以直接通过[插件或主题提交表单](https://github.com/devot-notes/devot/issues/new?template=plugin_theme_submission.yml)申请上架官方插件。
 
 ## 限制与边界
 
@@ -342,7 +343,7 @@ pnpm check    # 在本地运行完整的 CI 检查
 
 - 在 [GitHub Issues](https://github.com/devot-notes/devot/issues) 中**报告问题或提出改进建议**。
 - **Fork 仓库**，从源码构建 Devot，自行部署或定制[同步中继](docs/sync-relay.md)（`relay/`），打包[浏览器剪藏扩展](clipper/)，或把代码贡献回来。
-- 使用[插件开发套件](plugin-kit/README.md)**开发扩展**，实现自定义主题、命令、预览渲染器或导入/导出格式。
+- **贡献插件或你喜欢的主题：** 使用[插件开发套件](plugin-kit/README.md)、[插件模板](plugins/examples/starter-plugin/README.md)或[主题模板](plugins/examples/starter-theme/README.md)开发自定义主题、命令、预览渲染器或导入/导出格式，并按照 [`CONTRIBUTING.md`](CONTRIBUTING.md) 分享或提交到官方插件。
 
 提交拉取请求：
 

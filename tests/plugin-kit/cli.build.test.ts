@@ -20,5 +20,14 @@ it('builds a command that starts, checks and packs a plugin', () => {
     execFileSync(process.execPath, [script, ...args], { cwd: dir }).toString()
   expect(kit('new', 'tools')).toMatch(/^Made /)
   expect(kit('validate', 'tools')).toMatch(/^com\.example\.tools 0\.1\.0: valid for plugin API 3/)
-  expect(kit('pack', 'tools')).toMatch(/^Packed 3 files into /)
+  expect(kit('pack', 'tools')).toMatch(
+    /^Packed 3 files into .+\nSHA-256: [0-9a-f]{64} \(\d+ bytes\)/,
+  )
+  expect(kit('new', 'warm-theme', '--template', 'theme')).toMatch(/^Made /)
+  expect(kit('validate', 'warm-theme')).toMatch(
+    /^com\.example\.warm-theme 0\.1\.0: valid for plugin API 3, 5 files/,
+  )
+  expect(kit('pack', 'warm-theme')).toMatch(
+    /^Packed 5 files into .+\nSHA-256: [0-9a-f]{64} \(\d+ bytes\)/,
+  )
 })

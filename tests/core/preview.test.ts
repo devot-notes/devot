@@ -509,6 +509,32 @@ describe('embeds', () => {
     expect(frame(tree)?.properties['src']).toBe(src)
   })
 
+  it('holds back video links and direct-host iframes when loadRemoteEmbeds is off', async () => {
+    const videoTree = await render('https://www.youtube.com/watch?v=dQw4w9WgXcQ', {
+      loadRemoteEmbeds: false,
+    })
+    expect(tags(videoTree, 'iframe')).toHaveLength(0)
+    const [videoPlaceholder] = byClass(videoTree, 'embed-placeholder')
+    expect(videoPlaceholder?.properties['dataEmbedSrc']).toBe(
+      'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ',
+    )
+
+    const loadedVideo = await render('https://www.youtube.com/watch?v=dQw4w9WgXcQ', {
+      loadRemoteEmbeds: false,
+      loadedEmbeds: ['https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ'],
+    })
+    expect(frame(loadedVideo)?.properties['src']).toBe(
+      'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ',
+    )
+
+    const iframeTree = await render('<iframe src="https://player.vimeo.com/video/1"></iframe>', {
+      loadRemoteEmbeds: false,
+    })
+    expect(tags(iframeTree, 'iframe')).toHaveLength(0)
+    const [iframePlaceholder] = byClass(iframeTree, 'embed-placeholder')
+    expect(iframePlaceholder?.properties['dataEmbedSrc']).toBe('https://player.vimeo.com/video/1')
+  })
+
   describe('images from the web', () => {
     const wait = (loadedHosts: string[] = []) => ({
       remoteImages: { loadedHosts, from: 'Image from {origin}', load: 'Load' },

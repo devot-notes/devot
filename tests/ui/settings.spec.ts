@@ -928,7 +928,7 @@ test('every editor setting has a labelled control showing its stored value', asy
     highlightActiveLine: true,
     lineWrapping: 'prose',
     inlineImages: false,
-    readableWidth: true,
+    readingWidth: 'wide',
     scrollPastEnd: false,
     showCounts: false,
     cursorScrollMargin: 40,
@@ -949,7 +949,7 @@ test('every editor setting has a labelled control showing its stored value', asy
   await expect(checkbox(page, 'Highlight Active Line')).toBeChecked()
   await expect(select(page, 'Line Wrapping')).toHaveValue('prose')
   await expect(checkbox(page, 'Inline Image Widgets')).not.toBeChecked()
-  await expect(checkbox(page, 'Readable Line Length')).toBeChecked()
+  await expect(chosen(page, 'Reading Width')).toHaveText('Wide')
   await expect(checkbox(page, 'Scroll Past End')).not.toBeChecked()
   await expect(editor(page).getByRole('spinbutton', { name: 'Cursor Scroll Margin' })).toHaveValue(
     '40',
@@ -1026,8 +1026,7 @@ test('each control stores its change at once', async ({ page }) => {
   await checkbox(page, 'Toolbar').uncheck()
   await checkbox(page, 'Line Numbers').check()
   await checkbox(page, 'Highlight Active Line').check()
-  // Readable Line Length applies only to wrapped lines: set it first.
-  await checkbox(page, 'Readable Line Length').check()
+  await segments(page, 'Reading Width').filter({ hasText: 'Wide' }).click()
   await select(page, 'Line Wrapping').selectOption('Off')
   await checkbox(page, 'Inline Image Widgets').uncheck()
   await checkbox(page, 'Scroll Past End').uncheck()
@@ -1047,7 +1046,7 @@ test('each control stores its change at once', async ({ page }) => {
       { toolbar: false },
       { lineNumbers: true },
       { highlightActiveLine: true },
-      { readableWidth: true },
+      { readingWidth: 'wide' },
       { lineWrapping: 'off' },
       { inlineImages: false },
       { scrollPastEnd: false },
@@ -1083,24 +1082,18 @@ test('Note List Dates is two segments that store the pick at once', async ({ pag
   )
 })
 
-test('the readable width setting is off limits while lines do not wrap, and says why', async ({
-  page,
-}) => {
-  await openEditor(page, { readableWidth: true })
-  const width = checkbox(page, 'Readable Line Length')
-  await expect(width).toBeEnabled()
-  await expect(editor(page)).not.toContainText('Applies only when lines wrap.')
-
-  await select(page, 'Line Wrapping').selectOption('Off')
-  await expect(width).toBeDisabled()
-  // It still shows the stored value, which applies again once lines wrap.
-  await expect(width).toBeChecked()
-  await expect(width).toHaveAccessibleDescription('Applies only when lines wrap.')
-
-  await changedElsewhere(page, { lineWrapping: 'all', readableWidth: true })
-  await expect(width).toBeEnabled()
-  await expect(width).toHaveAccessibleDescription(/Limits the width of the editor to 740 pixels/)
-  expect(await setCalls(page)).toEqual([{ lineWrapping: 'off' }])
+test('Reading Width is three segments that store the pick at once', async ({ page }) => {
+  await openEditor(page, { readingWidth: 'moderate' })
+  const group = page.getByRole('group', { name: 'Reading Width' })
+  await expect(group.getByRole('button')).toHaveText(['Moderate', 'Wide', 'Full width'])
+  await expect(group.getByRole('button', { name: 'Moderate' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await group.getByRole('button', { name: 'Full width' }).click()
+  await expect.poll(() => setCalls(page)).toEqual([{ readingWidth: 'full' }])
+  await changedElsewhere(page, { readingWidth: 'wide' })
+  await expect(group.getByRole('button', { name: 'Wide' })).toHaveAttribute('aria-pressed', 'true')
 })
 
 /** The number fields' typing pause plus margin. */
@@ -1202,15 +1195,93 @@ test('Preview has synced scrolling; its font size sits in Appearance', async ({ 
   await expect(editor(page).getByRole('switch', { name: 'Synced Scrolling' })).toHaveCount(0)
 })
 
-test('Preview loads images from the web by default and can make them wait', async ({ page }) => {
+test('Preview blocks remote images and video embeds by default and lets users enable them', async ({
+  page,
+}) => {
   await page.addInitScript(() => {
     window.devotIpcMocks = { usage_list: [] }
   })
   await openSettings(page, 'Preview')
   const remote = preview(page).getByRole('switch', { name: 'Load Images from the Web' })
-  await expect(remote).toBeChecked()
-  await remote.uncheck()
-  await expect.poll(() => setCalls(page)).toEqual([{ loadRemoteImages: false }])
+  const embeds = preview(page).getByRole('switch', { name: 'Load Remote Video Embeds' })
+  await expect(remote).not.toBeChecked()
+  await expect(embeds).not.toBeChecked()
+  await remote.check()
+  await embeds.check()
+  await expect
+    .poll(() => setCalls(page))
+    .toEqual([{ loadRemoteImages: true }, { loadRemoteEmbeds: true }])
+})
+
+test('Privacy Mode turns off and locks risky switches, then restores them when turned off', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.devotIpcMocks = { usage_list: [] }
+  })
+  await openSettings(page, 'Preview')
+  await preview(page).getByRole('switch', { name: 'Load Images from the Web' }).check()
+  await preview(page).getByRole('switch', { name: 'Load Remote Video Embeds' }).check()
+
+  await tab(page, 'Sync').click()
+  const autoJoin = page.getByRole('switch', { name: 'Auto-Join Same Apple ID Vault' })
+  await expect(autoJoin).not.toBeChecked()
+  await autoJoin.check()
+  await expect(autoJoin).toBeChecked()
+
+  await tab(page, 'General').click()
+  const privacy = page.getByRole('switch', { name: 'Privacy Mode' })
+  const autoUpdate = page.getByRole('switch', { name: 'Automatically Download Updates' })
+  await expect(privacy).not.toBeChecked()
+  await expect(autoUpdate).toBeChecked()
+
+  await privacy.check()
+  await expect(privacy).toBeChecked()
+  await expect(autoUpdate).not.toBeChecked()
+  await expect(autoUpdate).toBeDisabled()
+
+  await tab(page, 'Preview').click()
+  await expect(
+    preview(page).getByRole('switch', { name: 'Load Images from the Web' }),
+  ).toBeDisabled()
+  await expect(
+    preview(page).getByRole('switch', { name: 'Load Images from the Web' }),
+  ).not.toBeChecked()
+  await expect(
+    preview(page).getByRole('switch', { name: 'Load Remote Video Embeds' }),
+  ).toBeDisabled()
+  await expect(
+    preview(page).getByRole('switch', { name: 'Load Remote Video Embeds' }),
+  ).not.toBeChecked()
+
+  await tab(page, 'Sync').click()
+  await expect(page.getByRole('switch', { name: 'Auto-Join Same Apple ID Vault' })).toBeDisabled()
+  await expect(
+    page.getByRole('switch', { name: 'Auto-Join Same Apple ID Vault' }),
+  ).not.toBeChecked()
+
+  await tab(page, 'General').click()
+  await page.getByRole('switch', { name: 'Privacy Mode' }).uncheck()
+  await expect(autoUpdate).toBeEnabled()
+  await expect(autoUpdate).toBeChecked()
+
+  await tab(page, 'Preview').click()
+  await expect(
+    preview(page).getByRole('switch', { name: 'Load Images from the Web' }),
+  ).toBeEnabled()
+  await expect(
+    preview(page).getByRole('switch', { name: 'Load Images from the Web' }),
+  ).toBeChecked()
+  await expect(
+    preview(page).getByRole('switch', { name: 'Load Remote Video Embeds' }),
+  ).toBeEnabled()
+  await expect(
+    preview(page).getByRole('switch', { name: 'Load Remote Video Embeds' }),
+  ).toBeChecked()
+
+  await tab(page, 'Sync').click()
+  await expect(page.getByRole('switch', { name: 'Auto-Join Same Apple ID Vault' })).toBeEnabled()
+  await expect(page.getByRole('switch', { name: 'Auto-Join Same Apple ID Vault' })).toBeChecked()
 })
 
 test('Integrations says under AI Tools when no notebook allows AI access, and opens nothing', async ({

@@ -47,7 +47,7 @@ fn vault_on_two_devices(kit: &Arc<Fake>, keychain: &Arc<Secrets>) -> (Device, De
         .push(NOTE, 0, &b64(b"first"), "record", "")
         .unwrap();
     let phone = device_with(kit, keychain);
-    phone.service.icloud_look(0).unwrap();
+    phone.service.icloud_join(true).unwrap();
     phone.service.connect(true).unwrap();
     assert_eq!(phone.service.pull("").unwrap().records.len(), 1);
     (mac, phone)
