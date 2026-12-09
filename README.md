@@ -14,6 +14,7 @@ English | [简体中文](README.zh-CN.md)
 [![Platform: macOS 15+, Apple Silicon and Intel](https://img.shields.io/badge/platform-macOS%2015%2B%20%C2%B7%20Apple%20Silicon%20%26%20Intel-lightgrey)](#download)
 [![devot.online](https://img.shields.io/badge/site-devot.online-black)](https://devot.online)
 [![CI](https://github.com/devot-notes/devot/actions/workflows/ci.yml/badge.svg)](https://github.com/devot-notes/devot/actions/workflows/ci.yml)
+[![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/devot-notes/devot)
 
 [Website](https://devot.online) · [Docs](https://devot.online/docs) · [Download](#download) · [Why Devot](#why-devot) · [Performance](#performance) · [Features](#features) · [AI & MCP](#claude-and-other-mcp-clients) · [Limitations](#limitations-and-boundaries) · [Contributing](#contributing)
 
