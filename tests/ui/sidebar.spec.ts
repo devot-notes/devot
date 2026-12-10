@@ -30,7 +30,15 @@ test('lists the sections in order: All Notes, Pinned, Templates, Notebooks, Stat
       (el) => el.textContent,
     ),
   )
-  const sections = ['All Notes', 'Today\u2019s Note', 'Pinned', 'Templates', 'Notebooks', 'Status']
+  const sections = [
+    'All Notes',
+    'Graph View',
+    'Today\u2019s Note',
+    'Pinned',
+    'Templates',
+    'Notebooks',
+    'Status',
+  ]
   expect(order.slice(0, sections.length)).toEqual(sections)
   expect(order.indexOf('Tags')).toBeGreaterThan(order.indexOf('Dropped'))
   expect(order.at(-1)).toBe('Trash')

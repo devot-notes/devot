@@ -1,0 +1,531 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { errorCode } from '../../../core/errors'
+import type { GraphColorMode, GraphView as GraphData } from '../../../core/graph'
+import type { Core } from '../core-client'
+import { DB_CHANGED } from '../externalChanges'
+import { countOf, formatNumber } from '../format'
+import { currentLocale, format, t } from '../i18n'
+import { Icon } from '../icons/Icon'
+import { useSegmentSlide } from '../segmentSlide'
+import { GraphCanvas, type GraphCanvasHandle } from './GraphCanvas'
+import {
+  DEFAULT_GLOBAL_SETTINGS,
+  loadGlobalGraphSettings,
+  saveGlobalGraphSettings,
+  type GlobalGraphSettings,
+} from './settings'
+import type { FitInsets } from './view'
+
+type LoadState =
+  | { kind: 'loading'; generation: number }
+  | { kind: 'ready'; generation: number; view: GraphData }
+  | { kind: 'failed'; generation: number }
+
+const COLOR_MODES: readonly GraphColorMode[] = ['quiet', 'book', 'status', 'tag']
+const ZOOM_STEP = 1.25
+
+export function GraphView(props: {
+  core: Core | undefined
+  sidebarToggle?: ReactNode
+  initialFocus?: string | undefined
+  workspaceName?: string | undefined
+  workspaceBookIds?: readonly string[] | undefined
+  onOpenNote: (id: string, options?: { newWindow?: boolean }) => void
+  onClose: () => void
+}) {
+  const {
+    core,
+    sidebarToggle,
+    initialFocus,
+    workspaceName,
+    workspaceBookIds,
+    onOpenNote,
+    onClose,
+  } = props
+  const canvasHandle = useRef<GraphCanvasHandle>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const paletteRef = useRef<HTMLDivElement>(null)
+  const generationRef = useRef(0)
+
+  const [settings, setSettings] = useState<GlobalGraphSettings>(() => loadGlobalGraphSettings())
+  const [queryDraft, setQueryDraft] = useState('')
+  const [query, setQuery] = useState('')
+  const [focusState, setFocusState] = useState<{
+    base: string | undefined
+    id: string | undefined
+  }>({ base: initialFocus, id: initialFocus })
+  const focusId = focusState.base === initialFocus ? focusState.id : initialFocus
+  const setFocusId = useCallback(
+    (next: string | undefined | ((cur: string | undefined) => string | undefined)) => {
+      setFocusState((prev) => {
+        const current = prev.base === initialFocus ? prev.id : initialFocus
+        const resolved = typeof next === 'function' ? next(current) : next
+        return { base: initialFocus, id: resolved }
+      })
+    },
+    [initialFocus],
+  )
+  const [zoomPct, setZoomPct] = useState(100)
+  const [semanticAvailable, setSemanticAvailable] = useState(true)
+  const [load, setLoad] = useState<LoadState>({ kind: 'loading', generation: 0 })
+
+  const locale = currentLocale()
+  useSegmentSlide(paletteRef, COLOR_MODES.indexOf(settings.colorMode))
+
+  useEffect(() => {
+    saveGlobalGraphSettings(settings)
+  }, [settings])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setQuery(queryDraft), 120)
+    return () => window.clearTimeout(timer)
+  }, [queryDraft])
+
+  useEffect(() => {
+    if (!core) return
+    let active = true
+    void core
+      .semanticStatus()
+      .then((st) => {
+        if (!active) return
+        setSemanticAvailable(st.state === 'ready' || st.state === 'indexing')
+      })
+      .catch(() => {
+        if (active) setSemanticAvailable(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [core])
+
+  // Keyboard shortcuts scoped to Graph View: `/` focuses filter, Escape clears filter or closes controls.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target
+      const inField = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
+      if (event.key === '/' && !inField && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault()
+        searchRef.current?.focus()
+        searchRef.current?.select()
+        return
+      }
+      if (event.key === 'Escape') {
+        if (queryDraft) {
+          event.preventDefault()
+          setQueryDraft('')
+          setQuery('')
+          return
+        }
+        if (focusId) {
+          event.preventDefault()
+          setFocusId(undefined)
+          return
+        }
+        if (settings.controlsOpen) {
+          event.preventDefault()
+          setSettings((s) => ({ ...s, controlsOpen: false }))
+        }
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [queryDraft, focusId, setFocusId, settings.controlsOpen])
+
+  const activeWorkspaceIds =
+    workspaceBookIds && workspaceBookIds.length > 0 && settings.workspaceOnly
+      ? workspaceBookIds
+      : undefined
+
+  useEffect(() => {
+    if (!core) return
+    const loadGraph = () => {
+      const generation = ++generationRef.current
+      void core
+        .linkGraph({
+          ...(activeWorkspaceIds ? { workspaceBookIds: activeWorkspaceIds } : {}),
+          ...(query.trim() ? { query } : {}),
+          showOrphans: settings.showOrphans,
+          showTags: settings.showTags,
+          showUnresolved: settings.showUnresolved,
+          showSemantic: settings.showSemantic && semanticAvailable,
+          colorMode: settings.colorMode,
+          forces: settings.forces,
+        })
+        .then(
+          (view) => {
+            if (generationRef.current === generation) {
+              setLoad({ kind: 'ready', generation, view })
+            }
+          },
+          (e: unknown) => {
+            console.warn('W_GRAPH_FAILED', errorCode(e))
+            if (generationRef.current === generation) {
+              setLoad({ kind: 'failed', generation })
+            }
+          },
+        )
+    }
+    loadGraph()
+    window.addEventListener(DB_CHANGED, loadGraph)
+    return () => {
+      generationRef.current += 1
+      window.removeEventListener(DB_CHANGED, loadGraph)
+    }
+  }, [
+    core,
+    activeWorkspaceIds,
+    query,
+    settings.showOrphans,
+    settings.showTags,
+    settings.showUnresolved,
+    settings.showSemantic,
+    settings.colorMode,
+    settings.forces,
+    semanticAvailable,
+  ])
+
+  const view = load.kind === 'ready' ? load.view : undefined
+
+  const fitInsets: FitInsets = useMemo(
+    () => ({
+      top: 64,
+      right: settings.controlsOpen ? 260 : 32,
+      bottom: 56,
+      left: 32,
+    }),
+    [settings.controlsOpen],
+  )
+
+  const handleOpenNode = useCallback(
+    (id: string, options?: { newWindow?: boolean; focusOnly?: boolean }) => {
+      if (options?.focusOnly) {
+        setFocusId((cur) => (cur === id ? undefined : id))
+        return
+      }
+      if (!options?.newWindow) onClose()
+      onOpenNote(id, options)
+    },
+    [onOpenNote, onClose, setFocusId],
+  )
+
+  const handleSelectTag = useCallback((tagTitle: string) => {
+    setQueryDraft(tagTitle)
+    setQuery(tagTitle)
+  }, [])
+
+  const update = <K extends keyof GlobalGraphSettings>(key: K, value: GlobalGraphSettings[K]) =>
+    setSettings((prev) => ({ ...prev, [key]: value }))
+
+  const updateForce = (key: keyof GlobalGraphSettings['forces'], value: number) =>
+    setSettings((prev) => ({ ...prev, forces: { ...prev.forces, [key]: value } }))
+
+  const noteCount = view ? view.notes.filter((n) => n.kind === 'note').length : 0
+  const notesText = view ? countOf(noteCount, locale, 'graph.notesOne', 'graph.notesOther') : ''
+  const linksText = view
+    ? countOf(view.linkCount, locale, 'graph.linksOne', 'graph.linksOther')
+    : ''
+  const semanticText =
+    view && view.semanticCount > 0
+      ? countOf(view.semanticCount, locale, 'graph.semanticOne', 'graph.semanticOther')
+      : ''
+  const empty = view !== undefined && noteCount === 0
+
+  return (
+    <section className="graph-view" aria-label={t('graph.title')} data-devot-part="graph-view">
+      <div className="graph-view-stage" data-loading={load.kind === 'loading' || undefined}>
+        <GraphCanvas
+          ref={canvasHandle}
+          view={view}
+          focus={focusId}
+          showArrows={settings.showArrows}
+          forces={settings.forces}
+          fitInsets={fitInsets}
+          ariaLabel={
+            view
+              ? format(t('graph.label'), { notes: notesText, links: linksText })
+              : t('graph.title')
+          }
+          onOpenNote={handleOpenNode}
+          onSelectTag={handleSelectTag}
+          onZoomChange={(z) => setZoomPct(Math.round(z * 100))}
+        />
+
+        {load.kind === 'failed' ? (
+          <p role="alert" className="graph-empty">
+            {t('graph.failed')}
+          </p>
+        ) : empty ? (
+          <p className="graph-empty">{t('graph.empty')}</p>
+        ) : null}
+
+        {/* Floating Liquid Glass Topbar */}
+        <div className="graph-topbar" data-tauri-drag-region>
+          <div className="graph-topbar-left">
+            {sidebarToggle}
+            <div className="graph-search-capsule">
+              <Icon name="search" size="xs" />
+              <input
+                ref={searchRef}
+                type="text"
+                className="graph-search-input"
+                value={queryDraft}
+                aria-label={t('graph.filterLabel')}
+                placeholder={t('graph.filterPlaceholder')}
+                onChange={(e) => setQueryDraft(e.target.value)}
+              />
+              {queryDraft ? (
+                <button
+                  type="button"
+                  className="graph-search-clear"
+                  aria-label={t('graph.clearFilter')}
+                  onClick={() => {
+                    setQueryDraft('')
+                    setQuery('')
+                  }}
+                >
+                  <Icon name="tag.remove" size="xs" />
+                </button>
+              ) : null}
+            </div>
+            {workspaceName ? (
+              <button
+                type="button"
+                className="graph-pill-btn"
+                aria-pressed={settings.workspaceOnly}
+                onClick={() => update('workspaceOnly', !settings.workspaceOnly)}
+              >
+                {settings.workspaceOnly ? workspaceName : t('graph.allNotes')}
+              </button>
+            ) : null}
+          </div>
+
+          <div className="graph-topbar-right">
+            <button
+              type="button"
+              className="graph-pill-btn"
+              onClick={() => canvasHandle.current?.fit()}
+            >
+              {t('graph.fit')}
+            </button>
+            <button
+              type="button"
+              className="graph-pill-btn"
+              aria-expanded={settings.controlsOpen}
+              aria-pressed={settings.controlsOpen}
+              onClick={() => update('controlsOpen', !settings.controlsOpen)}
+            >
+              {t('graph.controls')}
+            </button>
+          </div>
+        </div>
+
+        {/* Floating Liquid Glass Controls Drawer */}
+        {settings.controlsOpen ? (
+          <aside className="graph-drawer" aria-label={t('graph.controls')}>
+            <div className="graph-drawer-section">
+              <div className="graph-drawer-heading">{t('graph.sectionPalette')}</div>
+              <div ref={paletteRef} className="segmented graph-palette-seg" role="group">
+                {COLOR_MODES.map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    className="segment"
+                    aria-pressed={settings.colorMode === mode}
+                    onClick={() => update('colorMode', mode)}
+                  >
+                    {t(
+                      mode === 'quiet'
+                        ? 'graph.paletteQuiet'
+                        : mode === 'book'
+                          ? 'graph.paletteBook'
+                          : mode === 'status'
+                            ? 'graph.paletteStatus'
+                            : 'graph.paletteTag',
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="graph-drawer-section">
+              <div className="graph-drawer-heading">{t('graph.sectionLayers')}</div>
+              <label
+                className="graph-toggle-row"
+                data-disabled={!semanticAvailable || undefined}
+                title={semanticAvailable ? undefined : t('graph.semanticUnavailable')}
+              >
+                <span>{t('graph.layerSemantic')}</span>
+                <input
+                  type="checkbox"
+                  className="graph-switch-input"
+                  checked={settings.showSemantic && semanticAvailable}
+                  disabled={!semanticAvailable}
+                  onChange={(e) => update('showSemantic', e.target.checked)}
+                />
+                <span className="graph-switch" aria-hidden />
+              </label>
+              <label className="graph-toggle-row">
+                <span>{t('graph.layerOrphans')}</span>
+                <input
+                  type="checkbox"
+                  className="graph-switch-input"
+                  checked={settings.showOrphans}
+                  onChange={(e) => update('showOrphans', e.target.checked)}
+                />
+                <span className="graph-switch" aria-hidden />
+              </label>
+              <label className="graph-toggle-row">
+                <span>{t('graph.layerTags')}</span>
+                <input
+                  type="checkbox"
+                  className="graph-switch-input"
+                  checked={settings.showTags}
+                  onChange={(e) => update('showTags', e.target.checked)}
+                />
+                <span className="graph-switch" aria-hidden />
+              </label>
+              <label className="graph-toggle-row">
+                <span>{t('graph.layerUnresolved')}</span>
+                <input
+                  type="checkbox"
+                  className="graph-switch-input"
+                  checked={settings.showUnresolved}
+                  onChange={(e) => update('showUnresolved', e.target.checked)}
+                />
+                <span className="graph-switch" aria-hidden />
+              </label>
+              <label className="graph-toggle-row">
+                <span>{t('graph.layerArrows')}</span>
+                <input
+                  type="checkbox"
+                  className="graph-switch-input"
+                  checked={settings.showArrows}
+                  onChange={(e) => update('showArrows', e.target.checked)}
+                />
+                <span className="graph-switch" aria-hidden />
+              </label>
+            </div>
+
+            <div className="graph-drawer-section">
+              <div className="graph-drawer-heading">{t('graph.sectionForces')}</div>
+              <label className="graph-slider-row">
+                <span className="graph-slider-label">
+                  <span>{t('graph.forceCenter')}</span>
+                  <span>{settings.forces.center.toFixed(1)}×</span>
+                </span>
+                <input
+                  type="range"
+                  className="graph-slider"
+                  min={0.2}
+                  max={2.5}
+                  step={0.1}
+                  value={settings.forces.center}
+                  onChange={(e) => updateForce('center', Number(e.target.value))}
+                />
+              </label>
+              <label className="graph-slider-row">
+                <span className="graph-slider-label">
+                  <span>{t('graph.forceRepel')}</span>
+                  <span>{settings.forces.repel.toFixed(1)}×</span>
+                </span>
+                <input
+                  type="range"
+                  className="graph-slider"
+                  min={0.4}
+                  max={2.5}
+                  step={0.1}
+                  value={settings.forces.repel}
+                  onChange={(e) => updateForce('repel', Number(e.target.value))}
+                />
+              </label>
+              <label className="graph-slider-row">
+                <span className="graph-slider-label">
+                  <span>{t('graph.forceLink')}</span>
+                  <span>{settings.forces.link.toFixed(1)}×</span>
+                </span>
+                <input
+                  type="range"
+                  className="graph-slider"
+                  min={0.4}
+                  max={2.5}
+                  step={0.1}
+                  value={settings.forces.link}
+                  onChange={(e) => updateForce('link', Number(e.target.value))}
+                />
+              </label>
+              <label className="graph-slider-row">
+                <span className="graph-slider-label">
+                  <span>{t('graph.forceDistance')}</span>
+                  <span>{settings.forces.distance}</span>
+                </span>
+                <input
+                  type="range"
+                  className="graph-slider"
+                  min={32}
+                  max={140}
+                  step={4}
+                  value={settings.forces.distance}
+                  onChange={(e) => updateForce('distance', Number(e.target.value))}
+                />
+              </label>
+              <button
+                type="button"
+                className="graph-reset-btn"
+                onClick={() =>
+                  setSettings({
+                    ...DEFAULT_GLOBAL_SETTINGS,
+                    forces: { ...DEFAULT_GLOBAL_SETTINGS.forces },
+                  })
+                }
+              >
+                {t('graph.resetDefaults')}
+              </button>
+            </div>
+          </aside>
+        ) : null}
+
+        {/* Bottom HUD */}
+        <div className="graph-hud">
+          <div className="graph-hud-stats">
+            {view
+              ? [notesText, linksText, ...(semanticText ? [semanticText] : [])].join(
+                  t('noteInfo.summarySeparator'),
+                )
+              : null}
+            {view?.capped ? (
+              <span className="graph-capped">
+                {format(t('graph.capped'), { count: formatNumber(view.notes.length, locale) })}
+              </span>
+            ) : null}
+          </div>
+          <div className="graph-hud-zoom">
+            <button
+              type="button"
+              className="graph-zoom-btn"
+              aria-label={t('graph.zoomOut')}
+              onClick={() => canvasHandle.current?.zoomBy(1 / ZOOM_STEP)}
+            >
+              −
+            </button>
+            <button
+              type="button"
+              className="graph-zoom-pct"
+              aria-label={t('graph.zoomReset')}
+              onClick={() => canvasHandle.current?.fit()}
+            >
+              {zoomPct}%
+            </button>
+            <button
+              type="button"
+              className="graph-zoom-btn"
+              aria-label={t('graph.zoomIn')}
+              onClick={() => canvasHandle.current?.zoomBy(ZOOM_STEP)}
+            >
+              +
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}

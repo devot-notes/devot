@@ -22,6 +22,8 @@ describe('the inspector tab', () => {
   it('ignores an unknown saved tab and storage that refuses', () => {
     const storage = memory()
     storage.items.set('devot.inspector.tab.main', 'graph')
+    expect(inspectorTabStore(storage, 'main').load()).toBe('graph')
+    storage.items.set('devot.inspector.tab.main', 'unknown')
     expect(inspectorTabStore(storage, 'main').load()).toBe('outline')
     const refusing = {
       getItem: () => {

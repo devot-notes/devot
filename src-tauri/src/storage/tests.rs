@@ -2808,6 +2808,7 @@ fn gives_the_links_between_live_notes_outside_a_notebook_with_their_titles() {
     store
         .put_note(&note("c", "C", 3), &to(&["template"]))
         .unwrap();
+    store.put_note(&note("orphan", "Orphan", 4), &[]).unwrap();
     let mut template = note("template", "Template", 4);
     template.book_id = Some(templates.into());
     store.put_note(&template, &to(&["a"])).unwrap();
@@ -2822,12 +2823,16 @@ fn gives_the_links_between_live_notes_outside_a_notebook_with_their_titles() {
         graph.links,
         [pair("a", "b"), pair("a", "c"), pair("b", "a")]
     );
+    assert_eq!(graph.unresolved, [pair("a", "gone"), pair("c", "template")]);
     let titles: Vec<_> = graph
         .notes
         .iter()
         .map(|n| (n.id.as_str(), n.title.as_str()))
         .collect();
-    assert_eq!(titles, [("a", "A"), ("b", "B"), ("c", "C")]);
+    assert_eq!(
+        titles,
+        [("a", "A"), ("b", "B"), ("c", "C"), ("orphan", "Orphan")]
+    );
     assert_eq!(
         store.link_graph(templates, 1).unwrap().links,
         [pair("a", "b")]

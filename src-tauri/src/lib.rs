@@ -244,6 +244,7 @@ pub fn run() {
             commands::search_index::search_index_rebuild,
             semantic::commands::semantic_search,
             semantic::commands::semantic_status,
+            semantic::commands::semantic_graph_edges,
             backups::backups_list,
             backups::backup_now,
             backups::backup_restore,

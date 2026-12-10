@@ -586,3 +586,36 @@ describe('the system accent', () => {
     expect(Math.abs(r / g - 255 / 198)).toBeLessThan(0.05)
   })
 })
+
+describe.each(Object.entries(themes))('graph tokens on %s', (_name, theme) => {
+  const editor = [solid(theme, 'surface.editor')]
+
+  it('keeps graph nodes, active edges and palette groups at 3:1 on the editor surface', () => {
+    const keys = [
+      'graph.edge-active',
+      'graph.edge-semantic-active',
+      'graph.node',
+      'graph.node-hub',
+      'graph.node-orphan',
+      'graph.node-tag',
+      'graph.node-unresolved',
+      'graph.palette-blue',
+      'graph.palette-purple',
+      'graph.palette-green',
+      'graph.palette-orange',
+      'graph.palette-yellow',
+      'graph.palette-pink',
+      'graph.palette-red',
+      'graph.palette-gray',
+    ]
+    const checks = Object.fromEntries(
+      keys.map((key) => [key, [solid(theme, key), editor]]),
+    ) as Record<string, [Rgb, Rgb[]]>
+    expect(under(3, checks)).toEqual([])
+  })
+
+  it('keeps hovered node pill labels at 4.5:1', () => {
+    const pill = over(theme, 'graph.pill-bg', solid(theme, 'surface.editor'))
+    expect(contrastRatio(solid(theme, 'text.primary'), pill)).toBeGreaterThanOrEqual(4.5)
+  })
+})

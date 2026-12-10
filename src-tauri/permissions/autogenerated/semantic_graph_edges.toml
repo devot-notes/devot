@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-semantic-graph-edges"
+description = "Enables the semantic_graph_edges command without any pre-configured scope."
+commands.allow = ["semantic_graph_edges"]
+
+[[permission]]
+identifier = "deny-semantic-graph-edges"
+description = "Denies the semantic_graph_edges command without any pre-configured scope."
+commands.deny = ["semantic_graph_edges"]

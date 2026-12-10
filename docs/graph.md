@@ -1,6 +1,6 @@
 # Knowledge Graph Design
 
-Design and architecture specification for Devot's Knowledge Graph, replacing the modal sheet (`src/renderer/src/graph/GraphSheet.tsx`) with a first-class workspace graph view and a live local graph inside the trailing Inspector.
+Design and architecture specification for Devot's Knowledge Graph, replacing the legacy modal sheet with a first-class workspace graph view (`src/renderer/src/graph/GraphView.tsx`) and a live local graph (`src/renderer/src/graph/LocalGraphPanel.tsx`) inside the trailing Inspector.
 
 ## Goals
 
@@ -23,7 +23,7 @@ Design and architecture specification for Devot's Knowledge Graph, replacing the
   - Right drawer: collapsible glass popover (`radius.glass-popover`, 220–240 px wide) housing Palette, Layers/Filters, Display, and Forces; `fitCamera` centers the graph inside the unobstructed canvas region when the drawer is open.
   - Bottom-left: quiet stats capsule (notes, explicit links, semantic edges, and cap notice when truncated).
   - Bottom-right: zoom capsule (`-`, percentage reset, `+`).
-- **Replacing the modal sheet:** delete `src/renderer/src/graph/GraphSheet.tsx` in the same implementation change once Global Graph View and Inspector Local Graph land.
+- **Replacing the modal sheet:** the legacy modal graph dialog is deleted once Global Graph View and Inspector Local Graph land.
 
 ### Inspector Local Graph
 
@@ -154,7 +154,7 @@ Renderer state in `src/renderer/src/graph/` uses explicit tagged unions rather t
 1. **Design tokens and contrast:** add `color.graph.*` tokens across all built-in light and dark themes (`design/tokens/themes/`), run `pnpm tokens`, and extend `src/renderer/src/theme/contrast.test.ts`.
 2. **Rust storage and semantic edges:** upgrade `note_link_graph` to return live note metadata (with orphans) and directed edges, add `semantic_graph_edges` in `src-tauri/src/semantic/`, register commands and capabilities, and add real-SQLite Rust and TS adapter tests.
 3. **Core graph engine:** extend `src/core/graph.ts` with search filtering, local depth/direction BFS, semantic edge merging, colour resolution, tag/unresolved nodes, and configurable Barnes-Hut layout, backed by unit and property tests.
-4. **Global Graph View and Inspector Local Graph:** add the permanent `Graph View` sidebar entry and `Cmd+Shift+G`, build the shared Canvas 2D renderer (curved links, knock-out halos, hub rings, hollow orphans, semantic dotted arcs, haloed labels with AABB avoidance, floating Liquid Glass controls), add the fourth `Graph` tab to `src/renderer/src/outline/Inspector.tsx`, add `en` + `zh-Hans` strings, and remove `src/renderer/src/graph/GraphSheet.tsx`.
+4. **Global Graph View and Inspector Local Graph:** add the permanent `Graph View` sidebar entry, build the shared Canvas 2D renderer (`src/renderer/src/graph/GraphCanvas.tsx`: curved links, knock-out halos, hub rings, hollow orphans, semantic dotted arcs, haloed labels with AABB avoidance, floating Liquid Glass controls), add the fourth `Graph` tab to `src/renderer/src/outline/Inspector.tsx`, add `en` + `zh-Hans` strings, and remove the legacy modal graph sheet.
 5. **UI verification:** add Vitest component tests and Playwright WebKit UI tests covering Global Graph, Inspector Local Graph, filtering, semantic edge toggle/gating, colour modes, keyboard navigation, and Reduce Motion.
 
 ### Phase 2: Interaction Polish and Performance Optimization

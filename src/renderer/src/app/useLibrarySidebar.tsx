@@ -39,6 +39,9 @@ export function useLibrarySidebar({
   askEmptyTrash,
   menus,
   headerAction,
+  graphOpen,
+  onOpenGraph,
+  onCloseGraph,
 }: {
   core: Core | undefined
   editing: boolean
@@ -57,6 +60,9 @@ export function useLibrarySidebar({
   askEmptyTrash: () => void
   menus: RefObject<SidebarMenus | null>
   headerAction: ReactNode
+  graphOpen?: boolean | undefined
+  onOpenGraph?: (() => void) | undefined
+  onCloseGraph?: (() => void) | undefined
 }) {
   const { notes, books, tags, templates, trash } = lists
   const { counts, workspaceNode, sidebarTree, searchingAll, libraryBook, inTrash, inTemplates } =
@@ -75,9 +81,10 @@ export function useLibrarySidebar({
   const sidebarCopyFailed = useStable((failure: ExportFailure, code: string) =>
     setExportNotice({ failure, code }),
   )
-  const sidebarSelect = useStable((next: Selection, options?: { clearFilter?: boolean }) =>
-    showLibrary(next, options),
-  )
+  const sidebarSelect = useStable((next: Selection, options?: { clearFilter?: boolean }) => {
+    onCloseGraph?.()
+    showLibrary(next, options)
+  })
   const sidebarCreateBook = useStable((parentId: string | null) => void createBook(parentId))
   const sidebarRenameBook = useStable(
     (id: string, name: string) => void changeBooks((c) => c.renameBook(id, name)),
@@ -142,7 +149,19 @@ export function useLibrarySidebar({
     if (inTrash) showLibrary({ kind: 'all' })
     void create()
   })
-  const sidebarOpenToday = useStable(() => void openToday())
+  const sidebarOpenToday = useStable(() => {
+    onCloseGraph?.()
+    void openToday()
+  })
+  const sidebarOpenGraph = useStable(() => onOpenGraph?.())
+  const sidebarFilterWithClose = useStable((next: NoteFilter | null) => {
+    onCloseGraph?.()
+    sidebarFilter(next)
+  })
+  const sidebarRunSavedSearch = useStable((id: string) => {
+    onCloseGraph?.()
+    runSavedSearch(id)
+  })
   const sidebarWorkspaceUp = useStable(() => workspaceUp())
   const sidebarMarkAllAgentWritesSeen = useStable(() => {
     if (!core || unseenWritesByNote.size === 0) return
@@ -183,8 +202,8 @@ export function useLibrarySidebar({
       onTagNotes={sidebarTagNotes}
       onSetNotesStatus={sidebarSetNotesStatus}
       onTrashNotes={sidebarTrashNotes}
-      filter={inTrash || inTemplates || searchingAll ? null : activeFilter}
-      onFilter={sidebarFilter}
+      filter={inTrash || inTemplates || searchingAll || graphOpen ? null : activeFilter}
+      onFilter={sidebarFilterWithClose}
       pinnedCount={pinnedCount}
       statusCounts={statuses}
       agents={agents}
@@ -203,14 +222,16 @@ export function useLibrarySidebar({
       onCopyFailed={sidebarCopyFailed}
       onNewNote={core && editing ? sidebarNewNote : undefined}
       onOpenToday={core ? sidebarOpenToday : undefined}
+      graphOpen={graphOpen}
+      onOpenGraph={core && onOpenGraph ? sidebarOpenGraph : undefined}
       readOnly={!editing}
       workspace={sidebarWorkspace}
       onOpenWorkspace={stableOpenWorkspace}
       onWorkspaceUp={sidebarWorkspaceUp}
       menus={menus}
       savedSearches={savedSearchRows}
-      activeSearch={activeSearch}
-      onRunSavedSearch={runSavedSearch}
+      activeSearch={graphOpen ? undefined : activeSearch}
+      onRunSavedSearch={sidebarRunSavedSearch}
       onRenameSavedSearch={sidebarRenameSavedSearch}
       onEditSavedSearch={sidebarEditSavedSearch}
       onDeleteSavedSearch={sidebarDeleteSavedSearch}

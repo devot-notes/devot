@@ -91,7 +91,9 @@ function cleanName(name: string): string {
 }
 
 /** A missing parent (deleted, or not synced yet) makes a notebook top level; a parent cycle (after concurrent moves) is broken at its smallest ID, the same on every device. */
-function effectiveParents(books: readonly BookRecord[]): Map<string, string | null> {
+function effectiveParents(
+  books: readonly Pick<BookRecord, 'id' | 'parentId'>[],
+): Map<string, string | null> {
   const byId = new Map(books.map((b) => [b.id, b]))
   const parents = new Map<string, string | null>()
   for (const book of books) {
@@ -220,7 +222,10 @@ export function slotKeys(
   return { key: keys[index]!, others }
 }
 
-export function bookWithDescendants(books: readonly BookRecord[], id: string): Set<string> {
+export function bookWithDescendants(
+  books: readonly Pick<BookRecord, 'id' | 'parentId'>[],
+  id: string,
+): Set<string> {
   const parents = effectiveParents(books)
   const ids = new Set([id])
   let grew = true

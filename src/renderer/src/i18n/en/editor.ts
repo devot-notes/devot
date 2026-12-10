@@ -159,6 +159,7 @@ export const messages = {
   'outline.tabs': 'Inspector Tabs',
   'outline.inspector': 'Inspector',
   'outline.info': 'Info',
+  'outline.graph': 'Graph',
   'outline.history': 'History',
   'outline.label': 'Outline',
   'outline.empty': 'No headings',

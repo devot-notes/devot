@@ -2,6 +2,7 @@
 //! whenever it is missing, damaged or of another version, and never synced or backed up.
 
 use rusqlite::{Connection, OptionalExtension, params};
+use serde::Serialize;
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -43,6 +44,32 @@ pub(crate) struct Nearest {
     pub seq: usize,
     pub score: f32,
     pub excerpt: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SemanticEdge {
+    pub source: String,
+    pub target: String,
+    pub score: f32,
+}
+
+/// Notes compared pairwise for global semantic edges before capping to top pairs.
+const MAX_SEMANTIC_GRAPH_NOTES: usize = 2_000;
+
+fn cosine(a: &[f32], b: &[f32]) -> Option<f32> {
+    (a.len() == b.len()).then(|| a.iter().zip(b).map(|(x, y)| x * y).sum())
+}
+
+fn normalize(v: &mut [f32]) -> bool {
+    let norm = v.iter().map(|x| x * x).sum::<f32>().sqrt();
+    if !norm.is_finite() || norm <= 0.0 {
+        return false;
+    }
+    for x in v.iter_mut() {
+        *x /= norm;
+    }
+    true
 }
 
 /// Unit length, then each component in 1/127ths: a quarter of the size, and the order of scores
@@ -251,6 +278,142 @@ impl Index {
             })
             .collect()
     }
+
+    /// Top semantic pairs across indexed notes (grouped by model `tag`), using normalized passage
+    /// centroids. With `focus`, returns only the top neighbors of that note.
+    pub(crate) fn graph_edges(
+        &self,
+        focus: Option<&str>,
+        min_score: f32,
+        top_k: usize,
+        limit: usize,
+    ) -> rusqlite::Result<Vec<SemanticEdge>> {
+        let mut by_tag: HashMap<String, HashMap<String, Vec<f32>>> = HashMap::new();
+        let mut statement = self
+            .conn
+            .prepare_cached("SELECT note_id, tag, vector FROM passages")?;
+        let mut rows = statement.query([])?;
+        while let Some(row) = rows.next()? {
+            let note_id = row.get_ref(0)?.as_str()?;
+            let tag = row.get_ref(1)?.as_str()?;
+            let bytes = row.get_ref(2)?.as_blob()?;
+            if bytes.is_empty() {
+                continue;
+            }
+            let entry = by_tag
+                .entry(tag.to_owned())
+                .or_default()
+                .entry(note_id.to_owned())
+                .or_insert_with(|| vec![0.0; bytes.len()]);
+            if entry.len() != bytes.len() {
+                continue;
+            }
+            for (acc, &raw) in entry.iter_mut().zip(bytes) {
+                *acc += f32::from(raw as i8);
+            }
+        }
+
+        let mut best_pairs: HashMap<(String, String), f32> = HashMap::new();
+        for (_tag, notes_map) in by_tag {
+            let mut centroids: Vec<(String, Vec<f32>)> = notes_map
+                .into_iter()
+                .filter_map(|(id, mut vec)| normalize(&mut vec).then_some((id, vec)))
+                .collect();
+            centroids.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+
+            if let Some(focus_id) = focus {
+                let Some((_, focus_vec)) = centroids.iter().find(|(id, _)| id == focus_id) else {
+                    continue;
+                };
+                let mut hits: Vec<(&str, f32)> = centroids
+                    .iter()
+                    .filter(|(id, _)| id != focus_id)
+                    .filter_map(|(id, vec)| {
+                        let score = cosine(focus_vec, vec)?;
+                        (score >= min_score).then_some((id.as_str(), score))
+                    })
+                    .collect();
+                hits.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+                for (other, score) in hits.into_iter().take(top_k) {
+                    let pair = if focus_id < other {
+                        (focus_id.to_owned(), other.to_owned())
+                    } else {
+                        (other.to_owned(), focus_id.to_owned())
+                    };
+                    best_pairs
+                        .entry(pair)
+                        .and_modify(|s| *s = s.max(score))
+                        .or_insert(score);
+                }
+            } else {
+                centroids.truncate(MAX_SEMANTIC_GRAPH_NOTES);
+                let count = centroids.len();
+                let mut top_per_note: Vec<Vec<(usize, f32)>> = vec![Vec::new(); count];
+                for i in 0..count {
+                    for j in (i + 1)..count {
+                        let Some(score) = cosine(&centroids[i].1, &centroids[j].1) else {
+                            continue;
+                        };
+                        if score < min_score {
+                            continue;
+                        }
+                        push_top_k(&mut top_per_note[i], j, score, top_k);
+                        push_top_k(&mut top_per_note[j], i, score, top_k);
+                    }
+                }
+                for (i, neighbors) in top_per_note.into_iter().enumerate() {
+                    let a = &centroids[i].0;
+                    for (j, score) in neighbors {
+                        let b = &centroids[j].0;
+                        let pair = if a < b {
+                            (a.clone(), b.clone())
+                        } else {
+                            (b.clone(), a.clone())
+                        };
+                        best_pairs
+                            .entry(pair)
+                            .and_modify(|s| *s = s.max(score))
+                            .or_insert(score);
+                    }
+                }
+            }
+        }
+
+        let mut edges: Vec<SemanticEdge> = best_pairs
+            .into_iter()
+            .map(|((source, target), score)| SemanticEdge {
+                source,
+                target,
+                score,
+            })
+            .collect();
+        edges.sort_by(|a, b| {
+            b.score
+                .total_cmp(&a.score)
+                .then_with(|| a.source.cmp(&b.source))
+                .then_with(|| a.target.cmp(&b.target))
+        });
+        edges.truncate(limit);
+        Ok(edges)
+    }
+}
+
+fn push_top_k(list: &mut Vec<(usize, f32)>, idx: usize, score: f32, k: usize) {
+    if k == 0 {
+        return;
+    }
+    if list.len() < k {
+        list.push((idx, score));
+        return;
+    }
+    if let Some((min_pos, &(_, min_score))) = list
+        .iter()
+        .enumerate()
+        .min_by(|a, b| a.1.1.total_cmp(&b.1.1))
+        && score > min_score
+    {
+        list[min_pos] = (idx, score);
+    }
 }
 
 #[cfg(test)]
@@ -367,5 +530,37 @@ mod tests {
         std::fs::write(&path, vec![7u8; 8192]).unwrap();
         let index = Index::open(&path).unwrap();
         assert!(index.known().unwrap().is_empty());
+    }
+
+    #[test]
+    fn graph_edges_ranks_similar_centroids_globally_and_for_a_focus_note() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut index = Index::open(&dir.path().join(FILE)).unwrap();
+        index
+            .put("a", &indexed(1), &[embedded("en@1", &[1.0, 0.0])])
+            .unwrap();
+        index
+            .put("b", &indexed(1), &[embedded("en@1", &[0.95, 0.31])])
+            .unwrap();
+        index
+            .put("c", &indexed(1), &[embedded("en@1", &[0.0, 1.0])])
+            .unwrap();
+        index
+            .put("d", &indexed(1), &[embedded("zh@1", &[1.0, 0.0])])
+            .unwrap();
+
+        let global = index.graph_edges(None, 0.8, 3, 10).unwrap();
+        assert_eq!(global.len(), 1);
+        assert_eq!(global[0].source, "a");
+        assert_eq!(global[0].target, "b");
+        assert!(global[0].score > 0.9);
+
+        let local = index.graph_edges(Some("a"), 0.8, 5, 10).unwrap();
+        assert_eq!(local.len(), 1);
+        assert_eq!(
+            (local[0].source.as_str(), local[0].target.as_str()),
+            ("a", "b")
+        );
+        assert!(index.graph_edges(Some("c"), 0.8, 5, 10).unwrap().is_empty());
     }
 }

@@ -30,17 +30,30 @@ pub(super) const BACKLINKS_SQL: &str = "SELECT id, title, created_at AS createdA
        AND (book_id IS NULL OR book_id <> @excludeBook)
        AND id IN (SELECT source_id FROM links WHERE target_id = @id)
      ORDER BY updated_at DESC, id DESC LIMIT @limit";
-/// The graph's links: the link index in its key's order, keeping links between two different live
-/// notes outside `@excludeBook`, each note found through its primary key.
-pub(super) const LINK_GRAPH_SQL: &str = "SELECT l.source_id, l.target_id FROM links l
+/// The graph's links: directed links from live notes outside `@excludeBook`, flagging whether the
+/// target is live outside `@excludeBook`.
+pub(super) const LINK_GRAPH_SQL: &str = "SELECT l.source_id, l.target_id,
+            CASE WHEN t.id IS NOT NULL AND t.deleted_at IS NULL AND t.purged_at IS NULL
+                      AND (t.book_id IS NULL OR t.book_id <> @excludeBook)
+                 THEN 1 ELSE 0 END AS targetLive
+     FROM links l
      JOIN notes s ON s.id = l.source_id
-     JOIN notes t ON t.id = l.target_id
+     LEFT JOIN notes t ON t.id = l.target_id
      WHERE l.source_id <> l.target_id
        AND s.deleted_at IS NULL AND s.purged_at IS NULL AND (s.book_id IS NULL OR s.book_id <> @excludeBook)
-       AND t.deleted_at IS NULL AND t.purged_at IS NULL AND (t.book_id IS NULL OR t.book_id <> @excludeBook)
      ORDER BY l.source_id, l.target_id LIMIT @limit";
+/// Live notes outside `@excludeBook` (including orphans), read from `notes_list` without touching
+/// body blobs.
 pub(super) const GRAPH_NOTES_SQL: &str =
-    "SELECT id, title FROM notes WHERE id IN (SELECT value FROM json_each(@ids))";
+    "SELECT id, title, book_id AS bookId, status, pinned, updated_at AS updatedAt,
+            (SELECT group_concat(nt.tag_id) FROM note_tags nt
+               JOIN tags t ON t.id = nt.tag_id AND t.deleted_at IS NULL
+              WHERE nt.note_id = notes.id AND nt.present = 1) AS tagIds
+     FROM notes INDEXED BY notes_list
+     WHERE deleted_at IS NULL AND (book_id IS NULL OR book_id <> @excludeBook)
+     ORDER BY updated_at DESC, id DESC LIMIT @noteLimit";
+/// Cap on raw live notes returned for graph filtering before layout capping.
+pub const MAX_GRAPH_NOTES_RAW: i64 = 10_000;
 pub(super) const TRASH_LIST_SQL: &str =
     "SELECT id, title, deleted_at AS deletedAt, book_id AS bookId FROM notes INDEXED BY notes_trash
      WHERE deleted_at IS NOT NULL AND purged_at IS NULL ORDER BY deleted_at DESC, id DESC";
@@ -411,34 +424,57 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Links between live notes outside `exclude_book`, at most `limit`, and the titles of the
-    /// notes they name.
+    /// Live notes (including orphans) and directed links outside `exclude_book`, at most `limit`
+    /// links and `MAX_GRAPH_NOTES_RAW` notes.
     pub fn link_graph(&self, exclude_book: &str, limit: u32) -> Result<LinkGraph> {
         let mut statement = self.conn.prepare_cached(LINK_GRAPH_SQL)?;
-        let links = statement
+        let rows = statement
             .query_map(
                 rusqlite::named_params! { "@excludeBook": exclude_book, "@limit": limit },
-                |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, i64>(2)? != 0,
+                    ))
+                },
             )?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        let mut ids: Vec<&str> = links
-            .iter()
-            .flat_map(|(source, target)| [source.as_str(), target.as_str()])
-            .collect();
-        ids.sort_unstable();
-        ids.dedup();
-        let ids = serde_json::to_string(&ids).unwrap_or_else(|_| "[]".into());
+        let mut links = Vec::with_capacity(rows.len());
+        let mut unresolved = Vec::new();
+        for (source, target, live) in rows {
+            if live {
+                links.push((source, target));
+            } else {
+                unresolved.push((source, target));
+            }
+        }
         let mut statement = self.conn.prepare_cached(GRAPH_NOTES_SQL)?;
         let mut notes = statement
-            .query_map(rusqlite::named_params! { "@ids": ids }, |row| {
-                Ok(GraphNote {
-                    id: row.get(0)?,
-                    title: row.get(1)?,
-                })
-            })?
+            .query_map(
+                rusqlite::named_params! { "@excludeBook": exclude_book, "@noteLimit": MAX_GRAPH_NOTES_RAW },
+                |row| {
+                    let tags: Option<String> = row.get(6)?;
+                    Ok(GraphNote {
+                        id: row.get(0)?,
+                        title: row.get(1)?,
+                        book_id: row.get(2)?,
+                        status: row.get(3)?,
+                        pinned: row.get(4)?,
+                        updated_at: row.get(5)?,
+                        tag_ids: tags
+                            .map(|t| t.split(',').map(String::from).collect())
+                            .unwrap_or_default(),
+                    })
+                },
+            )?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         notes.sort_unstable_by(|a, b| a.id.cmp(&b.id));
-        Ok(LinkGraph { notes, links })
+        Ok(LinkGraph {
+            notes,
+            links,
+            unresolved,
+        })
     }
 
     pub fn note_bodies(&self, ids: &[String]) -> Result<Vec<(String, String)>> {

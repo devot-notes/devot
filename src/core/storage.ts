@@ -89,10 +89,36 @@ export interface SetCondition {
   negate: boolean
 }
 
+export interface LinkGraphNote {
+  id: string
+  title: string
+  bookId?: string | null
+  status?: NoteStatus
+  pinned?: boolean
+  updatedAt?: number
+  tagIds?: string[]
+}
+
 export interface LinkGraph {
-  notes: { id: string; title: string }[]
-  /** `[source, target]`. */
+  notes: LinkGraphNote[]
+  /** Directed `[source, target]` links between live notes. */
   links: [string, string][]
+  /** Directed `[source, target]` links whose target is missing, trashed or in Templates. */
+  unresolved?: [string, string][]
+}
+
+export interface SemanticGraphQuery {
+  excludeBookId: string
+  focus?: string | undefined
+  minScore: number
+  topK: number
+  limit: number
+}
+
+export interface SemanticGraphEdge {
+  source: string
+  target: string
+  score: number
 }
 
 export interface NoteQuery {
@@ -276,6 +302,7 @@ export interface StorageAdapter {
    */
   semanticSearch?(query: SemanticQuery): Promise<SemanticHit[]>
   semanticStatus?(): Promise<SemanticStatus>
+  semanticGraphEdges?(query: SemanticGraphQuery): Promise<SemanticGraphEdge[]>
   /** Live notes outside `excludeBookId` whose body links to `id` (the link index), the note itself left out, most recently updated first (then by ID, descending); at most `limit` (MAX_BACKLINKS), without excerpts. */
   listBacklinks(id: string, excludeBookId: string, limit: number): Promise<NoteSummary[]>
   /** The link index between two different live notes outside `excludeBookId`, at most `limit` links in index order, with the title of each note they name. */

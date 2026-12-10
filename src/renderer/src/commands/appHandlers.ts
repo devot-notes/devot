@@ -28,7 +28,7 @@ import {
   type NoteMenuAction,
   type TrashAction,
 } from '../noteMenu'
-import { requestGraph } from '../graph/GraphSheet'
+import { requestGraph } from '../graph/command'
 import { requestNoteInfo } from '../noteInfo/command'
 import type { PaletteSource } from '../palette/results'
 import { stepSidebarRow, type Selection } from '../Sidebar'

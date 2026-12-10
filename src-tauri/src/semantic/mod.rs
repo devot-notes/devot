@@ -24,7 +24,7 @@ use tokio::sync::oneshot;
 use crate::licence::Gate;
 use crate::storage::Db;
 use embedder::Embedder;
-use index::{Embedded, Index, Indexed, Nearest, quantize};
+use index::{Embedded, Index, Indexed, Nearest, SemanticEdge, quantize};
 
 pub(crate) const UNAVAILABLE: &str = "E_SEMANTIC_UNAVAILABLE";
 const GONE: &str = "E_SEMANTIC_THREAD_GONE";
@@ -76,16 +76,26 @@ impl Default for Pace {
 }
 
 type Answer = std::result::Result<Vec<Nearest>, &'static str>;
+type GraphAnswer = std::result::Result<Vec<SemanticEdge>, &'static str>;
 type Activity = Box<dyn Fn(&Db) -> (u64, Option<Duration>) + Send>;
 
-struct Search {
-    text: String,
-    limit: usize,
-    reply: oneshot::Sender<Answer>,
+enum Request {
+    Search {
+        text: String,
+        limit: usize,
+        reply: oneshot::Sender<Answer>,
+    },
+    GraphEdges {
+        focus: Option<String>,
+        min_score: f32,
+        top_k: usize,
+        limit: usize,
+        reply: oneshot::Sender<GraphAnswer>,
+    },
 }
 
 pub(crate) struct Semantic {
-    searches: mpsc::Sender<Search>,
+    requests: mpsc::Sender<Request>,
     status: Arc<Mutex<Status>>,
     licence: Gate,
 }
@@ -109,7 +119,7 @@ impl Semantic {
         pace: Pace,
         activity: Activity,
     ) -> Self {
-        let (searches, inbox) = mpsc::channel();
+        let (requests, inbox) = mpsc::channel();
         let status = Arc::new(Mutex::new(Status::Starting));
         let worker = Worker {
             db,
@@ -126,7 +136,7 @@ impl Semantic {
             *crate::locks::lock(&status) = Status::Unavailable;
         }
         Self {
-            searches,
+            requests,
             status,
             licence,
         }
@@ -143,8 +153,29 @@ impl Semantic {
     /// The notes whose passages read most like `text`, best first.
     pub(crate) async fn nearest(&self, text: String, limit: usize) -> Answer {
         let (reply, answer) = oneshot::channel();
-        self.searches
-            .send(Search { text, limit, reply })
+        self.requests
+            .send(Request::Search { text, limit, reply })
+            .map_err(|_| GONE)?;
+        answer.await.map_err(|_| GONE)?
+    }
+
+    /// Top semantically similar note pairs in the index, optionally scoped to one `focus` note.
+    pub(crate) async fn graph_edges(
+        &self,
+        focus: Option<String>,
+        min_score: f32,
+        top_k: usize,
+        limit: usize,
+    ) -> GraphAnswer {
+        let (reply, answer) = oneshot::channel();
+        self.requests
+            .send(Request::GraphEdges {
+                focus,
+                min_score,
+                top_k,
+                limit,
+                reply,
+            })
             .map_err(|_| GONE)?;
         answer.await.map_err(|_| GONE)?
     }
@@ -172,7 +203,7 @@ impl Worker {
         *crate::locks::lock(&self.status) = status;
     }
 
-    fn run(self, path: PathBuf, make: MakeEmbedder, inbox: &mpsc::Receiver<Search>) {
+    fn run(self, path: PathBuf, make: MakeEmbedder, inbox: &mpsc::Receiver<Request>) {
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         crate::native::ios::embedding::lower_thread_priority();
         let Some(mut embedder) = make() else {
@@ -199,10 +230,25 @@ impl Worker {
                 Duration::ZERO
             };
             match inbox.recv_timeout(wait) {
-                Ok(search) => {
-                    let answer = answer(embedder.as_mut(), &index, &search.text, search.limit);
-                    let _ = search.reply.send(answer);
+                Ok(Request::Search { text, limit, reply }) => {
+                    let answer = answer(embedder.as_mut(), &index, &text, limit);
+                    let _ = reply.send(answer);
                     // Searches one after another must not hold indexing off for good.
+                    if queue.stale.is_empty() && Instant::now() < next {
+                        continue;
+                    }
+                }
+                Ok(Request::GraphEdges {
+                    focus,
+                    min_score,
+                    top_k,
+                    limit,
+                    reply,
+                }) => {
+                    let answer = index
+                        .graph_edges(focus.as_deref(), min_score, top_k, limit)
+                        .map_err(|_| FAILED);
+                    let _ = reply.send(answer);
                     if queue.stale.is_empty() && Instant::now() < next {
                         continue;
                     }
@@ -244,10 +290,17 @@ impl Worker {
         }
     }
 
-    fn refuse_all(&self, inbox: &mpsc::Receiver<Search>) {
+    fn refuse_all(&self, inbox: &mpsc::Receiver<Request>) {
         self.set(Status::Unavailable);
-        for search in inbox {
-            let _ = search.reply.send(Err(UNAVAILABLE));
+        for req in inbox {
+            match req {
+                Request::Search { reply, .. } => {
+                    let _ = reply.send(Err(UNAVAILABLE));
+                }
+                Request::GraphEdges { reply, .. } => {
+                    let _ = reply.send(Err(UNAVAILABLE));
+                }
+            }
         }
     }
 

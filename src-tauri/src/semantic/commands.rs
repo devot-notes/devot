@@ -4,8 +4,9 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use super::chunks::passages;
+use super::index::SemanticEdge;
 use super::{Semantic, Status};
-use crate::storage::{Db, NoteQuery, NoteSummary, validate_query};
+use crate::storage::{Db, NoteQuery, NoteSummary, valid_note_id, validate_query};
 
 /// A query's text, as the search field holds it (src/core/semantic.ts, MAX_SEMANTIC_TEXT).
 const MAX_TEXT_CHARS: usize = 1_000;
@@ -117,4 +118,97 @@ pub async fn semantic_search(
 #[tauri::command]
 pub fn semantic_status(semantic: State<'_, Arc<Semantic>>) -> Status {
     semantic.status()
+}
+
+/// Matches MAX_SEMANTIC_GRAPH_EDGES in src/core/graph.ts.
+const MAX_GRAPH_EDGES: u32 = 1_500;
+const MAX_GRAPH_TOP_K: u32 = 10;
+const MIN_GRAPH_SCORE: f32 = 0.35;
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct SemanticGraphQuery {
+    pub exclude_book_id: String,
+    pub focus: Option<String>,
+    pub min_score: f32,
+    pub top_k: u32,
+    pub limit: u32,
+}
+
+pub(crate) fn validate_graph(query: &SemanticGraphQuery) -> Result<(), &'static str> {
+    if !valid_note_id(&query.exclude_book_id) {
+        return Err("E_BOOK_ID_INVALID");
+    }
+    if let Some(focus) = &query.focus
+        && !valid_note_id(focus)
+    {
+        return Err("E_NOTE_ID_INVALID");
+    }
+    if !query.min_score.is_finite() || !(MIN_GRAPH_SCORE..=1.0).contains(&query.min_score) {
+        return Err("E_SEMANTIC_SCORE_INVALID");
+    }
+    if !(1..=MAX_GRAPH_TOP_K).contains(&query.top_k) {
+        return Err("E_SEMANTIC_TOPK_INVALID");
+    }
+    if !(1..=MAX_GRAPH_EDGES).contains(&query.limit) {
+        return Err("E_GRAPH_LIMIT_INVALID");
+    }
+    Ok(())
+}
+
+pub(crate) async fn graph_edges(
+    semantic: &Semantic,
+    db: &Db,
+    query: SemanticGraphQuery,
+) -> Result<Vec<SemanticEdge>, &'static str> {
+    validate_graph(&query)?;
+    semantic.licence().require()?;
+    let raw = semantic
+        .graph_edges(
+            query.focus,
+            query.min_score,
+            query.top_k as usize,
+            query.limit as usize,
+        )
+        .await?;
+    if raw.is_empty() {
+        return Ok(Vec::new());
+    }
+    let exclude = query.exclude_book_id;
+    let graph = db
+        .call(move |store| store.link_graph(&exclude, 20_000))
+        .await
+        .map_err(|_| "E_SEMANTIC_FILTER_FAILED")?;
+    let live: std::collections::HashSet<&str> =
+        graph.notes.iter().map(|note| note.id.as_str()).collect();
+    let explicit: std::collections::HashSet<(&str, &str)> = graph
+        .links
+        .iter()
+        .map(|(a, b)| {
+            if a < b {
+                (a.as_str(), b.as_str())
+            } else {
+                (b.as_str(), a.as_str())
+            }
+        })
+        .collect();
+    Ok(raw
+        .into_iter()
+        .filter(|edge| {
+            live.contains(edge.source.as_str())
+                && live.contains(edge.target.as_str())
+                && !explicit.contains(&(edge.source.as_str(), edge.target.as_str()))
+        })
+        .collect())
+}
+
+#[tauri::command]
+pub async fn semantic_graph_edges(
+    semantic: State<'_, Arc<Semantic>>,
+    db: State<'_, Db>,
+    query: SemanticGraphQuery,
+) -> Result<Vec<SemanticEdge>, String> {
+    graph_edges(&semantic, &db, query)
+        .await
+        .map_err(String::from)
 }

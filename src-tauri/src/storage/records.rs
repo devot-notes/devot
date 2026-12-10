@@ -381,14 +381,16 @@ pub struct AgentWriteSummary {
     pub seen: bool,
 }
 
-/// What a list row reads from a note: its title and Markdown body, never its Yjs state.
-/// The link index between live notes, for the graph: each link as `[source, target]`, and the
-/// title of every note a link names.
+/// The link index and live notes outside Templates, for the graph view.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LinkGraph {
     pub notes: Vec<GraphNote>,
+    /// Directed `[source, target]` links between live notes.
     pub links: Vec<(String, String)>,
+    /// Directed `[source, target]` links whose target is missing, trashed or in Templates.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unresolved: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -396,6 +398,11 @@ pub struct LinkGraph {
 pub struct GraphNote {
     pub id: String,
     pub title: String,
+    pub book_id: Option<String>,
+    pub status: String,
+    pub pinned: bool,
+    pub updated_at: i64,
+    pub tag_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

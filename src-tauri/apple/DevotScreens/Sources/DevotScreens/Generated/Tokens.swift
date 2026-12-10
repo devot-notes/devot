@@ -307,6 +307,26 @@ public enum Tokens {
     case tagIconPink = "color.tag-icon.pink"
     case tagIconGray = "color.tag-icon.gray"
     case switchHandle = "color.switch.handle"
+    case graphCanvasGlow = "color.graph.canvas-glow"
+    case graphCanvasGrid = "color.graph.canvas-grid"
+    case graphEdge = "color.graph.edge"
+    case graphEdgeActive = "color.graph.edge-active"
+    case graphEdgeSemantic = "color.graph.edge-semantic"
+    case graphEdgeSemanticActive = "color.graph.edge-semantic-active"
+    case graphNode = "color.graph.node"
+    case graphNodeHub = "color.graph.node-hub"
+    case graphNodeOrphan = "color.graph.node-orphan"
+    case graphNodeTag = "color.graph.node-tag"
+    case graphNodeUnresolved = "color.graph.node-unresolved"
+    case graphPillBg = "color.graph.pill-bg"
+    case graphPaletteBlue = "color.graph.palette-blue"
+    case graphPalettePurple = "color.graph.palette-purple"
+    case graphPaletteGreen = "color.graph.palette-green"
+    case graphPaletteOrange = "color.graph.palette-orange"
+    case graphPaletteYellow = "color.graph.palette-yellow"
+    case graphPalettePink = "color.graph.palette-pink"
+    case graphPaletteRed = "color.graph.palette-red"
+    case graphPaletteGray = "color.graph.palette-gray"
   }
 
   public enum Palette: Sendable {
@@ -565,6 +585,26 @@ public enum Tokens {
       case .tagIconPink: return RGBA(0xff2d55, 1)
       case .tagIconGray: return RGBA(0x8d8d92, 1)
       case .switchHandle: return RGBA(0xffffff, 1)
+      case .graphCanvasGlow: return RGBA(0x1d857b, 0.045)
+      case .graphCanvasGrid: return RGBA(0x0f172a, 0.045)
+      case .graphEdge: return RGBA(0x1e293b, 0.14)
+      case .graphEdgeActive: return RGBA(0x3472d6, 1)
+      case .graphEdgeSemantic: return RGBA(0x7c5cd6, 0.4)
+      case .graphEdgeSemanticActive: return RGBA(0x6d4fc7, 1)
+      case .graphNode: return RGBA(0x5b6878, 1)
+      case .graphNodeHub: return RGBA(0x2f3c4e, 1)
+      case .graphNodeOrphan: return RGBA(0x647282, 1)
+      case .graphNodeTag: return RGBA(0x1d857b, 1)
+      case .graphNodeUnresolved: return RGBA(0x758291, 1)
+      case .graphPillBg: return RGBA(0xffffff, 0.9)
+      case .graphPaletteBlue: return RGBA(0x446fb2, 1)
+      case .graphPalettePurple: return RGBA(0x725cb3, 1)
+      case .graphPaletteGreen: return RGBA(0x2b8473, 1)
+      case .graphPaletteOrange: return RGBA(0xad6f32, 1)
+      case .graphPaletteYellow: return RGBA(0x9a7c26, 1)
+      case .graphPalettePink: return RGBA(0xad5470, 1)
+      case .graphPaletteRed: return RGBA(0xb84c52, 1)
+      case .graphPaletteGray: return RGBA(0x667382, 1)
       }
     }
 
@@ -802,6 +842,26 @@ public enum Tokens {
       case .tagIconPink: return RGBA(0xff375f, 1)
       case .tagIconGray: return RGBA(0x98989d, 1)
       case .switchHandle: return RGBA(0xf2f2f2, 1)
+      case .graphCanvasGlow: return RGBA(0x4fd1c5, 0.065)
+      case .graphCanvasGrid: return RGBA(0xffffff, 0.042)
+      case .graphEdge: return RGBA(0xe2e8f0, 0.14)
+      case .graphEdgeActive: return RGBA(0x6ea8fe, 1)
+      case .graphEdgeSemantic: return RGBA(0xa78bfa, 0.42)
+      case .graphEdgeSemanticActive: return RGBA(0xb59cfa, 1)
+      case .graphNode: return RGBA(0x8f9db0, 1)
+      case .graphNodeHub: return RGBA(0xd3dce8, 1)
+      case .graphNodeOrphan: return RGBA(0x8c98a8, 1)
+      case .graphNodeTag: return RGBA(0x4fd1c5, 1)
+      case .graphNodeUnresolved: return RGBA(0x8994a3, 1)
+      case .graphPillBg: return RGBA(0x1a1c22, 0.9)
+      case .graphPaletteBlue: return RGBA(0x74aaf5, 1)
+      case .graphPalettePurple: return RGBA(0xb199f7, 1)
+      case .graphPaletteGreen: return RGBA(0x52c9b2, 1)
+      case .graphPaletteOrange: return RGBA(0xe4aa64, 1)
+      case .graphPaletteYellow: return RGBA(0xdec566, 1)
+      case .graphPalettePink: return RGBA(0xe689a4, 1)
+      case .graphPaletteRed: return RGBA(0xeb8282, 1)
+      case .graphPaletteGray: return RGBA(0x93a1b2, 1)
       }
     }
 
@@ -1039,6 +1099,26 @@ public enum Tokens {
       case .tagIconPink: return RGBA(0xcc5a85, 1)
       case .tagIconGray: return RGBA(0x8a8982, 1)
       case .switchHandle: return RGBA(0xffffff, 1)
+      case .graphCanvasGlow: return RGBA(0x1d857b, 0.045)
+      case .graphCanvasGrid: return RGBA(0x0f172a, 0.045)
+      case .graphEdge: return RGBA(0x1e293b, 0.14)
+      case .graphEdgeActive: return RGBA(0x3472d6, 1)
+      case .graphEdgeSemantic: return RGBA(0x7c5cd6, 0.4)
+      case .graphEdgeSemanticActive: return RGBA(0x6d4fc7, 1)
+      case .graphNode: return RGBA(0x5b6878, 1)
+      case .graphNodeHub: return RGBA(0x2f3c4e, 1)
+      case .graphNodeOrphan: return RGBA(0x647282, 1)
+      case .graphNodeTag: return RGBA(0x1d857b, 1)
+      case .graphNodeUnresolved: return RGBA(0x758291, 1)
+      case .graphPillBg: return RGBA(0xfffefb, 0.92)
+      case .graphPaletteBlue: return RGBA(0x446fb2, 1)
+      case .graphPalettePurple: return RGBA(0x725cb3, 1)
+      case .graphPaletteGreen: return RGBA(0x2b8473, 1)
+      case .graphPaletteOrange: return RGBA(0xad6f32, 1)
+      case .graphPaletteYellow: return RGBA(0x9a7c26, 1)
+      case .graphPalettePink: return RGBA(0xad5470, 1)
+      case .graphPaletteRed: return RGBA(0xb84c52, 1)
+      case .graphPaletteGray: return RGBA(0x667382, 1)
       }
     }
 
@@ -1276,6 +1356,26 @@ public enum Tokens {
       case .tagIconPink: return RGBA(0xe48aab, 1)
       case .tagIconGray: return RGBA(0xa3a199, 1)
       case .switchHandle: return RGBA(0xf2efe8, 1)
+      case .graphCanvasGlow: return RGBA(0x4fd1c5, 0.065)
+      case .graphCanvasGrid: return RGBA(0xffffff, 0.042)
+      case .graphEdge: return RGBA(0xe2e8f0, 0.14)
+      case .graphEdgeActive: return RGBA(0x6ea8fe, 1)
+      case .graphEdgeSemantic: return RGBA(0xa78bfa, 0.42)
+      case .graphEdgeSemanticActive: return RGBA(0xb59cfa, 1)
+      case .graphNode: return RGBA(0x8f9db0, 1)
+      case .graphNodeHub: return RGBA(0xd3dce8, 1)
+      case .graphNodeOrphan: return RGBA(0x8c98a8, 1)
+      case .graphNodeTag: return RGBA(0x4fd1c5, 1)
+      case .graphNodeUnresolved: return RGBA(0x8994a3, 1)
+      case .graphPillBg: return RGBA(0x2a2a28, 0.92)
+      case .graphPaletteBlue: return RGBA(0x74aaf5, 1)
+      case .graphPalettePurple: return RGBA(0xb199f7, 1)
+      case .graphPaletteGreen: return RGBA(0x52c9b2, 1)
+      case .graphPaletteOrange: return RGBA(0xe4aa64, 1)
+      case .graphPaletteYellow: return RGBA(0xdec566, 1)
+      case .graphPalettePink: return RGBA(0xe689a4, 1)
+      case .graphPaletteRed: return RGBA(0xeb8282, 1)
+      case .graphPaletteGray: return RGBA(0x93a1b2, 1)
       }
     }
 
@@ -1513,6 +1613,26 @@ public enum Tokens {
       case .tagIconPink: return RGBA(0xff2d55, 1)
       case .tagIconGray: return RGBA(0x8d8d92, 1)
       case .switchHandle: return RGBA(0xffffff, 1)
+      case .graphCanvasGlow: return RGBA(0x1d857b, 0.045)
+      case .graphCanvasGrid: return RGBA(0x0f172a, 0.045)
+      case .graphEdge: return RGBA(0x1e293b, 0.14)
+      case .graphEdgeActive: return RGBA(0x3472d6, 1)
+      case .graphEdgeSemantic: return RGBA(0x7c5cd6, 0.4)
+      case .graphEdgeSemanticActive: return RGBA(0x6d4fc7, 1)
+      case .graphNode: return RGBA(0x5b6878, 1)
+      case .graphNodeHub: return RGBA(0x2f3c4e, 1)
+      case .graphNodeOrphan: return RGBA(0x647282, 1)
+      case .graphNodeTag: return RGBA(0x1d857b, 1)
+      case .graphNodeUnresolved: return RGBA(0x758291, 1)
+      case .graphPillBg: return RGBA(0xffffff, 0.9)
+      case .graphPaletteBlue: return RGBA(0x446fb2, 1)
+      case .graphPalettePurple: return RGBA(0x725cb3, 1)
+      case .graphPaletteGreen: return RGBA(0x2b8473, 1)
+      case .graphPaletteOrange: return RGBA(0xad6f32, 1)
+      case .graphPaletteYellow: return RGBA(0x9a7c26, 1)
+      case .graphPalettePink: return RGBA(0xad5470, 1)
+      case .graphPaletteRed: return RGBA(0xb84c52, 1)
+      case .graphPaletteGray: return RGBA(0x667382, 1)
       }
     }
 
@@ -1750,6 +1870,26 @@ public enum Tokens {
       case .tagIconPink: return RGBA(0xff375f, 1)
       case .tagIconGray: return RGBA(0x98989d, 1)
       case .switchHandle: return RGBA(0xf2f2f2, 1)
+      case .graphCanvasGlow: return RGBA(0x4fd1c5, 0.065)
+      case .graphCanvasGrid: return RGBA(0xffffff, 0.042)
+      case .graphEdge: return RGBA(0xe2e8f0, 0.14)
+      case .graphEdgeActive: return RGBA(0x6ea8fe, 1)
+      case .graphEdgeSemantic: return RGBA(0xa78bfa, 0.42)
+      case .graphEdgeSemanticActive: return RGBA(0xb59cfa, 1)
+      case .graphNode: return RGBA(0x8f9db0, 1)
+      case .graphNodeHub: return RGBA(0xd3dce8, 1)
+      case .graphNodeOrphan: return RGBA(0x8c98a8, 1)
+      case .graphNodeTag: return RGBA(0x4fd1c5, 1)
+      case .graphNodeUnresolved: return RGBA(0x8994a3, 1)
+      case .graphPillBg: return RGBA(0x1a1c22, 0.9)
+      case .graphPaletteBlue: return RGBA(0x74aaf5, 1)
+      case .graphPalettePurple: return RGBA(0xb199f7, 1)
+      case .graphPaletteGreen: return RGBA(0x52c9b2, 1)
+      case .graphPaletteOrange: return RGBA(0xe4aa64, 1)
+      case .graphPaletteYellow: return RGBA(0xdec566, 1)
+      case .graphPalettePink: return RGBA(0xe689a4, 1)
+      case .graphPaletteRed: return RGBA(0xeb8282, 1)
+      case .graphPaletteGray: return RGBA(0x93a1b2, 1)
       }
     }
 
@@ -1987,6 +2127,26 @@ public enum Tokens {
       case .tagIconPink: return RGBA(0xff2d55, 1)
       case .tagIconGray: return RGBA(0x8d8d92, 1)
       case .switchHandle: return RGBA(0xffffff, 1)
+      case .graphCanvasGlow: return RGBA(0x1d857b, 0.045)
+      case .graphCanvasGrid: return RGBA(0x0f172a, 0.045)
+      case .graphEdge: return RGBA(0x1e293b, 0.14)
+      case .graphEdgeActive: return RGBA(0x3472d6, 1)
+      case .graphEdgeSemantic: return RGBA(0x7c5cd6, 0.4)
+      case .graphEdgeSemanticActive: return RGBA(0x6d4fc7, 1)
+      case .graphNode: return RGBA(0x5b6878, 1)
+      case .graphNodeHub: return RGBA(0x2f3c4e, 1)
+      case .graphNodeOrphan: return RGBA(0x647282, 1)
+      case .graphNodeTag: return RGBA(0x1d857b, 1)
+      case .graphNodeUnresolved: return RGBA(0x758291, 1)
+      case .graphPillBg: return RGBA(0xffffff, 0.9)
+      case .graphPaletteBlue: return RGBA(0x446fb2, 1)
+      case .graphPalettePurple: return RGBA(0x725cb3, 1)
+      case .graphPaletteGreen: return RGBA(0x2b8473, 1)
+      case .graphPaletteOrange: return RGBA(0xad6f32, 1)
+      case .graphPaletteYellow: return RGBA(0x9a7c26, 1)
+      case .graphPalettePink: return RGBA(0xad5470, 1)
+      case .graphPaletteRed: return RGBA(0xb84c52, 1)
+      case .graphPaletteGray: return RGBA(0x667382, 1)
       }
     }
 
@@ -2224,6 +2384,26 @@ public enum Tokens {
       case .tagIconPink: return RGBA(0xff375f, 1)
       case .tagIconGray: return RGBA(0x98989d, 1)
       case .switchHandle: return RGBA(0xf2f2f2, 1)
+      case .graphCanvasGlow: return RGBA(0x4fd1c5, 0.065)
+      case .graphCanvasGrid: return RGBA(0xffffff, 0.042)
+      case .graphEdge: return RGBA(0xe2e8f0, 0.14)
+      case .graphEdgeActive: return RGBA(0x6ea8fe, 1)
+      case .graphEdgeSemantic: return RGBA(0xa78bfa, 0.42)
+      case .graphEdgeSemanticActive: return RGBA(0xb59cfa, 1)
+      case .graphNode: return RGBA(0x8f9db0, 1)
+      case .graphNodeHub: return RGBA(0xd3dce8, 1)
+      case .graphNodeOrphan: return RGBA(0x8c98a8, 1)
+      case .graphNodeTag: return RGBA(0x4fd1c5, 1)
+      case .graphNodeUnresolved: return RGBA(0x8994a3, 1)
+      case .graphPillBg: return RGBA(0x1a1c22, 0.9)
+      case .graphPaletteBlue: return RGBA(0x74aaf5, 1)
+      case .graphPalettePurple: return RGBA(0xb199f7, 1)
+      case .graphPaletteGreen: return RGBA(0x52c9b2, 1)
+      case .graphPaletteOrange: return RGBA(0xe4aa64, 1)
+      case .graphPaletteYellow: return RGBA(0xdec566, 1)
+      case .graphPalettePink: return RGBA(0xe689a4, 1)
+      case .graphPaletteRed: return RGBA(0xeb8282, 1)
+      case .graphPaletteGray: return RGBA(0x93a1b2, 1)
       }
     }
 
@@ -2461,6 +2641,26 @@ public enum Tokens {
       case .tagIconPink: return RGBA(0xff2d55, 1)
       case .tagIconGray: return RGBA(0x8d8d92, 1)
       case .switchHandle: return RGBA(0xffffff, 1)
+      case .graphCanvasGlow: return RGBA(0x1d857b, 0.045)
+      case .graphCanvasGrid: return RGBA(0x0f172a, 0.045)
+      case .graphEdge: return RGBA(0x1e293b, 0.14)
+      case .graphEdgeActive: return RGBA(0x3472d6, 1)
+      case .graphEdgeSemantic: return RGBA(0x7c5cd6, 0.4)
+      case .graphEdgeSemanticActive: return RGBA(0x6d4fc7, 1)
+      case .graphNode: return RGBA(0x5b6878, 1)
+      case .graphNodeHub: return RGBA(0x2f3c4e, 1)
+      case .graphNodeOrphan: return RGBA(0x647282, 1)
+      case .graphNodeTag: return RGBA(0x1d857b, 1)
+      case .graphNodeUnresolved: return RGBA(0x758291, 1)
+      case .graphPillBg: return RGBA(0xffffff, 0.9)
+      case .graphPaletteBlue: return RGBA(0x446fb2, 1)
+      case .graphPalettePurple: return RGBA(0x725cb3, 1)
+      case .graphPaletteGreen: return RGBA(0x2b8473, 1)
+      case .graphPaletteOrange: return RGBA(0xad6f32, 1)
+      case .graphPaletteYellow: return RGBA(0x9a7c26, 1)
+      case .graphPalettePink: return RGBA(0xad5470, 1)
+      case .graphPaletteRed: return RGBA(0xb84c52, 1)
+      case .graphPaletteGray: return RGBA(0x667382, 1)
       }
     }
 
@@ -2698,6 +2898,26 @@ public enum Tokens {
       case .tagIconPink: return RGBA(0xff375f, 1)
       case .tagIconGray: return RGBA(0x98989d, 1)
       case .switchHandle: return RGBA(0xf2f2f2, 1)
+      case .graphCanvasGlow: return RGBA(0x4fd1c5, 0.065)
+      case .graphCanvasGrid: return RGBA(0xffffff, 0.042)
+      case .graphEdge: return RGBA(0xe2e8f0, 0.14)
+      case .graphEdgeActive: return RGBA(0x6ea8fe, 1)
+      case .graphEdgeSemantic: return RGBA(0xa78bfa, 0.42)
+      case .graphEdgeSemanticActive: return RGBA(0xb59cfa, 1)
+      case .graphNode: return RGBA(0x8f9db0, 1)
+      case .graphNodeHub: return RGBA(0xd3dce8, 1)
+      case .graphNodeOrphan: return RGBA(0x8c98a8, 1)
+      case .graphNodeTag: return RGBA(0x4fd1c5, 1)
+      case .graphNodeUnresolved: return RGBA(0x8994a3, 1)
+      case .graphPillBg: return RGBA(0x1a1c22, 0.9)
+      case .graphPaletteBlue: return RGBA(0x74aaf5, 1)
+      case .graphPalettePurple: return RGBA(0xb199f7, 1)
+      case .graphPaletteGreen: return RGBA(0x52c9b2, 1)
+      case .graphPaletteOrange: return RGBA(0xe4aa64, 1)
+      case .graphPaletteYellow: return RGBA(0xdec566, 1)
+      case .graphPalettePink: return RGBA(0xe689a4, 1)
+      case .graphPaletteRed: return RGBA(0xeb8282, 1)
+      case .graphPaletteGray: return RGBA(0x93a1b2, 1)
       }
     }
 
@@ -2935,6 +3155,26 @@ public enum Tokens {
       case .tagIconPink: return RGBA(0xff2d55, 1)
       case .tagIconGray: return RGBA(0x8d8d92, 1)
       case .switchHandle: return RGBA(0xffffff, 1)
+      case .graphCanvasGlow: return RGBA(0x1d857b, 0.045)
+      case .graphCanvasGrid: return RGBA(0x0f172a, 0.045)
+      case .graphEdge: return RGBA(0x1e293b, 0.14)
+      case .graphEdgeActive: return RGBA(0x3472d6, 1)
+      case .graphEdgeSemantic: return RGBA(0x7c5cd6, 0.4)
+      case .graphEdgeSemanticActive: return RGBA(0x6d4fc7, 1)
+      case .graphNode: return RGBA(0x5b6878, 1)
+      case .graphNodeHub: return RGBA(0x2f3c4e, 1)
+      case .graphNodeOrphan: return RGBA(0x647282, 1)
+      case .graphNodeTag: return RGBA(0x1d857b, 1)
+      case .graphNodeUnresolved: return RGBA(0x758291, 1)
+      case .graphPillBg: return RGBA(0xffffff, 0.9)
+      case .graphPaletteBlue: return RGBA(0x446fb2, 1)
+      case .graphPalettePurple: return RGBA(0x725cb3, 1)
+      case .graphPaletteGreen: return RGBA(0x2b8473, 1)
+      case .graphPaletteOrange: return RGBA(0xad6f32, 1)
+      case .graphPaletteYellow: return RGBA(0x9a7c26, 1)
+      case .graphPalettePink: return RGBA(0xad5470, 1)
+      case .graphPaletteRed: return RGBA(0xb84c52, 1)
+      case .graphPaletteGray: return RGBA(0x667382, 1)
       }
     }
 
@@ -3172,6 +3412,26 @@ public enum Tokens {
       case .tagIconPink: return RGBA(0xff375f, 1)
       case .tagIconGray: return RGBA(0x98989d, 1)
       case .switchHandle: return RGBA(0xf2f2f2, 1)
+      case .graphCanvasGlow: return RGBA(0x4fd1c5, 0.065)
+      case .graphCanvasGrid: return RGBA(0xffffff, 0.042)
+      case .graphEdge: return RGBA(0xe2e8f0, 0.14)
+      case .graphEdgeActive: return RGBA(0x6ea8fe, 1)
+      case .graphEdgeSemantic: return RGBA(0xa78bfa, 0.42)
+      case .graphEdgeSemanticActive: return RGBA(0xb59cfa, 1)
+      case .graphNode: return RGBA(0x8f9db0, 1)
+      case .graphNodeHub: return RGBA(0xd3dce8, 1)
+      case .graphNodeOrphan: return RGBA(0x8c98a8, 1)
+      case .graphNodeTag: return RGBA(0x4fd1c5, 1)
+      case .graphNodeUnresolved: return RGBA(0x8994a3, 1)
+      case .graphPillBg: return RGBA(0x1a1c22, 0.9)
+      case .graphPaletteBlue: return RGBA(0x74aaf5, 1)
+      case .graphPalettePurple: return RGBA(0xb199f7, 1)
+      case .graphPaletteGreen: return RGBA(0x52c9b2, 1)
+      case .graphPaletteOrange: return RGBA(0xe4aa64, 1)
+      case .graphPaletteYellow: return RGBA(0xdec566, 1)
+      case .graphPalettePink: return RGBA(0xe689a4, 1)
+      case .graphPaletteRed: return RGBA(0xeb8282, 1)
+      case .graphPaletteGray: return RGBA(0x93a1b2, 1)
       }
     }
   }
@@ -3466,6 +3726,26 @@ public enum Tokens {
     public static var tagIconPink: UIColor { Theme.current.color(.tagIconPink) }
     public static var tagIconGray: UIColor { Theme.current.color(.tagIconGray) }
     public static var switchHandle: UIColor { Theme.current.color(.switchHandle) }
+    public static var graphCanvasGlow: UIColor { Theme.current.color(.graphCanvasGlow) }
+    public static var graphCanvasGrid: UIColor { Theme.current.color(.graphCanvasGrid) }
+    public static var graphEdge: UIColor { Theme.current.color(.graphEdge) }
+    public static var graphEdgeActive: UIColor { Theme.current.color(.graphEdgeActive) }
+    public static var graphEdgeSemantic: UIColor { Theme.current.color(.graphEdgeSemantic) }
+    public static var graphEdgeSemanticActive: UIColor { Theme.current.color(.graphEdgeSemanticActive) }
+    public static var graphNode: UIColor { Theme.current.color(.graphNode) }
+    public static var graphNodeHub: UIColor { Theme.current.color(.graphNodeHub) }
+    public static var graphNodeOrphan: UIColor { Theme.current.color(.graphNodeOrphan) }
+    public static var graphNodeTag: UIColor { Theme.current.color(.graphNodeTag) }
+    public static var graphNodeUnresolved: UIColor { Theme.current.color(.graphNodeUnresolved) }
+    public static var graphPillBg: UIColor { Theme.current.color(.graphPillBg) }
+    public static var graphPaletteBlue: UIColor { Theme.current.color(.graphPaletteBlue) }
+    public static var graphPalettePurple: UIColor { Theme.current.color(.graphPalettePurple) }
+    public static var graphPaletteGreen: UIColor { Theme.current.color(.graphPaletteGreen) }
+    public static var graphPaletteOrange: UIColor { Theme.current.color(.graphPaletteOrange) }
+    public static var graphPaletteYellow: UIColor { Theme.current.color(.graphPaletteYellow) }
+    public static var graphPalettePink: UIColor { Theme.current.color(.graphPalettePink) }
+    public static var graphPaletteRed: UIColor { Theme.current.color(.graphPaletteRed) }
+    public static var graphPaletteGray: UIColor { Theme.current.color(.graphPaletteGray) }
   }
 
   public enum Font {

@@ -719,7 +719,27 @@ export const light = {
   "color.tag-icon.purple": "#af52de",
   "color.tag-icon.pink": "#ff2d55",
   "color.tag-icon.gray": "#8d8d92",
-  "color.switch.handle": "#ffffff"
+  "color.switch.handle": "#ffffff",
+  "color.graph.canvas-glow": "rgb(29 133 123 / 0.045)",
+  "color.graph.canvas-grid": "rgb(15 23 42 / 0.045)",
+  "color.graph.edge": "rgb(30 41 59 / 0.14)",
+  "color.graph.edge-active": "#3472d6",
+  "color.graph.edge-semantic": "rgb(124 92 214 / 0.4)",
+  "color.graph.edge-semantic-active": "#6d4fc7",
+  "color.graph.node": "#5b6878",
+  "color.graph.node-hub": "#2f3c4e",
+  "color.graph.node-orphan": "#647282",
+  "color.graph.node-tag": "#1d857b",
+  "color.graph.node-unresolved": "#758291",
+  "color.graph.pill-bg": "rgb(255 255 255 / 0.9)",
+  "color.graph.palette-blue": "#446fb2",
+  "color.graph.palette-purple": "#725cb3",
+  "color.graph.palette-green": "#2b8473",
+  "color.graph.palette-orange": "#ad6f32",
+  "color.graph.palette-yellow": "#9a7c26",
+  "color.graph.palette-pink": "#ad5470",
+  "color.graph.palette-red": "#b84c52",
+  "color.graph.palette-gray": "#667382"
 } as const
 
 export const dark = {
@@ -954,7 +974,27 @@ export const dark = {
   "color.tag-icon.purple": "#bf5af2",
   "color.tag-icon.pink": "#ff375f",
   "color.tag-icon.gray": "#98989d",
-  "color.switch.handle": "#f2f2f2"
+  "color.switch.handle": "#f2f2f2",
+  "color.graph.canvas-glow": "rgb(79 209 197 / 0.065)",
+  "color.graph.canvas-grid": "rgb(255 255 255 / 0.042)",
+  "color.graph.edge": "rgb(226 232 240 / 0.14)",
+  "color.graph.edge-active": "#6ea8fe",
+  "color.graph.edge-semantic": "rgb(167 139 250 / 0.42)",
+  "color.graph.edge-semantic-active": "#b59cfa",
+  "color.graph.node": "#8f9db0",
+  "color.graph.node-hub": "#d3dce8",
+  "color.graph.node-orphan": "#8c98a8",
+  "color.graph.node-tag": "#4fd1c5",
+  "color.graph.node-unresolved": "#8994a3",
+  "color.graph.pill-bg": "rgb(26 28 34 / 0.9)",
+  "color.graph.palette-blue": "#74aaf5",
+  "color.graph.palette-purple": "#b199f7",
+  "color.graph.palette-green": "#52c9b2",
+  "color.graph.palette-orange": "#e4aa64",
+  "color.graph.palette-yellow": "#dec566",
+  "color.graph.palette-pink": "#e689a4",
+  "color.graph.palette-red": "#eb8282",
+  "color.graph.palette-gray": "#93a1b2"
 } as const
 
 export const ivoryLight = {
@@ -1189,7 +1229,27 @@ export const ivoryLight = {
   "color.tag-icon.purple": "#8a5cc0",
   "color.tag-icon.pink": "#cc5a85",
   "color.tag-icon.gray": "#8a8982",
-  "color.switch.handle": "#ffffff"
+  "color.switch.handle": "#ffffff",
+  "color.graph.canvas-glow": "rgb(29 133 123 / 0.045)",
+  "color.graph.canvas-grid": "rgb(15 23 42 / 0.045)",
+  "color.graph.edge": "rgb(30 41 59 / 0.14)",
+  "color.graph.edge-active": "#3472d6",
+  "color.graph.edge-semantic": "rgb(124 92 214 / 0.4)",
+  "color.graph.edge-semantic-active": "#6d4fc7",
+  "color.graph.node": "#5b6878",
+  "color.graph.node-hub": "#2f3c4e",
+  "color.graph.node-orphan": "#647282",
+  "color.graph.node-tag": "#1d857b",
+  "color.graph.node-unresolved": "#758291",
+  "color.graph.pill-bg": "rgb(255 254 251 / 0.92)",
+  "color.graph.palette-blue": "#446fb2",
+  "color.graph.palette-purple": "#725cb3",
+  "color.graph.palette-green": "#2b8473",
+  "color.graph.palette-orange": "#ad6f32",
+  "color.graph.palette-yellow": "#9a7c26",
+  "color.graph.palette-pink": "#ad5470",
+  "color.graph.palette-red": "#b84c52",
+  "color.graph.palette-gray": "#667382"
 } as const
 
 export const ivoryDark = {
@@ -1424,7 +1484,27 @@ export const ivoryDark = {
   "color.tag-icon.purple": "#b394e0",
   "color.tag-icon.pink": "#e48aab",
   "color.tag-icon.gray": "#a3a199",
-  "color.switch.handle": "#f2efe8"
+  "color.switch.handle": "#f2efe8",
+  "color.graph.canvas-glow": "rgb(79 209 197 / 0.065)",
+  "color.graph.canvas-grid": "rgb(255 255 255 / 0.042)",
+  "color.graph.edge": "rgb(226 232 240 / 0.14)",
+  "color.graph.edge-active": "#6ea8fe",
+  "color.graph.edge-semantic": "rgb(167 139 250 / 0.42)",
+  "color.graph.edge-semantic-active": "#b59cfa",
+  "color.graph.node": "#8f9db0",
+  "color.graph.node-hub": "#d3dce8",
+  "color.graph.node-orphan": "#8c98a8",
+  "color.graph.node-tag": "#4fd1c5",
+  "color.graph.node-unresolved": "#8994a3",
+  "color.graph.pill-bg": "rgb(42 42 40 / 0.92)",
+  "color.graph.palette-blue": "#74aaf5",
+  "color.graph.palette-purple": "#b199f7",
+  "color.graph.palette-green": "#52c9b2",
+  "color.graph.palette-orange": "#e4aa64",
+  "color.graph.palette-yellow": "#dec566",
+  "color.graph.palette-pink": "#e689a4",
+  "color.graph.palette-red": "#eb8282",
+  "color.graph.palette-gray": "#93a1b2"
 } as const
 
 export type ThemeColor = keyof typeof light

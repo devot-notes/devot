@@ -1,5 +1,13 @@
 import { frontMatterEnd, headline, taskProgress } from '../extract'
-import { linkGraphView, MAX_GRAPH_LINKS } from '../graph'
+import {
+  GLOBAL_SEMANTIC_MIN_SCORE,
+  GLOBAL_SEMANTIC_TOP_K,
+  linkGraphView,
+  LOCAL_SEMANTIC_MIN_SCORE,
+  LOCAL_SEMANTIC_TOP_K,
+  MAX_GRAPH_LINKS,
+  MAX_SEMANTIC_GRAPH_EDGES,
+} from '../graph'
 import { findBacklinks, linkText, noteLinks, noteUri } from '../links'
 import { findMention, mentionable, mentionExcerpt } from '../mentions'
 import type { NoteLinkTarget } from '../preview/registry'
@@ -53,12 +61,36 @@ export function linkMethods(
   return {
     backlinks: (id) => findBacklinks(storage, id),
 
-    async linkGraph(focus) {
-      const [raw, focusTitle] = await Promise.all([
+    async linkGraph(options) {
+      await saveAll()
+      const req = typeof options === 'string' ? { focus: options } : (options ?? {})
+      const focus = req.focus
+      const wantSemantic = Boolean(req.showSemantic && storage.semanticGraphEdges)
+      const [raw, books, tags, focusTitle, semanticEdges] = await Promise.all([
         storage.listLinkGraph(TEMPLATES_BOOK_ID, MAX_GRAPH_LINKS),
+        storage.listBooks(),
+        storage.listTags(),
         focus === undefined ? undefined : titleOf(focus),
+        wantSemantic && storage.semanticGraphEdges
+          ? storage
+              .semanticGraphEdges({
+                excludeBookId: TEMPLATES_BOOK_ID,
+                ...(focus !== undefined ? { focus } : {}),
+                minScore:
+                  focus !== undefined ? LOCAL_SEMANTIC_MIN_SCORE : GLOBAL_SEMANTIC_MIN_SCORE,
+                topK: focus !== undefined ? LOCAL_SEMANTIC_TOP_K : GLOBAL_SEMANTIC_TOP_K,
+                limit: MAX_SEMANTIC_GRAPH_EDGES,
+              })
+              .catch(() => [])
+          : [],
       ])
-      return linkGraphView(raw, focusTitle === undefined ? {} : { focus, focusTitle })
+      return linkGraphView(raw, {
+        ...req,
+        ...(focusTitle !== undefined ? { focusTitle } : {}),
+        books,
+        tags,
+        semanticEdges,
+      })
     },
 
     async mentions(id) {

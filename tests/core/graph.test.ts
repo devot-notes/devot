@@ -8,6 +8,7 @@ import {
   linkGraphView,
   MAX_GRAPH_LINKS,
   noteLink,
+  stepGraphPhysics,
   type LinkGraph,
 } from '../../src/core'
 import { coreServices } from '../support/core-services'
@@ -50,8 +51,84 @@ describe('graphOf', () => {
     ]
     expect(graphOf(raw(links), { focus: 'a' }).notes.map((n) => n.id)).toEqual(['a', 'b', 'c'])
     const alone = graphOf(raw(links), { focus: 'lone', focusTitle: 'Lone' })
-    expect(alone.notes).toEqual([{ id: 'lone', title: 'Lone', links: 0 }])
+    expect(alone.notes.map((n) => [n.id, n.title, n.links])).toEqual([['lone', 'Lone', 0]])
     expect(alone.links).toEqual([])
+  })
+
+  it('supports orphans, directed/bidirectional edges, depth/direction, filters, tags, unresolved and semantic edges', () => {
+    const data: LinkGraph = {
+      notes: [
+        { id: 'a', title: 'Alpha', bookId: 'b1', status: 'active', pinned: true, tagIds: ['t1'] },
+        {
+          id: 'b',
+          title: 'Beta',
+          bookId: 'b1',
+          status: 'completed',
+          pinned: false,
+          tagIds: ['t1'],
+        },
+        { id: 'c', title: 'Gamma', bookId: 'b2', status: 'dropped', pinned: false, tagIds: [] },
+        { id: 'o', title: 'Orphan', bookId: 'b2', status: 'none', pinned: false, tagIds: [] },
+      ],
+      links: [
+        ['a', 'b'],
+        ['b', 'a'],
+        ['b', 'c'],
+      ],
+      unresolved: [['a', 'missing-target-id']],
+    }
+    const books = [
+      {
+        id: 'b1',
+        name: 'Architecture',
+        parentId: null,
+        iconColor: 'blue' as const,
+        deletedAt: null,
+      },
+      { id: 'b2', name: 'Inbox', parentId: null, iconColor: 'orange' as const, deletedAt: null },
+    ]
+    const tags = [{ id: 't1', name: 'graph', color: 'purple' as const, deletedAt: null }]
+    const semanticEdges = [
+      { source: 'a', target: 'o', score: 0.85 },
+      { source: 'a', target: 'b', score: 0.99 }, // already explicitly linked -> ignored
+    ]
+
+    const full = graphOf(data, {
+      books,
+      tags,
+      semanticEdges,
+      showOrphans: true,
+      showTags: true,
+      showUnresolved: true,
+      showSemantic: true,
+      colorMode: 'book',
+    })
+    expect(full.notes.find((n) => n.id === 'o')?.isOrphan).toBe(true)
+    expect(full.notes.find((n) => n.id === 'a')?.color).toBe('palette:blue')
+    expect(full.notes.find((n) => n.id === 'tag:t1')?.kind).toBe('tag')
+    expect(full.notes.find((n) => n.id === 'unresolved:missing-target-id')?.kind).toBe('unresolved')
+    const ab = full.edges.find(
+      (e) =>
+        e.kind === 'link' && full.notes[e.source]?.id === 'a' && full.notes[e.target]?.id === 'b',
+    )
+    expect(ab?.bidirectional).toBe(true)
+    expect(full.semanticCount).toBe(1)
+
+    const noOrphans = graphOf(data, { books, tags, showOrphans: false })
+    expect(noOrphans.notes.map((n) => n.id)).toEqual(['a', 'b', 'c'])
+
+    const filtered = graphOf(data, { books, tags, query: 'book:Architecture -status:completed' })
+    expect(filtered.notes.map((n) => n.id)).toEqual(['a'])
+
+    const outOnly = graphOf(data, { focus: 'b', depth: 1, incoming: false, outgoing: true })
+    expect(outOnly.notes.map((n) => n.id)).toEqual(['a', 'b', 'c'])
+    const inOnly = graphOf(data, { focus: 'c', depth: 1, incoming: true, outgoing: false })
+    expect(inOnly.notes.map((n) => n.id)).toEqual(['b', 'c'])
+
+    const statusColored = graphOf(data, { books, tags, colorMode: 'status' })
+    expect(statusColored.notes.find((n) => n.id === 'a')?.color).toBe('status:active')
+    const tagColored = graphOf(data, { books, tags, colorMode: 'tag' })
+    expect(tagColored.notes.find((n) => n.id === 'a')?.color).toBe('palette:purple')
   })
 
   it('keeps the most linked notes past the limit, the focus always, and says it is capped', () => {
@@ -122,11 +199,30 @@ describe('the link graph of a library', () => {
     await write(template, noteLink('Alpha', a))
     await notes.trash(gone)
 
-    const graph = await notes.linkGraph()
+    const graph = await notes.linkGraph({ showOrphans: false })
     expect(graph.notes.map((n) => n.title).sort()).toEqual(['Alpha', 'Beta'])
     expect(graph.links).toHaveLength(1)
+    const withOrphans = await notes.linkGraph({ showOrphans: true })
+    expect(withOrphans.notes.map((n) => n.title).sort()).toEqual(['Alpha', 'Beta', 'Lone'])
     const local = await notes.linkGraph(lone)
     expect(local.notes.map((n) => n.title)).toEqual(['Lone'])
+  })
+})
+
+describe('stepGraphPhysics', () => {
+  it('keeps the pinned node fixed while moving neighbors and cooling alpha', () => {
+    const x = new Float64Array([0, 200])
+    const y = new Float64Array([0, 0])
+    const vx = new Float64Array(2)
+    const vy = new Float64Array(2)
+    const edges = [{ source: 0, target: 1, kind: 'link' as const, bidirectional: false }]
+    const next = stepGraphPhysics(x, y, vx, vy, edges, 0, 0.5)
+    expect(x[0]).toBe(0)
+    expect(y[0]).toBe(0)
+    expect(x[1]!).toBeLessThan(200)
+    expect(next).toBeGreaterThan(0)
+    const cooled = stepGraphPhysics(x, y, vx, vy, edges, -1, 0.5)
+    expect(cooled).toBeLessThan(0.5)
   })
 })
 

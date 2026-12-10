@@ -1,6 +1,10 @@
-import { useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import { Inspector } from '../outline/Inspector'
 import { LazyHistory } from '../LazyHistory'
+
+const LocalGraphPanel = lazy(() =>
+  import('../graph/LocalGraphPanel').then((m) => ({ default: m.LocalGraphPanel })),
+)
 import type { Dispatch, ReactNode, RefObject, SetStateAction } from 'react'
 import type { TagRecord } from '../../../core'
 import { findBookNode } from '../../../core/workspace'
@@ -528,6 +532,20 @@ export function NotePane({
                       onOpenNote={(id) => void select(id)}
                     />
                   )
+                }
+                graph={
+                  <Suspense fallback={null}>
+                    <LocalGraphPanel
+                      core={core}
+                      noteId={selected}
+                      updatedAt={selectedNote?.updatedAt}
+                      shown={outline.tab.active === 'graph'}
+                      onOpenNote={(id, options) => {
+                        if (options?.newWindow) void open.openNoteWindow(id)
+                        else void select(id)
+                      }}
+                    />
+                  </Suspense>
                 }
                 history={
                   <LazyHistory
