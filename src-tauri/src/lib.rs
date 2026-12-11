@@ -139,6 +139,7 @@ pub fn run() {
             commands::notes::notes_search,
             commands::notes::note_backlinks,
             commands::notes::note_link_graph,
+            commands::notes::note_graph_search,
             commands::notes::notes_trash_list,
             commands::notes::note_purge,
             commands::notes::notes_purge,

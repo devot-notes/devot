@@ -308,6 +308,11 @@ export interface StorageAdapter {
   semanticSearch?(query: SemanticQuery): Promise<SemanticHit[]>
   semanticStatus?(): Promise<SemanticStatus>
   semanticGraphEdges?(query: SemanticGraphQuery): Promise<SemanticGraphEdge[]>
+  /**
+   * IDs of live notes meeting `query`, best matches first, at most `limit` (1..=MAX_GRAPH_NOTES),
+   * for graph filtering. A store without it is searched with `searchNotes` instead.
+   */
+  searchGraphNoteIds?(query: NoteQuery, limit: number): Promise<string[]>
   /** Live notes outside `excludeBookId` whose body links to `id` (the link index), the note itself left out, most recently updated first (then by ID, descending); at most `limit` (MAX_BACKLINKS), without excerpts. */
   listBacklinks(id: string, excludeBookId: string, limit: number): Promise<NoteSummary[]>
   /** The link index between two different live notes outside `excludeBookId`, at most `limit` links in index order, with the title of each note they name. */

@@ -220,8 +220,23 @@ export function useLastState({
     return pending && pending.id === selected ? pending.top : undefined
   }
 
+  // Hands the open note's live place to the editor and preview that mount next, e.g.
+  // when the Graph View comes and goes over the note.
+  const preservePlace = () => {
+    const note = noteState.current
+    if (!note || note.id !== selected) return
+    const place: Partial<EditorPlace> = {}
+    if (note.selection) place.selection = note.selection
+    if (note.editorTop) place.top = note.editorTop
+    restoreEditor.current = { id: note.id, place }
+    if (mode === 'preview' && note.previewTop !== undefined) {
+      restorePreview.current = { id: note.id, top: note.previewTop }
+    }
+  }
+
   return {
     saveNow,
+    preservePlace,
     editorPlaced,
     previewScrolled,
     restoreKeyboard,

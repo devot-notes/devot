@@ -146,6 +146,10 @@ export function fromWire(wire: WireStorage): StorageAdapter {
       if (!wire.semanticGraphEdges) return []
       return wire.semanticGraphEdges(query)
     },
+    searchGraphNoteIds: async (query, limit) =>
+      wire.searchGraphNoteIds
+        ? wire.searchGraphNoteIds(query, limit)
+        : (await wire.searchNotes(query, Math.min(limit, 200))).map((n) => n.id),
     listBacklinks: (id, excludeBookId, limit) => wire.listBacklinks(id, excludeBookId, limit),
     listLinkGraph: (excludeBookId, limit) => wire.listLinkGraph(excludeBookId, limit),
     listTrash: () => wire.listTrash(),

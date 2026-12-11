@@ -593,6 +593,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     )
   }, [view, focus, showArrows, untitled, compact, kbNodeIndex])
 
+  // Physics frames paint with the latest keyboard, hover and arrow state.
+  const paintLatest = useStable(paintNow)
+
   const redraw = useCallback(() => {
     cancelAnimationFrame(frameRef.current)
     frameRef.current = requestAnimationFrame(paintNow)
@@ -634,7 +637,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           state.alpha,
           forces,
         )
-        paintNow()
+        paintLatest()
         if (nextAlpha < SETTLE_ALPHA) {
           physicsRef.current = { kind: 'settled' }
           return
@@ -645,7 +648,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       const rafId = requestAnimationFrame(step)
       physicsRef.current = { kind: 'running', alpha: initialAlpha, rafId }
     },
-    [view, forces, paintNow],
+    [view, forces, paintLatest],
   )
 
   useEffect(() => {

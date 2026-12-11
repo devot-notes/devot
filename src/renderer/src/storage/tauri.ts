@@ -50,6 +50,7 @@ export const tauriWire: WireStorage = {
   semanticSearch: (query) => invoke<SemanticHit[]>('semantic_search', { query }),
   semanticStatus: () => invoke<SemanticStatus>('semantic_status'),
   semanticGraphEdges: (query) => invoke<SemanticGraphEdge[]>('semantic_graph_edges', { query }),
+  searchGraphNoteIds: (query, limit) => invoke<string[]>('note_graph_search', { query, limit }),
   listBacklinks: (id, excludeBookId, limit) =>
     invoke<NoteSummary[]>('note_backlinks', { id, excludeBookId, limit }),
   listTrash: () => invoke<TrashedNote[]>('notes_trash_list'),

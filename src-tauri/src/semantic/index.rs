@@ -56,7 +56,8 @@ pub(crate) struct SemanticEdge {
     pub score: f32,
 }
 
-/// Maximum indexed notes whose passages contribute to a graph request.
+/// Maximum indexed notes whose passages contribute to a global (all-pairs) graph request. A focused
+/// request scores its note against every eligible neighbor.
 const MAX_SEMANTIC_GRAPH_NOTES: i64 = 2_000;
 
 fn cosine(a: &[f32], b: &[f32]) -> Option<f32> {
@@ -337,19 +338,26 @@ impl Index {
             return Ok(Vec::new());
         }
 
-        // Select eligible, indexed IDs before reading their vectors. A focus beyond the ID
-        // cutoff gets the first slot. Notes without passages don't consume a slot.
+        // Select eligible, indexed IDs before reading their vectors. Global all-pairs scoring is
+        // capped by ID; a focus scores against every eligible neighbor (SQLite reads a negative
+        // LIMIT as none), so no neighbor is dropped before scoring. Notes without passages don't
+        // consume a slot.
+        let cap = if focus.is_some() {
+            -1
+        } else {
+            MAX_SEMANTIC_GRAPH_NOTES
+        };
         let mut statement = self.conn.prepare_cached(
             "WITH chosen AS MATERIALIZED (
                  SELECT id FROM notes WHERE id IN (SELECT value FROM json_each(?1))
                    AND EXISTS (SELECT 1 FROM passages WHERE note_id = notes.id)
-                 ORDER BY id IS ?2 DESC, id LIMIT ?3
+                 ORDER BY id LIMIT ?2
              )
              SELECT p.note_id, p.tag, p.vector FROM chosen
              CROSS JOIN passages p ON p.note_id = chosen.id",
         )?;
         let ids = serde_json::json!(eligibility.eligible_notes).to_string();
-        let mut rows = statement.query(params![ids, focus, MAX_SEMANTIC_GRAPH_NOTES])?;
+        let mut rows = statement.query(params![ids, cap])?;
         let mut by_note: HashMap<String, HashMap<String, Vec<f32>>> = HashMap::new();
         while let Some(row) = rows.next()? {
             let bytes = row.get_ref(2)?.as_blob()?;
@@ -661,6 +669,42 @@ mod tests {
         ));
         let global = index.graph_edges(None, 0.8, 1, 1, &scope).unwrap();
         assert_eq!((&*global[0].source, &*global[0].target), ("a", "b"));
+    }
+
+    #[test]
+    fn a_focus_scores_neighbors_beyond_the_global_candidate_cap() {
+        let mut index = Index::open(Path::new(":memory:")).unwrap();
+        let mut ids = HashSet::new();
+        let mut put = |id: String, vector: &[f32]| {
+            index
+                .put(&id, &indexed(1), &[embedded("en", vector)])
+                .unwrap();
+            ids.insert(id);
+        };
+        put("a-focus".into(), &[1.0, 0.0]);
+        for i in 0..MAX_SEMANTIC_GRAPH_NOTES {
+            put(format!("m-{i:05}"), &[0.0, 1.0]);
+        }
+        // The only qualifying neighbor sorts after the 2,000th ID.
+        put("z-neighbor".into(), &[1.0, 0.0]);
+        assert!(ids.len() > MAX_SEMANTIC_GRAPH_NOTES as usize + 1);
+        let scope = Arc::new(GraphEligibility::new(ids, HashSet::new()));
+
+        let local = index
+            .graph_edges(Some("a-focus"), 0.8, 5, 10, &scope)
+            .unwrap();
+        assert_eq!(local.len(), 1);
+        assert_eq!(
+            (&*local[0].source, &*local[0].target),
+            ("a-focus", "z-neighbor")
+        );
+
+        // The global all-pairs view keeps its cap: the late neighbor is not a candidate there.
+        let global = index.graph_edges(None, 0.8, 5, 10, &scope).unwrap();
+        assert!(
+            global.iter().all(|e| e.target != "z-neighbor"),
+            "{global:?}"
+        );
     }
 
     #[test]

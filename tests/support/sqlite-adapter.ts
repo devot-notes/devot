@@ -861,7 +861,11 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
     if (notesCapped) {
       noteRows.pop()
       const known = new Set(noteRows.map((row) => row.id))
-      const missing = new Set(links.flat().filter((id) => !known.has(id)))
+      // Both endpoints of live links, and the live source of each unresolved link (its target is
+      // missing or trashed, so it has no summary to hydrate).
+      const missing = new Set(
+        [...links.flat(), ...unresolved.map(([source]) => source)].filter((id) => !known.has(id)),
+      )
       if (missing.size) noteRows.push(...summaries.all({ ids: JSON.stringify([...missing]) }))
     }
     const notes = noteRows
@@ -1309,6 +1313,8 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
     listBacklinks: async (id, excludeBook, limit) =>
       backlinks.all({ id, excludeBook, limit }).map(toSummary),
     listLinkGraph: async (excludeBook, limit) => readLinkGraph(excludeBook, limit),
+    searchGraphNoteIds: async (query, limit) =>
+      (await adapter.searchNotes(query, limit)).map((n) => n.id),
     searchNotesInBooks: async (query, bookIds, limit) =>
       bookIds.length === 0
         ? []

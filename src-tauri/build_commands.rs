@@ -60,6 +60,7 @@ const NOTES: &[&str] = &[
     "search_index_rebuild",
     "welcome_seed",
     "note_link_graph",
+    "note_graph_search",
     "semantic_search",
     "semantic_status",
     "notes_purge",

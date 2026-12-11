@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GraphView as GraphData } from '../../../core/graph'
 import type { Core } from '../core-client'
+import { DB_CHANGED, NOTES_LOADED } from '../externalChanges'
 import { GraphView } from './GraphView'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -216,6 +217,92 @@ describe('GraphView', () => {
       await Promise.resolve()
     })
     expect(el.querySelector('[role="alert"]')).not.toBeNull()
+    warn.mockRestore()
+  })
+
+  it('does not reuse the snapshot for a palette change while a DB_CHANGED read is in flight', async () => {
+    // The first read lands; the one DB_CHANGED starts stays pending.
+    const linkGraph = vi
+      .fn<(...args: unknown[]) => Promise<GraphData>>()
+      .mockResolvedValueOnce(sampleView)
+      .mockReturnValueOnce(new Promise<GraphData>(() => {}))
+      .mockResolvedValue(sampleView)
+    const semanticStatus = vi.fn<() => Promise<{ state: 'ready'; notes: number }>>(() =>
+      Promise.resolve({ state: 'ready', notes: 2 }),
+    )
+    const { host: el } = mount({ linkGraph, semanticStatus })
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(DB_CHANGED))
+      await Promise.resolve()
+    })
+    const other = [...el.querySelectorAll('.graph-palette-seg button')].find(
+      (b) => b.getAttribute('aria-pressed') === 'false',
+    ) as HTMLButtonElement
+    await act(async () => {
+      other.click()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    const reuse = linkGraph.mock.calls.map(
+      (c) => (c[0] as { reuseSnapshot?: boolean }).reuseSnapshot,
+    )
+    expect(reuse.length).toBeGreaterThanOrEqual(3)
+    expect(reuse.slice(1)).not.toContain(true)
+  })
+
+  it('reads fresh when semantic indexing becomes ready', async () => {
+    const linkGraph = vi.fn<(...args: unknown[]) => Promise<GraphData>>(() =>
+      Promise.resolve(sampleView),
+    )
+    let state: 'indexing' | 'ready' = 'indexing'
+    const semanticStatus = vi.fn<() => Promise<{ state: 'indexing' | 'ready'; notes: number }>>(
+      () => Promise.resolve({ state, notes: 2 }),
+    )
+    mount({ linkGraph, semanticStatus })
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    const before = linkGraph.mock.calls.length
+    state = 'ready'
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    const later = linkGraph.mock.calls.slice(before)
+    expect(later.length).toBeGreaterThan(0)
+    expect(later.at(-1)?.[0]).toMatchObject({ reuseSnapshot: false })
+  })
+
+  it('recovers a failed graph when NOTES_LOADED arrives', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const linkGraph = vi
+      .fn<(...args: unknown[]) => Promise<GraphData>>()
+      .mockRejectedValueOnce(new Error('E_TEST'))
+      .mockResolvedValue(sampleView)
+    const semanticStatus = vi.fn<() => Promise<{ state: 'unavailable' }>>(() =>
+      Promise.resolve({ state: 'unavailable' }),
+    )
+    const { host: el } = mount({ linkGraph, semanticStatus })
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(el.querySelector('[role="alert"]')).not.toBeNull()
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(NOTES_LOADED))
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(el.querySelector('[role="alert"]')).toBeNull()
+    expect(el.querySelector('.graph-hud-stats')?.textContent).toContain('2 notes')
     warn.mockRestore()
   })
 })

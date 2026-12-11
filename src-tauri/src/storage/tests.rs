@@ -2896,6 +2896,76 @@ fn graph_caps_count_unresolved_and_hydrate_old_link_endpoints() {
     assert_eq!(all.excluded_pairs, [("a".into(), "z".into())].into());
 }
 
+#[test]
+fn graph_hydrates_the_live_source_of_a_retained_unresolved_link() {
+    let (_dir, mut store) = temp_store();
+    // An old note outside the note cap whose only link points at a note that does not exist.
+    store
+        .put_note(&note("a-old", "Old", 1), &["missing".into()])
+        .unwrap();
+    store
+        .conn
+        .execute(
+            "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i < ?1)
+         INSERT INTO notes(id,title_hlc,ydoc,created_at,updated_at)
+         SELECT 'recent-' || i, '', x'', 3, 3 FROM n",
+            [super::notes::MAX_GRAPH_NOTES_RAW],
+        )
+        .unwrap();
+
+    let graph = store.link_graph("templates", 1).unwrap();
+    assert!(graph.notes_capped && !graph.links_capped);
+    assert!(graph.links.is_empty());
+    assert_eq!(graph.unresolved, [("a-old".into(), "missing".into())]);
+    let old = graph.notes.iter().find(|n| n.id == "a-old");
+    assert_eq!(old.map(|n| n.title.as_str()), Some("Old"));
+    // The missing target has no summary, so only the source joins the capped notes.
+    assert!(!graph.notes.iter().any(|n| n.id == "missing"));
+    assert_eq!(
+        graph.notes.len(),
+        super::notes::MAX_GRAPH_NOTES_RAW as usize + 1
+    );
+}
+
+#[test]
+fn graph_reads_do_not_wait_on_another_connections_uncommitted_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("devot.sqlite");
+    let mut store = Store::open(&path).unwrap();
+    store.put_note(&note("a", "A", 1), &["b".into()]).unwrap();
+    store.put_note(&note("b", "B", 2), &[]).unwrap();
+
+    // Another connection holds the write lock with an uncommitted change.
+    let writer = Connection::open(&path).unwrap();
+    writer
+        .execute_batch("BEGIN IMMEDIATE; UPDATE notes SET title = 'Uncommitted' WHERE id = 'a';")
+        .unwrap();
+
+    let started = Instant::now();
+    let graph = store
+        .link_graph("templates", 100)
+        .expect("a graph read does not need the write lock");
+    let eligibility = store
+        .graph_eligibility("templates", None)
+        .expect("an eligibility read does not need the write lock");
+    // An Immediate transaction would wait out the 5s busy timeout and then fail.
+    assert!(
+        started.elapsed() < Duration::from_secs(1),
+        "graph reads waited {:?} on the writer",
+        started.elapsed()
+    );
+    assert_eq!(graph.links, [("a".into(), "b".into())]);
+    let a = graph.notes.iter().find(|n| n.id == "a").unwrap();
+    assert_eq!(a.title, "A", "reads the last committed snapshot");
+    assert_eq!(eligibility.eligible_notes.len(), 2);
+    assert_eq!(
+        eligibility.excluded_pairs,
+        [("a".into(), "b".into())].into()
+    );
+
+    writer.execute_batch("ROLLBACK").unwrap();
+}
+
 fn link_rows(store: &Store) -> Vec<(String, String)> {
     let mut stmt = store
         .conn

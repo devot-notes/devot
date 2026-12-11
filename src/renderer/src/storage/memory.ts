@@ -31,7 +31,6 @@ import type {
 import { toBase64 } from '../../../core/base64'
 import { MAX_HEAD_CHARS } from '../../../core/storage'
 import { checkUpload, fileUri, type FileMeta } from '../../../core/files'
-import { MAX_GRAPH_NOTES } from '../../../core/graph'
 import { noteLinks } from '../../../core/links'
 import { checkNote } from '../../../core/noteLimits'
 import { sleep } from '../../../core/sleep'
@@ -215,6 +214,9 @@ function activityRevisions(since: number): ActivityRevision[] {
   return revisions
 }
 
+/** Raw notes `listLinkGraph` reads at most (`MAX_GRAPH_RAW_NOTES` in src-tauri). */
+const MAX_GRAPH_RAW_NOTES = 10_000
+
 export const memoryStorage: StorageAdapter = {
   async listNotes(page) {
     failWith(FAIL_LIST)
@@ -337,14 +339,19 @@ export const memoryStorage: StorageAdapter = {
     const recent = [...live.values()].sort(
       (a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : 1),
     )
-    const noteLimit = Math.min(limit, MAX_GRAPH_NOTES)
-    const notesCapped = recent.length > noteLimit
-    const keptNotes = new Map(recent.slice(0, noteLimit).map((n) => [n.id, n]))
+    // The native raw-note cap, independent of `limit` and of the graph's display cap.
+    const notesCapped = recent.length > MAX_GRAPH_RAW_NOTES
+    const keptNotes = new Map(recent.slice(0, MAX_GRAPH_RAW_NOTES).map((n) => [n.id, n]))
     for (const [s, t] of links) {
       const sn = live.get(s)
       if (sn && !keptNotes.has(s)) keptNotes.set(s, sn)
       const tn = live.get(t)
       if (tn && !keptNotes.has(t)) keptNotes.set(t, tn)
+    }
+    // An unresolved link's source is shown; its missing target is not hydrated.
+    for (const [s] of unresolved) {
+      const sn = live.get(s)
+      if (sn && !keptNotes.has(s)) keptNotes.set(s, sn)
     }
     const notes = [...keptNotes.values()]
       .sort((a, b) => (a.id < b.id ? -1 : 1))
@@ -359,11 +366,13 @@ export const memoryStorage: StorageAdapter = {
       }))
     return { notes, links, unresolved, notesCapped, linksCapped }
   },
+  searchGraphNoteIds: async (query, limit) =>
+    (await memoryStorage.searchNotes(query, limit)).map((n) => n.id),
   async semanticGraphEdges(query) {
     const meanings = localStorage.getItem(MEANINGS)
     if (meanings === null) return []
     const same = JSON.parse(meanings) as Record<string, string[]>
-    const allowedBooks = query.bookIds && query.bookIds.length > 0 ? new Set(query.bookIds) : null
+    const allowedBooks = query.bookIds !== undefined ? new Set(query.bookIds) : null
     const live = read<Stored>(NOTES).filter(
       (n) =>
         n.deletedAt === null &&

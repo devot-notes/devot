@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { changeEditorSettingsElsewhere, expect, test, openApp } from './fixtures'
+import { changeEditorSettingsElsewhere, expect, openApp, pickNoteMore, test } from './fixtures'
 
 const sidebar = (page: Page) => page.getByRole('navigation', { name: 'Sidebar' })
 const noteRows = (page: Page) => page.getByRole('listbox', { name: 'Notes' }).getByRole('option')
@@ -156,4 +156,30 @@ test('Inspector Graph tab shows local neighborhood, navigates to connections, an
   await expect(page.locator('.graph-view')).toHaveCount(0)
   await panel.locator('.local-graph-item', { hasText: 'Spoke' }).click()
   await expect(titleField(page)).toHaveValue('Spoke')
+})
+
+test('picking a live note from the Command Palette over Graph View opened from the Trash leaves the Trash', async ({
+  page,
+}) => {
+  await openApp(page)
+  await createNote(page, 'Gone', 'Trashed thought')
+  await createNote(page, 'Kept', 'Live thought')
+  await noteRows(page).filter({ hasText: 'Gone' }).click()
+  await pickNoteMore(page, 'Move to Trash')
+  const trashRow = sidebar(page).getByRole('button', { name: /^Trash \d+$/ })
+  await expect(trashRow).toHaveText(/1$/)
+  await trashRow.click()
+  await expect(page.locator('.list .headline')).toHaveText('Trash')
+
+  await sidebar(page).getByRole('button', { name: 'Graph View', exact: true }).click()
+  await expect(page.locator('.graph-view')).toBeVisible()
+
+  await page.keyboard.press('Meta+KeyK')
+  const palette = page.getByRole('dialog', { name: 'Command Palette' })
+  await palette.getByRole('combobox').fill('Kept')
+  await palette.getByRole('option', { name: /Kept/ }).first().click()
+
+  await expect(page.locator('.graph-view')).toHaveCount(0)
+  await expect(page.locator('.list .headline')).not.toHaveText('Trash')
+  await expect(titleField(page)).toHaveValue('Kept')
 })

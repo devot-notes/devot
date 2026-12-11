@@ -470,6 +470,34 @@ pub async fn notes_search(
         .map_err(|e| e.to_string())
 }
 
+/// Matches MAX_GRAPH_NOTES in src/core/graph.ts: graph filtering may keep that many notes, more
+/// than a search shows (MAX_SEARCH_LIMIT).
+const MAX_GRAPH_NOTES: u32 = 1_500;
+
+fn validate_graph_search_limit(limit: u32) -> Result<(), &'static str> {
+    if (1..=MAX_GRAPH_NOTES).contains(&limit) {
+        Ok(())
+    } else {
+        Err("E_GRAPH_LIMIT_INVALID")
+    }
+}
+
+/// IDs of the live notes meeting `query`, best matches first, at most `limit`: the search behind
+/// the graph's filter, which may keep up to MAX_GRAPH_NOTES notes.
+#[tauri::command]
+pub async fn note_graph_search(
+    db: State<'_, Db>,
+    query: NoteQuery,
+    limit: u32,
+) -> Result<Vec<String>, String> {
+    validate_query(&query).map_err(String::from)?;
+    validate_graph_search_limit(limit).map_err(String::from)?;
+    db.call(move |store| store.search_notes(&query, limit))
+        .await
+        .map(|notes| notes.into_iter().map(|note| note.id).collect())
+        .map_err(|e| e.to_string())
+}
+
 /// Matches MAX_BACKLINKS in src/core/links.ts.
 const MAX_BACKLINKS: u32 = 200;
 
@@ -1000,6 +1028,20 @@ mod tests {
             validate_search_limit(MAX_SEARCH_LIMIT + 1),
             Err("E_SEARCH_LIMIT_INVALID")
         );
+    }
+
+    #[test]
+    fn validates_the_graph_search_limit_beyond_the_search_limit() {
+        assert_eq!(validate_graph_search_limit(1), Ok(()));
+        assert_eq!(validate_graph_search_limit(MAX_SEARCH_LIMIT + 1), Ok(()));
+        assert_eq!(validate_graph_search_limit(1_500), Ok(()));
+        assert_eq!(validate_graph_search_limit(0), Err("E_GRAPH_LIMIT_INVALID"));
+        assert_eq!(
+            validate_graph_search_limit(1_501),
+            Err("E_GRAPH_LIMIT_INVALID")
+        );
+        // The search itself keeps its own limit.
+        assert_eq!(validate_search_limit(1_500), Err("E_SEARCH_LIMIT_INVALID"));
     }
 
     #[test]

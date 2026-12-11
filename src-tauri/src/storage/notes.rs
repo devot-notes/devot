@@ -1,4 +1,4 @@
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{OptionalExtension, Transaction, TransactionBehavior, params};
 use std::collections::HashSet;
 
 use super::agent_writes::{AGENT_WRITES_KEEP_SQL, AGENT_WRITES_PUT_SQL};
@@ -439,7 +439,9 @@ impl Store {
         exclude_book: &str,
         book_ids: Option<&[String]>,
     ) -> Result<GraphEligibility> {
-        let tx = self.conn.unchecked_transaction()?;
+        // Deferred: one read snapshot for both queries, never taking (or waiting on) the write lock
+        // the connection's default Immediate behavior would.
+        let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Deferred)?;
         let books = book_ids.map(|ids| serde_json::json!(ids).to_string());
         let eligible_notes: HashSet<String> = tx
             .prepare_cached(
@@ -467,7 +469,8 @@ impl Store {
 
     /// Recent live notes, plus both endpoints of each displayed live link.
     pub fn link_graph(&self, exclude_book: &str, limit: u32) -> Result<LinkGraph> {
-        let tx = self.conn.unchecked_transaction()?;
+        // Deferred: a read-only snapshot that neither takes nor waits on the write lock.
+        let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Deferred)?;
         let mut statement = tx.prepare_cached(LINK_GRAPH_SQL)?;
         let rows = statement
             .query_map(
@@ -517,9 +520,12 @@ impl Store {
         if notes_capped {
             notes.pop();
             let known: HashSet<&str> = notes.iter().map(|note| note.id.as_str()).collect();
+            // Both endpoints of live links, and the live source of each unresolved link (its
+            // target is missing or trashed, so it has no summary to hydrate).
             let missing: HashSet<&String> = links
                 .iter()
                 .flat_map(|(a, b)| [a, b])
+                .chain(unresolved.iter().map(|(source, _)| source))
                 .filter(|id| !known.contains(id.as_str()))
                 .collect();
             if !missing.is_empty() {
