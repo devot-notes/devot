@@ -16,6 +16,7 @@ import type {
   NoteTagRecord,
   RevisionSummary,
   SavedSearchRecord,
+  SemanticGraphEdge,
   SemanticHit,
   SemanticStatus,
   StorageAdapter,
@@ -48,6 +49,7 @@ export const tauriWire: WireStorage = {
     invoke<LinkGraph>('note_link_graph', { excludeBookId, limit }),
   semanticSearch: (query) => invoke<SemanticHit[]>('semantic_search', { query }),
   semanticStatus: () => invoke<SemanticStatus>('semantic_status'),
+  semanticGraphEdges: (query) => invoke<SemanticGraphEdge[]>('semantic_graph_edges', { query }),
   listBacklinks: (id, excludeBookId, limit) =>
     invoke<NoteSummary[]>('note_backlinks', { id, excludeBookId, limit }),
   listTrash: () => invoke<TrashedNote[]>('notes_trash_list'),

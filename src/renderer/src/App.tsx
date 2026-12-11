@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { bookWithDescendants } from '../../core/books'
 import { useActivityMenu } from './Activity'
-import { useGraphCommand } from './graph/GraphSheet'
+import { useGraphCommand } from './graph/command'
+
+const GraphView = lazy(() => import('./graph/GraphView').then((m) => ({ default: m.GraphView })))
 import { areaOf, areaTargets, nextArea, usePaneTab } from './areas'
 import { useKeymap } from './commands/shortcutSettings'
 import { listLibrary } from './core-client'
@@ -138,7 +141,11 @@ export function App() {
   const [sharing, setSharing] = useState<string>()
   useActivityMenu(() => setActivityOpen(true))
   const [graphOpen, setGraphOpen] = useState(false)
-  useGraphCommand(() => setGraphOpen(true))
+  const [graphFocus, setGraphFocus] = useState<string | undefined>(undefined)
+  useGraphCommand((nextFocus) => {
+    setGraphFocus(nextFocus)
+    setGraphOpen(true)
+  })
   const restoreRef = useRef<ApplyRestore | null>(null)
   // A restored version, an accepted AI edit or a plugin write reaches the editor only while it
   // still shows the note it was made for.
@@ -370,7 +377,14 @@ export function App() {
   const historyBarShown = useEditorSetting('historyBar')
   const countsShown = useEditorSetting('showCounts') && mode !== 'preview'
   const [editorCounts] = useState(() => countsStore())
-  const outline = useOutline({ panesRef, mode, selected, focus, editorRef, previewPane })
+  const outline = useOutline({
+    panesRef,
+    mode,
+    selected: graphOpen ? undefined : selected,
+    focus,
+    editorRef,
+    previewPane,
+  })
   const authorshipShown = useEditorSetting('authorship')
   const ai = useAiEdits({
     core,
@@ -527,6 +541,8 @@ export function App() {
         })
     },
     core,
+    graphOpen,
+    onCloseGraph: () => setGraphOpen(false),
     editing,
     query,
     selected,
@@ -635,7 +651,17 @@ export function App() {
     openToday: making.openToday,
     askEmptyTrash: trashList.askEmptyTrash,
     menus: sidebarMenus,
+    graphOpen,
+    onOpenGraph: () => {
+      setGraphFocus(undefined)
+      setGraphOpen(true)
+    },
+    onCloseGraph: () => setGraphOpen(false),
   })
+  const workspaceGraphBookIds = useMemo(
+    () => (workspaceNode ? [...bookWithDescendants(books, workspaceNode.id)] : undefined),
+    [books, workspaceNode],
+  )
   const headerMenus = useNoteHeaderMenus({
     tags,
     selected,
@@ -660,80 +686,104 @@ export function App() {
       data-narrow={narrow || undefined}
       data-board={boardShown || undefined}
       data-gallery={galleryShown || tableShown || undefined}
+      data-graph={graphOpen || undefined}
     >
       <ToolTips />
       {librarySidebar.sidebar}
-      <ListPane
-        core={core}
-        editing={editing}
-        selected={selected}
-        results={results}
-        activeSearch={savedSearch.activeSearch}
-        lists={lists}
-        view={view}
-        listProps={listProps}
-        opening={opening}
-        loaders={loaders}
-        board={board}
-        trashList={trashList}
-        openTrashed={trashActions.openTrashed}
-        making={making}
-        sidebarMenus={sidebarMenus}
-        applyToOpenNote={applyToOpenNote}
-      />
-      <NotePane
-        core={core}
-        editing={editing}
-        selected={selected}
-        mode={mode}
-        setMode={setMode}
-        focus={focus}
-        toggleFocus={panes.toggleFocus}
-        results={results}
-        tags={tags}
-        view={view}
-        open={open}
-        opening={opening}
-        rename={rename}
-        making={making}
-        libraryChanges={libraryChanges}
-        board={board}
-        trashActions={trashActions}
-        setConfirm={setConfirm}
-        noteActions={noteActions}
-        headerMenus={headerMenus}
-        outline={outline}
-        lastState={lastStateParts}
-        find={find}
-        historyBar={historyBar}
-        openPalette={() => palette.openPalette()}
-        authorshipNotice={authorship.authorshipNotice}
-        quickTagNote={quickTagNote}
-        setQuickTagNote={setQuickTagNote}
-        titleRef={titleRef}
-        tagInputRef={tagInputRef}
-        panesRef={panesRef}
-        editorRef={editorRef}
-        setEditorHandle={setEditorHandle}
-        restoreRef={restoreRef}
-        openText={openText}
-        countsShown={countsShown}
-        editorCounts={editorCounts}
-        previewPane={previewPane}
-        setEditorPane={scroll.setEditorPane}
-        setPreviewPane={scroll.setPreviewPane}
-        setEditorFind={setEditorFind}
-        setPreviewFind={setPreviewFind}
-        showAlertMenu={showAlertMenu}
-        showImageMenu={showImageMenu}
-        setViewing={setViewing}
-        setAiEditing={ai.setAiEditing}
-        suggester={ai.suggester}
-        setSuggestNotice={ai.setSuggestNotice}
-        setImageNotice={setImageNotice}
-        setChangeNotice={setChangeNotice}
-        loadHeadlines={loadHeadlines}
-      />
+      {graphOpen ? (
+        <Suspense fallback={null}>
+          <GraphView
+            core={core}
+            sidebarToggle={sidebarOff ? listProps.sidebarToggle : undefined}
+            initialFocus={graphFocus}
+            workspaceName={workspaceNode?.name}
+            workspaceBookIds={workspaceGraphBookIds}
+            onOpenNote={(id, options) => {
+              if (options?.newWindow) {
+                void open.openNoteWindow(id)
+                return
+              }
+              setGraphOpen(false)
+              void open.select(id)
+            }}
+            onClose={() => setGraphOpen(false)}
+          />
+        </Suspense>
+      ) : (
+        <>
+          <ListPane
+            core={core}
+            editing={editing}
+            selected={selected}
+            results={results}
+            activeSearch={savedSearch.activeSearch}
+            lists={lists}
+            view={view}
+            listProps={listProps}
+            opening={opening}
+            loaders={loaders}
+            board={board}
+            trashList={trashList}
+            openTrashed={trashActions.openTrashed}
+            making={making}
+            sidebarMenus={sidebarMenus}
+            applyToOpenNote={applyToOpenNote}
+          />
+          <NotePane
+            core={core}
+            editing={editing}
+            selected={selected}
+            mode={mode}
+            setMode={setMode}
+            focus={focus}
+            toggleFocus={panes.toggleFocus}
+            results={results}
+            tags={tags}
+            view={view}
+            open={open}
+            opening={opening}
+            rename={rename}
+            making={making}
+            libraryChanges={libraryChanges}
+            board={board}
+            trashActions={trashActions}
+            setConfirm={setConfirm}
+            noteActions={noteActions}
+            headerMenus={headerMenus}
+            outline={outline}
+            lastState={lastStateParts}
+            find={find}
+            historyBar={historyBar}
+            openPalette={() => palette.openPalette()}
+            authorshipNotice={authorship.authorshipNotice}
+            quickTagNote={quickTagNote}
+            setQuickTagNote={setQuickTagNote}
+            titleRef={titleRef}
+            tagInputRef={tagInputRef}
+            panesRef={panesRef}
+            editorRef={editorRef}
+            setEditorHandle={setEditorHandle}
+            restoreRef={restoreRef}
+            openText={openText}
+            countsShown={countsShown}
+            editorCounts={editorCounts}
+            previewPane={previewPane}
+            setEditorPane={scroll.setEditorPane}
+            setPreviewPane={scroll.setPreviewPane}
+            setEditorFind={setEditorFind}
+            setPreviewFind={setPreviewFind}
+            showAlertMenu={showAlertMenu}
+            showImageMenu={showImageMenu}
+            setViewing={setViewing}
+            setAiEditing={ai.setAiEditing}
+            suggester={ai.suggester}
+            setSuggestNotice={ai.setSuggestNotice}
+            setImageNotice={setImageNotice}
+            setChangeNotice={setChangeNotice}
+            loadHeadlines={loadHeadlines}
+          />
+        </>
+      )}
       <LibraryDialogs
         sheets={sheets}
         tree={tree}
@@ -790,13 +840,6 @@ export function App() {
           ) : null
         }
         activity={{ core, open: activityOpen, close: () => setActivityOpen(false) }}
-        graph={{
-          core,
-          open: graphOpen,
-          focus: openNote?.id,
-          openNote: (id) => void open.select(id),
-          close: () => setGraphOpen(false),
-        }}
         exported={exports.dialog}
         headerMenus={headerMenus.dialog}
         savedSearch={savedSearch.dialog}

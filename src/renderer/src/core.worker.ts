@@ -370,13 +370,18 @@ const coreApi = {
     options?: { flush?: boolean; shortInTitles?: boolean },
   ) => required().search(query, scope, options),
   searchByMeaning: (query: string, scope?: SearchScope) => required().searchByMeaning(query, scope),
+  semanticStatus: () =>
+    coreParts?.storage.semanticStatus
+      ? coreParts.storage.semanticStatus()
+      : Promise.resolve({ state: 'unavailable' as const }),
   trash: (id: string) => required().trash(id),
   restore: (id: string) => required().restore(id),
   listTrash: () => required().listTrash(),
   peekTrashed: (id: string) => required().peekTrashed(id),
   backlinks: (id: string) => required().backlinks(id),
   mentions: (id: string) => required().mentions(id),
-  linkGraph: (focus?: string) => required().linkGraph(focus),
+  linkGraph: (options?: string | Parameters<ReturnType<typeof required>['linkGraph']>[0]) =>
+    required().linkGraph(options),
   linkMention: (sourceId: string, targetId: string) => required().linkMention(sourceId, targetId),
   linkTargets: (ids: string[]) => required().linkTargets(ids),
   noteSummaries: (ids: string[]) => required().summaries(ids),

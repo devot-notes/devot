@@ -63,6 +63,7 @@ const NOTES: &[&str] = &[
     "semantic_search",
     "semantic_status",
     "notes_purge",
+    "semantic_graph_edges",
 ];
 
 /// Revisions, activity, agent writes and usage.

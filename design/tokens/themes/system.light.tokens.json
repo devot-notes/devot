@@ -13,7 +13,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff"
         },
         "$description": "What lifts off the page: sheet cards and the peek card."
@@ -78,7 +78,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff"
         },
         "$description": "A segmented control's chosen segment."
@@ -96,7 +96,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [0.0, 0.0, 0.0],
+          "components": [0, 0, 0],
           "hex": "#000000",
           "alpha": 0.05
         },
@@ -135,7 +135,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [0.0, 0.0, 0.0],
+          "components": [0, 0, 0],
           "hex": "#000000",
           "alpha": 0.075
         },
@@ -145,7 +145,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [0.0, 0.0, 0.0],
+          "components": [0, 0, 0],
           "hex": "#000000",
           "alpha": 0.05
         },
@@ -155,7 +155,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff",
           "alpha": 0.4
         },
@@ -165,7 +165,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff",
           "alpha": 0.98
         },
@@ -175,7 +175,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff",
           "alpha": 0.6
         },
@@ -185,7 +185,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [0.0, 0.0, 0.0],
+          "components": [0, 0, 0],
           "hex": "#000000",
           "alpha": 0.07
         },
@@ -195,7 +195,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [0.0, 0.0, 0.0],
+          "components": [0, 0, 0],
           "hex": "#000000",
           "alpha": 0.08
         },
@@ -205,7 +205,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [0.0, 0.0, 0.0],
+          "components": [0, 0, 0],
           "hex": "#000000",
           "alpha": 0.08
         },
@@ -215,7 +215,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [0.0, 0.0, 0.0],
+          "components": [0, 0, 0],
           "hex": "#000000",
           "alpha": 0.05
         },
@@ -225,7 +225,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff",
           "alpha": 0.45
         },
@@ -235,7 +235,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff"
         },
         "$description": "The bright end of a glass control's rim, at the top left."
@@ -244,7 +244,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff",
           "alpha": 0.7
         },
@@ -254,7 +254,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff",
           "alpha": 0.55
         },
@@ -283,7 +283,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [0.0, 0.0, 0.0],
+          "components": [0, 0, 0],
           "hex": "#000000",
           "alpha": 0.08
         },
@@ -329,7 +329,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [0.0, 0.0, 0.0],
+          "components": [0, 0, 0],
           "hex": "#000000"
         },
         "$description": "The black a push, a peek or a sheet dims with, at opacity.phone-dim-*."
@@ -338,7 +338,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [0.0, 0.0, 0.0],
+          "components": [0, 0, 0],
           "hex": "#000000",
           "alpha": 0.12
         },
@@ -348,7 +348,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [0.0, 0.0, 0.0],
+          "components": [0, 0, 0],
           "hex": "#000000",
           "alpha": 0.25
         },
@@ -358,7 +358,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff"
         },
         "$description": "A glyph or count on a coloured action, a badge or the accent."
@@ -412,7 +412,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff",
           "alpha": 0.9
         },
@@ -480,7 +480,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [0.0, 0.0, 0.0],
+          "components": [0, 0, 0],
           "hex": "#000000",
           "alpha": 0.05
         },
@@ -500,7 +500,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff"
         },
         "$description": "A letter key, in pictures of the keyboard."
@@ -518,7 +518,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff",
           "alpha": 0.75
         },
@@ -528,7 +528,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [0.0, 0.0, 0.0],
+          "components": [0, 0, 0],
           "hex": "#000000",
           "alpha": 0.14
         },
@@ -538,7 +538,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [0.0, 0.0, 0.0],
+          "components": [0, 0, 0],
           "hex": "#000000",
           "alpha": 0.18
         },
@@ -556,25 +556,70 @@
     },
     "icon": {
       "tile": {
-        "general": { "$value": "{color.tile.general}", "$type": "color" },
-        "appearance": { "$value": "{color.tile.appearance}", "$type": "color" },
-        "editing": { "$value": "{color.tile.editing}", "$type": "color" },
-        "preview": { "$value": "{color.tile.preview}", "$type": "color" },
-        "keyboard": { "$value": "{color.tile.keyboard}", "$type": "color" },
-        "mirror": { "$value": "{color.tile.mirror}", "$type": "color" },
-        "sync": { "$value": "{color.tile.sync}", "$type": "color" },
-        "ai": { "$value": "{color.tile.ai}", "$type": "color" },
+        "general": {
+          "$value": "{color.tile.general}",
+          "$type": "color"
+        },
+        "appearance": {
+          "$value": "{color.tile.appearance}",
+          "$type": "color"
+        },
+        "editing": {
+          "$value": "{color.tile.editing}",
+          "$type": "color"
+        },
+        "preview": {
+          "$value": "{color.tile.preview}",
+          "$type": "color"
+        },
+        "keyboard": {
+          "$value": "{color.tile.keyboard}",
+          "$type": "color"
+        },
+        "mirror": {
+          "$value": "{color.tile.mirror}",
+          "$type": "color"
+        },
+        "sync": {
+          "$value": "{color.tile.sync}",
+          "$type": "color"
+        },
+        "ai": {
+          "$value": "{color.tile.ai}",
+          "$type": "color"
+        },
         "integrations": {
           "$value": "{color.tile.integrations}",
           "$type": "color"
         },
-        "plugins": { "$value": "{color.tile.plugins}", "$type": "color" },
-        "usage": { "$value": "{color.tile.usage}", "$type": "color" },
-        "license": { "$value": "{color.tile.license}", "$type": "color" },
-        "codex": { "$value": "{color.tile.codex}", "$type": "color" },
-        "claude-code": { "$value": "{color.tile.claude-code}", "$type": "color" },
-        "anthropic": { "$value": "{color.tile.anthropic}", "$type": "color" },
-        "openai": { "$value": "{color.tile.openai}", "$type": "color" }
+        "plugins": {
+          "$value": "{color.tile.plugins}",
+          "$type": "color"
+        },
+        "usage": {
+          "$value": "{color.tile.usage}",
+          "$type": "color"
+        },
+        "license": {
+          "$value": "{color.tile.license}",
+          "$type": "color"
+        },
+        "codex": {
+          "$value": "{color.tile.codex}",
+          "$type": "color"
+        },
+        "claude-code": {
+          "$value": "{color.tile.claude-code}",
+          "$type": "color"
+        },
+        "anthropic": {
+          "$value": "{color.tile.anthropic}",
+          "$type": "color"
+        },
+        "openai": {
+          "$value": "{color.tile.openai}",
+          "$type": "color"
+        }
       },
       "tile-foreground": {
         "$value": "{color.tile.foreground}",
@@ -697,7 +742,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff",
           "alpha": 0.75
         },
@@ -707,7 +752,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff",
           "alpha": 0.8
         },
@@ -717,7 +762,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff",
           "alpha": 0.16
         },
@@ -941,7 +986,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff",
           "alpha": 0.8
         },
@@ -951,7 +996,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff",
           "alpha": 0.95
         },
@@ -1136,7 +1181,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff"
         },
         "$description": "The note list's Filter field."
@@ -1925,7 +1970,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [0.0, 0.0, 0.0],
+          "components": [0, 0, 0],
           "hex": "#000000",
           "alpha": 0.18
         },
@@ -2036,7 +2081,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [0.8, 0.4667, 0.0],
+          "components": [0.8, 0.4667, 0],
           "hex": "#cc7700"
         }
       },
@@ -2044,7 +2089,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [0.6706, 0.5373, 0.0],
+          "components": [0.6706, 0.5373, 0],
           "hex": "#ab8900"
         }
       },
@@ -2086,6 +2131,181 @@
           "hex": "#ffffff"
         },
         "$description": "The knob of an on/off switch, on its lane in either state."
+      }
+    },
+    "graph": {
+      "$description": "Knowledge Graph canvas, edges, nodes and mineral group palette.",
+      "canvas-glow": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.1137, 0.5216, 0.4824],
+          "hex": "#1d857b",
+          "alpha": 0.045
+        },
+        "$description": "Subtle ambient teal glow behind the graph centre."
+      },
+      "canvas-grid": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.0588, 0.0902, 0.1647],
+          "hex": "#0f172a",
+          "alpha": 0.045
+        },
+        "$description": "Quiet dot grid over the graph canvas."
+      },
+      "edge": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.1176, 0.1608, 0.2314],
+          "hex": "#1e293b",
+          "alpha": 0.52
+        },
+        "$description": "Resting explicit note link arc."
+      },
+      "edge-active": {
+        "$value": "{color.accent.fill}",
+        "$type": "color"
+      },
+      "edge-semantic": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.4863, 0.3608, 0.8392],
+          "hex": "#7c5cd6",
+          "alpha": 0.78
+        },
+        "$description": "Resting on-device semantic similarity arc."
+      },
+      "edge-semantic-active": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.4275, 0.3098, 0.7804],
+          "hex": "#6d4fc7"
+        },
+        "$description": "Highlighted semantic similarity arc."
+      },
+      "node": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.3569, 0.4078, 0.4706],
+          "hex": "#5b6878"
+        },
+        "$description": "Quiet graphite note node."
+      },
+      "node-hub": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.1843, 0.2353, 0.3059],
+          "hex": "#2f3c4e"
+        },
+        "$description": "Deep slate hub note node."
+      },
+      "node-orphan": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.3922, 0.4471, 0.5098],
+          "hex": "#647282"
+        },
+        "$description": "Quiet hollow ring stroke for unlinked notes."
+      },
+      "node-tag": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.1137, 0.5216, 0.4824],
+          "hex": "#1d857b"
+        },
+        "$description": "Tag diamond node in Devot teal."
+      },
+      "node-unresolved": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.4588, 0.5098, 0.5686],
+          "hex": "#758291"
+        },
+        "$description": "Dashed hollow ring for missing or trashed link targets."
+      },
+      "pill-bg": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [1, 1, 1],
+          "hex": "#ffffff",
+          "alpha": 0.9
+        },
+        "$description": "Frosted pill behind the hovered node label."
+      },
+      "palette-blue": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.2667, 0.4353, 0.698],
+          "hex": "#446fb2"
+        }
+      },
+      "palette-purple": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.4471, 0.3608, 0.702],
+          "hex": "#725cb3"
+        }
+      },
+      "palette-green": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.1686, 0.5176, 0.451],
+          "hex": "#2b8473"
+        }
+      },
+      "palette-orange": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.6784, 0.4353, 0.1961],
+          "hex": "#ad6f32"
+        }
+      },
+      "palette-yellow": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.6039, 0.4863, 0.149],
+          "hex": "#9a7c26"
+        }
+      },
+      "palette-pink": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.6784, 0.3294, 0.4392],
+          "hex": "#ad5470"
+        }
+      },
+      "palette-red": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.7216, 0.298, 0.3216],
+          "hex": "#b84c52"
+        }
+      },
+      "palette-gray": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.4, 0.451, 0.5098],
+          "hex": "#667382"
+        }
       }
     }
   }

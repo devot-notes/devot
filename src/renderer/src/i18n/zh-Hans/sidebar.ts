@@ -3,6 +3,7 @@ import type { messages as en } from '../en/sidebar'
 export const messages: Record<keyof typeof en, string> = {
   'sidebar.label': '边栏',
   'sidebar.allNotes': '所有笔记',
+  'sidebar.graph': '关系图谱',
   'sidebar.today': '今日笔记',
   'sidebar.workspaceLabel': '工作区 {name}',
   'sidebar.workspaceBack': '返回上一级',

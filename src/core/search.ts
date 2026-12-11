@@ -278,7 +278,10 @@ export function renameTagInQuery(
 }
 
 /** `#x` is known only here, where the tags are: the parser cannot tell a tag from `#include`. */
-function settleHashtag(clause: SearchClause, tags: readonly TagRecord[]): SettledClause {
+function settleHashtag(
+  clause: SearchClause,
+  tags: readonly Pick<TagRecord, 'id' | 'name'>[],
+): SettledClause {
   if (clause.field !== 'hashtag') return clause as SettledClause
   return tags.some((t) => sameName(t.name, clause.value))
     ? { ...clause, field: 'tag' }
@@ -488,10 +491,10 @@ export const excerptTerms = (query: NoteQuery) =>
   query.text.filter((t) => !t.negate && t.field !== 'title').map((t) => t.value)
 
 export interface ResolveContext {
-  books: readonly BookRecord[]
-  tags: readonly TagRecord[]
+  books: readonly Pick<BookRecord, 'id' | 'name' | 'parentId'>[]
+  tags: readonly Pick<TagRecord, 'id' | 'name'>[]
   scope?: SearchScope | undefined
-  nameable?: readonly BookRecord[] | undefined
+  nameable?: readonly Pick<BookRecord, 'id' | 'name' | 'parentId'>[] | undefined
 }
 
 /** Null when nothing can match: a name or ID that names nothing, or contradictory pinned clauses. */

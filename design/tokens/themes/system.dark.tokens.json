@@ -40,7 +40,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [0.0, 0.0, 0.0],
+          "components": [0, 0, 0],
           "hex": "#000000",
           "alpha": 0.6
         },
@@ -50,7 +50,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [0.0, 0.0, 0.0],
+          "components": [0, 0, 0],
           "hex": "#000000"
         },
         "$description": "The one page background, plain and grouped."
@@ -96,7 +96,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff",
           "alpha": 0.07
         },
@@ -135,7 +135,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff",
           "alpha": 0.13
         },
@@ -145,7 +145,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff",
           "alpha": 0.1
         },
@@ -165,7 +165,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff",
           "alpha": 0.32
         },
@@ -175,7 +175,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff",
           "alpha": 0.12
         },
@@ -185,7 +185,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff",
           "alpha": 0.1
         },
@@ -195,7 +195,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [0.0, 0.0, 0.0],
+          "components": [0, 0, 0],
           "hex": "#000000",
           "alpha": 0.5
         },
@@ -205,7 +205,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [0.0, 0.0, 0.0],
+          "components": [0, 0, 0],
           "hex": "#000000",
           "alpha": 0.22
         },
@@ -215,7 +215,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [0.0, 0.0, 0.0],
+          "components": [0, 0, 0],
           "hex": "#000000",
           "alpha": 0.3
         },
@@ -225,7 +225,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff",
           "alpha": 0.05
         },
@@ -235,7 +235,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff",
           "alpha": 0.38
         },
@@ -245,7 +245,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff",
           "alpha": 0.14
         },
@@ -255,7 +255,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff",
           "alpha": 0.08
         },
@@ -284,7 +284,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff",
           "alpha": 0.1
         },
@@ -330,7 +330,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [0.0, 0.0, 0.0],
+          "components": [0, 0, 0],
           "hex": "#000000"
         },
         "$description": "The black a push, a peek or a sheet dims with, at opacity.phone-dim-*."
@@ -339,7 +339,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [0.0, 0.0, 0.0],
+          "components": [0, 0, 0],
           "hex": "#000000",
           "alpha": 0.12
         },
@@ -349,7 +349,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [0.0, 0.0, 0.0],
+          "components": [0, 0, 0],
           "hex": "#000000",
           "alpha": 0.25
         },
@@ -359,7 +359,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff"
         },
         "$description": "A glyph or count on a coloured action, a badge or the accent."
@@ -423,7 +423,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 0.4196, 0.3882],
+          "components": [1, 0.4196, 0.3882],
           "hex": "#ff6b63"
         },
         "$description": "Text of a destructive row. Design #ff3b30, moved only as far as 4.5:1 on a card and a menu needs."
@@ -441,7 +441,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [0.3569, 0.6078, 1.0],
+          "components": [0.3569, 0.6078, 1],
           "hex": "#5b9bff",
           "alpha": 0.18
         },
@@ -471,7 +471,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 0.4196, 0.3882],
+          "components": [1, 0.4196, 0.3882],
           "hex": "#ff6b63",
           "alpha": 0.16
         },
@@ -519,7 +519,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff",
           "alpha": 0.07
         },
@@ -529,7 +529,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff",
           "alpha": 0.18
         },
@@ -539,7 +539,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff",
           "alpha": 0.22
         },
@@ -547,31 +547,80 @@
       },
       "undo": {
         "$type": "color",
-        "$value": { "colorSpace": "srgb", "components": [0.549, 0.6902, 0.8706], "hex": "#8cb0de" },
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.549, 0.6902, 0.8706],
+          "hex": "#8cb0de"
+        },
         "$description": "The toast's Undo label: `color.accent.text`, lightened from #7ea6d8 to keep 4.5:1 on its pill over glass."
       }
     },
     "icon": {
       "tile": {
-        "general": { "$value": "{color.tile.general}", "$type": "color" },
-        "appearance": { "$value": "{color.tile.appearance}", "$type": "color" },
-        "editing": { "$value": "{color.tile.editing}", "$type": "color" },
-        "preview": { "$value": "{color.tile.preview}", "$type": "color" },
-        "keyboard": { "$value": "{color.tile.keyboard}", "$type": "color" },
-        "mirror": { "$value": "{color.tile.mirror}", "$type": "color" },
-        "sync": { "$value": "{color.tile.sync}", "$type": "color" },
-        "ai": { "$value": "{color.tile.ai}", "$type": "color" },
+        "general": {
+          "$value": "{color.tile.general}",
+          "$type": "color"
+        },
+        "appearance": {
+          "$value": "{color.tile.appearance}",
+          "$type": "color"
+        },
+        "editing": {
+          "$value": "{color.tile.editing}",
+          "$type": "color"
+        },
+        "preview": {
+          "$value": "{color.tile.preview}",
+          "$type": "color"
+        },
+        "keyboard": {
+          "$value": "{color.tile.keyboard}",
+          "$type": "color"
+        },
+        "mirror": {
+          "$value": "{color.tile.mirror}",
+          "$type": "color"
+        },
+        "sync": {
+          "$value": "{color.tile.sync}",
+          "$type": "color"
+        },
+        "ai": {
+          "$value": "{color.tile.ai}",
+          "$type": "color"
+        },
         "integrations": {
           "$value": "{color.tile.integrations}",
           "$type": "color"
         },
-        "plugins": { "$value": "{color.tile.plugins}", "$type": "color" },
-        "usage": { "$value": "{color.tile.usage}", "$type": "color" },
-        "license": { "$value": "{color.tile.license}", "$type": "color" },
-        "codex": { "$value": "{color.tile.codex}", "$type": "color" },
-        "claude-code": { "$value": "{color.tile.claude-code}", "$type": "color" },
-        "anthropic": { "$value": "{color.tile.anthropic}", "$type": "color" },
-        "openai": { "$value": "{color.tile.openai}", "$type": "color" }
+        "plugins": {
+          "$value": "{color.tile.plugins}",
+          "$type": "color"
+        },
+        "usage": {
+          "$value": "{color.tile.usage}",
+          "$type": "color"
+        },
+        "license": {
+          "$value": "{color.tile.license}",
+          "$type": "color"
+        },
+        "codex": {
+          "$value": "{color.tile.codex}",
+          "$type": "color"
+        },
+        "claude-code": {
+          "$value": "{color.tile.claude-code}",
+          "$type": "color"
+        },
+        "anthropic": {
+          "$value": "{color.tile.anthropic}",
+          "$type": "color"
+        },
+        "openai": {
+          "$value": "{color.tile.openai}",
+          "$type": "color"
+        }
       },
       "tile-foreground": {
         "$value": "{color.tile.foreground}",
@@ -715,7 +764,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff",
           "alpha": 0.03
         },
@@ -939,7 +988,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff",
           "alpha": 0.14
         },
@@ -949,7 +998,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 1.0, 1.0],
+          "components": [1, 1, 1],
           "hex": "#ffffff",
           "alpha": 0.16
         },
@@ -970,7 +1019,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 0.4196, 0.3882],
+          "components": [1, 0.4196, 0.3882],
           "hex": "#ff6b63",
           "alpha": 0.16
         },
@@ -1323,7 +1372,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [0.3569, 0.6078, 1.0],
+          "components": [0.3569, 0.6078, 1],
           "hex": "#5b9bff"
         },
         "$description": "Status icons and dots: a mark, so 3:1 against the surfaces is enough and the colour stays vivid; status text keeps the darker colour."
@@ -1375,7 +1424,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [1.0, 0.4196, 0.3882],
+          "components": [1, 0.4196, 0.3882],
           "hex": "#ff6b63"
         },
         "$description": "Status icons and dots: a mark, so 3:1 against the surfaces is enough and the colour stays vivid; status text keeps the darker colour."
@@ -1921,7 +1970,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [0.0, 0.0, 0.0],
+          "components": [0, 0, 0],
           "hex": "#000000",
           "alpha": 0.4
         },
@@ -1931,7 +1980,7 @@
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
-          "components": [0.0, 0.0, 0.0],
+          "components": [0, 0, 0],
           "hex": "#000000",
           "alpha": 0.35
         },
@@ -2066,6 +2115,186 @@
           "hex": "#f2f2f2"
         },
         "$description": "The knob of an on/off switch, on its lane in either state."
+      }
+    },
+    "graph": {
+      "$description": "Knowledge Graph canvas, edges, nodes and luminous jewel-mist palette.",
+      "canvas-glow": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.3098, 0.8196, 0.7725],
+          "hex": "#4fd1c5",
+          "alpha": 0.065
+        },
+        "$description": "Subtle ambient teal glow behind the graph centre."
+      },
+      "canvas-grid": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [1, 1, 1],
+          "hex": "#ffffff",
+          "alpha": 0.042
+        },
+        "$description": "Quiet dot grid over the graph canvas."
+      },
+      "edge": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.8863, 0.9098, 0.9412],
+          "hex": "#e2e8f0",
+          "alpha": 0.42
+        },
+        "$description": "Resting explicit note link arc."
+      },
+      "edge-active": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.4314, 0.6588, 0.9961],
+          "hex": "#6ea8fe"
+        },
+        "$description": "Highlighted explicit note link arc."
+      },
+      "edge-semantic": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.6549, 0.5451, 0.9804],
+          "hex": "#a78bfa",
+          "alpha": 0.72
+        },
+        "$description": "Resting on-device semantic similarity arc."
+      },
+      "edge-semantic-active": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.7098, 0.6118, 0.9804],
+          "hex": "#b59cfa"
+        },
+        "$description": "Highlighted semantic similarity arc."
+      },
+      "node": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.5608, 0.6157, 0.6902],
+          "hex": "#8f9db0"
+        },
+        "$description": "Quiet silver-slate note node."
+      },
+      "node-hub": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.8275, 0.8627, 0.9098],
+          "hex": "#d3dce8"
+        },
+        "$description": "Moonlight silver hub note node."
+      },
+      "node-orphan": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.549, 0.5961, 0.6588],
+          "hex": "#8c98a8"
+        },
+        "$description": "Quiet hollow ring stroke for unlinked notes."
+      },
+      "node-tag": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.3098, 0.8196, 0.7725],
+          "hex": "#4fd1c5"
+        },
+        "$description": "Tag diamond node in luminous Devot teal."
+      },
+      "node-unresolved": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.5373, 0.5804, 0.6392],
+          "hex": "#8994a3"
+        },
+        "$description": "Dashed hollow ring for missing or trashed link targets."
+      },
+      "pill-bg": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.102, 0.1098, 0.1333],
+          "hex": "#1a1c22",
+          "alpha": 0.9
+        },
+        "$description": "Frosted pill behind the hovered node label."
+      },
+      "palette-blue": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.4549, 0.6667, 0.9608],
+          "hex": "#74aaf5"
+        }
+      },
+      "palette-purple": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.6941, 0.6, 0.9686],
+          "hex": "#b199f7"
+        }
+      },
+      "palette-green": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.3216, 0.7882, 0.698],
+          "hex": "#52c9b2"
+        }
+      },
+      "palette-orange": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.8941, 0.6667, 0.3922],
+          "hex": "#e4aa64"
+        }
+      },
+      "palette-yellow": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.8706, 0.7725, 0.4],
+          "hex": "#dec566"
+        }
+      },
+      "palette-pink": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.902, 0.5373, 0.6431],
+          "hex": "#e689a4"
+        }
+      },
+      "palette-red": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.9216, 0.5098, 0.5098],
+          "hex": "#eb8282"
+        }
+      },
+      "palette-gray": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.5765, 0.6314, 0.698],
+          "hex": "#93a1b2"
+        }
       }
     }
   }

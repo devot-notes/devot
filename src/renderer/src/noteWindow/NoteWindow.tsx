@@ -2,7 +2,7 @@
 // bar, editor, preview and word counts, on a core of its own. What this window and the others
 // change in the note reaches each at once (noteRelay.ts and listsLink), and each saves its own
 // changes. Closing the window, and quitting, save first.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { BookRecord, NoteSummary, SaveProblem, TagRecord, TakenIn } from '../../../core'
 import { buildBookTree, TEMPLATES_BOOK_ID } from '../../../core/books'
 import { errorCode } from '../../../core/errors'
@@ -73,6 +73,10 @@ import { ActivationBar, TrialEndedBar } from '../TrialNotices'
 import { failureText } from '../failure'
 import { nextLife, type NoteLife } from './noteLife'
 import { summaryAfterWrites } from './summaryWrites'
+
+const LocalGraphPanel = lazy(() =>
+  import('../graph/LocalGraphPanel').then((module) => ({ default: module.LocalGraphPanel })),
+)
 
 // Coalesced notifications mirror the main window cadence so bursts of tag or metadata writes batch cleanly.
 const LISTS_WROTE_MS = 250
@@ -611,6 +615,17 @@ export function NoteWindow() {
                         onOpenNote={openNote}
                       />
                     )
+                  }
+                  graph={
+                    <Suspense fallback={null}>
+                      <LocalGraphPanel
+                        core={core}
+                        noteId={noteId}
+                        updatedAt={noteSummary?.updatedAt}
+                        shown={tab.active === 'graph'}
+                        onOpenNote={(id) => openNote(id)}
+                      />
+                    </Suspense>
                   }
                   history={
                     <LazyHistory

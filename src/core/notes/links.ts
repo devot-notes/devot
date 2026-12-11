@@ -1,15 +1,30 @@
 import { frontMatterEnd, headline, taskProgress } from '../extract'
-import { linkGraphView, MAX_GRAPH_LINKS } from '../graph'
+import {
+  GLOBAL_SEMANTIC_MIN_SCORE,
+  GLOBAL_SEMANTIC_TOP_K,
+  linkGraphView,
+  LOCAL_SEMANTIC_MIN_SCORE,
+  LOCAL_SEMANTIC_TOP_K,
+  MAX_GRAPH_LINKS,
+  MAX_GRAPH_NOTES,
+  MAX_SEMANTIC_GRAPH_EDGES,
+} from '../graph'
 import { findBacklinks, linkText, noteLinks, noteUri } from '../links'
 import { findMention, mentionable, mentionExcerpt } from '../mentions'
 import type { NoteLinkTarget } from '../preview/registry'
-import { excludeTemplates, SEARCH_LIMIT } from '../search'
-import { MAX_BODY_IDS } from '../storage'
+import { excludeTemplates, parseSearch, resolveSearch, SEARCH_LIMIT } from '../search'
+import {
+  MAX_BODY_IDS,
+  type BookRecord,
+  type LinkGraph,
+  type NoteSummary,
+  type SemanticGraphEdge,
+  type TagRecord,
+} from '../storage'
 import { TEMPLATES_BOOK_ID } from '../templatesBook'
 import { BODY } from './body'
 import type { NoteContext } from './context'
 import type { Kernel } from './kernel'
-import type { NoteSummary } from '../storage'
 import type { NoteService } from './types'
 
 // One `getSummaries` read.
@@ -50,15 +65,104 @@ export function linkMethods(
     return (await storage.getSummaries([id]))[0]?.title ?? ''
   }
 
+  let cachedSnapshot:
+    | {
+        key: string
+        raw: LinkGraph
+        books: BookRecord[]
+        tags: TagRecord[]
+        focusTitle: string | undefined
+        semanticEdges: SemanticGraphEdge[]
+        searchMatchIds: ReadonlySet<string> | undefined
+      }
+    | undefined
+
   return {
     backlinks: (id) => findBacklinks(storage, id),
 
-    async linkGraph(focus) {
-      const [raw, focusTitle] = await Promise.all([
+    async linkGraph(options) {
+      const req = typeof options === 'string' ? { focus: options } : (options ?? {})
+      const focus = req.focus
+      const activeFocus = focus ?? req.retainFocus
+      const wantSemantic = Boolean(req.showSemantic && storage.semanticGraphEdges)
+      const wsKey = req.workspaceBookIds ? [...req.workspaceBookIds].sort().join(',') : ''
+      const snapshotKey = `${focus ?? ''}\0${req.retainFocus ?? ''}\0${wsKey}\0${wantSemantic ? '1' : '0'}\0${req.query?.trim() ?? ''}`
+
+      if (req.reuseSnapshot && cachedSnapshot && cachedSnapshot.key === snapshotKey) {
+        return linkGraphView(cachedSnapshot.raw, {
+          ...req,
+          ...(cachedSnapshot.focusTitle !== undefined
+            ? { focusTitle: cachedSnapshot.focusTitle }
+            : {}),
+          ...(cachedSnapshot.searchMatchIds !== undefined
+            ? { searchMatchIds: cachedSnapshot.searchMatchIds }
+            : {}),
+          books: cachedSnapshot.books,
+          tags: cachedSnapshot.tags,
+          semanticEdges: cachedSnapshot.semanticEdges,
+        })
+      }
+
+      const settledSaves = await saveAll()
+      const failedSave = settledSaves.find(
+        (result): result is PromiseRejectedResult => result.status === 'rejected',
+      )
+      if (failedSave) throw failedSave.reason
+
+      const [raw, books, tags, focusTitle, semanticEdges] = await Promise.all([
         storage.listLinkGraph(TEMPLATES_BOOK_ID, MAX_GRAPH_LINKS),
-        focus === undefined ? undefined : titleOf(focus),
+        storage.listBooks(),
+        storage.listTags(),
+        activeFocus === undefined ? undefined : titleOf(activeFocus),
+        wantSemantic && storage.semanticGraphEdges
+          ? storage
+              .semanticGraphEdges({
+                excludeBookId: TEMPLATES_BOOK_ID,
+                ...(focus !== undefined ? { focus } : {}),
+                ...(req.workspaceBookIds && req.workspaceBookIds.length > 0
+                  ? { bookIds: req.workspaceBookIds }
+                  : {}),
+                minScore:
+                  focus !== undefined ? LOCAL_SEMANTIC_MIN_SCORE : GLOBAL_SEMANTIC_MIN_SCORE,
+                topK: focus !== undefined ? LOCAL_SEMANTIC_TOP_K : GLOBAL_SEMANTIC_TOP_K,
+                limit: MAX_SEMANTIC_GRAPH_EDGES,
+              })
+              .catch(() => [])
+          : [],
       ])
-      return linkGraphView(raw, focusTitle === undefined ? {} : { focus, focusTitle })
+
+      // When a graph filter includes text or body: clauses, evaluate against the full-text index so
+      // graph filtering matches library search (e.g. body: clauses search note bodies, not titles).
+      let searchMatchIds: ReadonlySet<string> | undefined
+      if (req.query?.trim()) {
+        const clauses = parseSearch(req.query)
+        const liveBooks = books.filter((b) => b.deletedAt === null)
+        const liveTags = tags.filter((t) => t.deletedAt === null)
+        const resolved = resolveSearch(clauses, { books: liveBooks, tags: liveTags })
+        if (resolved && resolved.text.length > 0) {
+          const hits = await storage.searchNotes(excludeTemplates(resolved), MAX_GRAPH_NOTES)
+          searchMatchIds = new Set(hits.map((h) => h.id))
+        }
+      }
+
+      cachedSnapshot = {
+        key: snapshotKey,
+        raw,
+        books,
+        tags,
+        focusTitle,
+        semanticEdges,
+        searchMatchIds,
+      }
+
+      return linkGraphView(raw, {
+        ...req,
+        ...(focusTitle !== undefined ? { focusTitle } : {}),
+        ...(searchMatchIds !== undefined ? { searchMatchIds } : {}),
+        books,
+        tags,
+        semanticEdges,
+      })
     },
 
     async mentions(id) {

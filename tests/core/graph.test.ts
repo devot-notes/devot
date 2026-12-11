@@ -8,6 +8,7 @@ import {
   linkGraphView,
   MAX_GRAPH_LINKS,
   noteLink,
+  stepGraphPhysics,
   type LinkGraph,
 } from '../../src/core'
 import { coreServices } from '../support/core-services'
@@ -50,8 +51,84 @@ describe('graphOf', () => {
     ]
     expect(graphOf(raw(links), { focus: 'a' }).notes.map((n) => n.id)).toEqual(['a', 'b', 'c'])
     const alone = graphOf(raw(links), { focus: 'lone', focusTitle: 'Lone' })
-    expect(alone.notes).toEqual([{ id: 'lone', title: 'Lone', links: 0 }])
+    expect(alone.notes.map((n) => [n.id, n.title, n.links])).toEqual([['lone', 'Lone', 0]])
     expect(alone.links).toEqual([])
+  })
+
+  it('supports orphans, directed/bidirectional edges, depth/direction, filters, tags, unresolved and semantic edges', () => {
+    const data: LinkGraph = {
+      notes: [
+        { id: 'a', title: 'Alpha', bookId: 'b1', status: 'active', pinned: true, tagIds: ['t1'] },
+        {
+          id: 'b',
+          title: 'Beta',
+          bookId: 'b1',
+          status: 'completed',
+          pinned: false,
+          tagIds: ['t1'],
+        },
+        { id: 'c', title: 'Gamma', bookId: 'b2', status: 'dropped', pinned: false, tagIds: [] },
+        { id: 'o', title: 'Orphan', bookId: 'b2', status: 'none', pinned: false, tagIds: [] },
+      ],
+      links: [
+        ['a', 'b'],
+        ['b', 'a'],
+        ['b', 'c'],
+      ],
+      unresolved: [['a', 'missing-target-id']],
+    }
+    const books = [
+      {
+        id: 'b1',
+        name: 'Architecture',
+        parentId: null,
+        iconColor: 'blue' as const,
+        deletedAt: null,
+      },
+      { id: 'b2', name: 'Inbox', parentId: null, iconColor: 'orange' as const, deletedAt: null },
+    ]
+    const tags = [{ id: 't1', name: 'graph', color: 'purple' as const, deletedAt: null }]
+    const semanticEdges = [
+      { source: 'a', target: 'o', score: 0.85 },
+      { source: 'a', target: 'b', score: 0.99 }, // already explicitly linked -> ignored
+    ]
+
+    const full = graphOf(data, {
+      books,
+      tags,
+      semanticEdges,
+      showOrphans: true,
+      showTags: true,
+      showUnresolved: true,
+      showSemantic: true,
+      colorMode: 'book',
+    })
+    expect(full.notes.find((n) => n.id === 'o')?.isOrphan).toBe(true)
+    expect(full.notes.find((n) => n.id === 'a')?.color).toBe('palette:blue')
+    expect(full.notes.find((n) => n.id === 'tag:t1')?.kind).toBe('tag')
+    expect(full.notes.find((n) => n.id === 'unresolved:missing-target-id')?.kind).toBe('unresolved')
+    const ab = full.edges.find(
+      (e) =>
+        e.kind === 'link' && full.notes[e.source]?.id === 'a' && full.notes[e.target]?.id === 'b',
+    )
+    expect(ab?.bidirectional).toBe(true)
+    expect(full.semanticCount).toBe(1)
+
+    const noOrphans = graphOf(data, { books, tags, showOrphans: false })
+    expect(noOrphans.notes.map((n) => n.id)).toEqual(['a', 'b', 'c'])
+
+    const filtered = graphOf(data, { books, tags, query: 'book:Architecture -status:completed' })
+    expect(filtered.notes.map((n) => n.id)).toEqual(['a'])
+
+    const outOnly = graphOf(data, { focus: 'b', depth: 1, incoming: false, outgoing: true })
+    expect(outOnly.notes.map((n) => n.id)).toEqual(['a', 'b', 'c'])
+    const inOnly = graphOf(data, { focus: 'c', depth: 1, incoming: true, outgoing: false })
+    expect(inOnly.notes.map((n) => n.id)).toEqual(['b', 'c'])
+
+    const statusColored = graphOf(data, { books, tags, colorMode: 'status' })
+    expect(statusColored.notes.find((n) => n.id === 'a')?.color).toBe('status:active')
+    const tagColored = graphOf(data, { books, tags, colorMode: 'tag' })
+    expect(tagColored.notes.find((n) => n.id === 'a')?.color).toBe('palette:purple')
   })
 
   it('keeps the most linked notes past the limit, the focus always, and says it is capped', () => {
@@ -122,11 +199,183 @@ describe('the link graph of a library', () => {
     await write(template, noteLink('Alpha', a))
     await notes.trash(gone)
 
-    const graph = await notes.linkGraph()
+    const graph = await notes.linkGraph({ showOrphans: false })
     expect(graph.notes.map((n) => n.title).sort()).toEqual(['Alpha', 'Beta'])
     expect(graph.links).toHaveLength(1)
+    const withOrphans = await notes.linkGraph({ showOrphans: true })
+    expect(withOrphans.notes.map((n) => n.title).sort()).toEqual(['Alpha', 'Beta', 'Lone'])
     const local = await notes.linkGraph(lone)
     expect(local.notes.map((n) => n.title)).toEqual(['Lone'])
+  })
+
+  it('rejects linkGraph when a pending dirty note save fails instead of returning stale topology', async () => {
+    const base = tempSqliteAdapter('devot-graph-fail-')
+    let failWrites = false
+    const storage = {
+      ...base,
+      putNote: async (...args: Parameters<typeof base.putNote>) => {
+        if (failWrites) throw new Error('E_DISK_FULL')
+        return base.putNote(...args)
+      },
+    }
+    const { notes } = coreServices(storage)
+    const a = await notes.create('Alpha')
+    const b = await notes.create('Beta')
+    const opened = await notes.open(a)
+    const doc = new Y.Doc()
+    Y.applyUpdate(doc, opened.state)
+    const before = Y.encodeStateVector(doc)
+    doc.getText(BODY).insert(0, noteLink('Beta', b))
+    failWrites = true
+    await notes.applyUpdate(a, Y.encodeStateAsUpdate(doc, before))
+    await expect(notes.linkGraph()).rejects.toThrow('E_DISK_FULL')
+  })
+
+  it('supports body: search filtering against note bodies without matching titles', async () => {
+    const storage = tempSqliteAdapter('devot-graph-body-')
+    const { notes } = coreServices(storage)
+    const write = async (id: string, text: string) => {
+      const opened = await notes.open(id)
+      const doc = new Y.Doc()
+      Y.applyUpdate(doc, opened.state)
+      const before = Y.encodeStateVector(doc)
+      doc.getText(BODY).insert(0, text)
+      await notes.applyUpdate(id, Y.encodeStateAsUpdate(doc, before))
+      await notes.flush()
+    }
+    const titleOnly = await notes.create('Quantum')
+    const bodyMatch = await notes.create('Summary')
+    await write(titleOnly, 'Nothing special here')
+    await write(bodyMatch, 'Mentions quantum physics in body')
+
+    const graph = await notes.linkGraph({ query: 'body:quantum' })
+    expect(graph.notes.map((n) => n.title)).toEqual(['Summary'])
+  })
+})
+
+describe('graphOf audit regressions', () => {
+  it('enforces total node limit across notes, unresolved targets and tag nodes and flags capped', () => {
+    const view = graphOf(
+      {
+        notes: [{ id: 'a', title: 'Alpha', tagIds: ['t1', 't2'] }],
+        links: [],
+        unresolved: [
+          ['a', 'missing-1'],
+          ['a', 'missing-2'],
+        ],
+      },
+      {
+        limit: 2,
+        showUnresolved: true,
+        showTags: true,
+        tags: [
+          { id: 't1', name: 'One', color: null, deletedAt: null },
+          { id: 't2', name: 'Two', color: null, deletedAt: null },
+        ],
+      },
+    )
+    expect(view.notes.length).toBeLessThanOrEqual(2)
+    expect(view.capped).toBe(true)
+  })
+
+  it('matches tag names exactly (tag:art does not match Earth) and body: does not match title', () => {
+    const data: LinkGraph = {
+      notes: [
+        { id: 'a', title: 'Earth', tagIds: ['t-earth'] },
+        { id: 'b', title: 'Gallery', tagIds: ['t-art'] },
+      ],
+      links: [],
+    }
+    const tags = [
+      { id: 't-earth', name: 'Earth', color: null, deletedAt: null },
+      { id: 't-art', name: 'art', color: null, deletedAt: null },
+    ]
+    const byTag = graphOf(data, { query: 'tag:art', tags })
+    expect(byTag.notes.map((n) => n.id)).toEqual(['b'])
+
+    const byBody = graphOf(data, { query: 'body:Earth', tags })
+    expect(byBody.notes).toHaveLength(0)
+  })
+
+  it('applies local direction before collapsing reciprocal links and keeps spanning path when neighborLinks is off', () => {
+    // Reciprocal pair a <-> b with incoming disabled must only keep outgoing a -> b (not bidirectional).
+    const dirView = graphOf(
+      {
+        notes: [
+          { id: 'a', title: 'A' },
+          { id: 'b', title: 'B' },
+        ],
+        links: [
+          ['a', 'b'],
+          ['b', 'a'],
+        ],
+      },
+      { focus: 'a', depth: 1, incoming: false, outgoing: true },
+    )
+    expect(dirView.edges).toHaveLength(1)
+    expect(dirView.edges[0]!.bidirectional).toBe(false)
+    expect(dirView.notes[dirView.edges[0]!.source]!.id).toBe('a')
+    expect(dirView.notes[dirView.edges[0]!.target]!.id).toBe('b')
+
+    // 2-hop chain a -> b -> c with lateral neighbor link b -> d (where a -> d too):
+    // disabling neighborLinks keeps b -> c (so c is not orphaned) while removing b -> d.
+    const chainView = graphOf(
+      {
+        notes: [
+          { id: 'a', title: 'Focus' },
+          { id: 'b', title: 'Hop1A' },
+          { id: 'd', title: 'Hop1B' },
+          { id: 'c', title: 'Hop2' },
+        ],
+        links: [
+          ['a', 'b'],
+          ['a', 'd'],
+          ['b', 'd'],
+          ['b', 'c'],
+        ],
+      },
+      { focus: 'a', depth: 2, neighborLinks: false },
+    )
+    const cNode = chainView.notes.find((n) => n.id === 'c')!
+    expect(cNode.isOrphan).toBe(false)
+    const edgePairs = chainView.edges.map(
+      (e) => `${chainView.notes[e.source]!.id}->${chainView.notes[e.target]!.id}`,
+    )
+    expect(edgePairs).toContain('b->c')
+    expect(edgePairs).not.toContain('b->d')
+  })
+
+  it('retains global focus node even when capped by limit', () => {
+    const view = graphOf(
+      {
+        notes: [
+          { id: 'hub1', title: 'Hub1' },
+          { id: 'hub2', title: 'Hub2' },
+          { id: 'leaf', title: 'Leaf' },
+        ],
+        links: [['hub1', 'hub2']],
+      },
+      { limit: 2, retainFocus: 'leaf' },
+    )
+    expect(view.capped).toBe(true)
+    expect(view.notes.map((n) => n.id)).toContain('leaf')
+  })
+})
+
+describe('stepGraphPhysics', () => {
+  it('keeps the pinned node fixed while moving neighbors and cooling alpha', () => {
+    const x = new Float64Array([0, 200])
+    const y = new Float64Array([0, 0])
+    const vx = new Float64Array(2)
+    const vy = new Float64Array(2)
+    const edges = [{ source: 0, target: 1, kind: 'link' as const, bidirectional: false }]
+    const next = stepGraphPhysics(x, y, vx, vy, edges, 0, 0.5)
+    expect(x[0]).toBe(0)
+    expect(y[0]).toBe(0)
+    expect(x[1]!).toBeLessThan(200)
+    expect(next).toBeGreaterThan(0)
+    const cooled = stepGraphPhysics(x, y, vx, vy, edges, -1, 0.5)
+    expect(cooled).toBeLessThan(0.5)
   })
 })
 

@@ -1,4 +1,4 @@
-export const INSPECTOR_TABS = ['outline', 'info', 'history'] as const
+export const INSPECTOR_TABS = ['outline', 'info', 'graph', 'history'] as const
 export type InspectorTab = (typeof INSPECTOR_TABS)[number]
 
 type KeyValue = Pick<Storage, 'getItem' | 'setItem'>

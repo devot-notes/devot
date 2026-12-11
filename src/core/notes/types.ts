@@ -13,7 +13,7 @@ import type {
 } from '../storage'
 import type { NoteLinkTarget } from '../preview/registry'
 import type { NoteMention } from './links'
-import type { GraphView } from '../graph'
+import type { GraphOptions, GraphView } from '../graph'
 import type { TaskProgress } from '../tasks'
 import type { AppendOptions } from '../append'
 import type { NoteRelayMessage, TakenIn } from '../noteRelay'
@@ -80,6 +80,14 @@ export interface StatusUndo {
   readonly updatedAt: number
   readonly statusHlc: string
   readonly bodyVersion: number
+}
+
+export type LinkGraphRequest = Omit<
+  GraphOptions,
+  'books' | 'tags' | 'semanticEdges' | 'focusTitle' | 'searchMatchIds'
+> & {
+  /** Reuse the previous storage/semantic snapshot when only display or force settings changed. */
+  reuseSnapshot?: boolean | undefined
 }
 
 export interface NoteService {
@@ -195,8 +203,8 @@ export interface NoteService {
    * matches first, at most MAX_MENTIONS, each with the line it is named on. Pending edits are saved first. None for a title too short to search.
    */
   mentions(id: string): Promise<NoteMention[]>
-  /** The graph of links between live notes outside Templates, laid out (linkGraphView); with `focus`, only the notes near it. As stored. */
-  linkGraph(focus?: string): Promise<GraphView>
+  /** The graph of live notes and links outside Templates, laid out (linkGraphView); accepts a focus note ID or full graph options. */
+  linkGraph(options?: string | LinkGraphRequest): Promise<GraphView>
   /**
    * Makes the first unlinked mention of `targetId` in `sourceId` a link to it, its text kept, as one edit with the text before kept as a
    * version. Throws E_MENTION_NOT_FOUND when the note no longer mentions it, or links to it already. Returns the Yjs update.

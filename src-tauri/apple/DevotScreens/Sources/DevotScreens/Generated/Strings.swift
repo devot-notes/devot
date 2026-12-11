@@ -2622,6 +2622,10 @@ public enum L10n {
     text("outline.info", "Info")
   }
 
+  public static func outlineGraph() -> String {
+    text("outline.graph", "Graph")
+  }
+
   public static func outlineHistory() -> String {
     text("outline.history", "History")
   }
@@ -4563,7 +4567,7 @@ public enum L10n {
   }
 
   public static func graphTitle() -> String {
-    text("graph.title", "Graph")
+    text("graph.title", "Graph View")
   }
 
   public static func graphDetail() -> String {
@@ -4580,6 +4584,10 @@ public enum L10n {
 
   public static func graphAllNotes() -> String {
     text("graph.allNotes", "All Notes")
+  }
+
+  public static func graphWorkspaceOnly() -> String {
+    text("graph.workspaceOnly", "Workspace")
   }
 
   public static func graphLabel(notes p0: String, links p1: String) -> String {
@@ -4602,12 +4610,20 @@ public enum L10n {
     fill(text("graph.linksOther", "{count} links"), ["count": p0])
   }
 
+  public static func graphSemanticOne(count p0: String) -> String {
+    fill(text("graph.semanticOne", "{count} semantic"), ["count": p0])
+  }
+
+  public static func graphSemanticOther(count p0: String) -> String {
+    fill(text("graph.semanticOther", "{count} semantic"), ["count": p0])
+  }
+
   public static func graphCapped(count p0: String) -> String {
     fill(text("graph.capped", "Showing the {count} most linked notes."), ["count": p0])
   }
 
   public static func graphEmpty() -> String {
-    text("graph.empty", "No notes link to each other yet. Type [[ in a note to link another.")
+    text("graph.empty", "No notes match this graph view yet.")
   }
 
   public static func graphAlone() -> String {
@@ -4624,6 +4640,166 @@ public enum L10n {
 
   public static func graphDone() -> String {
     text("graph.done", "Done")
+  }
+
+  public static func graphFilterPlaceholder() -> String {
+    text("graph.filterPlaceholder", "Filter: book: tag: #tag status: -exclude")
+  }
+
+  public static func graphFilterLabel() -> String {
+    text("graph.filterLabel", "Filter graph")
+  }
+
+  public static func graphClearFilter() -> String {
+    text("graph.clearFilter", "Clear filter")
+  }
+
+  public static func graphFit() -> String {
+    text("graph.fit", "Fit")
+  }
+
+  public static func graphControls() -> String {
+    text("graph.controls", "Controls")
+  }
+
+  public static func graphExpand() -> String {
+    text("graph.expand", "Expand")
+  }
+
+  public static func graphExpandTitle() -> String {
+    text("graph.expandTitle", "Open in Global Graph View")
+  }
+
+  public static func graphZoomIn() -> String {
+    text("graph.zoomIn", "Zoom In")
+  }
+
+  public static func graphZoomOut() -> String {
+    text("graph.zoomOut", "Zoom Out")
+  }
+
+  public static func graphZoomReset() -> String {
+    text("graph.zoomReset", "Reset Zoom")
+  }
+
+  public static func graphSectionPalette() -> String {
+    text("graph.sectionPalette", "Palette")
+  }
+
+  public static func graphSectionLayers() -> String {
+    text("graph.sectionLayers", "Layers")
+  }
+
+  public static func graphSectionForces() -> String {
+    text("graph.sectionForces", "Forces")
+  }
+
+  public static func graphPaletteQuiet() -> String {
+    text("graph.paletteQuiet", "Quiet")
+  }
+
+  public static func graphPaletteBook() -> String {
+    text("graph.paletteBook", "Notebook")
+  }
+
+  public static func graphPaletteStatus() -> String {
+    text("graph.paletteStatus", "Status")
+  }
+
+  public static func graphPaletteTag() -> String {
+    text("graph.paletteTag", "Tag")
+  }
+
+  public static func graphLayerSemantic() -> String {
+    text("graph.layerSemantic", "Semantic links")
+  }
+
+  public static func graphLayerOrphans() -> String {
+    text("graph.layerOrphans", "Orphan notes")
+  }
+
+  public static func graphLayerTags() -> String {
+    text("graph.layerTags", "Tag nodes")
+  }
+
+  public static func graphLayerUnresolved() -> String {
+    text("graph.layerUnresolved", "Unresolved links")
+  }
+
+  public static func graphLayerArrows() -> String {
+    text("graph.layerArrows", "Directional arrows")
+  }
+
+  public static func graphForceCenter() -> String {
+    text("graph.forceCenter", "Center")
+  }
+
+  public static func graphForceRepel() -> String {
+    text("graph.forceRepel", "Repel")
+  }
+
+  public static func graphForceLink() -> String {
+    text("graph.forceLink", "Link pull")
+  }
+
+  public static func graphForceDistance() -> String {
+    text("graph.forceDistance", "Link distance")
+  }
+
+  public static func graphResetDefaults() -> String {
+    text("graph.resetDefaults", "Reset Defaults")
+  }
+
+  public static func graphRelayout() -> String {
+    text("graph.relayout", "Relayout")
+  }
+
+  public static func graphDepth() -> String {
+    text("graph.depth", "Depth")
+  }
+
+  public static func graphDepthHops(count p0: String) -> String {
+    fill(text("graph.depthHops", "{count} hops"), ["count": p0])
+  }
+
+  public static func graphIncoming() -> String {
+    text("graph.incoming", "Incoming")
+  }
+
+  public static func graphOutgoing() -> String {
+    text("graph.outgoing", "Outgoing")
+  }
+
+  public static func graphNeighborLinks() -> String {
+    text("graph.neighborLinks", "Neighbor links")
+  }
+
+  public static func graphConnections() -> String {
+    text("graph.connections", "Connections")
+  }
+
+  public static func graphDirIncoming() -> String {
+    text("graph.dirIncoming", "Backlink")
+  }
+
+  public static func graphDirOutgoing() -> String {
+    text("graph.dirOutgoing", "Link")
+  }
+
+  public static func graphDirBoth() -> String {
+    text("graph.dirBoth", "Mutual")
+  }
+
+  public static func graphDirSemantic() -> String {
+    text("graph.dirSemantic", "Related")
+  }
+
+  public static func graphSemanticUnavailable() -> String {
+    text("graph.semanticUnavailable", "Semantic index unavailable")
+  }
+
+  public static func graphClose() -> String {
+    text("graph.close", "Back to Notes")
   }
 
   public static func activityFailed() -> String {
@@ -8680,6 +8856,10 @@ public enum L10n {
 
   public static func sidebarAllNotes() -> String {
     text("sidebar.allNotes", "All Notes")
+  }
+
+  public static func sidebarGraph() -> String {
+    text("sidebar.graph", "Graph View")
   }
 
   public static func sidebarToday() -> String {

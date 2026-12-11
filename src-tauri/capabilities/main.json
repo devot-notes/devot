@@ -100,6 +100,7 @@
     "allow-notes-search",
     "allow-semantic-search",
     "allow-semantic-status",
+    "allow-semantic-graph-edges",
     "allow-note-backlinks",
     "allow-note-link-graph",
     "allow-file-put",

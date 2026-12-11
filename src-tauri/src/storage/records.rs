@@ -1,4 +1,6 @@
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+use std::hash::{DefaultHasher, Hash, Hasher};
 
 pub const MAX_TITLE_CHARS: usize = 1_000;
 pub const MAX_BODY_BYTES: usize = 32 * 1024 * 1024;
@@ -381,14 +383,43 @@ pub struct AgentWriteSummary {
     pub seen: bool,
 }
 
-/// What a list row reads from a note: its title and Markdown body, never its Yjs state.
-/// The link index between live notes, for the graph: each link as `[source, target]`, and the
-/// title of every note a link names.
+/// The link index and live notes outside Templates, for the graph view.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LinkGraph {
+    pub notes_capped: bool,
+    pub links_capped: bool,
     pub notes: Vec<GraphNote>,
+    /// Directed `[source, target]` links between live notes.
     pub links: Vec<(String, String)>,
+    /// Directed `[source, target]` links whose target is missing or trashed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unresolved: Vec<(String, String)>,
+}
+
+/// Both sets describe the same SQLite snapshot. The fingerprint is independent of row order.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct GraphEligibility {
+    pub eligible_notes: HashSet<String>,
+    pub excluded_pairs: HashSet<(String, String)>,
+    pub fingerprint: u64,
+}
+
+impl GraphEligibility {
+    pub fn new(eligible_notes: HashSet<String>, excluded_pairs: HashSet<(String, String)>) -> Self {
+        let mut hash = DefaultHasher::new();
+        let mut notes: Vec<_> = eligible_notes.iter().collect();
+        notes.sort_unstable();
+        notes.hash(&mut hash);
+        let mut pairs: Vec<_> = excluded_pairs.iter().collect();
+        pairs.sort_unstable();
+        pairs.hash(&mut hash);
+        Self {
+            eligible_notes,
+            excluded_pairs,
+            fingerprint: hash.finish(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -396,6 +427,11 @@ pub struct LinkGraph {
 pub struct GraphNote {
     pub id: String,
     pub title: String,
+    pub book_id: Option<String>,
+    pub status: String,
+    pub pinned: bool,
+    pub updated_at: i64,
+    pub tag_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

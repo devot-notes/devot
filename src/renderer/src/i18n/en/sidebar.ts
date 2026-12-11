@@ -21,6 +21,7 @@ export const prefixes = [
 export const messages = {
   'sidebar.label': 'Sidebar',
   'sidebar.allNotes': 'All Notes',
+  'sidebar.graph': 'Graph View',
   'sidebar.today': 'Today\u2019s Note',
   'sidebar.workspaceLabel': 'Workspace {name}',
   'sidebar.workspaceBack': 'Go Up a Level',

@@ -1,152 +1,645 @@
-// The graph view's data: the link index between live notes as nodes and undirected edges, laid out
-// once by a force simulation (Fruchterman-Reingold, with Barnes-Hut repulsion so a step costs about
-// n log n, not n squared). Deterministic: the same
-// links always give the same picture, so reopening the graph moves nothing.
-import type { LinkGraph } from './storage'
+// Knowledge Graph core engine: filters live notes and links (reusing Devot's search syntax),
+// resolves colour groups, merges optional tag, unresolved and semantic layers, lays out nodes
+// deterministically with Barnes-Hut Fruchterman-Reingold, and provides a pure single-step
+// damped physics integrator for interactive node dragging.
 import { clamp } from './clamp'
+import { parseSearch, resolveSearch } from './search'
+import {
+  TAG_COLORS,
+  type BookRecord,
+  type LinkGraph,
+  type LinkGraphNote,
+  type NoteStatus,
+  type SemanticGraphEdge,
+  type TagColor,
+  type TagRecord,
+} from './storage'
 
 /** Matches MAX_GRAPH_LINKS in src-tauri/src/commands/notes.rs. */
 export const MAX_GRAPH_LINKS = 20_000
 /** Past this many notes the graph keeps the most linked ones, and says it is capped. */
 export const MAX_GRAPH_NOTES = 1_500
-/** How many links away from the open note the local graph reaches. */
+/** Default hops away from the focus note in Local Graph. */
 export const LOCAL_GRAPH_DEPTH = 2
+export const MIN_LOCAL_GRAPH_DEPTH = 1
+export const MAX_LOCAL_GRAPH_DEPTH = 5
+/** Matches MAX_GRAPH_EDGES in src-tauri/src/semantic/commands.rs. */
+export const MAX_SEMANTIC_GRAPH_EDGES = 1_500
+export const GLOBAL_SEMANTIC_MIN_SCORE = 0.72
+export const GLOBAL_SEMANTIC_TOP_K = 3
+export const LOCAL_SEMANTIC_MIN_SCORE = 0.6
+export const LOCAL_SEMANTIC_TOP_K = 5
+
+export type GraphColorMode = 'quiet' | 'book' | 'status' | 'tag'
+export type GraphNodeKind = 'note' | 'tag' | 'unresolved'
+export type GraphEdgeKind = 'link' | 'tag' | 'semantic'
+
+export type GraphColorKey =
+  | 'default'
+  | 'hub'
+  | 'orphan'
+  | 'tag'
+  | 'unresolved'
+  | 'focus'
+  | `palette:${TagColor}`
+  | `status:${NoteStatus}`
+  | `custom:#${string}`
+
+export interface GraphForceConfig {
+  center?: number | undefined
+  repel?: number | undefined
+  link?: number | undefined
+  distance?: number | undefined
+}
 
 export interface GraphNote {
   id: string
   title: string
+  kind: GraphNodeKind
   x: number
   y: number
-  /** How many other notes it is linked with, either way. */
+  /** How many other notes it is explicitly linked with (undirected degree). */
   links: number
+  inLinks: number
+  outLinks: number
+  isOrphan: boolean
+  bookId: string | null
+  status: NoteStatus
+  tagIds: string[]
+  color: GraphColorKey
+}
+
+export interface GraphEdge {
+  source: number
+  target: number
+  kind: GraphEdgeKind
+  bidirectional: boolean
+  score?: number | undefined
 }
 
 export interface GraphView {
   notes: GraphNote[]
-  /** Indices into `notes`, each pair once. */
+  /** Undirected explicit link pairs into `notes`, kept for simple callers. */
   links: [number, number][]
+  /** Full typed edges (explicit directed/bidirectional links, tag edges, semantic edges). */
+  edges: GraphEdge[]
+  linkCount: number
+  semanticCount: number
   /** Notes were left out to stay within MAX_GRAPH_NOTES, or links within MAX_GRAPH_LINKS. */
   capped: boolean
 }
 
-const EDGE = 40
+export interface GraphOptions {
+  focus?: string | undefined
+  /** Global-mode focus note to retain under capping without restricting to a local neighborhood. */
+  retainFocus?: string | undefined
+  focusTitle?: string | undefined
+  limit?: number | undefined
+  workspaceBookIds?: readonly string[] | undefined
+  query?: string | undefined
+  /** Pre-resolved full-text search hits for `query` when text clauses exist. */
+  searchMatchIds?: ReadonlySet<string> | undefined
+  depth?: number | undefined
+  incoming?: boolean | undefined
+  outgoing?: boolean | undefined
+  neighborLinks?: boolean | undefined
+  showOrphans?: boolean | undefined
+  showTags?: boolean | undefined
+  showUnresolved?: boolean | undefined
+  showSemantic?: boolean | undefined
+  colorMode?: GraphColorMode | undefined
+  forces?: GraphForceConfig | undefined
+  books?:
+    | readonly Pick<BookRecord, 'id' | 'name' | 'parentId' | 'iconColor' | 'deletedAt'>[]
+    | undefined
+  tags?: readonly Pick<TagRecord, 'id' | 'name' | 'color' | 'deletedAt'>[] | undefined
+  semanticEdges?: readonly SemanticGraphEdge[] | undefined
+}
+
+const DEFAULT_EDGE = 56
 const GOLDEN = Math.PI * (3 - Math.sqrt(5))
-// Steps times nodes stays near this, so a large graph lays out in about the time of a small one.
 const WORK = 150_000
 const MAX_STEPS = 300
 const MIN_STEPS = 40
 
-function neighbours(count: number, links: readonly [number, number][]): number[][] {
-  const out: number[][] = Array.from({ length: count }, () => [])
-  for (const [a, b] of links) {
-    out[a]!.push(b)
-    out[b]!.push(a)
+function hashSlot(id: string): TagColor {
+  let h = 2166136261
+  for (let i = 0; i < id.length; i += 1) {
+    h ^= id.charCodeAt(i)
+    h = Math.imul(h, 16777619)
   }
-  return out
+  const palette: readonly TagColor[] = [
+    'blue',
+    'purple',
+    'green',
+    'orange',
+    'pink',
+    'yellow',
+    'red',
+    'gray',
+  ]
+  return palette[(h >>> 0) % palette.length]!
 }
 
-/** The notes `focus` reaches within `depth` links, itself first. */
-function reach(start: number, around: readonly number[][], depth: number): number[] {
-  const seen = new Set([start])
-  let ring = [start]
-  for (let step = 0; step < depth; step += 1) {
-    const next: number[] = []
-    for (const at of ring) {
-      for (const other of around[at]!) {
-        if (seen.has(other)) continue
-        seen.add(other)
-        next.push(other)
-      }
-    }
-    ring = next
+function isPaletteTagColor(value: string): value is TagColor {
+  return (TAG_COLORS as readonly string[]).includes(value)
+}
+
+function resolveColor(
+  node: {
+    id: string
+    kind: GraphNodeKind
+    bookId: string | null
+    status: NoteStatus
+    tagIds: string[]
+    links: number
+    isOrphan: boolean
+  },
+  mode: GraphColorMode,
+  focus: string | undefined,
+  bookById: ReadonlyMap<string, Pick<BookRecord, 'id' | 'iconColor'>>,
+  tagById: ReadonlyMap<string, Pick<TagRecord, 'id' | 'color'>>,
+): GraphColorKey {
+  if (node.kind === 'tag') return 'tag'
+  if (node.kind === 'unresolved') return 'unresolved'
+  if (focus !== undefined && node.id === focus) return 'focus'
+  if (mode === 'quiet') {
+    if (node.isOrphan) return 'orphan'
+    return node.links >= 4 ? 'hub' : 'default'
   }
-  return [...seen]
+  if (mode === 'status') {
+    return `status:${node.status}`
+  }
+  if (mode === 'tag') {
+    for (const tid of node.tagIds) {
+      const tag = tagById.get(tid)
+      if (!tag?.color) continue
+      if (isPaletteTagColor(tag.color)) return `palette:${tag.color}`
+      if (/^#[0-9a-f]{6}$/.test(tag.color)) return `custom:${tag.color}`
+    }
+    if (node.tagIds.length > 0) return `palette:${hashSlot(node.tagIds[0]!)}`
+    return node.isOrphan ? 'orphan' : 'default'
+  }
+  // mode === 'book'
+  if (node.bookId) {
+    const book = bookById.get(node.bookId)
+    if (book?.iconColor && isPaletteTagColor(book.iconColor)) {
+      return `palette:${book.iconColor}`
+    }
+    return `palette:${hashSlot(node.bookId)}`
+  }
+  return node.isOrphan ? 'orphan' : 'default'
+}
+
+function compileQuery(
+  query: string | undefined,
+  liveBooks: readonly Pick<BookRecord, 'id' | 'name' | 'parentId'>[],
+  liveTags: readonly Pick<TagRecord, 'id' | 'name'>[],
+  bookById: ReadonlyMap<string, Pick<BookRecord, 'id' | 'name'>>,
+  tagById: ReadonlyMap<string, Pick<TagRecord, 'id' | 'name'>>,
+  searchMatchIds: ReadonlySet<string> | undefined,
+): (note: LinkGraphNote) => boolean {
+  if (!query || !query.trim()) return () => true
+  const clauses = parseSearch(query)
+  if (clauses.length === 0) return () => true
+  const resolved = resolveSearch(clauses, { books: liveBooks, tags: liveTags })
+  if (resolved === null) return () => false
+
+  const sets = resolved.sets.map((s) => ({
+    kind: s.kind,
+    ids: new Set(s.ids),
+    negate: s.negate,
+  }))
+  const text = resolved.text.map((t) => ({
+    field: t.field,
+    needle: t.value.toLowerCase(),
+    negate: t.negate,
+  }))
+  const pinned = resolved.pinned
+  const useSearchIds = searchMatchIds !== undefined && text.length > 0
+
+  return (note: LinkGraphNote): boolean => {
+    if (pinned !== null && Boolean(note.pinned) !== pinned) return false
+    const tagIds = note.tagIds ?? []
+    for (const cond of sets) {
+      let hit = false
+      if (cond.kind === 'book') {
+        hit = note.bookId != null && cond.ids.has(note.bookId)
+      } else if (cond.kind === 'status') {
+        hit = cond.ids.has(note.status ?? 'none')
+      } else {
+        hit = tagIds.some((id) => cond.ids.has(id))
+      }
+      if (cond.negate ? hit : !hit) return false
+    }
+    if (useSearchIds) {
+      return searchMatchIds.has(note.id)
+    }
+    if (text.length === 0) return true
+    const titleLower = note.title.toLowerCase()
+    for (const cond of text) {
+      let hit = false
+      if (cond.field === 'title') {
+        hit = titleLower.includes(cond.needle)
+      } else if (cond.field === 'body') {
+        // Without a full-text search result set, body-only clauses cannot match the title.
+        hit = false
+      } else {
+        hit = titleLower.includes(cond.needle)
+        if (!hit && note.bookId) {
+          const book = bookById.get(note.bookId)
+          if (book && book.name.toLowerCase().includes(cond.needle)) hit = true
+        }
+        if (!hit) {
+          for (const tid of tagIds) {
+            const tag = tagById.get(tid)
+            if (tag && tag.name.toLowerCase().includes(cond.needle)) {
+              hit = true
+              break
+            }
+          }
+        }
+      }
+      if (cond.negate ? hit : !hit) return false
+    }
+    return true
+  }
 }
 
 /**
- * The graph to lay out: every linked note, or with `focus` the notes within LOCAL_GRAPH_DEPTH links
- * of it (the note itself even when nothing links it). `titleOf` names a note the links do not.
+ * Filters and builds the graph topology (notes, optional tags/unresolved nodes, explicit directed
+ * links, and optional semantic edges) prior to layout.
  */
 export function graphOf(
   raw: LinkGraph,
-  options: { focus?: string | undefined; focusTitle?: string; limit?: number } = {},
+  options: GraphOptions = {},
 ): Omit<GraphView, 'notes'> & { notes: Omit<GraphNote, 'x' | 'y'>[] } {
-  const limit = options.limit ?? MAX_GRAPH_NOTES
-  const titles = new Map(raw.notes.map((note) => [note.id, note.title]))
-  const ids: string[] = []
-  const index = new Map<string, number>()
-  const at = (id: string) => {
-    let found = index.get(id)
-    if (found === undefined) {
-      found = ids.length
-      index.set(id, found)
-      ids.push(id)
-    }
-    return found
-  }
-  const pairs = new Set<string>()
-  const links: [number, number][] = []
-  for (const [source, target] of raw.links) {
-    const a = at(source)
-    const b = at(target)
-    const key = a < b ? `${a} ${b}` : `${b} ${a}`
-    if (a === b || pairs.has(key)) continue
-    pairs.add(key)
-    links.push(a < b ? [a, b] : [b, a])
-  }
+  const limit = Math.max(0, options.limit ?? MAX_GRAPH_NOTES)
   const focus = options.focus
-  if (focus !== undefined && !titles.has(focus) && options.focusTitle !== undefined) {
-    titles.set(focus, options.focusTitle)
+  const retainFocus = options.retainFocus
+  const activeFocus = focus ?? retainFocus
+  const depth = clamp(
+    Math.round(options.depth ?? LOCAL_GRAPH_DEPTH),
+    MIN_LOCAL_GRAPH_DEPTH,
+    MAX_LOCAL_GRAPH_DEPTH,
+  )
+  const incoming = options.incoming ?? true
+  const outgoing = options.outgoing ?? true
+  const neighborLinks = options.neighborLinks ?? true
+  const showOrphans = options.showOrphans ?? true
+  const showTags = options.showTags ?? false
+  const showUnresolved = options.showUnresolved ?? false
+  const showSemantic = options.showSemantic ?? false
+  const colorMode: GraphColorMode = options.colorMode ?? 'book'
+  const books = options.books ?? []
+  const tags = options.tags ?? []
+  const workspaceSet = options.workspaceBookIds ? new Set(options.workspaceBookIds) : null
+
+  const liveBooks = books.filter((b) => b.deletedAt === null)
+  const liveTags = tags.filter((t) => t.deletedAt === null)
+  const bookById = new Map(liveBooks.map((b) => [b.id, b]))
+  const tagById = new Map(liveTags.map((t) => [t.id, t]))
+
+  const rawById = new Map<string, LinkGraphNote>()
+  for (const n of raw.notes) rawById.set(n.id, n)
+  for (const [s, t] of raw.links) {
+    if (!rawById.has(s)) rawById.set(s, { id: s, title: '' })
+    if (!rawById.has(t)) rawById.set(t, { id: t, title: '' })
   }
-  const around = neighbours(ids.length, links)
-  let kept: number[]
+  if (activeFocus !== undefined && !rawById.has(activeFocus)) {
+    rawById.set(activeFocus, { id: activeFocus, title: options.focusTitle ?? '' })
+  }
+
+  // Deduplicate directed explicit links between live notes in rawById.
+  const directedKeys = new Set<string>()
+  const directedLinks: [string, string][] = []
+  const inCount = new Map<string, number>()
+  const outCount = new Map<string, number>()
+  for (const [s, t] of raw.links) {
+    if (s === t) continue
+    const key = `${s}\0${t}`
+    if (directedKeys.has(key)) continue
+    directedKeys.add(key)
+    directedLinks.push([s, t])
+    outCount.set(s, (outCount.get(s) ?? 0) + 1)
+    inCount.set(t, (inCount.get(t) ?? 0) + 1)
+  }
+
+  const queryMatches = compileQuery(
+    options.query,
+    liveBooks,
+    liveTags,
+    bookById,
+    tagById,
+    options.searchMatchIds,
+  )
+
+  // Filter live notes by workspace, query, and orphan visibility (local focus always stays eligible).
+  const eligible = new Set<string>()
+  for (const note of rawById.values()) {
+    const isLocalFocus = focus !== undefined && note.id === focus
+    if (!isLocalFocus) {
+      if (workspaceSet && (note.bookId == null || !workspaceSet.has(note.bookId))) continue
+      if (!queryMatches(note)) continue
+      const degree = (inCount.get(note.id) ?? 0) + (outCount.get(note.id) ?? 0)
+      if (degree === 0 && !showOrphans) continue
+    }
+    eligible.add(note.id)
+  }
+
+  // Filter directed links to eligible endpoints.
+  const activeDirected = directedLinks.filter(([s, t]) => eligible.has(s) && eligible.has(t))
+
+  // Optional semantic edges between eligible notes without an explicit link.
+  const activeSemantic: SemanticGraphEdge[] = []
+  if (showSemantic && options.semanticEdges) {
+    const semSeen = new Set<string>()
+    for (const edge of options.semanticEdges) {
+      if (edge.source === edge.target) continue
+      if (!eligible.has(edge.source) || !eligible.has(edge.target)) continue
+      if (
+        directedKeys.has(`${edge.source}\0${edge.target}`) ||
+        directedKeys.has(`${edge.target}\0${edge.source}`)
+      )
+        continue
+      const key =
+        edge.source < edge.target
+          ? `${edge.source}\0${edge.target}`
+          : `${edge.target}\0${edge.source}`
+      if (semSeen.has(key)) continue
+      semSeen.add(key)
+      activeSemantic.push(edge)
+    }
+  }
+
+  // Determine kept note IDs (Local BFS when `focus` is set, else all eligible notes).
+  let keptIds: string[]
+  const bfsDist = new Map<string, number>()
   if (focus !== undefined) {
-    kept = index.has(focus) ? reach(index.get(focus)!, around, LOCAL_GRAPH_DEPTH) : []
+    bfsDist.set(focus, 0)
+    const outAdj = new Map<string, string[]>()
+    const inAdj = new Map<string, string[]>()
+    for (const [s, t] of activeDirected) {
+      const o = outAdj.get(s) ?? []
+      o.push(t)
+      outAdj.set(s, o)
+      const i = inAdj.get(t) ?? []
+      i.push(s)
+      inAdj.set(t, i)
+    }
+    let ring = [focus]
+    for (let step = 0; step < depth; step += 1) {
+      const next: string[] = []
+      for (const cur of ring) {
+        if (outgoing) {
+          for (const target of outAdj.get(cur) ?? []) {
+            if (!bfsDist.has(target)) {
+              bfsDist.set(target, step + 1)
+              next.push(target)
+            }
+          }
+        }
+        if (incoming) {
+          for (const source of inAdj.get(cur) ?? []) {
+            if (!bfsDist.has(source)) {
+              bfsDist.set(source, step + 1)
+              next.push(source)
+            }
+          }
+        }
+      }
+      ring = next
+    }
+    // Include 1-hop semantic neighbors of focus when enabled.
+    if (showSemantic) {
+      for (const e of activeSemantic) {
+        if (e.source === focus && !bfsDist.has(e.target)) bfsDist.set(e.target, 1)
+        else if (e.target === focus && !bfsDist.has(e.source)) bfsDist.set(e.source, 1)
+      }
+    }
+    keptIds = [...bfsDist.keys()]
   } else {
-    kept = ids.map((_, i) => i)
+    keptIds = [...eligible]
   }
-  let capped = raw.links.length >= MAX_GRAPH_LINKS
-  if (kept.length > limit) {
+
+  // Cap notes if past limit, keeping focus (or retainFocus) and highest-degree notes.
+  const deg = new Map<string, number>()
+  for (const [s, t] of activeDirected) {
+    deg.set(s, (deg.get(s) ?? 0) + 1)
+    deg.set(t, (deg.get(t) ?? 0) + 1)
+  }
+  const priorityFocus =
+    activeFocus !== undefined && keptIds.includes(activeFocus) ? activeFocus : undefined
+  let capped = Boolean(
+    raw.notesCapped ||
+    raw.linksCapped ||
+    raw.links.length + (raw.unresolved?.length ?? 0) >= MAX_GRAPH_LINKS,
+  )
+  if (keptIds.length > limit) {
     capped = true
-    const head = focus !== undefined ? kept.slice(0, 1) : []
-    const rest = kept
-      .slice(head.length)
-      .sort((a, b) => around[b]!.length - around[a]!.length || a - b)
-    kept = [...head, ...rest.slice(0, limit - head.length)]
+    const head = priorityFocus !== undefined && limit > 0 ? [priorityFocus] : []
+    const rest = keptIds
+      .filter((id) => id !== priorityFocus)
+      .sort((a, b) => (deg.get(b) ?? 0) - (deg.get(a) ?? 0) || (a < b ? -1 : 1))
+    keptIds = [...head, ...rest.slice(0, Math.max(0, limit - head.length))]
   }
-  const order = [...kept].sort((a, b) => (ids[a]! < ids[b]! ? -1 : 1))
-  const moved = new Map(order.map((old, i) => [old, i]))
-  const notes = order.map((old) => ({
-    id: ids[old]!,
-    title: titles.get(ids[old]!) ?? '',
-    links: 0,
-  }))
-  const shown: [number, number][] = []
-  for (const [a, b] of links) {
-    const from = moved.get(a)
-    const to = moved.get(b)
-    if (from === undefined || to === undefined) continue
-    shown.push(from < to ? [from, to] : [to, from])
-    notes[from]!.links += 1
-    notes[to]!.links += 1
+
+  keptIds.sort((a, b) => (a < b ? -1 : 1))
+  const keptSet = new Set(keptIds)
+
+  // Build final node list: notes + optional unresolved target nodes + optional tag nodes within `limit`.
+  const nodes: Omit<GraphNote, 'x' | 'y'>[] = []
+  const idxById = new Map<string, number>()
+  for (const id of keptIds) {
+    const rawNote = rawById.get(id) ?? {
+      id,
+      title: id === activeFocus ? (options.focusTitle ?? '') : '',
+    }
+    const idx = nodes.length
+    idxById.set(id, idx)
+    nodes.push({
+      id,
+      title: rawNote.title,
+      kind: 'note',
+      links: 0,
+      inLinks: 0,
+      outLinks: 0,
+      isOrphan: false,
+      bookId: rawNote.bookId ?? null,
+      status: rawNote.status ?? 'none',
+      tagIds: rawNote.tagIds ? [...rawNote.tagIds] : [],
+      color: 'default',
+    })
   }
-  if (focus !== undefined && notes.length === 0) {
-    notes.push({ id: focus, title: titles.get(focus) ?? '', links: 0 })
+
+  // Explicit edges: enforce local direction & neighborLinks BEFORE collapsing reciprocal pairs.
+  const edges: GraphEdge[] = []
+  const undirectedLinks: [number, number][] = []
+  const edgeIndexByPair = new Map<string, number>()
+  for (const [s, t] of activeDirected) {
+    if (!keptSet.has(s) || !keptSet.has(t)) continue
+    if (focus !== undefined) {
+      if (s === focus && !outgoing) continue
+      if (t === focus && !incoming) continue
+      if (s !== focus && t !== focus && !neighborLinks) {
+        const ds = bfsDist.get(s)
+        const dt = bfsDist.get(t)
+        if (ds === undefined || dt === undefined) continue
+        const advancesOut = dt === ds + 1 && outgoing
+        const advancesIn = ds === dt + 1 && incoming
+        if (!advancesOut && !advancesIn) continue
+      }
+    }
+    const si = idxById.get(s)!
+    const ti = idxById.get(t)!
+    nodes[si]!.outLinks += 1
+    nodes[ti]!.inLinks += 1
+    const pairKey = si < ti ? `${si} ${ti}` : `${ti} ${si}`
+    const existing = edgeIndexByPair.get(pairKey)
+    if (existing !== undefined) {
+      edges[existing]!.bidirectional = true
+    } else {
+      edgeIndexByPair.set(pairKey, edges.length)
+      edges.push({ source: si, target: ti, kind: 'link', bidirectional: false })
+      undirectedLinks.push(si < ti ? [si, ti] : [ti, si])
+      nodes[si]!.links += 1
+      nodes[ti]!.links += 1
+    }
   }
-  return { notes, links: shown, capped }
+
+  // Unresolved link targets (missing / trashed notes), budgeted within total `limit`.
+  if (showUnresolved && raw.unresolved) {
+    const unresolvedSeen = new Set<string>()
+    for (const [s, t] of raw.unresolved) {
+      if (!keptSet.has(s)) continue
+      if (focus !== undefined && !outgoing && s === focus) continue
+      if (focus !== undefined && !neighborLinks && s !== focus) continue
+      const uId = `unresolved:${t}`
+      let ti = idxById.get(uId)
+      if (ti === undefined) {
+        if (nodes.length >= limit) {
+          capped = true
+          continue
+        }
+        ti = nodes.length
+        idxById.set(uId, ti)
+        nodes.push({
+          id: uId,
+          title: t.slice(0, 8),
+          kind: 'unresolved',
+          links: 0,
+          inLinks: 0,
+          outLinks: 0,
+          isOrphan: false,
+          bookId: null,
+          status: 'none',
+          tagIds: [],
+          color: 'unresolved',
+        })
+      }
+      const si = idxById.get(s)!
+      const key = `${si}->${ti}`
+      if (unresolvedSeen.has(key)) continue
+      unresolvedSeen.add(key)
+      edges.push({ source: si, target: ti, kind: 'link', bidirectional: false })
+      nodes[si]!.outLinks += 1
+      nodes[si]!.links += 1
+      nodes[ti]!.inLinks += 1
+      nodes[ti]!.links += 1
+    }
+  }
+
+  // Semantic similarity edges.
+  let semanticCount = 0
+  if (showSemantic) {
+    for (const sem of activeSemantic) {
+      const si = idxById.get(sem.source)
+      const ti = idxById.get(sem.target)
+      if (si === undefined || ti === undefined) continue
+      if (focus !== undefined && !neighborLinks && sem.source !== focus && sem.target !== focus)
+        continue
+      edges.push({
+        source: si,
+        target: ti,
+        kind: 'semantic',
+        bidirectional: true,
+        score: sem.score,
+      })
+      semanticCount += 1
+    }
+  }
+
+  // Optional Tag diamond nodes, constructed directly from note-tag memberships and budgeted within `limit`.
+  if (showTags) {
+    const tagToNotes = new Map<string, number[]>()
+    for (let i = 0; i < nodes.length; i += 1) {
+      const n = nodes[i]!
+      if (n.kind !== 'note') continue
+      for (const tid of n.tagIds) {
+        if (!tagById.has(tid)) continue
+        const list = tagToNotes.get(tid)
+        if (list) list.push(i)
+        else tagToNotes.set(tid, [i])
+      }
+    }
+    const sortedTags = [...tagToNotes.entries()].sort(
+      (a, b) => b[1].length - a[1].length || (a[0] < b[0] ? -1 : 1),
+    )
+    for (const [tid, noteIndices] of sortedTags) {
+      if (nodes.length >= limit) {
+        capped = true
+        break
+      }
+      const tag = tagById.get(tid)!
+      const nodeId = `tag:${tid}`
+      const tagIdx = nodes.length
+      idxById.set(nodeId, tagIdx)
+      nodes.push({
+        id: nodeId,
+        title: `#${tag.name}`,
+        kind: 'tag',
+        links: noteIndices.length,
+        inLinks: 0,
+        outLinks: 0,
+        isOrphan: false,
+        bookId: null,
+        status: 'none',
+        tagIds: [tid],
+        color: 'tag',
+      })
+      for (const noteIdx of noteIndices) {
+        edges.push({ source: noteIdx, target: tagIdx, kind: 'tag', bidirectional: false })
+      }
+    }
+  }
+
+  // Finalize orphan flags & resolve semantic colours.
+  for (const node of nodes) {
+    if (node.kind === 'note') {
+      node.isOrphan = node.links === 0
+    }
+    node.color = resolveColor(node, colorMode, activeFocus, bookById, tagById)
+  }
+
+  return {
+    notes: nodes,
+    links: undirectedLinks,
+    edges,
+    linkCount: undirectedLinks.length,
+    semanticCount,
+    capped,
+  }
 }
 
 // Barnes-Hut: a cell this much wider than its distance from a node stands in for all its nodes.
 const THETA2 = 0.81
 
-/** A quadtree over the nodes, as flat arrays: each cell's mass, centre of mass, and four children. */
 class Cells {
   mass: Float64Array
   cx: Float64Array
   cy: Float64Array
   size: Float64Array
   child: Int32Array
-  // The node a leaf holds, or -1.
   leaf: Int32Array
   used = 0
 
@@ -191,7 +684,6 @@ function buildCells(cells: Cells, x: Float64Array, y: Float64Array, count: numbe
   originY[root] = minY
   for (let i = 0; i < count; i += 1) {
     let at = root
-    // Nodes in one place share a leaf past this depth rather than splitting for ever.
     for (let depth = 0; ; depth += 1) {
       const m = cells.mass[at]!
       cells.cx[at] = (cells.cx[at]! * m + x[i]!) / (m + 1)
@@ -230,27 +722,45 @@ function buildCells(cells: Cells, x: Float64Array, y: Float64Array, count: numbe
   }
 }
 
-/** Positions for `count` nodes joined by `links`, centred on the origin, an edge about EDGE long. */
+type LayoutEdge = readonly [number, number] | Pick<GraphEdge, 'source' | 'target' | 'kind'>
+
+function edgeEndpoints(edge: LayoutEdge): [number, number, number] {
+  if (Array.isArray(edge)) return [edge[0]!, edge[1]!, 1]
+  const e = edge as Pick<GraphEdge, 'source' | 'target' | 'kind'>
+  const weight = e.kind === 'semantic' ? 0.32 : e.kind === 'tag' ? 0.65 : 1
+  return [e.source, e.target, weight]
+}
+
+/** Positions for `count` nodes joined by `links`, centred on the origin. */
 export function layoutGraph(
   count: number,
-  links: readonly [number, number][],
+  links: readonly LayoutEdge[],
+  forces: GraphForceConfig = {},
 ): { x: Float64Array; y: Float64Array } {
+  const edgeLen = clamp(forces.distance ?? DEFAULT_EDGE, 24, 160)
+  const repelScale = clamp(forces.repel ?? 1, 0.25, 3)
+  const linkScale = clamp(forces.link ?? 1, 0.25, 3)
+  const centerScale = clamp(forces.center ?? 1, 0.1, 3)
+
   const x = new Float64Array(count)
   const y = new Float64Array(count)
   for (let i = 0; i < count; i += 1) {
-    const r = EDGE * Math.sqrt(i + 0.5)
+    const r = edgeLen * Math.sqrt(i + 0.5)
     x[i] = r * Math.cos(i * GOLDEN)
     y[i] = r * Math.sin(i * GOLDEN)
   }
   if (count < 2) return { x, y }
+
   const dx = new Float64Array(count)
   const dy = new Float64Array(count)
-  const k2 = EDGE * EDGE
+  const k2 = edgeLen * edgeLen * repelScale
   const cells = new Cells(count * 4 + 16)
   const stack = new Int32Array(cells.mass.length)
   const steps = clamp(Math.floor(WORK / count), MIN_STEPS, MAX_STEPS)
-  let heat = EDGE * Math.sqrt(count) * 0.2
+  let heat = edgeLen * Math.sqrt(count) * 0.2
   const cool = heat / steps
+  const gravity = 0.012 * centerScale
+
   for (let step = 0; step < steps; step += 1) {
     dx.fill(0)
     dy.fill(0)
@@ -275,7 +785,6 @@ export function layoutGraph(
           continue
         }
         if (d2 < 0.01) {
-          // Two nodes in one place part along a fixed direction of their own.
           ex = (i % 13) - 6 || 1
           ey = (i % 11) - 5 || 1
           d2 = ex * ex + ey * ey
@@ -285,19 +794,19 @@ export function layoutGraph(
         dy[i] = dy[i]! + ey * push
       }
     }
-    for (const [a, b] of links) {
+    for (const edge of links) {
+      const [a, b, weight] = edgeEndpoints(edge)
       const ex = x[a]! - x[b]!
       const ey = y[a]! - y[b]!
-      const pull = Math.sqrt(ex * ex + ey * ey) / EDGE
+      const pull = (Math.sqrt(ex * ex + ey * ey) / edgeLen) * linkScale * weight
       dx[a] = dx[a]! - ex * pull
       dy[a] = dy[a]! - ey * pull
       dx[b] = dx[b]! + ex * pull
       dy[b] = dy[b]! + ey * pull
     }
     for (let i = 0; i < count; i += 1) {
-      // Gravity keeps notes linked to nothing, and separate clusters, near the rest.
-      dx[i] = dx[i]! - x[i]! * 0.01
-      dy[i] = dy[i]! - y[i]! * 0.01
+      dx[i] = dx[i]! - x[i]! * gravity
+      dy[i] = dy[i]! - y[i]! * gravity
       const d = Math.sqrt(dx[i]! * dx[i]! + dy[i]! * dy[i]!)
       if (d === 0) continue
       const move = Math.min(d, heat) / d
@@ -306,6 +815,7 @@ export function layoutGraph(
     }
     heat = Math.max(heat - cool, 0.5)
   }
+
   let mx = 0
   let my = 0
   for (let i = 0; i < count; i += 1) {
@@ -321,15 +831,111 @@ export function layoutGraph(
   return { x, y }
 }
 
+/**
+ * One damped interactive physics step for live node dragging and slider adjustments.
+ * Mutates `x`, `y`, `vx`, `vy` in place and returns the cooled alpha.
+ */
+export function stepGraphPhysics(
+  x: Float64Array,
+  y: Float64Array,
+  vx: Float64Array,
+  vy: Float64Array,
+  edges: readonly GraphEdge[],
+  pinnedIndex: number,
+  alpha: number,
+  forces: GraphForceConfig = {},
+): number {
+  const count = x.length
+  if (count < 2) return 0
+  const edgeLen = clamp(forces.distance ?? DEFAULT_EDGE, 24, 160)
+  const repelScale = clamp(forces.repel ?? 1, 0.25, 3)
+  const linkScale = clamp(forces.link ?? 1, 0.25, 3)
+  const centerScale = clamp(forces.center ?? 1, 0.1, 3)
+  const k2 = edgeLen * edgeLen * repelScale * 0.16
+  const gravity = 0.012 * centerScale
+
+  const cells = new Cells(count * 4 + 16)
+  const stack = new Int32Array(cells.mass.length)
+  buildCells(cells, x, y, count)
+
+  for (let i = 0; i < count; i += 1) {
+    let fx = 0
+    let fy = 0
+    let top = 0
+    stack[top++] = 0
+    while (top > 0) {
+      const at = stack[--top]!
+      const mass = cells.mass[at]!
+      if (mass === 0 || cells.leaf[at] === i) continue
+      let ex = x[i]! - cells.cx[at]!
+      let ey = y[i]! - cells.cy[at]!
+      let d2 = ex * ex + ey * ey
+      const s = cells.size[at]!
+      const leaf = cells.leaf[at]! >= 0
+      if (!leaf && s * s >= THETA2 * d2) {
+        for (let q = 0; q < 4; q += 1) {
+          const next = cells.child[at * 4 + q]!
+          if (next >= 0) stack[top++] = next
+        }
+        continue
+      }
+      if (d2 < 4) {
+        ex = (i % 13) - 6 || 1
+        ey = (i % 11) - 5 || 1
+        d2 = ex * ex + ey * ey + 4
+      }
+      const push = (k2 * mass) / d2
+      fx += ex * push
+      fy += ey * push
+    }
+    fx -= x[i]! * gravity
+    fy -= y[i]! * gravity
+    vx[i] = (vx[i]! + fx * alpha) * 0.78
+    vy[i] = (vy[i]! + fy * alpha) * 0.78
+  }
+
+  for (const edge of edges) {
+    const [a, b, weight] = edgeEndpoints(edge)
+    const ex = x[b]! - x[a]!
+    const ey = y[b]! - y[a]!
+    const d = Math.hypot(ex, ey) || 1
+    const target = edge.kind === 'semantic' ? edgeLen * 1.35 : edgeLen
+    const pull = ((d - target) / d) * 0.06 * linkScale * weight * alpha
+    vx[a] = vx[a]! + ex * pull
+    vy[a] = vy[a]! + ey * pull
+    vx[b] = vx[b]! - ex * pull
+    vy[b] = vy[b]! - ey * pull
+  }
+
+  for (let i = 0; i < count; i += 1) {
+    if (i === pinnedIndex) {
+      vx[i] = 0
+      vy[i] = 0
+      continue
+    }
+    const speed = Math.hypot(vx[i]!, vy[i]!)
+    const maxStep = 24
+    if (speed > maxStep) {
+      vx[i] = (vx[i]! / speed) * maxStep
+      vy[i] = (vy[i]! / speed) * maxStep
+    }
+    x[i] = x[i]! + vx[i]!
+    y[i] = y[i]! + vy[i]!
+  }
+
+  return alpha * 0.94
+}
+
 /** The graph view: `graphOf`, laid out. */
-export function linkGraphView(
-  raw: LinkGraph,
-  options: { focus?: string | undefined; focusTitle?: string; limit?: number } = {},
-): GraphView {
+export function linkGraphView(raw: LinkGraph, options: GraphOptions = {}): GraphView {
   const graph = graphOf(raw, options)
-  const { x, y } = layoutGraph(graph.notes.length, graph.links)
+  const { x, y } = layoutGraph(graph.notes.length, graph.edges, options.forces)
   return {
     ...graph,
-    notes: graph.notes.map((note, i) => ({ ...note, x: Math.round(x[i]!), y: Math.round(y[i]!) })),
+    notes: graph.notes.map((note, i) => ({
+      ...note,
+      x: Math.round(x[i]!),
+      y: Math.round(y[i]!),
+    })),
   }
 }

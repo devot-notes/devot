@@ -121,6 +121,7 @@ export const messages: Record<keyof typeof en, string> = {
   'outline.tabs': '检查器标签页',
   'outline.inspector': '检查器',
   'outline.info': '信息',
+  'outline.graph': '图谱',
   'outline.history': '历史',
   'outline.label': '大纲',
   'outline.empty': '没有标题',

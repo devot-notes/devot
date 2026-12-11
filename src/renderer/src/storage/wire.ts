@@ -142,6 +142,10 @@ export function fromWire(wire: WireStorage): StorageAdapter {
     },
     semanticStatus: async () =>
       wire.semanticStatus ? wire.semanticStatus() : { state: 'unavailable' },
+    semanticGraphEdges: async (query) => {
+      if (!wire.semanticGraphEdges) return []
+      return wire.semanticGraphEdges(query)
+    },
     listBacklinks: (id, excludeBookId, limit) => wire.listBacklinks(id, excludeBookId, limit),
     listLinkGraph: (excludeBookId, limit) => wire.listLinkGraph(excludeBookId, limit),
     listTrash: () => wire.listTrash(),

@@ -56,6 +56,7 @@ export function Inspector(props: {
   tab: ReturnType<typeof useInspectorTab>
   infoRef?: (el: HTMLDivElement | null) => void
   outline: OutlinePanelProps
+  graph?: ReactNode
   history: ReactNode
   info?: ReactNode
 }) {
@@ -72,6 +73,7 @@ export function Inspector(props: {
   const labels = {
     outline: t('outline.label'),
     info: t('outline.info'),
+    graph: t('outline.graph'),
     history: t('outline.history'),
   }
   return (

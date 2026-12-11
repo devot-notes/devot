@@ -31,6 +31,7 @@ import type {
 import { toBase64 } from '../../../core/base64'
 import { MAX_HEAD_CHARS } from '../../../core/storage'
 import { checkUpload, fileUri, type FileMeta } from '../../../core/files'
+import { MAX_GRAPH_NOTES } from '../../../core/graph'
 import { noteLinks } from '../../../core/links'
 import { checkNote } from '../../../core/noteLimits'
 import { sleep } from '../../../core/sleep'
@@ -295,20 +296,146 @@ export const memoryStorage: StorageAdapter = {
     return found
   },
   async listLinkGraph(excludeBookId, limit) {
+    const allStored = read<Stored>(NOTES)
+    const excludedLive = new Set(
+      allStored.filter((n) => n.deletedAt === null && n.bookId === excludeBookId).map((n) => n.id),
+    )
     const live = new Map(
-      read<Stored>(NOTES)
+      allStored
         .filter((n) => n.deletedAt === null && n.bookId !== excludeBookId)
         .map((n) => [n.id, n]),
     )
+    const liveTags = new Set(
+      read<TagRecord>(TAGS)
+        .filter((t) => t.deletedAt === null)
+        .map((t) => t.id),
+    )
+    const noteTagMap = new Map<string, string[]>()
+    for (const row of read<NoteTagRecord>(NOTE_TAGS)) {
+      if (!row.present || !liveTags.has(row.tagId)) continue
+      const list = noteTagMap.get(row.noteId) ?? []
+      list.push(row.tagId)
+      noteTagMap.set(row.noteId, list)
+    }
     const links: [string, string][] = []
+    const unresolved: [string, string][] = []
+    let seen = 0
+    let linksCapped = false
     for (const source of [...live.keys()].sort()) {
       for (const target of noteLinks(live.get(source)!.bodyMd)) {
-        if (target !== source && live.has(target)) links.push([source, target])
+        if (target === source || excludedLive.has(target)) continue
+        if (seen >= limit) {
+          linksCapped = true
+          break
+        }
+        seen += 1
+        if (live.has(target)) links.push([source, target])
+        else unresolved.push([source, target])
+      }
+      if (linksCapped) break
+    }
+    const recent = [...live.values()].sort(
+      (a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : 1),
+    )
+    const noteLimit = Math.min(limit, MAX_GRAPH_NOTES)
+    const notesCapped = recent.length > noteLimit
+    const keptNotes = new Map(recent.slice(0, noteLimit).map((n) => [n.id, n]))
+    for (const [s, t] of links) {
+      const sn = live.get(s)
+      if (sn && !keptNotes.has(s)) keptNotes.set(s, sn)
+      const tn = live.get(t)
+      if (tn && !keptNotes.has(t)) keptNotes.set(t, tn)
+    }
+    const notes = [...keptNotes.values()]
+      .sort((a, b) => (a.id < b.id ? -1 : 1))
+      .map((n) => ({
+        id: n.id,
+        title: n.title,
+        bookId: n.bookId,
+        status: n.status,
+        pinned: n.pinned,
+        updatedAt: n.updatedAt,
+        tagIds: noteTagMap.get(n.id) ?? [],
+      }))
+    return { notes, links, unresolved, notesCapped, linksCapped }
+  },
+  async semanticGraphEdges(query) {
+    const meanings = localStorage.getItem(MEANINGS)
+    if (meanings === null) return []
+    const same = JSON.parse(meanings) as Record<string, string[]>
+    const allowedBooks = query.bookIds && query.bookIds.length > 0 ? new Set(query.bookIds) : null
+    const live = read<Stored>(NOTES).filter(
+      (n) =>
+        n.deletedAt === null &&
+        n.bookId !== query.excludeBookId &&
+        (allowedBooks === null ||
+          (query.focus !== undefined && n.id === query.focus) ||
+          (n.bookId !== null && allowedBooks.has(n.bookId))),
+    )
+    const explicit = new Set<string>()
+    for (const note of live) {
+      for (const target of noteLinks(note.bodyMd)) {
+        if (target === note.id) continue
+        explicit.add(note.id < target ? `${note.id}\0${target}` : `${target}\0${note.id}`)
       }
     }
-    const kept = links.slice(0, limit)
-    const ids = [...new Set(kept.flat())].sort()
-    return { notes: ids.map((id) => ({ id, title: live.get(id)!.title })), links: kept }
+    const words = (text: string) => new Set(text.toLowerCase().match(/\p{L}+/gu) ?? [])
+    const sets = live.map((n) => {
+      const base = words(`${n.title} ${n.bodyMd}`)
+      const expanded = new Set(base)
+      for (const w of base) {
+        for (const syn of same[w] ?? []) expanded.add(syn.toLowerCase())
+      }
+      return { id: n.id, base, expanded }
+    })
+    const perNote = new Map<string, { other: string; score: number }[]>()
+    for (let i = 0; i < sets.length; i += 1) {
+      for (let j = i + 1; j < sets.length; j += 1) {
+        const a = sets[i]!
+        const b = sets[j]!
+        if (query.focus !== undefined && a.id !== query.focus && b.id !== query.focus) continue
+        const pair = a.id < b.id ? `${a.id}\0${b.id}` : `${b.id}\0${a.id}`
+        if (explicit.has(pair)) continue
+        let overlap = 0
+        let bridged = false
+        for (const w of a.expanded) {
+          if (b.expanded.has(w)) {
+            overlap += 1
+            if (!a.base.has(w) || !b.base.has(w)) bridged = true
+          }
+        }
+        const denom = Math.sqrt(a.expanded.size * b.expanded.size)
+        const raw = denom > 0 ? overlap / denom : 0
+        const score = bridged ? Math.max(raw, 0.85) : raw
+        if (score >= query.minScore) {
+          const add = (from: string, other: string) => {
+            const list = perNote.get(from) ?? []
+            list.push({ other, score })
+            perNote.set(from, list)
+          }
+          if (query.focus !== undefined) {
+            add(query.focus, a.id === query.focus ? b.id : a.id)
+          } else {
+            add(a.id, b.id)
+            add(b.id, a.id)
+          }
+        }
+      }
+    }
+    const bestByPair = new Map<string, { source: string; target: string; score: number }>()
+    for (const [id, list] of perNote) {
+      list.sort((a, b) => b.score - a.score || (a.other < b.other ? -1 : 1))
+      for (const item of list.slice(0, query.topK)) {
+        const [source, target] = id < item.other ? [id, item.other] : [item.other, id]
+        const key = `${source}\0${target}`
+        const prev = bestByPair.get(key)
+        if (!prev || item.score > prev.score)
+          bestByPair.set(key, { source, target, score: item.score })
+      }
+    }
+    return [...bestByPair.values()]
+      .sort((a, b) => b.score - a.score || (a.source < b.source ? -1 : 1))
+      .slice(0, query.limit)
   },
   async semanticSearch(query) {
     const meanings = localStorage.getItem(MEANINGS)

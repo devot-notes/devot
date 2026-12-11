@@ -410,6 +410,8 @@ describe('Tauri command permissions', () => {
       'allow-revision-put',
       'allow-revisions-delete',
       'allow-revisions-list',
+      'allow-semantic-graph-edges',
+      'allow-semantic-status',
       'allow-settings-open-licence',
       'allow-symbol-png',
       'allow-system-accent',

@@ -23,6 +23,8 @@
     "allow-notes-search",
     "allow-note-backlinks",
     "allow-note-link-graph",
+    "allow-semantic-graph-edges",
+    "allow-semantic-status",
     "allow-books-list",
     "allow-book-is-live",
     "allow-note-put",

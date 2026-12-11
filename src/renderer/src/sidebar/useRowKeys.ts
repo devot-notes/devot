@@ -8,6 +8,7 @@ import {
   agentFilter,
   below,
   filterRowOf,
+  graphRow,
   libraryRow,
   sameFilter,
   searchRow,
@@ -69,6 +70,7 @@ export function useRowKeys({
   // The arrow keys move through every row in the order shown, and the sidebar is one tab stop: the row of the view shown.
   const rowOrder: Row[] = [
     libraryRow(allSelection),
+    ...(props.onOpenGraph ? [graphRow()] : []),
     ...(props.unseenAgents && props.unseenAgents.count > 0
       ? [filterRowOf(unseenAgentsFilter(props.unseenAgents.noteIds))]
       : []),
@@ -89,11 +91,13 @@ export function useRowKeys({
     ...(folded.has('agents') ? [] : (props.agents ?? []).map((a) => filterRowOf(agentFilter(a)))),
     ...(ws ? [] : [libraryRow({ kind: 'trash' })]),
   ]
-  const shownKey = props.activeSearch
-    ? searchRow(props.activeSearch).key
-    : props.filter
-      ? filterRowOf(props.filter).key
-      : libraryRow(selection ?? { kind: 'all' }).key
+  const shownKey = props.graphOpen
+    ? graphRow().key
+    : props.activeSearch
+      ? searchRow(props.activeSearch).key
+      : props.filter
+        ? filterRowOf(props.filter).key
+        : libraryRow(selection ?? { kind: 'all' }).key
   const tabStop = rowOrder.some((r) => r.key === shownKey) ? shownKey : allKey
   const rowProps = (key: string) => ({
     'data-sidebar-row': key,
@@ -107,7 +111,7 @@ export function useRowKeys({
   /** All Notes or a notebook shows without a filter, the Trash shows (a filter does not apply there), and a filter row turns its filter on. */
   const arrive = (row: Row, focusRow = true) => {
     if (focusRow) rowElements.current.get(row.key)?.focus()
-    if ('today' in row.shows) return
+    if ('today' in row.shows || 'graph' in row.shows) return
     if ('search' in row.shows) return props.onRunSavedSearch?.(row.shows.search)
     if ('selection' in row.shows) {
       const { selection: next } = row.shows
@@ -121,6 +125,7 @@ export function useRowKeys({
     const fixed =
       key === allKey ||
       key === WORKSPACE_ROW ||
+      key === 'graph' ||
       key === 'today' ||
       key === 'unseen' ||
       key === 'pinned' ||
@@ -189,7 +194,7 @@ export function useRowKeys({
     const onStep = (e: Event) => {
       const by = (e as CustomEvent<unknown>).detail
       if (by !== 1 && by !== -1) return
-      const steppable = rowOrder.filter((r) => !('today' in r.shows))
+      const steppable = rowOrder.filter((r) => !('today' in r.shows) && !('graph' in r.shows))
       const to = steppable[steppable.findIndex((r) => r.key === shownKey) + by]
       if (to !== undefined) arrive(to, false)
     }

@@ -155,6 +155,7 @@ export const Sidebar = memo(function Sidebar(props: SidebarProps) {
             {...rowProps(allKey)}
             className={`source${rowMenuTarget === allKey ? ' menu-target' : ''}`}
             aria-current={
+              !props.graphOpen &&
               (ws ? selectedBook === ws.book.id : selection?.kind === 'all') &&
               props.filter === null
             }
@@ -172,6 +173,22 @@ export const Sidebar = memo(function Sidebar(props: SidebarProps) {
             <span className="source-count">{format(props.total)}</span>
           </button>
         </li>
+        {props.onOpenGraph ? (
+          <li>
+            <button
+              type="button"
+              {...rowProps('graph')}
+              className="source"
+              aria-current={props.graphOpen ? true : undefined}
+              onClick={props.onOpenGraph}
+            >
+              <Icon name="notes.graph" size="md" />
+              <span className="source-label" dir="auto">
+                {t('sidebar.graph')}
+              </span>
+            </button>
+          </li>
+        ) : null}
         {props.unseenAgents && props.unseenAgents.count > 0 ? (
           <li className="unseen-source">
             {filterRow(
