@@ -287,7 +287,7 @@ export function useAppCommands({
       openNote: activeOpenNote,
       selectedIsTemplate: graphOpen ? false : selectedIsTemplate,
       selected: activeSelected,
-      inTrash: graphOpen ? false : inTrash,
+      inTrash,
       query,
       runPlugin: plugins.act,
       showLibrary: (next) => {

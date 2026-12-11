@@ -3,7 +3,7 @@ import { errorCode } from '../../../core/errors'
 import type { GraphColorMode, GraphView as GraphData } from '../../../core/graph'
 import { sheetOpen } from '../commands/dispatch'
 import type { Core } from '../core-client'
-import { DB_CHANGED } from '../externalChanges'
+import { DB_CHANGED, NOTES_LOADED } from '../externalChanges'
 import { countOf, formatNumber } from '../format'
 import { currentLocale, format, t } from '../i18n'
 import { Icon } from '../icons/Icon'
@@ -73,6 +73,9 @@ export function GraphView(props: {
   const [semanticState, setSemanticState] = useState<SemanticAvail>('unknown')
   const [load, setLoad] = useState<LoadState>({ kind: 'loading', generation: 0 })
   const lastTopologyKeyRef = useRef<string | null>(null)
+  // Whether the core's snapshot holds a fresh read of the current topology.
+  const snapshotReadyRef = useRef(false)
+  const failedRef = useRef(false)
 
   const semanticAvailable = semanticState === 'ready' || semanticState === 'indexing'
 
@@ -153,14 +156,17 @@ export function GraphView(props: {
       : undefined
   const scopeKey = activeWorkspaceIds ? [...activeWorkspaceIds].sort().join(',') : ''
   const showSemanticActive = settings.showSemantic && semanticAvailable
-  const topologyKey = `${scopeKey}\0${query.trim()}\0${settings.showOrphans ? 1 : 0}\0${settings.showTags ? 1 : 0}\0${settings.showUnresolved ? 1 : 0}\0${showSemanticActive ? 1 : 0}\0${focusId ?? ''}`
+  const topologyKey = `${scopeKey}\0${query.trim()}\0${settings.showOrphans ? 1 : 0}\0${settings.showTags ? 1 : 0}\0${settings.showUnresolved ? 1 : 0}\0${showSemanticActive ? semanticState : 'off'}\0${focusId ?? ''}`
 
   useEffect(() => {
     if (!core || semanticState === 'unknown') return
     const loadGraph = (forceFresh: boolean) => {
       const generation = ++generationRef.current
-      const reuseSnapshot = !forceFresh && lastTopologyKeyRef.current === topologyKey
+      const reuseSnapshot =
+        !forceFresh && snapshotReadyRef.current && lastTopologyKeyRef.current === topologyKey
+      if (!reuseSnapshot) snapshotReadyRef.current = false
       lastTopologyKeyRef.current = topologyKey
+      failedRef.current = false
       void core
         .linkGraph({
           ...(activeWorkspaceIds ? { workspaceBookIds: activeWorkspaceIds } : {}),
@@ -177,23 +183,36 @@ export function GraphView(props: {
         .then(
           (view) => {
             if (generationRef.current === generation) {
+              if (!reuseSnapshot) snapshotReadyRef.current = true
               setLoad({ kind: 'ready', generation, scopeKey, view })
             }
           },
           (e: unknown) => {
             console.warn('W_GRAPH_FAILED', errorCode(e))
             if (generationRef.current === generation) {
+              failedRef.current = true
               setLoad({ kind: 'failed', generation })
             }
           },
         )
     }
     loadGraph(false)
-    const onDbChanged = () => loadGraph(true)
+    const onDbChanged = () => {
+      // The snapshot is stale from here until this fresh read lands.
+      lastTopologyKeyRef.current = null
+      snapshotReadyRef.current = false
+      loadGraph(true)
+    }
+    // A save that failed and then went through lands as NOTES_LOADED: a failed view reads again.
+    const onNotesLoaded = () => {
+      if (failedRef.current) onDbChanged()
+    }
     window.addEventListener(DB_CHANGED, onDbChanged)
+    window.addEventListener(NOTES_LOADED, onNotesLoaded)
     return () => {
       generationRef.current += 1
       window.removeEventListener(DB_CHANGED, onDbChanged)
+      window.removeEventListener(NOTES_LOADED, onNotesLoaded)
     }
   }, [
     core,

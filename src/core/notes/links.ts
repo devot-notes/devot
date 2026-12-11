@@ -138,10 +138,36 @@ export function linkMethods(
         const clauses = parseSearch(req.query)
         const liveBooks = books.filter((b) => b.deletedAt === null)
         const liveTags = tags.filter((t) => t.deletedAt === null)
-        const resolved = resolveSearch(clauses, { books: liveBooks, tags: liveTags })
-        if (resolved && resolved.text.length > 0) {
-          const hits = await storage.searchNotes(excludeTemplates(resolved), MAX_GRAPH_NOTES)
-          searchMatchIds = new Set(hits.map((h) => h.id))
+        // `book:` and `bookId:` never name Templates.
+        const resolved = resolveSearch(clauses, {
+          books: liveBooks,
+          tags: liveTags,
+          nameable: liveBooks.filter((b) => b.id !== TEMPLATES_BOOK_ID),
+        })
+        if (resolved === null) {
+          searchMatchIds = new Set<string>()
+        } else if (resolved.text.length > 0) {
+          // Scope to the workspace before the limit, so notes outside it never displace matches inside.
+          const scopeIds = (req.workspaceBookIds ?? []).filter((id) => id !== TEMPLATES_BOOK_ID)
+          if (req.workspaceBookIds && req.workspaceBookIds.length > 0 && scopeIds.length === 0) {
+            searchMatchIds = new Set<string>()
+          } else {
+            const scoped =
+              scopeIds.length > 0
+                ? {
+                    ...resolved,
+                    sets: [
+                      ...resolved.sets,
+                      { kind: 'book' as const, ids: scopeIds, negate: false },
+                    ],
+                  }
+                : resolved
+            const query = excludeTemplates(scoped)
+            const ids = storage.searchGraphNoteIds
+              ? await storage.searchGraphNoteIds(query, MAX_GRAPH_NOTES)
+              : (await storage.searchNotes(query, SEARCH_LIMIT)).map((h) => h.id)
+            searchMatchIds = new Set(ids)
+          }
         }
       }
 

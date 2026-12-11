@@ -142,10 +142,6 @@ export function App() {
   useActivityMenu(() => setActivityOpen(true))
   const [graphOpen, setGraphOpen] = useState(false)
   const [graphFocus, setGraphFocus] = useState<string | undefined>(undefined)
-  useGraphCommand((nextFocus) => {
-    setGraphFocus(nextFocus)
-    setGraphOpen(true)
-  })
   const restoreRef = useRef<ApplyRestore | null>(null)
   // A restored version, an accepted AI edit or a plugin write reaches the editor only while it
   // still shows the note it was made for.
@@ -293,7 +289,18 @@ export function App() {
     setWorkspace,
     select,
   })
-  const { saveNow } = lastStateParts
+  const { saveNow, preservePlace } = lastStateParts
+  // The note keeps its cursor and scroll while the graph shows over it.
+  const openGraph = useStable((nextFocus: string | undefined) => {
+    preservePlace()
+    setGraphFocus(nextFocus)
+    setGraphOpen(true)
+  })
+  const closeGraph = useStable(() => {
+    preservePlace()
+    setGraphOpen(false)
+  })
+  useGraphCommand(openGraph)
   useSaveAtTrialEnd(editing, core, saveNow)
   useQuitAndClose({
     core,
@@ -542,7 +549,7 @@ export function App() {
     },
     core,
     graphOpen,
-    onCloseGraph: () => setGraphOpen(false),
+    onCloseGraph: closeGraph,
     editing,
     query,
     selected,
@@ -652,11 +659,8 @@ export function App() {
     askEmptyTrash: trashList.askEmptyTrash,
     menus: sidebarMenus,
     graphOpen,
-    onOpenGraph: () => {
-      setGraphFocus(undefined)
-      setGraphOpen(true)
-    },
-    onCloseGraph: () => setGraphOpen(false),
+    onOpenGraph: () => openGraph(undefined),
+    onCloseGraph: closeGraph,
   })
   const workspaceGraphBookIds = useMemo(
     () => (workspaceNode ? [...bookWithDescendants(books, workspaceNode.id)] : undefined),
@@ -703,10 +707,10 @@ export function App() {
                 void open.openNoteWindow(id)
                 return
               }
-              setGraphOpen(false)
+              closeGraph()
               void open.select(id)
             }}
-            onClose={() => setGraphOpen(false)}
+            onClose={closeGraph}
           />
         </Suspense>
       ) : (

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-note-graph-search"
+description = "Enables the note_graph_search command without any pre-configured scope."
+commands.allow = ["note_graph_search"]
+
+[[permission]]
+identifier = "deny-note-graph-search"
+description = "Denies the note_graph_search command without any pre-configured scope."
+commands.deny = ["note_graph_search"]

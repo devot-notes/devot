@@ -471,6 +471,7 @@ describe('Tauri command permissions', () => {
       'books_put',
       'files_copy',
       'note_drawings_put',
+      'note_graph_search',
       'notes_heads',
       'notes_purge',
       'notes_trash_list',
@@ -498,6 +499,10 @@ describe('Tauri command permissions', () => {
 
   it('lets only main windows purge Trash as a batch', () => {
     expect(windowsWith('allow-notes-purge')).toEqual(['main'])
+  })
+
+  it("lets only main windows run the Graph View's wider filter search", () => {
+    expect(windowsWith('allow-note-graph-search')).toEqual(['main'])
   })
 
   it('lets the quick capture window take a capture link, hand over its note and close, and nothing more', () => {

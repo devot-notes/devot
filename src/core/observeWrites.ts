@@ -17,6 +17,7 @@ export function observeWrites(
   const semanticSearch = storage.semanticSearch?.bind(storage)
   const semanticStatus = storage.semanticStatus?.bind(storage)
   const semanticGraphEdges = storage.semanticGraphEdges?.bind(storage)
+  const searchGraphNoteIds = storage.searchGraphNoteIds?.bind(storage)
   return {
     listNotes: (page) => storage.listNotes(page),
     getSummaries: (ids) => storage.getSummaries(ids),
@@ -28,6 +29,9 @@ export function observeWrites(
     ...(semanticSearch ? { semanticSearch: (query) => semanticSearch(query) } : {}),
     ...(semanticStatus ? { semanticStatus: () => semanticStatus() } : {}),
     ...(semanticGraphEdges ? { semanticGraphEdges: (query) => semanticGraphEdges(query) } : {}),
+    ...(searchGraphNoteIds
+      ? { searchGraphNoteIds: (query, limit) => searchGraphNoteIds(query, limit) }
+      : {}),
     listBacklinks: (id, excludeBookId, limit) => storage.listBacklinks(id, excludeBookId, limit),
     listLinkGraph: (excludeBookId, limit) => storage.listLinkGraph(excludeBookId, limit),
     listTrash: () => storage.listTrash(),

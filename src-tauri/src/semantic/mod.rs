@@ -12,7 +12,7 @@ mod index;
 pub(crate) use embedder::{MakeEmbedder, system};
 pub(crate) use index::FILE;
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
@@ -91,11 +91,53 @@ enum Request {
         top_k: usize,
         limit: usize,
         eligibility: Arc<GraphEligibility>,
-        reply: oneshot::Sender<GraphAnswer>,
+        /// Every caller waiting on this request: identical requests queued together are computed
+        /// once and each caller gets the result.
+        replies: Vec<oneshot::Sender<GraphAnswer>>,
     },
 }
 
-/// Consume queued searches first and keep only the latest graph request for each focus.
+/// Whether two graph requests ask for the same edges: the same focus, scoring and eligibility.
+fn same_graph(a: &Request, b: &Request) -> bool {
+    match (a, b) {
+        (
+            Request::GraphEdges {
+                focus: focus_a,
+                min_score: min_a,
+                top_k: top_a,
+                limit: limit_a,
+                eligibility: scope_a,
+                ..
+            },
+            Request::GraphEdges {
+                focus: focus_b,
+                min_score: min_b,
+                top_k: top_b,
+                limit: limit_b,
+                eligibility: scope_b,
+                ..
+            },
+        ) => {
+            focus_a == focus_b
+                && min_a.to_bits() == min_b.to_bits()
+                && top_a == top_b
+                && limit_a == limit_b
+                && scope_a.fingerprint == scope_b.fingerprint
+                && (Arc::ptr_eq(scope_a, scope_b) || scope_a == scope_b)
+        }
+        _ => false,
+    }
+}
+
+/// Sends one computed graph answer to every caller waiting on it.
+fn broadcast(replies: Vec<oneshot::Sender<GraphAnswer>>, answer: &GraphAnswer) {
+    for reply in replies {
+        let _ = reply.send(answer.clone());
+    }
+}
+
+/// Consume queued searches first. Identical graph requests are merged into one, at the place of
+/// the latest, whose result goes to every caller; differing graph requests are each served.
 fn next_request(
     pending: &mut VecDeque<Request>,
     inbox: &mpsc::Receiver<Request>,
@@ -107,18 +149,20 @@ fn next_request(
     if let Ok(next) = inbox.try_recv() {
         pending.push_back(next);
         pending.extend(inbox.try_iter());
-        let mut seen = HashSet::new();
-        let mut graphs = VecDeque::new();
+        let mut graphs: VecDeque<Request> = VecDeque::new();
         let mut searches = VecDeque::new();
         while let Some(req) = pending.pop_back() {
-            match req {
-                Request::GraphEdges { ref focus, .. } if seen.insert(focus.clone()) => {
-                    graphs.push_front(req)
+            if matches!(req, Request::Search { .. }) {
+                searches.push_front(req);
+                continue;
+            }
+            match graphs.iter_mut().find(|kept| same_graph(kept, &req)) {
+                Some(Request::GraphEdges { replies: kept, .. }) => {
+                    if let Request::GraphEdges { replies, .. } = req {
+                        kept.extend(replies);
+                    }
                 }
-                Request::GraphEdges { reply, .. } => {
-                    let _ = reply.send(Ok(Vec::new()));
-                }
-                Request::Search { .. } => searches.push_front(req),
+                _ => graphs.push_front(req),
             }
         }
         pending.append(&mut searches);
@@ -211,7 +255,7 @@ impl Semantic {
                 top_k,
                 limit,
                 eligibility,
-                reply,
+                replies: vec![reply],
             })
             .map_err(|_| GONE)?;
         answer.await.map_err(|_| GONE)?
@@ -282,12 +326,12 @@ impl Worker {
                     top_k,
                     limit,
                     eligibility,
-                    reply,
+                    replies,
                 }) => {
                     let answer = index
                         .graph_edges(focus.as_deref(), min_score, top_k, limit, &eligibility)
                         .map_err(|_| FAILED);
-                    let _ = reply.send(answer);
+                    broadcast(replies, &answer);
                     if queue.stale.is_empty() && Instant::now() < next {
                         continue;
                     }
@@ -336,8 +380,8 @@ impl Worker {
                 Request::Search { reply, .. } => {
                     let _ = reply.send(Err(UNAVAILABLE));
                 }
-                Request::GraphEdges { reply, .. } => {
-                    let _ = reply.send(Err(UNAVAILABLE));
+                Request::GraphEdges { replies, .. } => {
+                    broadcast(replies, &Err(UNAVAILABLE));
                 }
             }
         }
@@ -525,26 +569,28 @@ mod tests;
 #[cfg(test)]
 mod graph_queue_tests {
     use super::*;
+    use std::collections::HashSet;
 
-    #[test]
-    fn graph_requests_yield_to_search_and_supersede_only_the_same_focus() {
-        let (tx, rx) = mpsc::channel();
-        let graph = |focus: Option<&str>| {
-            let (reply, answer) = oneshot::channel();
-            tx.send(Request::GraphEdges {
-                focus: focus.map(str::to_owned),
-                min_score: 0.5,
-                top_k: 5,
-                limit: 10,
-                eligibility: Arc::new(GraphEligibility::new(HashSet::new(), HashSet::new())),
-                reply,
-            })
-            .unwrap();
-            answer
-        };
-        let mut stale = graph(None);
-        let _local = graph(Some("a"));
-        let _latest = graph(None);
+    fn send_graph(
+        tx: &mpsc::Sender<Request>,
+        focus: Option<&str>,
+        min_score: f32,
+        eligibility: &Arc<GraphEligibility>,
+    ) -> oneshot::Receiver<GraphAnswer> {
+        let (reply, answer) = oneshot::channel();
+        tx.send(Request::GraphEdges {
+            focus: focus.map(str::to_owned),
+            min_score,
+            top_k: 5,
+            limit: 10,
+            eligibility: Arc::clone(eligibility),
+            replies: vec![reply],
+        })
+        .unwrap();
+        answer
+    }
+
+    fn send_search(tx: &mpsc::Sender<Request>) {
         let (reply, _answer) = oneshot::channel();
         tx.send(Request::Search {
             text: "find".into(),
@@ -552,11 +598,86 @@ mod graph_queue_tests {
             reply,
         })
         .unwrap();
+    }
+
+    #[test]
+    fn graph_requests_yield_to_search_and_merge_only_identical_requests() {
+        let (tx, rx) = mpsc::channel();
+        let empty = Arc::new(GraphEligibility::new(HashSet::new(), HashSet::new()));
+        // An equal eligibility in another allocation still merges.
+        let same = Arc::new(GraphEligibility::new(HashSet::new(), HashSet::new()));
+        let _first = send_graph(&tx, None, 0.5, &empty);
+        let _local = send_graph(&tx, Some("a"), 0.5, &empty);
+        let _other_score = send_graph(&tx, None, 0.6, &empty);
+        let _latest = send_graph(&tx, None, 0.5, &same);
+        send_search(&tx);
         let mut pending = VecDeque::new();
         let mut next = || next_request(&mut pending, &rx, Duration::ZERO).unwrap();
         assert!(matches!(next(), Request::Search { .. }));
-        assert_eq!(stale.try_recv().unwrap(), Ok(Vec::new()));
         assert!(matches!(next(), Request::GraphEdges { focus: Some(id), .. } if id == "a"));
-        assert!(matches!(next(), Request::GraphEdges { focus: None, .. }));
+        assert!(matches!(
+            next(),
+            Request::GraphEdges { focus: None, min_score, replies, .. }
+                if min_score == 0.6 && replies.len() == 1
+        ));
+        assert!(matches!(
+            next(),
+            Request::GraphEdges { focus: None, min_score, replies, .. }
+                if min_score == 0.5 && replies.len() == 2
+        ));
+    }
+
+    #[test]
+    fn identical_focus_requests_queued_together_both_receive_the_computed_edges() {
+        let mut index = Index::open(std::path::Path::new(":memory:")).unwrap();
+        for (id, vector) in [("a", [1.0, 0.0]), ("b", [0.95, 0.31])] {
+            let passage = Embedded {
+                tag: "en".into(),
+                excerpt: id.into(),
+                vector: quantize(&vector).unwrap(),
+            };
+            let indexed = Indexed {
+                body_version: 1,
+                digest: [1; 32],
+            };
+            index.put(id, &indexed, &[passage]).unwrap();
+        }
+        let scope = Arc::new(GraphEligibility::new(
+            ["a", "b"].map(String::from).into(),
+            HashSet::new(),
+        ));
+        let (tx, rx) = mpsc::channel();
+        // The main window and a detached Inspector ask for the same focus before the worker drains.
+        let mut main = send_graph(&tx, Some("a"), 0.5, &scope);
+        let mut inspector = send_graph(&tx, Some("a"), 0.5, &Arc::clone(&scope));
+        send_search(&tx);
+
+        let mut pending = VecDeque::new();
+        assert!(matches!(
+            next_request(&mut pending, &rx, Duration::ZERO).unwrap(),
+            Request::Search { .. }
+        ));
+        let Request::GraphEdges {
+            focus,
+            min_score,
+            top_k,
+            limit,
+            eligibility,
+            replies,
+        } = next_request(&mut pending, &rx, Duration::ZERO).unwrap()
+        else {
+            panic!("expected the merged graph request");
+        };
+        assert_eq!(replies.len(), 2);
+        assert!(pending.is_empty());
+        let answer = index
+            .graph_edges(focus.as_deref(), min_score, top_k, limit, &eligibility)
+            .map_err(|_| FAILED);
+        broadcast(replies, &answer);
+
+        let edges = main.try_recv().unwrap().unwrap();
+        assert_eq!(edges.len(), 1);
+        assert_eq!((&*edges[0].source, &*edges[0].target), ("a", "b"));
+        assert_eq!(inspector.try_recv().unwrap(), Ok(edges));
     }
 }

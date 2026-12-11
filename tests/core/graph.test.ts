@@ -11,6 +11,7 @@ import {
   stepGraphPhysics,
   type LinkGraph,
 } from '../../src/core'
+import { TEMPLATES_BOOK_ID } from '../../src/core/templatesBook'
 import { coreServices } from '../support/core-services'
 import { tempSqliteAdapter } from '../support/sqlite-adapter'
 
@@ -226,9 +227,71 @@ describe('the link graph of a library', () => {
     Y.applyUpdate(doc, opened.state)
     const before = Y.encodeStateVector(doc)
     doc.getText(BODY).insert(0, noteLink('Beta', b))
-    failWrites = true
+    try {
+      failWrites = true
+      await notes.applyUpdate(a, Y.encodeStateAsUpdate(doc, before))
+      await expect(notes.linkGraph()).rejects.toThrow('E_DISK_FULL')
+    } finally {
+      failWrites = false
+    }
+    // The save retries now that writes succeed; none is left pending past teardown.
+    await notes.flush()
+    const graph = await notes.linkGraph()
+    expect(graph.notes.map((n) => n.title).sort()).toEqual(['Alpha', 'Beta'])
+    expect(graph.links).toHaveLength(1)
+  })
+
+  it('returns an empty graph, without throwing, for a bookId: naming only Templates', async () => {
+    const storage = tempSqliteAdapter('devot-graph-templates-query-')
+    const { notes } = coreServices(storage)
+    const a = await notes.create('Alpha')
+    const b = await notes.create('Beta')
+    const opened = await notes.open(a)
+    const doc = new Y.Doc()
+    Y.applyUpdate(doc, opened.state)
+    const before = Y.encodeStateVector(doc)
+    doc.getText(BODY).insert(0, `quantum ${noteLink('Beta', b)}`)
     await notes.applyUpdate(a, Y.encodeStateAsUpdate(doc, before))
-    await expect(notes.linkGraph()).rejects.toThrow('E_DISK_FULL')
+    await notes.flush()
+
+    const graph = await notes.linkGraph({ query: `bookId:${TEMPLATES_BOOK_ID} body:quantum` })
+    expect(graph.notes).toEqual([])
+    expect(graph.links).toEqual([])
+  })
+
+  it('scopes body: search to the workspace before limiting', async () => {
+    const base = tempSqliteAdapter('devot-graph-workspace-search-')
+    const seen: { sets: { ids: string[] }[]; limit: number }[] = []
+    const storage = {
+      ...base,
+      searchGraphNoteIds: async (query: Parameters<typeof base.searchNotes>[0], limit: number) => {
+        seen.push({ sets: query.sets, limit })
+        return (await base.searchNotes(query, limit)).map((n) => n.id)
+      },
+    }
+    const { notes, books } = coreServices(storage)
+    const inside = await books.create('Inside', null)
+    const outside = await books.create('Outside', null)
+    const inNote = await notes.create('Inner', inside)
+    const outNote = await notes.create('Outer', outside)
+    for (const id of [inNote, outNote]) {
+      const opened = await notes.open(id)
+      const doc = new Y.Doc()
+      Y.applyUpdate(doc, opened.state)
+      const before = Y.encodeStateVector(doc)
+      doc.getText(BODY).insert(0, 'quantum physics')
+      await notes.applyUpdate(id, Y.encodeStateAsUpdate(doc, before))
+    }
+    await notes.flush()
+
+    const graph = await notes.linkGraph({
+      query: 'body:quantum',
+      workspaceBookIds: [inside],
+      showOrphans: true,
+    })
+    expect(graph.notes.map((n) => n.title)).toEqual(['Inner'])
+    expect(seen).toHaveLength(1)
+    expect(seen[0]!.sets.some((set) => set.ids.length === 1 && set.ids[0] === inside)).toBe(true)
   })
 
   it('supports body: search filtering against note bodies without matching titles', async () => {
