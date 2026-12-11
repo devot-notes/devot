@@ -229,7 +229,7 @@ export function useLastState({
     if (note.selection) place.selection = note.selection
     if (note.editorTop) place.top = note.editorTop
     restoreEditor.current = { id: note.id, place }
-    if (mode === 'preview' && note.previewTop !== undefined) {
+    if ((mode === 'preview' || mode === 'split') && note.previewTop !== undefined) {
       restorePreview.current = { id: note.id, top: note.previewTop }
     }
   }

@@ -165,6 +165,7 @@ test('picking a live note from the Command Palette over Graph View opened from t
   await createNote(page, 'Gone', 'Trashed thought')
   await createNote(page, 'Kept', 'Live thought')
   await noteRows(page).filter({ hasText: 'Gone' }).click()
+  await expect(titleField(page)).toHaveValue('Gone')
   await pickNoteMore(page, 'Move to Trash')
   const trashRow = sidebar(page).getByRole('button', { name: /^Trash \d+$/ })
   await expect(trashRow).toHaveText(/1$/)
