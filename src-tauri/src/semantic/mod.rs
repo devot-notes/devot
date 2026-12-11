@@ -12,7 +12,7 @@ mod index;
 pub(crate) use embedder::{MakeEmbedder, system};
 pub(crate) use index::FILE;
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
@@ -22,7 +22,7 @@ use sha2::{Digest, Sha256};
 use tokio::sync::oneshot;
 
 use crate::licence::Gate;
-use crate::storage::Db;
+use crate::storage::{Db, GraphEligibility};
 use embedder::Embedder;
 use index::{Embedded, Index, Indexed, Nearest, SemanticEdge, quantize};
 
@@ -90,11 +90,45 @@ enum Request {
         min_score: f32,
         top_k: usize,
         limit: usize,
+        eligibility: Arc<GraphEligibility>,
         reply: oneshot::Sender<GraphAnswer>,
     },
 }
 
+/// Consume queued searches first and keep only the latest graph request for each focus.
+fn next_request(
+    pending: &mut VecDeque<Request>,
+    inbox: &mpsc::Receiver<Request>,
+    wait: Duration,
+) -> Result<Request, mpsc::RecvTimeoutError> {
+    if pending.is_empty() {
+        pending.push_back(inbox.recv_timeout(wait)?);
+    }
+    if let Ok(next) = inbox.try_recv() {
+        pending.push_back(next);
+        pending.extend(inbox.try_iter());
+        let mut seen = HashSet::new();
+        let mut graphs = VecDeque::new();
+        let mut searches = VecDeque::new();
+        while let Some(req) = pending.pop_back() {
+            match req {
+                Request::GraphEdges { ref focus, .. } if seen.insert(focus.clone()) => {
+                    graphs.push_front(req)
+                }
+                Request::GraphEdges { reply, .. } => {
+                    let _ = reply.send(Ok(Vec::new()));
+                }
+                Request::Search { .. } => searches.push_front(req),
+            }
+        }
+        pending.append(&mut searches);
+        pending.append(&mut graphs);
+    }
+    Ok(pending.pop_front().expect("at least one request"))
+}
+
 pub(crate) struct Semantic {
+    eligibility_cache: Arc<Mutex<Option<commands::CachedEligibility>>>,
     requests: mpsc::Sender<Request>,
     status: Arc<Mutex<Status>>,
     licence: Gate,
@@ -136,6 +170,7 @@ impl Semantic {
             *crate::locks::lock(&status) = Status::Unavailable;
         }
         Self {
+            eligibility_cache: Arc::default(),
             requests,
             status,
             licence,
@@ -166,6 +201,7 @@ impl Semantic {
         min_score: f32,
         top_k: usize,
         limit: usize,
+        eligibility: Arc<GraphEligibility>,
     ) -> GraphAnswer {
         let (reply, answer) = oneshot::channel();
         self.requests
@@ -174,6 +210,7 @@ impl Semantic {
                 min_score,
                 top_k,
                 limit,
+                eligibility,
                 reply,
             })
             .map_err(|_| GONE)?;
@@ -222,6 +259,7 @@ impl Worker {
         }
         let mut known = index.known().unwrap_or_default();
         let mut queue = Queue::default();
+        let mut pending = VecDeque::new();
         let mut next = Instant::now() + self.pace.quiet;
         loop {
             let wait = if queue.stale.is_empty() {
@@ -229,7 +267,7 @@ impl Worker {
             } else {
                 Duration::ZERO
             };
-            match inbox.recv_timeout(wait) {
+            match next_request(&mut pending, inbox, wait) {
                 Ok(Request::Search { text, limit, reply }) => {
                     let answer = answer(embedder.as_mut(), &index, &text, limit);
                     let _ = reply.send(answer);
@@ -243,10 +281,11 @@ impl Worker {
                     min_score,
                     top_k,
                     limit,
+                    eligibility,
                     reply,
                 }) => {
                     let answer = index
-                        .graph_edges(focus.as_deref(), min_score, top_k, limit)
+                        .graph_edges(focus.as_deref(), min_score, top_k, limit, &eligibility)
                         .map_err(|_| FAILED);
                     let _ = reply.send(answer);
                     if queue.stale.is_empty() && Instant::now() < next {
@@ -482,3 +521,42 @@ fn answer(embedder: &mut dyn Embedder, index: &Index, text: &str, limit: usize) 
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod graph_queue_tests {
+    use super::*;
+
+    #[test]
+    fn graph_requests_yield_to_search_and_supersede_only_the_same_focus() {
+        let (tx, rx) = mpsc::channel();
+        let graph = |focus: Option<&str>| {
+            let (reply, answer) = oneshot::channel();
+            tx.send(Request::GraphEdges {
+                focus: focus.map(str::to_owned),
+                min_score: 0.5,
+                top_k: 5,
+                limit: 10,
+                eligibility: Arc::new(GraphEligibility::new(HashSet::new(), HashSet::new())),
+                reply,
+            })
+            .unwrap();
+            answer
+        };
+        let mut stale = graph(None);
+        let _local = graph(Some("a"));
+        let _latest = graph(None);
+        let (reply, _answer) = oneshot::channel();
+        tx.send(Request::Search {
+            text: "find".into(),
+            limit: 10,
+            reply,
+        })
+        .unwrap();
+        let mut pending = VecDeque::new();
+        let mut next = || next_request(&mut pending, &rx, Duration::ZERO).unwrap();
+        assert!(matches!(next(), Request::Search { .. }));
+        assert_eq!(stale.try_recv().unwrap(), Ok(Vec::new()));
+        assert!(matches!(next(), Request::GraphEdges { focus: Some(id), .. } if id == "a"));
+        assert!(matches!(next(), Request::GraphEdges { focus: None, .. }));
+    }
+}

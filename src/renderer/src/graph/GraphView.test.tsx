@@ -103,7 +103,7 @@ describe('GraphView', () => {
     expect(el.querySelector('.graph-hud-stats')?.textContent).toContain('1 semantic')
 
     // Accessible note list opens note and closes graph view
-    const btn = [...el.querySelectorAll('ul.visually-hidden button')].find(
+    const btn = [...el.querySelectorAll('ul.graph-a11y-list button')].find(
       (b) => b.textContent === 'Beta',
     ) as HTMLButtonElement | undefined
     expect(btn).toBeDefined()
@@ -122,6 +122,39 @@ describe('GraphView', () => {
       controlsBtn.click()
     })
     expect(el.querySelector('.graph-drawer')).toBeNull()
+  })
+
+  it('preserves zoom level after clicking Zoom In and reuses snapshot for palette changes', async () => {
+    const linkGraph = vi.fn<(...args: unknown[]) => Promise<GraphData>>(() =>
+      Promise.resolve(sampleView),
+    )
+    const semanticStatus = vi.fn<() => Promise<{ state: 'ready'; notes: number }>>(() =>
+      Promise.resolve({ state: 'ready', notes: 2 }),
+    )
+    const { host: el } = mount({ linkGraph, semanticStatus })
+
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    const zoomReset = el.querySelector('.graph-zoom-pct') as HTMLButtonElement
+    const before = zoomReset.textContent
+    const zoomIn = [...el.querySelectorAll('.graph-hud-zoom button')].at(-1) as HTMLButtonElement
+    await act(async () => {
+      zoomIn.click()
+    })
+    expect(zoomReset.textContent).not.toBe(before)
+
+    // Switching palette reuses the cached snapshot instead of forcing a full semantic rescan
+    const quietBtn = [...el.querySelectorAll('.graph-palette-seg button')][0] as HTMLButtonElement
+    await act(async () => {
+      quietBtn.click()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    const lastCall = linkGraph.mock.calls.at(-1)?.[0] as { reuseSnapshot?: boolean } | undefined
+    expect(lastCall?.reuseSnapshot).toBe(true)
   })
 
   it('drops stale responses when a newer request supersedes an older one', async () => {
@@ -145,6 +178,11 @@ describe('GraphView', () => {
       Promise.resolve({ state: 'ready', notes: 2 }),
     )
     const { host: el } = mount({ linkGraph, semanticStatus })
+
+    // Wait for semanticStatus to resolve so the initial linkGraph request is dispatched
+    await act(async () => {
+      await Promise.resolve()
+    })
 
     // Trigger a second request by switching palette to Quiet
     const quietBtn = [...el.querySelectorAll('.graph-palette-seg button')][0] as HTMLButtonElement
@@ -173,6 +211,7 @@ describe('GraphView', () => {
     )
     const { host: el } = mount({ linkGraph, semanticStatus })
     await act(async () => {
+      await Promise.resolve()
       await Promise.resolve()
       await Promise.resolve()
     })

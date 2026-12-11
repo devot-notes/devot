@@ -1,10 +1,12 @@
 //! The vectors, in a database of their own beside the notes: derived from them, rebuilt from them
 //! whenever it is missing, damaged or of another version, and never synced or backed up.
 
+use crate::storage::GraphEligibility;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use std::sync::Arc;
 
 pub(crate) const FILE: &str = "semantic-index.sqlite";
 const VERSION: i64 = 1;
@@ -54,8 +56,8 @@ pub(crate) struct SemanticEdge {
     pub score: f32,
 }
 
-/// Notes compared pairwise for global semantic edges before capping to top pairs.
-const MAX_SEMANTIC_GRAPH_NOTES: usize = 2_000;
+/// Maximum indexed notes whose passages contribute to a graph request.
+const MAX_SEMANTIC_GRAPH_NOTES: i64 = 2_000;
 
 fn cosine(a: &[f32], b: &[f32]) -> Option<f32> {
     (a.len() == b.len()).then(|| a.iter().zip(b).map(|(x, y)| x * y).sum())
@@ -98,8 +100,26 @@ fn similarity(a: &[i8], b: &[u8]) -> Option<f32> {
     })
 }
 
+#[derive(PartialEq, Eq)]
+struct GraphCacheKey {
+    revision: u64,
+    focus: Option<String>,
+    min_score_bits: u32,
+    top_k: usize,
+    limit: usize,
+    eligibility_hash: u64,
+}
+
+struct GraphCache {
+    key: GraphCacheKey,
+    eligibility: Arc<GraphEligibility>,
+    edges: Vec<SemanticEdge>,
+}
+
 pub(crate) struct Index {
     conn: Connection,
+    revision: u64,
+    graph_cache: Option<GraphCache>,
 }
 
 impl Index {
@@ -132,7 +152,11 @@ impl Index {
             conn.pragma_update(None, "user_version", VERSION)?;
         }
         conn.query_row("SELECT count(*) FROM notes", [], |_| Ok(()))?;
-        Ok(Self { conn })
+        Ok(Self {
+            conn,
+            revision: 1,
+            graph_cache: None,
+        })
     }
 
     pub(crate) fn known(&self) -> rusqlite::Result<HashMap<String, Indexed>> {
@@ -174,7 +198,9 @@ impl Index {
              ON CONFLICT (id) DO UPDATE SET body_version = excluded.body_version, digest = excluded.digest",
             params![id, indexed.body_version, indexed.digest.as_slice()],
         )?;
-        tx.commit()
+        tx.commit()?;
+        self.revision += 1;
+        Ok(())
     }
 
     /// The note's text is the one indexed: only its version moved (a pin, a move, a tag).
@@ -192,7 +218,9 @@ impl Index {
             tx.execute("DELETE FROM passages WHERE note_id = ?1", [id])?;
             tx.execute("DELETE FROM notes WHERE id = ?1", [id])?;
         }
-        tx.commit()
+        tx.commit()?;
+        self.revision += 1;
+        Ok(())
     }
 
     pub(crate) fn tags(&self) -> rusqlite::Result<Vec<String>> {
@@ -212,7 +240,9 @@ impl Index {
             "DELETE FROM passages WHERE note_id NOT IN (SELECT id FROM notes)",
             [],
         )?;
-        tx.commit()
+        tx.commit()?;
+        self.revision += 1;
+        Ok(())
     }
 
     #[cfg(test)]
@@ -282,100 +312,101 @@ impl Index {
     /// Top semantic pairs across indexed notes (grouped by model `tag`), using normalized passage
     /// centroids. With `focus`, returns only the top neighbors of that note.
     pub(crate) fn graph_edges(
-        &self,
+        &mut self,
         focus: Option<&str>,
         min_score: f32,
         top_k: usize,
         limit: usize,
+        eligibility: &Arc<GraphEligibility>,
     ) -> rusqlite::Result<Vec<SemanticEdge>> {
-        let mut by_tag: HashMap<String, HashMap<String, Vec<f32>>> = HashMap::new();
-        let mut statement = self
-            .conn
-            .prepare_cached("SELECT note_id, tag, vector FROM passages")?;
-        let mut rows = statement.query([])?;
+        let key = GraphCacheKey {
+            revision: self.revision,
+            focus: focus.map(str::to_owned),
+            min_score_bits: min_score.to_bits(),
+            top_k,
+            limit,
+            eligibility_hash: eligibility.fingerprint,
+        };
+        if let Some(cache) = &self.graph_cache
+            && cache.key == key
+            && (Arc::ptr_eq(&cache.eligibility, eligibility) || cache.eligibility == *eligibility)
+        {
+            return Ok(cache.edges.clone());
+        }
+        if focus.is_some_and(|id| !eligibility.eligible_notes.contains(id)) {
+            return Ok(Vec::new());
+        }
+
+        // Select eligible, indexed IDs before reading their vectors. A focus beyond the ID
+        // cutoff gets the first slot. Notes without passages don't consume a slot.
+        let mut statement = self.conn.prepare_cached(
+            "WITH chosen AS MATERIALIZED (
+                 SELECT id FROM notes WHERE id IN (SELECT value FROM json_each(?1))
+                   AND EXISTS (SELECT 1 FROM passages WHERE note_id = notes.id)
+                 ORDER BY id IS ?2 DESC, id LIMIT ?3
+             )
+             SELECT p.note_id, p.tag, p.vector FROM chosen
+             CROSS JOIN passages p ON p.note_id = chosen.id",
+        )?;
+        let ids = serde_json::json!(eligibility.eligible_notes).to_string();
+        let mut rows = statement.query(params![ids, focus, MAX_SEMANTIC_GRAPH_NOTES])?;
+        let mut by_note: HashMap<String, HashMap<String, Vec<f32>>> = HashMap::new();
         while let Some(row) = rows.next()? {
-            let note_id = row.get_ref(0)?.as_str()?;
-            let tag = row.get_ref(1)?.as_str()?;
             let bytes = row.get_ref(2)?.as_blob()?;
             if bytes.is_empty() {
                 continue;
             }
-            let entry = by_tag
-                .entry(tag.to_owned())
+            let sum = by_note
+                .entry(row.get(0)?)
                 .or_default()
-                .entry(note_id.to_owned())
+                .entry(row.get(1)?)
                 .or_insert_with(|| vec![0.0; bytes.len()]);
-            if entry.len() != bytes.len() {
-                continue;
-            }
-            for (acc, &raw) in entry.iter_mut().zip(bytes) {
-                *acc += f32::from(raw as i8);
+            if sum.len() == bytes.len() {
+                for (acc, &raw) in sum.iter_mut().zip(bytes) {
+                    *acc += f32::from(raw as i8);
+                }
             }
         }
 
-        let mut best_pairs: HashMap<(String, String), f32> = HashMap::new();
-        for (_tag, notes_map) in by_tag {
-            let mut centroids: Vec<(String, Vec<f32>)> = notes_map
-                .into_iter()
-                .filter_map(|(id, mut vec)| normalize(&mut vec).then_some((id, vec)))
-                .collect();
-            centroids.sort_unstable_by(|a, b| a.0.cmp(&b.0));
-
-            if let Some(focus_id) = focus {
-                let Some((_, focus_vec)) = centroids.iter().find(|(id, _)| id == focus_id) else {
+        let mut centroids: Vec<_> = by_note.into_iter().collect();
+        centroids.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        for (_, tags) in &mut centroids {
+            tags.retain(|_, sum| normalize(sum));
+        }
+        let excluded: HashSet<_> = eligibility
+            .excluded_pairs
+            .iter()
+            .map(|(a, b)| (a.as_str(), b.as_str()))
+            .collect();
+        let mut neighbors = vec![Vec::new(); centroids.len()];
+        for (i, (a, tags)) in centroids.iter().enumerate() {
+            if focus.is_some_and(|focus| focus != a) {
+                continue;
+            }
+            // Global pairs are scored once. A focus compares with notes on both sides.
+            let start = if focus.is_some() { 0 } else { i + 1 };
+            for (j, (b, other)) in centroids.iter().enumerate().skip(start) {
+                if i == j || excluded.contains(&(a.min(b).as_str(), a.max(b).as_str())) {
                     continue;
-                };
-                let mut hits: Vec<(&str, f32)> = centroids
+                }
+                let score = tags
                     .iter()
-                    .filter(|(id, _)| id != focus_id)
-                    .filter_map(|(id, vec)| {
-                        let score = cosine(focus_vec, vec)?;
-                        (score >= min_score).then_some((id.as_str(), score))
-                    })
-                    .collect();
-                hits.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(b.0)));
-                for (other, score) in hits.into_iter().take(top_k) {
-                    let pair = if focus_id < other {
-                        (focus_id.to_owned(), other.to_owned())
-                    } else {
-                        (other.to_owned(), focus_id.to_owned())
-                    };
-                    best_pairs
-                        .entry(pair)
-                        .and_modify(|s| *s = s.max(score))
-                        .or_insert(score);
-                }
-            } else {
-                centroids.truncate(MAX_SEMANTIC_GRAPH_NOTES);
-                let count = centroids.len();
-                let mut top_per_note: Vec<Vec<(usize, f32)>> = vec![Vec::new(); count];
-                for i in 0..count {
-                    for j in (i + 1)..count {
-                        let Some(score) = cosine(&centroids[i].1, &centroids[j].1) else {
-                            continue;
-                        };
-                        if score < min_score {
-                            continue;
-                        }
-                        push_top_k(&mut top_per_note[i], j, score, top_k);
-                        push_top_k(&mut top_per_note[j], i, score, top_k);
+                    .filter_map(|(tag, v)| cosine(v, other.get(tag)?))
+                    .max_by(f32::total_cmp);
+                if let Some(score) = score.filter(|s| *s >= min_score) {
+                    push_top_k(&mut neighbors[i], j, score, top_k);
+                    if focus.is_none() {
+                        push_top_k(&mut neighbors[j], i, score, top_k);
                     }
                 }
-                for (i, neighbors) in top_per_note.into_iter().enumerate() {
-                    let a = &centroids[i].0;
-                    for (j, score) in neighbors {
-                        let b = &centroids[j].0;
-                        let pair = if a < b {
-                            (a.clone(), b.clone())
-                        } else {
-                            (b.clone(), a.clone())
-                        };
-                        best_pairs
-                            .entry(pair)
-                            .and_modify(|s| *s = s.max(score))
-                            .or_insert(score);
-                    }
-                }
+            }
+        }
+        let mut best_pairs = HashMap::new();
+        for (i, hits) in neighbors.into_iter().enumerate() {
+            for (j, score) in hits {
+                let a = &centroids[i.min(j)].0;
+                let b = &centroids[i.max(j)].0;
+                best_pairs.insert((a.clone(), b.clone()), score);
             }
         }
 
@@ -394,6 +425,11 @@ impl Index {
                 .then_with(|| a.target.cmp(&b.target))
         });
         edges.truncate(limit);
+        self.graph_cache = Some(GraphCache {
+            key,
+            eligibility: Arc::clone(eligibility),
+            edges: edges.clone(),
+        });
         Ok(edges)
     }
 }
@@ -409,7 +445,7 @@ fn push_top_k(list: &mut Vec<(usize, f32)>, idx: usize, score: f32, k: usize) {
     if let Some((min_pos, &(_, min_score))) = list
         .iter()
         .enumerate()
-        .min_by(|a, b| a.1.1.total_cmp(&b.1.1))
+        .min_by(|(_, a), (_, b)| a.1.total_cmp(&b.1).then_with(|| b.0.cmp(&a.0)))
         && score > min_score
     {
         list[min_pos] = (idx, score);
@@ -549,18 +585,111 @@ mod tests {
             .put("d", &indexed(1), &[embedded("zh@1", &[1.0, 0.0])])
             .unwrap();
 
-        let global = index.graph_edges(None, 0.8, 3, 10).unwrap();
+        let scope = Arc::new(GraphEligibility::new(
+            ["a", "b", "c", "d"].map(String::from).into(),
+            HashSet::new(),
+        ));
+        let global = index.graph_edges(None, 0.8, 3, 10, &scope).unwrap();
         assert_eq!(global.len(), 1);
         assert_eq!(global[0].source, "a");
         assert_eq!(global[0].target, "b");
         assert!(global[0].score > 0.9);
 
-        let local = index.graph_edges(Some("a"), 0.8, 5, 10).unwrap();
+        let local = index.graph_edges(Some("a"), 0.8, 5, 10, &scope).unwrap();
         assert_eq!(local.len(), 1);
         assert_eq!(
             (local[0].source.as_str(), local[0].target.as_str()),
             ("a", "b")
         );
-        assert!(index.graph_edges(Some("c"), 0.8, 5, 10).unwrap().is_empty());
+        assert!(
+            index
+                .graph_edges(Some("c"), 0.8, 5, 10, &scope)
+                .unwrap()
+                .is_empty()
+        );
+    }
+    #[test]
+    fn graph_edges_skip_explicit_and_ineligible_neighbors_before_ranking() {
+        let mut index = Index::open(Path::new(":memory:")).unwrap();
+        let mut ids = HashSet::new();
+        let mut explicit = HashSet::new();
+        for id in ["focus", "a", "b", "c", "d", "e", "sixth", "outside"] {
+            let vector = if id == "sixth" {
+                [0.9, 0.4]
+            } else {
+                [1.0, 0.0]
+            };
+            index
+                .put(id, &indexed(1), &[embedded("en", &vector)])
+                .unwrap();
+            if id != "outside" {
+                ids.insert(id.to_owned());
+            }
+            if id.len() == 1 {
+                explicit.insert((id.to_owned(), "focus".to_owned()));
+            }
+        }
+        let scope = Arc::new(GraphEligibility::new(ids, explicit));
+        let edges = index.graph_edges(Some("focus"), 0.8, 5, 1, &scope).unwrap();
+        assert_eq!(edges.len(), 1);
+        assert_eq!((&*edges[0].source, &*edges[0].target), ("focus", "sixth"));
+
+        // A repeated request does not prepare a passage query on a cache hit.
+        index
+            .conn
+            .execute_batch("ALTER TABLE passages RENAME TO hidden")
+            .unwrap();
+        assert_eq!(
+            index.graph_edges(Some("focus"), 0.8, 5, 1, &scope).unwrap(),
+            edges
+        );
+        index
+            .conn
+            .execute_batch("ALTER TABLE hidden RENAME TO passages")
+            .unwrap();
+        index.remove(&["sixth".into()]).unwrap();
+        assert!(
+            index
+                .graph_edges(Some("focus"), 0.8, 5, 1, &scope)
+                .unwrap()
+                .is_empty()
+        );
+
+        let scope = Arc::new(GraphEligibility::new(
+            ["a", "b", "focus"].map(String::from).into(),
+            scope.excluded_pairs.clone(),
+        ));
+        let global = index.graph_edges(None, 0.8, 1, 1, &scope).unwrap();
+        assert_eq!((&*global[0].source, &*global[0].target), ("a", "b"));
+    }
+
+    #[test]
+    fn multilingual_graph_focus_ranks_the_best_model_score_per_neighbor_once() {
+        let mut index = Index::open(Path::new(":memory:")).unwrap();
+        for (id, passages) in [
+            (
+                "focus",
+                vec![embedded("en", &[1.0, 0.0]), embedded("zh", &[0.0, 1.0])],
+            ),
+            ("a", vec![embedded("en", &[0.9, 0.4])]),
+            (
+                "b",
+                vec![embedded("en", &[0.8, 0.6]), embedded("zh", &[0.0, 1.0])],
+            ),
+        ] {
+            index.put(id, &indexed(1), &passages).unwrap();
+        }
+        let scope = Arc::new(GraphEligibility::new(
+            ["a", "b", "focus"].map(String::from).into(),
+            HashSet::new(),
+        ));
+        let edges = index
+            .graph_edges(Some("focus"), 0.7, 1, 10, &scope)
+            .unwrap();
+        assert_eq!(edges.len(), 1);
+        assert_eq!(
+            (&*edges[0].source, &*edges[0].target, edges[0].score),
+            ("b", "focus", 1.0)
+        );
     }
 }

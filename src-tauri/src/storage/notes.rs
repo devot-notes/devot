@@ -1,9 +1,10 @@
 use rusqlite::{OptionalExtension, params};
+use std::collections::HashSet;
 
 use super::agent_writes::{AGENT_WRITES_KEEP_SQL, AGENT_WRITES_PUT_SQL};
 use super::{
-    AgentWriteRow, GraphNote, LinkGraph, NoteBody, NoteHead, NoteMeta, NoteRecord, NoteSummary,
-    Result, StorageError, Store, TrashedNote,
+    AgentWriteRow, GraphEligibility, GraphNote, LinkGraph, NoteBody, NoteHead, NoteMeta,
+    NoteRecord, NoteSummary, Result, StorageError, Store, TrashedNote,
 };
 
 /// The same statements as the TypeScript adapter's (tests/support/sqlite-adapter.ts, LIST_SQL; a test compares
@@ -33,14 +34,14 @@ pub(super) const BACKLINKS_SQL: &str = "SELECT id, title, created_at AS createdA
 /// The graph's links: directed links from live notes outside `@excludeBook`, flagging whether the
 /// target is live outside `@excludeBook`.
 pub(super) const LINK_GRAPH_SQL: &str = "SELECT l.source_id, l.target_id,
-            CASE WHEN t.id IS NOT NULL AND t.deleted_at IS NULL AND t.purged_at IS NULL
-                      AND (t.book_id IS NULL OR t.book_id <> @excludeBook)
-                 THEN 1 ELSE 0 END AS targetLive
+            (t.id IS NOT NULL AND t.deleted_at IS NULL AND t.purged_at IS NULL) AS targetLive
      FROM links l
      JOIN notes s ON s.id = l.source_id
      LEFT JOIN notes t ON t.id = l.target_id
      WHERE l.source_id <> l.target_id
        AND s.deleted_at IS NULL AND s.purged_at IS NULL AND (s.book_id IS NULL OR s.book_id <> @excludeBook)
+       AND (t.id IS NULL OR t.deleted_at IS NOT NULL OR t.purged_at IS NOT NULL
+            OR t.book_id IS NULL OR t.book_id <> @excludeBook)
      ORDER BY l.source_id, l.target_id LIMIT @limit";
 /// Live notes outside `@excludeBook` (including orphans), read from `notes_list` without touching
 /// body blobs.
@@ -424,13 +425,53 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Live notes (including orphans) and directed links outside `exclude_book`, at most `limit`
-    /// links and `MAX_GRAPH_NOTES_RAW` notes.
+    /// Track local writes, other connections' commits, and database restores (SQLite's
+    /// backup API increments the schema version on the destination connection).
+    pub(crate) fn graph_storage_version(&self) -> Result<(u64, u32, i64)> {
+        let schema = self
+            .conn
+            .pragma_query_value(None, "schema_version", |row| row.get(0))?;
+        Ok((self.conn.total_changes(), self.data_version()?, schema))
+    }
+
+    pub(crate) fn graph_eligibility(
+        &self,
+        exclude_book: &str,
+        book_ids: Option<&[String]>,
+    ) -> Result<GraphEligibility> {
+        let tx = self.conn.unchecked_transaction()?;
+        let books = book_ids.map(|ids| serde_json::json!(ids).to_string());
+        let eligible_notes: HashSet<String> = tx
+            .prepare_cached(
+                "SELECT id FROM notes INDEXED BY notes_list
+             WHERE deleted_at IS NULL AND purged_at IS NULL AND (book_id IS NULL OR book_id <> ?1)
+               AND (?2 IS NULL OR book_id IN (SELECT value FROM json_each(?2)))",
+            )?
+            .query_map(params![exclude_book, books], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut excluded_pairs = HashSet::new();
+        {
+            let mut stmt = tx.prepare_cached("SELECT source_id, target_id FROM links")?;
+            let mut rows = stmt.query([])?;
+            while let Some(row) = rows.next()? {
+                let a = row.get_ref(0)?.as_str().map_err(rusqlite::Error::from)?;
+                let b = row.get_ref(1)?.as_str().map_err(rusqlite::Error::from)?;
+                if a != b && eligible_notes.contains(a) && eligible_notes.contains(b) {
+                    excluded_pairs.insert((a.min(b).to_owned(), a.max(b).to_owned()));
+                }
+            }
+        }
+        tx.commit()?;
+        Ok(GraphEligibility::new(eligible_notes, excluded_pairs))
+    }
+
+    /// Recent live notes, plus both endpoints of each displayed live link.
     pub fn link_graph(&self, exclude_book: &str, limit: u32) -> Result<LinkGraph> {
-        let mut statement = self.conn.prepare_cached(LINK_GRAPH_SQL)?;
+        let tx = self.conn.unchecked_transaction()?;
+        let mut statement = tx.prepare_cached(LINK_GRAPH_SQL)?;
         let rows = statement
             .query_map(
-                rusqlite::named_params! { "@excludeBook": exclude_book, "@limit": limit },
+                rusqlite::named_params! { "@excludeBook": exclude_book, "@limit": i64::from(limit) + 1 },
                 |row| {
                     Ok((
                         row.get::<_, String>(0)?,
@@ -440,19 +481,21 @@ impl Store {
                 },
             )?
             .collect::<rusqlite::Result<Vec<_>>>()?;
+        let links_capped = rows.len() > limit as usize;
         let mut links = Vec::with_capacity(rows.len());
         let mut unresolved = Vec::new();
-        for (source, target, live) in rows {
+        for (source, target, live) in rows.into_iter().take(limit as usize) {
             if live {
                 links.push((source, target));
             } else {
                 unresolved.push((source, target));
             }
         }
-        let mut statement = self.conn.prepare_cached(GRAPH_NOTES_SQL)?;
+        drop(statement);
+        let mut statement = tx.prepare_cached(GRAPH_NOTES_SQL)?;
         let mut notes = statement
             .query_map(
-                rusqlite::named_params! { "@excludeBook": exclude_book, "@noteLimit": MAX_GRAPH_NOTES_RAW },
+                rusqlite::named_params! { "@excludeBook": exclude_book, "@noteLimit": MAX_GRAPH_NOTES_RAW + 1 },
                 |row| {
                     let tags: Option<String> = row.get(6)?;
                     Ok(GraphNote {
@@ -469,8 +512,34 @@ impl Store {
                 },
             )?
             .collect::<rusqlite::Result<Vec<_>>>()?;
+        drop(statement);
+        let notes_capped = notes.len() > MAX_GRAPH_NOTES_RAW as usize;
+        if notes_capped {
+            notes.pop();
+            let known: HashSet<&str> = notes.iter().map(|note| note.id.as_str()).collect();
+            let missing: HashSet<&String> = links
+                .iter()
+                .flat_map(|(a, b)| [a, b])
+                .filter(|id| !known.contains(id.as_str()))
+                .collect();
+            if !missing.is_empty() {
+                let ids = missing.into_iter().cloned().collect::<Vec<_>>();
+                notes.extend(self.get_summaries(&ids)?.into_iter().map(|n| GraphNote {
+                    id: n.id,
+                    title: n.title,
+                    book_id: n.book_id,
+                    status: n.status,
+                    pinned: n.pinned,
+                    updated_at: n.updated_at,
+                    tag_ids: n.tag_ids,
+                }));
+            }
+        }
+        tx.commit()?;
         notes.sort_unstable_by(|a, b| a.id.cmp(&b.id));
         Ok(LinkGraph {
+            notes_capped,
+            links_capped,
             notes,
             links,
             unresolved,

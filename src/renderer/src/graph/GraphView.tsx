@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { errorCode } from '../../../core/errors'
 import type { GraphColorMode, GraphView as GraphData } from '../../../core/graph'
+import { sheetOpen } from '../commands/dispatch'
 import type { Core } from '../core-client'
 import { DB_CHANGED } from '../externalChanges'
 import { countOf, formatNumber } from '../format'
@@ -18,11 +19,14 @@ import type { FitInsets } from './view'
 
 type LoadState =
   | { kind: 'loading'; generation: number }
-  | { kind: 'ready'; generation: number; view: GraphData }
+  | { kind: 'ready'; generation: number; scopeKey: string; view: GraphData }
   | { kind: 'failed'; generation: number }
+
+type SemanticAvail = 'unknown' | 'unavailable' | 'locked' | 'starting' | 'indexing' | 'ready'
 
 const COLOR_MODES: readonly GraphColorMode[] = ['quiet', 'book', 'status', 'tag']
 const ZOOM_STEP = 1.25
+const SEMANTIC_POLL_MS = 2000
 
 export function GraphView(props: {
   core: Core | undefined
@@ -66,8 +70,11 @@ export function GraphView(props: {
     [initialFocus],
   )
   const [zoomPct, setZoomPct] = useState(100)
-  const [semanticAvailable, setSemanticAvailable] = useState(true)
+  const [semanticState, setSemanticState] = useState<SemanticAvail>('unknown')
   const [load, setLoad] = useState<LoadState>({ kind: 'loading', generation: 0 })
+  const lastTopologyKeyRef = useRef<string | null>(null)
+
+  const semanticAvailable = semanticState === 'ready' || semanticState === 'indexing'
 
   const locale = currentLocale()
   useSegmentSlide(paletteRef, COLOR_MODES.indexOf(settings.colorMode))
@@ -81,26 +88,35 @@ export function GraphView(props: {
     return () => window.clearTimeout(timer)
   }, [queryDraft])
 
-  useEffect(() => {
+  const checkSemanticStatus = useCallback(() => {
     if (!core) return
-    let active = true
     void core
       .semanticStatus()
-      .then((st) => {
-        if (!active) return
-        setSemanticAvailable(st.state === 'ready' || st.state === 'indexing')
-      })
-      .catch(() => {
-        if (active) setSemanticAvailable(false)
-      })
-    return () => {
-      active = false
-    }
+      .then((st) => setSemanticState(st.state))
+      .catch(() => setSemanticState('unavailable'))
   }, [core])
+
+  useEffect(() => {
+    if (!core) return
+    checkSemanticStatus()
+    window.addEventListener(DB_CHANGED, checkSemanticStatus)
+    window.addEventListener('focus', checkSemanticStatus)
+    return () => {
+      window.removeEventListener(DB_CHANGED, checkSemanticStatus)
+      window.removeEventListener('focus', checkSemanticStatus)
+    }
+  }, [core, checkSemanticStatus])
+
+  useEffect(() => {
+    if (!core || (semanticState !== 'starting' && semanticState !== 'indexing')) return
+    const timer = window.setInterval(checkSemanticStatus, SEMANTIC_POLL_MS)
+    return () => window.clearInterval(timer)
+  }, [core, semanticState, checkSemanticStatus])
 
   // Keyboard shortcuts scoped to Graph View: `/` focuses filter, Escape clears filter or closes controls.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || sheetOpen()) return
       const target = event.target
       const inField = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
       if (event.key === '/' && !inField && !event.metaKey && !event.ctrlKey && !event.altKey) {
@@ -135,26 +151,33 @@ export function GraphView(props: {
     workspaceBookIds && workspaceBookIds.length > 0 && settings.workspaceOnly
       ? workspaceBookIds
       : undefined
+  const scopeKey = activeWorkspaceIds ? [...activeWorkspaceIds].sort().join(',') : ''
+  const showSemanticActive = settings.showSemantic && semanticAvailable
+  const topologyKey = `${scopeKey}\0${query.trim()}\0${settings.showOrphans ? 1 : 0}\0${settings.showTags ? 1 : 0}\0${settings.showUnresolved ? 1 : 0}\0${showSemanticActive ? 1 : 0}\0${focusId ?? ''}`
 
   useEffect(() => {
-    if (!core) return
-    const loadGraph = () => {
+    if (!core || semanticState === 'unknown') return
+    const loadGraph = (forceFresh: boolean) => {
       const generation = ++generationRef.current
+      const reuseSnapshot = !forceFresh && lastTopologyKeyRef.current === topologyKey
+      lastTopologyKeyRef.current = topologyKey
       void core
         .linkGraph({
           ...(activeWorkspaceIds ? { workspaceBookIds: activeWorkspaceIds } : {}),
           ...(query.trim() ? { query } : {}),
+          ...(focusId !== undefined ? { retainFocus: focusId } : {}),
           showOrphans: settings.showOrphans,
           showTags: settings.showTags,
           showUnresolved: settings.showUnresolved,
-          showSemantic: settings.showSemantic && semanticAvailable,
+          showSemantic: showSemanticActive,
           colorMode: settings.colorMode,
           forces: settings.forces,
+          reuseSnapshot,
         })
         .then(
           (view) => {
             if (generationRef.current === generation) {
-              setLoad({ kind: 'ready', generation, view })
+              setLoad({ kind: 'ready', generation, scopeKey, view })
             }
           },
           (e: unknown) => {
@@ -165,26 +188,34 @@ export function GraphView(props: {
           },
         )
     }
-    loadGraph()
-    window.addEventListener(DB_CHANGED, loadGraph)
+    loadGraph(false)
+    const onDbChanged = () => loadGraph(true)
+    window.addEventListener(DB_CHANGED, onDbChanged)
     return () => {
       generationRef.current += 1
-      window.removeEventListener(DB_CHANGED, loadGraph)
+      window.removeEventListener(DB_CHANGED, onDbChanged)
     }
   }, [
     core,
+    semanticState,
     activeWorkspaceIds,
+    scopeKey,
+    topologyKey,
     query,
+    focusId,
     settings.showOrphans,
     settings.showTags,
     settings.showUnresolved,
-    settings.showSemantic,
+    showSemanticActive,
     settings.colorMode,
     settings.forces,
-    semanticAvailable,
   ])
 
-  const view = load.kind === 'ready' ? load.view : undefined
+  const view = load.kind === 'ready' && load.scopeKey === scopeKey ? load.view : undefined
+
+  const handleZoomChange = useCallback((z: number) => {
+    setZoomPct(Math.round(z * 100))
+  }, [])
 
   const fitInsets: FitInsets = useMemo(
     () => ({
@@ -247,7 +278,7 @@ export function GraphView(props: {
           }
           onOpenNote={handleOpenNode}
           onSelectTag={handleSelectTag}
-          onZoomChange={(z) => setZoomPct(Math.round(z * 100))}
+          onZoomChange={handleZoomChange}
         />
 
         {load.kind === 'failed' ? (

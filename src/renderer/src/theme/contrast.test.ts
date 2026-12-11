@@ -590,8 +590,10 @@ describe('the system accent', () => {
 describe.each(Object.entries(themes))('graph tokens on %s', (_name, theme) => {
   const editor = [solid(theme, 'surface.editor')]
 
-  it('keeps graph nodes, active edges and palette groups at 3:1 on the editor surface', () => {
+  it('keeps graph nodes, resting and active edges and palette groups at 3:1 on the editor surface', () => {
     const keys = [
+      'graph.edge',
+      'graph.edge-semantic',
       'graph.edge-active',
       'graph.edge-semantic-active',
       'graph.node',
@@ -609,9 +611,16 @@ describe.each(Object.entries(themes))('graph tokens on %s', (_name, theme) => {
       'graph.palette-gray',
     ]
     const checks = Object.fromEntries(
-      keys.map((key) => [key, [solid(theme, key), editor]]),
+      keys.map((key) => [key, [over(theme, key, editor[0]!), editor]]),
     ) as Record<string, [Rgb, Rgb[]]>
     expect(under(3, checks)).toEqual([])
+  })
+
+  it.each(['edge', 'edge-semantic'])('keeps resting %s calmer than its active state', (edge) => {
+    const background = editor[0]!
+    const resting = over(theme, `graph.${edge}`, background)
+    const active = over(theme, `graph.${edge}-active`, background)
+    expect(contrastRatio(resting, background)).toBeLessThan(contrastRatio(active, background))
   })
 
   it('keeps hovered node pill labels at 4.5:1', () => {

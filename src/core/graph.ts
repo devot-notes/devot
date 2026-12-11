@@ -2,9 +2,8 @@
 // resolves colour groups, merges optional tag, unresolved and semantic layers, lays out nodes
 // deterministically with Barnes-Hut Fruchterman-Reingold, and provides a pure single-step
 // damped physics integrator for interactive node dragging.
-import { bookWithDescendants } from './books'
 import { clamp } from './clamp'
-import { parseSearch, statusFromName } from './search'
+import { parseSearch, resolveSearch } from './search'
 import {
   TAG_COLORS,
   type BookRecord,
@@ -15,7 +14,6 @@ import {
   type TagColor,
   type TagRecord,
 } from './storage'
-import { sameName } from './tagNames'
 
 /** Matches MAX_GRAPH_LINKS in src-tauri/src/commands/notes.rs. */
 export const MAX_GRAPH_LINKS = 20_000
@@ -93,10 +91,14 @@ export interface GraphView {
 
 export interface GraphOptions {
   focus?: string | undefined
+  /** Global-mode focus note to retain under capping without restricting to a local neighborhood. */
+  retainFocus?: string | undefined
   focusTitle?: string | undefined
   limit?: number | undefined
   workspaceBookIds?: readonly string[] | undefined
   query?: string | undefined
+  /** Pre-resolved full-text search hits for `query` when text clauses exist. */
+  searchMatchIds?: ReadonlySet<string> | undefined
   depth?: number | undefined
   incoming?: boolean | undefined
   outgoing?: boolean | undefined
@@ -189,87 +191,79 @@ function resolveColor(
   return node.isOrphan ? 'orphan' : 'default'
 }
 
-function matchesQuery(
-  note: LinkGraphNote,
+function compileQuery(
   query: string | undefined,
-  books: readonly Pick<BookRecord, 'id' | 'name' | 'parentId' | 'deletedAt'>[],
-  tags: readonly Pick<TagRecord, 'id' | 'name' | 'deletedAt'>[],
-): boolean {
-  if (!query || !query.trim()) return true
+  liveBooks: readonly Pick<BookRecord, 'id' | 'name' | 'parentId'>[],
+  liveTags: readonly Pick<TagRecord, 'id' | 'name'>[],
+  bookById: ReadonlyMap<string, Pick<BookRecord, 'id' | 'name'>>,
+  tagById: ReadonlyMap<string, Pick<TagRecord, 'id' | 'name'>>,
+  searchMatchIds: ReadonlySet<string> | undefined,
+): (note: LinkGraphNote) => boolean {
+  if (!query || !query.trim()) return () => true
   const clauses = parseSearch(query)
-  if (clauses.length === 0) return true
-  const liveBooks = books.filter((b) => b.deletedAt === null)
-  const liveTags = tags.filter((t) => t.deletedAt === null)
-  const noteTagSet = new Set(note.tagIds ?? [])
-  const titleLower = note.title.toLowerCase()
+  if (clauses.length === 0) return () => true
+  const resolved = resolveSearch(clauses, { books: liveBooks, tags: liveTags })
+  if (resolved === null) return () => false
 
-  for (const clause of clauses) {
-    let hit = false
-    switch (clause.field) {
-      case 'book': {
-        const matched = new Set<string>()
-        for (const b of liveBooks) {
-          if (
-            sameName(b.name, clause.value) ||
-            b.name.toLowerCase().includes(clause.value.toLowerCase())
-          ) {
-            for (const id of bookWithDescendants(liveBooks, b.id)) matched.add(id)
+  const sets = resolved.sets.map((s) => ({
+    kind: s.kind,
+    ids: new Set(s.ids),
+    negate: s.negate,
+  }))
+  const text = resolved.text.map((t) => ({
+    field: t.field,
+    needle: t.value.toLowerCase(),
+    negate: t.negate,
+  }))
+  const pinned = resolved.pinned
+  const useSearchIds = searchMatchIds !== undefined && text.length > 0
+
+  return (note: LinkGraphNote): boolean => {
+    if (pinned !== null && Boolean(note.pinned) !== pinned) return false
+    const tagIds = note.tagIds ?? []
+    for (const cond of sets) {
+      let hit = false
+      if (cond.kind === 'book') {
+        hit = note.bookId != null && cond.ids.has(note.bookId)
+      } else if (cond.kind === 'status') {
+        hit = cond.ids.has(note.status ?? 'none')
+      } else {
+        hit = tagIds.some((id) => cond.ids.has(id))
+      }
+      if (cond.negate ? hit : !hit) return false
+    }
+    if (useSearchIds) {
+      return searchMatchIds.has(note.id)
+    }
+    if (text.length === 0) return true
+    const titleLower = note.title.toLowerCase()
+    for (const cond of text) {
+      let hit = false
+      if (cond.field === 'title') {
+        hit = titleLower.includes(cond.needle)
+      } else if (cond.field === 'body') {
+        // Without a full-text search result set, body-only clauses cannot match the title.
+        hit = false
+      } else {
+        hit = titleLower.includes(cond.needle)
+        if (!hit && note.bookId) {
+          const book = bookById.get(note.bookId)
+          if (book && book.name.toLowerCase().includes(cond.needle)) hit = true
+        }
+        if (!hit) {
+          for (const tid of tagIds) {
+            const tag = tagById.get(tid)
+            if (tag && tag.name.toLowerCase().includes(cond.needle)) {
+              hit = true
+              break
+            }
           }
         }
-        hit = note.bookId != null && matched.has(note.bookId)
-        break
       }
-      case 'bookId': {
-        const matched = new Set(bookWithDescendants(liveBooks, clause.value))
-        hit = note.bookId != null && matched.has(note.bookId)
-        break
-      }
-      case 'tag':
-      case 'hashtag': {
-        const matched = liveTags.filter(
-          (t) =>
-            sameName(t.name, clause.value) ||
-            t.name.toLowerCase().includes(clause.value.toLowerCase()),
-        )
-        hit = matched.some((t) => noteTagSet.has(t.id))
-        if (!hit && clause.field === 'hashtag') {
-          hit = titleLower.includes(`#${clause.value.toLowerCase()}`)
-        }
-        break
-      }
-      case 'tagId': {
-        hit = noteTagSet.has(clause.value)
-        break
-      }
-      case 'status': {
-        const wanted = statusFromName(clause.value)
-        hit = wanted !== null && (note.status ?? 'none') === wanted
-        break
-      }
-      case 'pinned': {
-        const wanted = clause.value === 'true'
-        hit = Boolean(note.pinned) === wanted
-        break
-      }
-      case 'title':
-      case 'body':
-      case 'any': {
-        const needle = clause.value.toLowerCase()
-        hit = titleLower.includes(needle)
-        if (!hit && clause.field === 'any') {
-          const book = note.bookId ? liveBooks.find((b) => b.id === note.bookId) : undefined
-          if (book && book.name.toLowerCase().includes(needle)) hit = true
-          else if (
-            liveTags.some((t) => noteTagSet.has(t.id) && t.name.toLowerCase().includes(needle))
-          )
-            hit = true
-        }
-        break
-      }
+      if (cond.negate ? hit : !hit) return false
     }
-    if (clause.negate ? hit : !hit) return false
+    return true
   }
-  return true
 }
 
 /**
@@ -280,8 +274,10 @@ export function graphOf(
   raw: LinkGraph,
   options: GraphOptions = {},
 ): Omit<GraphView, 'notes'> & { notes: Omit<GraphNote, 'x' | 'y'>[] } {
-  const limit = options.limit ?? MAX_GRAPH_NOTES
+  const limit = Math.max(0, options.limit ?? MAX_GRAPH_NOTES)
   const focus = options.focus
+  const retainFocus = options.retainFocus
+  const activeFocus = focus ?? retainFocus
   const depth = clamp(
     Math.round(options.depth ?? LOCAL_GRAPH_DEPTH),
     MIN_LOCAL_GRAPH_DEPTH,
@@ -299,8 +295,10 @@ export function graphOf(
   const tags = options.tags ?? []
   const workspaceSet = options.workspaceBookIds ? new Set(options.workspaceBookIds) : null
 
-  const bookById = new Map(books.filter((b) => b.deletedAt === null).map((b) => [b.id, b]))
-  const tagById = new Map(tags.filter((t) => t.deletedAt === null).map((t) => [t.id, t]))
+  const liveBooks = books.filter((b) => b.deletedAt === null)
+  const liveTags = tags.filter((t) => t.deletedAt === null)
+  const bookById = new Map(liveBooks.map((b) => [b.id, b]))
+  const tagById = new Map(liveTags.map((t) => [t.id, t]))
 
   const rawById = new Map<string, LinkGraphNote>()
   for (const n of raw.notes) rawById.set(n.id, n)
@@ -308,8 +306,8 @@ export function graphOf(
     if (!rawById.has(s)) rawById.set(s, { id: s, title: '' })
     if (!rawById.has(t)) rawById.set(t, { id: t, title: '' })
   }
-  if (focus !== undefined && !rawById.has(focus)) {
-    rawById.set(focus, { id: focus, title: options.focusTitle ?? '' })
+  if (activeFocus !== undefined && !rawById.has(activeFocus)) {
+    rawById.set(activeFocus, { id: activeFocus, title: options.focusTitle ?? '' })
   }
 
   // Deduplicate directed explicit links between live notes in rawById.
@@ -327,13 +325,22 @@ export function graphOf(
     inCount.set(t, (inCount.get(t) ?? 0) + 1)
   }
 
-  // Filter live notes by workspace, query, and orphan visibility (focus always stays eligible).
+  const queryMatches = compileQuery(
+    options.query,
+    liveBooks,
+    liveTags,
+    bookById,
+    tagById,
+    options.searchMatchIds,
+  )
+
+  // Filter live notes by workspace, query, and orphan visibility (local focus always stays eligible).
   const eligible = new Set<string>()
   for (const note of rawById.values()) {
-    const isFocus = focus !== undefined && note.id === focus
-    if (!isFocus) {
+    const isLocalFocus = focus !== undefined && note.id === focus
+    if (!isLocalFocus) {
       if (workspaceSet && (note.bookId == null || !workspaceSet.has(note.bookId))) continue
-      if (!matchesQuery(note, options.query, books, tags)) continue
+      if (!queryMatches(note)) continue
       const degree = (inCount.get(note.id) ?? 0) + (outCount.get(note.id) ?? 0)
       if (degree === 0 && !showOrphans) continue
     }
@@ -367,8 +374,9 @@ export function graphOf(
 
   // Determine kept note IDs (Local BFS when `focus` is set, else all eligible notes).
   let keptIds: string[]
+  const bfsDist = new Map<string, number>()
   if (focus !== undefined) {
-    const seen = new Set<string>([focus])
+    bfsDist.set(focus, 0)
     const outAdj = new Map<string, string[]>()
     const inAdj = new Map<string, string[]>()
     for (const [s, t] of activeDirected) {
@@ -385,16 +393,16 @@ export function graphOf(
       for (const cur of ring) {
         if (outgoing) {
           for (const target of outAdj.get(cur) ?? []) {
-            if (!seen.has(target)) {
-              seen.add(target)
+            if (!bfsDist.has(target)) {
+              bfsDist.set(target, step + 1)
               next.push(target)
             }
           }
         }
         if (incoming) {
           for (const source of inAdj.get(cur) ?? []) {
-            if (!seen.has(source)) {
-              seen.add(source)
+            if (!bfsDist.has(source)) {
+              bfsDist.set(source, step + 1)
               next.push(source)
             }
           }
@@ -405,27 +413,33 @@ export function graphOf(
     // Include 1-hop semantic neighbors of focus when enabled.
     if (showSemantic) {
       for (const e of activeSemantic) {
-        if (e.source === focus) seen.add(e.target)
-        else if (e.target === focus) seen.add(e.source)
+        if (e.source === focus && !bfsDist.has(e.target)) bfsDist.set(e.target, 1)
+        else if (e.target === focus && !bfsDist.has(e.source)) bfsDist.set(e.source, 1)
       }
     }
-    keptIds = [...seen]
+    keptIds = [...bfsDist.keys()]
   } else {
     keptIds = [...eligible]
   }
 
-  // Cap notes if past limit, keeping focus and highest-degree notes.
+  // Cap notes if past limit, keeping focus (or retainFocus) and highest-degree notes.
   const deg = new Map<string, number>()
   for (const [s, t] of activeDirected) {
     deg.set(s, (deg.get(s) ?? 0) + 1)
     deg.set(t, (deg.get(t) ?? 0) + 1)
   }
-  let capped = raw.links.length >= MAX_GRAPH_LINKS
+  const priorityFocus =
+    activeFocus !== undefined && keptIds.includes(activeFocus) ? activeFocus : undefined
+  let capped = Boolean(
+    raw.notesCapped ||
+    raw.linksCapped ||
+    raw.links.length + (raw.unresolved?.length ?? 0) >= MAX_GRAPH_LINKS,
+  )
   if (keptIds.length > limit) {
     capped = true
-    const head = focus !== undefined ? [focus] : []
+    const head = priorityFocus !== undefined && limit > 0 ? [priorityFocus] : []
     const rest = keptIds
-      .filter((id) => id !== focus)
+      .filter((id) => id !== priorityFocus)
       .sort((a, b) => (deg.get(b) ?? 0) - (deg.get(a) ?? 0) || (a < b ? -1 : 1))
     keptIds = [...head, ...rest.slice(0, Math.max(0, limit - head.length))]
   }
@@ -433,11 +447,14 @@ export function graphOf(
   keptIds.sort((a, b) => (a < b ? -1 : 1))
   const keptSet = new Set(keptIds)
 
-  // Build final node list: notes + optional tag nodes + optional unresolved target nodes.
+  // Build final node list: notes + optional unresolved target nodes + optional tag nodes within `limit`.
   const nodes: Omit<GraphNote, 'x' | 'y'>[] = []
   const idxById = new Map<string, number>()
   for (const id of keptIds) {
-    const rawNote = rawById.get(id) ?? { id, title: id === focus ? (options.focusTitle ?? '') : '' }
+    const rawNote = rawById.get(id) ?? {
+      id,
+      title: id === activeFocus ? (options.focusTitle ?? '') : '',
+    }
     const idx = nodes.length
     idxById.set(id, idx)
     nodes.push({
@@ -455,16 +472,23 @@ export function graphOf(
     })
   }
 
-  // Explicit edges (collapse bidirectional pairs into one GraphEdge with `bidirectional: true`).
+  // Explicit edges: enforce local direction & neighborLinks BEFORE collapsing reciprocal pairs.
   const edges: GraphEdge[] = []
   const undirectedLinks: [number, number][] = []
   const edgeIndexByPair = new Map<string, number>()
   for (const [s, t] of activeDirected) {
     if (!keptSet.has(s) || !keptSet.has(t)) continue
-    if (focus !== undefined && !neighborLinks && s !== focus && t !== focus) continue
     if (focus !== undefined) {
-      if (s === focus && !outgoing && !directedKeys.has(`${t}\0${s}`)) continue
-      if (t === focus && !incoming && !directedKeys.has(`${s}\0${t}`)) continue
+      if (s === focus && !outgoing) continue
+      if (t === focus && !incoming) continue
+      if (s !== focus && t !== focus && !neighborLinks) {
+        const ds = bfsDist.get(s)
+        const dt = bfsDist.get(t)
+        if (ds === undefined || dt === undefined) continue
+        const advancesOut = dt === ds + 1 && outgoing
+        const advancesIn = ds === dt + 1 && incoming
+        if (!advancesOut && !advancesIn) continue
+      }
     }
     const si = idxById.get(s)!
     const ti = idxById.get(t)!
@@ -483,7 +507,7 @@ export function graphOf(
     }
   }
 
-  // Unresolved link targets (missing / trashed notes).
+  // Unresolved link targets (missing / trashed notes), budgeted within total `limit`.
   if (showUnresolved && raw.unresolved) {
     const unresolvedSeen = new Set<string>()
     for (const [s, t] of raw.unresolved) {
@@ -493,6 +517,10 @@ export function graphOf(
       const uId = `unresolved:${t}`
       let ti = idxById.get(uId)
       if (ti === undefined) {
+        if (nodes.length >= limit) {
+          capped = true
+          continue
+        }
         ti = nodes.length
         idxById.set(uId, ti)
         nodes.push({
@@ -541,18 +569,27 @@ export function graphOf(
     }
   }
 
-  // Optional Tag diamond nodes.
+  // Optional Tag diamond nodes, constructed directly from note-tag memberships and budgeted within `limit`.
   if (showTags) {
-    const usedTagIds = new Set<string>()
-    for (const n of nodes) {
+    const tagToNotes = new Map<string, number[]>()
+    for (let i = 0; i < nodes.length; i += 1) {
+      const n = nodes[i]!
       if (n.kind !== 'note') continue
       for (const tid of n.tagIds) {
-        if (tagById.has(tid)) usedTagIds.add(tid)
+        if (!tagById.has(tid)) continue
+        const list = tagToNotes.get(tid)
+        if (list) list.push(i)
+        else tagToNotes.set(tid, [i])
       }
     }
-    const sortedTags = [...usedTagIds].sort((a, b) => (a < b ? -1 : 1))
-    const noteCount = nodes.length
-    for (const tid of sortedTags) {
+    const sortedTags = [...tagToNotes.entries()].sort(
+      (a, b) => b[1].length - a[1].length || (a[0] < b[0] ? -1 : 1),
+    )
+    for (const [tid, noteIndices] of sortedTags) {
+      if (nodes.length >= limit) {
+        capped = true
+        break
+      }
       const tag = tagById.get(tid)!
       const nodeId = `tag:${tid}`
       const tagIdx = nodes.length
@@ -561,7 +598,7 @@ export function graphOf(
         id: nodeId,
         title: `#${tag.name}`,
         kind: 'tag',
-        links: 0,
+        links: noteIndices.length,
         inLinks: 0,
         outLinks: 0,
         isOrphan: false,
@@ -570,11 +607,8 @@ export function graphOf(
         tagIds: [tid],
         color: 'tag',
       })
-      for (let i = 0; i < noteCount; i += 1) {
-        const note = nodes[i]!
-        if (note.kind !== 'note' || !note.tagIds.includes(tid)) continue
-        edges.push({ source: i, target: tagIdx, kind: 'tag', bidirectional: false })
-        nodes[tagIdx]!.links += 1
+      for (const noteIdx of noteIndices) {
+        edges.push({ source: noteIdx, target: tagIdx, kind: 'tag', bidirectional: false })
       }
     }
   }
@@ -584,7 +618,7 @@ export function graphOf(
     if (node.kind === 'note') {
       node.isOrphan = node.links === 0
     }
-    node.color = resolveColor(node, colorMode, focus, bookById, tagById)
+    node.color = resolveColor(node, colorMode, activeFocus, bookById, tagById)
   }
 
   return {
@@ -889,7 +923,7 @@ export function stepGraphPhysics(
     y[i] = y[i]! + vy[i]!
   }
 
-  return pinnedIndex >= 0 ? Math.max(alpha * 0.98, 0.25) : alpha * 0.94
+  return alpha * 0.94
 }
 
 /** The graph view: `graphOf`, laid out. */

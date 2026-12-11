@@ -37,7 +37,9 @@ export function nextArea(
 
 export function areaOf(element: Element | null): Area | undefined {
   if (element?.closest('.history-bar')) return 'history'
-  const part = element?.closest('[data-devot-part="sidebar"], [data-devot-part="list"], main')
+  const part = element?.closest(
+    '[data-devot-part="sidebar"], [data-devot-part="list"], [data-devot-part="graph-view"], main',
+  )
   if (!part) return undefined
   if (part.matches('[data-devot-part="sidebar"]')) return 'sidebar'
   return part.matches('[data-devot-part="list"]') ? 'list' : 'editor'
@@ -69,6 +71,8 @@ export function areaTargets(
       one('[data-devot-part="list"] [role="listbox"]'),
     editor:
       (editor && visible(body) && !body.hidden ? () => editor.focus() : undefined) ??
+      one('[data-devot-part="graph-view"] .graph-a11y-list button[tabindex="0"]') ??
+      one('[data-devot-part="graph-view"] .graph-canvas') ??
       one('main [data-devot-part="preview"]') ??
       one('main input.title') ??
       one(

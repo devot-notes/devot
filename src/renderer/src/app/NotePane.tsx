@@ -1,6 +1,7 @@
 import { lazy, Suspense, useMemo, useState } from 'react'
 import { Inspector } from '../outline/Inspector'
 import { LazyHistory } from '../LazyHistory'
+import { requestGraph } from '../graph/command'
 
 const LocalGraphPanel = lazy(() =>
   import('../graph/LocalGraphPanel').then((m) => ({ default: m.LocalGraphPanel })),
@@ -540,6 +541,7 @@ export function NotePane({
                       noteId={selected}
                       updatedAt={selectedNote?.updatedAt}
                       shown={outline.tab.active === 'graph'}
+                      onExpand={(id) => requestGraph(id)}
                       onOpenNote={(id, options) => {
                         if (options?.newWindow) void open.openNoteWindow(id)
                         else void select(id)

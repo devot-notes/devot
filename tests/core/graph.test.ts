@@ -207,6 +207,159 @@ describe('the link graph of a library', () => {
     const local = await notes.linkGraph(lone)
     expect(local.notes.map((n) => n.title)).toEqual(['Lone'])
   })
+
+  it('rejects linkGraph when a pending dirty note save fails instead of returning stale topology', async () => {
+    const base = tempSqliteAdapter('devot-graph-fail-')
+    let failWrites = false
+    const storage = {
+      ...base,
+      putNote: async (...args: Parameters<typeof base.putNote>) => {
+        if (failWrites) throw new Error('E_DISK_FULL')
+        return base.putNote(...args)
+      },
+    }
+    const { notes } = coreServices(storage)
+    const a = await notes.create('Alpha')
+    const b = await notes.create('Beta')
+    const opened = await notes.open(a)
+    const doc = new Y.Doc()
+    Y.applyUpdate(doc, opened.state)
+    const before = Y.encodeStateVector(doc)
+    doc.getText(BODY).insert(0, noteLink('Beta', b))
+    failWrites = true
+    await notes.applyUpdate(a, Y.encodeStateAsUpdate(doc, before))
+    await expect(notes.linkGraph()).rejects.toThrow('E_DISK_FULL')
+  })
+
+  it('supports body: search filtering against note bodies without matching titles', async () => {
+    const storage = tempSqliteAdapter('devot-graph-body-')
+    const { notes } = coreServices(storage)
+    const write = async (id: string, text: string) => {
+      const opened = await notes.open(id)
+      const doc = new Y.Doc()
+      Y.applyUpdate(doc, opened.state)
+      const before = Y.encodeStateVector(doc)
+      doc.getText(BODY).insert(0, text)
+      await notes.applyUpdate(id, Y.encodeStateAsUpdate(doc, before))
+      await notes.flush()
+    }
+    const titleOnly = await notes.create('Quantum')
+    const bodyMatch = await notes.create('Summary')
+    await write(titleOnly, 'Nothing special here')
+    await write(bodyMatch, 'Mentions quantum physics in body')
+
+    const graph = await notes.linkGraph({ query: 'body:quantum' })
+    expect(graph.notes.map((n) => n.title)).toEqual(['Summary'])
+  })
+})
+
+describe('graphOf audit regressions', () => {
+  it('enforces total node limit across notes, unresolved targets and tag nodes and flags capped', () => {
+    const view = graphOf(
+      {
+        notes: [{ id: 'a', title: 'Alpha', tagIds: ['t1', 't2'] }],
+        links: [],
+        unresolved: [
+          ['a', 'missing-1'],
+          ['a', 'missing-2'],
+        ],
+      },
+      {
+        limit: 2,
+        showUnresolved: true,
+        showTags: true,
+        tags: [
+          { id: 't1', name: 'One', color: null, deletedAt: null },
+          { id: 't2', name: 'Two', color: null, deletedAt: null },
+        ],
+      },
+    )
+    expect(view.notes.length).toBeLessThanOrEqual(2)
+    expect(view.capped).toBe(true)
+  })
+
+  it('matches tag names exactly (tag:art does not match Earth) and body: does not match title', () => {
+    const data: LinkGraph = {
+      notes: [
+        { id: 'a', title: 'Earth', tagIds: ['t-earth'] },
+        { id: 'b', title: 'Gallery', tagIds: ['t-art'] },
+      ],
+      links: [],
+    }
+    const tags = [
+      { id: 't-earth', name: 'Earth', color: null, deletedAt: null },
+      { id: 't-art', name: 'art', color: null, deletedAt: null },
+    ]
+    const byTag = graphOf(data, { query: 'tag:art', tags })
+    expect(byTag.notes.map((n) => n.id)).toEqual(['b'])
+
+    const byBody = graphOf(data, { query: 'body:Earth', tags })
+    expect(byBody.notes).toHaveLength(0)
+  })
+
+  it('applies local direction before collapsing reciprocal links and keeps spanning path when neighborLinks is off', () => {
+    // Reciprocal pair a <-> b with incoming disabled must only keep outgoing a -> b (not bidirectional).
+    const dirView = graphOf(
+      {
+        notes: [
+          { id: 'a', title: 'A' },
+          { id: 'b', title: 'B' },
+        ],
+        links: [
+          ['a', 'b'],
+          ['b', 'a'],
+        ],
+      },
+      { focus: 'a', depth: 1, incoming: false, outgoing: true },
+    )
+    expect(dirView.edges).toHaveLength(1)
+    expect(dirView.edges[0]!.bidirectional).toBe(false)
+    expect(dirView.notes[dirView.edges[0]!.source]!.id).toBe('a')
+    expect(dirView.notes[dirView.edges[0]!.target]!.id).toBe('b')
+
+    // 2-hop chain a -> b -> c with lateral neighbor link b -> d (where a -> d too):
+    // disabling neighborLinks keeps b -> c (so c is not orphaned) while removing b -> d.
+    const chainView = graphOf(
+      {
+        notes: [
+          { id: 'a', title: 'Focus' },
+          { id: 'b', title: 'Hop1A' },
+          { id: 'd', title: 'Hop1B' },
+          { id: 'c', title: 'Hop2' },
+        ],
+        links: [
+          ['a', 'b'],
+          ['a', 'd'],
+          ['b', 'd'],
+          ['b', 'c'],
+        ],
+      },
+      { focus: 'a', depth: 2, neighborLinks: false },
+    )
+    const cNode = chainView.notes.find((n) => n.id === 'c')!
+    expect(cNode.isOrphan).toBe(false)
+    const edgePairs = chainView.edges.map(
+      (e) => `${chainView.notes[e.source]!.id}->${chainView.notes[e.target]!.id}`,
+    )
+    expect(edgePairs).toContain('b->c')
+    expect(edgePairs).not.toContain('b->d')
+  })
+
+  it('retains global focus node even when capped by limit', () => {
+    const view = graphOf(
+      {
+        notes: [
+          { id: 'hub1', title: 'Hub1' },
+          { id: 'hub2', title: 'Hub2' },
+          { id: 'leaf', title: 'Leaf' },
+        ],
+        links: [['hub1', 'hub2']],
+      },
+      { limit: 2, retainFocus: 'leaf' },
+    )
+    expect(view.capped).toBe(true)
+    expect(view.notes.map((n) => n.id)).toContain('leaf')
+  })
 })
 
 describe('stepGraphPhysics', () => {

@@ -32,13 +32,13 @@ async function insertNoteLink(page: Page, targetTitle: string) {
   await bodyField(page).click()
   await page.keyboard.type('[[')
   await page.keyboard.insertText(targetTitle)
-  await expect(popup(page).getByRole('option', { name: targetTitle, exact: true })).toBeVisible()
-  await page.waitForTimeout(150)
-  await page.keyboard.press('Enter')
+  const option = popup(page).getByRole('option', { name: targetTitle, exact: true })
+  await expect(option).toBeVisible()
+  await option.click()
   await expect(popup(page)).toBeHidden()
 }
 
-test('permanent Graph View opens from the sidebar, filters notes, switches palettes, and opens a note', async ({
+test('permanent Graph View opens from the sidebar, filters, zooms without snapping back, blocks hidden selection commands, and opens via keyboard', async ({
   page,
 }) => {
   await openApp(page)
@@ -58,6 +58,20 @@ test('permanent Graph View opens from the sidebar, filters notes, switches palet
   const stats = graphView.locator('.graph-hud-stats')
   await expect(stats).toContainText('3 notes')
   await expect(stats).toContainText('1 link')
+
+  // Zoom In must persist and not snap back on rerender
+  const zoomPct = graphView.locator('.graph-zoom-pct')
+  const initialZoom = await zoomPct.textContent()
+  await graphView.getByRole('button', { name: 'Zoom In', exact: true }).click()
+  await expect(zoomPct).not.toHaveText(initialZoom ?? '')
+
+  // Hidden note selection must not be targetable via Command Palette Move to Trash while Graph View is active
+  await page.keyboard.press('Meta+KeyK')
+  const palette = page.getByRole('dialog', { name: 'Command Palette' })
+  await palette.getByRole('combobox').fill('Move to Trash')
+  await expect(palette.getByRole('option', { name: /Move to Trash/ })).toHaveCount(0)
+  await palette.getByRole('combobox').press('Escape')
+  await palette.getByRole('combobox').press('Escape')
 
   // Turn off orphan notes: "Alone" disappears from the rendered graph
   await graphView.getByRole('checkbox', { name: 'Orphan notes' }).uncheck()
@@ -83,12 +97,15 @@ test('permanent Graph View opens from the sidebar, filters notes, switches palet
   await filter.fill('')
   await expect(stats).toContainText('2 notes')
 
-  // Open a note via the accessible graph list and leave Graph View
-  const betaNode = graphView.locator('ul.visually-hidden button', { hasText: 'Beta' })
-  await betaNode.focus()
+  // Keyboard-only navigation from the sidebar into the graph note navigator opens a note
+  await graphBtn.focus()
+  await page.keyboard.press('Tab')
+  const activeNoteBtn = graphView.locator('ul.graph-a11y-list button[tabindex="0"]')
+  await expect(activeNoteBtn).toBeFocused()
+  const chosenTitle = (await activeNoteBtn.textContent()) ?? ''
   await page.keyboard.press('Enter')
   await expect(graphView).toHaveCount(0)
-  await expect(titleField(page)).toHaveValue('Beta')
+  await expect(titleField(page)).toHaveValue(chosenTitle)
 })
 
 test('semantic links appear in Global Graph View when a semantic model is available', async ({

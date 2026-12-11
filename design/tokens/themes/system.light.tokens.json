@@ -2161,7 +2161,7 @@
           "colorSpace": "srgb",
           "components": [0.1176, 0.1608, 0.2314],
           "hex": "#1e293b",
-          "alpha": 0.14
+          "alpha": 0.52
         },
         "$description": "Resting explicit note link arc."
       },
@@ -2175,7 +2175,7 @@
           "colorSpace": "srgb",
           "components": [0.4863, 0.3608, 0.8392],
           "hex": "#7c5cd6",
-          "alpha": 0.4
+          "alpha": 0.78
         },
         "$description": "Resting on-device semantic similarity arc."
       },

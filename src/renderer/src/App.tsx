@@ -541,6 +541,8 @@ export function App() {
         })
     },
     core,
+    graphOpen,
+    onCloseGraph: () => setGraphOpen(false),
     editing,
     query,
     selected,

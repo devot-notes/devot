@@ -103,13 +103,18 @@ export interface LinkGraph {
   notes: LinkGraphNote[]
   /** Directed `[source, target]` links between live notes. */
   links: [string, string][]
-  /** Directed `[source, target]` links whose target is missing, trashed or in Templates. */
+  /** Directed `[source, target]` links whose target is missing or trashed. */
   unresolved?: [string, string][]
+  /** True when the note metadata query hit its storage cap. */
+  notesCapped?: boolean
+  /** True when the link query hit its storage cap. */
+  linksCapped?: boolean
 }
 
 export interface SemanticGraphQuery {
   excludeBookId: string
   focus?: string | undefined
+  bookIds?: readonly string[] | undefined
   minScore: number
   topK: number
   limit: number

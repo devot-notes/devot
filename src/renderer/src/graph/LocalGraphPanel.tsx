@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { errorCode } from '../../../core/errors'
 import {
   MAX_LOCAL_GRAPH_DEPTH,
@@ -10,13 +10,16 @@ import { DB_CHANGED } from '../externalChanges'
 import { countOf } from '../format'
 import { currentLocale, format, t } from '../i18n'
 import { GraphCanvas } from './GraphCanvas'
-import { requestGraph } from './command'
 import { loadLocalGraphSettings, saveLocalGraphSettings, type LocalGraphSettings } from './settings'
 
 type LoadState =
   | { kind: 'loading'; generation: number }
-  | { kind: 'ready'; generation: number; view: GraphData }
+  | { kind: 'ready'; generation: number; noteId: string; view: GraphData }
   | { kind: 'failed'; generation: number }
+
+type SemanticAvail = 'unknown' | 'unavailable' | 'locked' | 'starting' | 'indexing' | 'ready'
+
+const SEMANTIC_POLL_MS = 2000
 
 interface DirectConnection {
   id: string
@@ -30,37 +33,48 @@ export function LocalGraphPanel(props: {
   updatedAt?: number | undefined
   shown: boolean
   onOpenNote: (id: string, options?: { newWindow?: boolean }) => void
+  onExpand?: ((noteId: string) => void) | undefined
 }) {
-  const { core, noteId, updatedAt, shown, onOpenNote } = props
+  const { core, noteId, updatedAt, shown, onOpenNote, onExpand } = props
   const generationRef = useRef(0)
   const lastUpdatedRef = useRef<number | undefined>(updatedAt)
   const [settings, setSettings] = useState<LocalGraphSettings>(() => loadLocalGraphSettings())
   const [load, setLoad] = useState<LoadState>({ kind: 'loading', generation: 0 })
-  const [semanticAvailable, setSemanticAvailable] = useState(true)
+  const [semanticState, setSemanticState] = useState<SemanticAvail>('unknown')
+  const semanticAvailable = semanticState === 'ready' || semanticState === 'indexing'
   const locale = currentLocale()
 
   useEffect(() => {
     saveLocalGraphSettings(settings)
   }, [settings])
 
-  useEffect(() => {
+  const checkSemanticStatus = useCallback(() => {
     if (!core || !shown) return
-    let active = true
     void core
       .semanticStatus()
-      .then((st) => {
-        if (active) setSemanticAvailable(st.state === 'ready' || st.state === 'indexing')
-      })
-      .catch(() => {
-        if (active) setSemanticAvailable(false)
-      })
-    return () => {
-      active = false
-    }
+      .then((st) => setSemanticState(st.state))
+      .catch(() => setSemanticState('unavailable'))
   }, [core, shown])
 
   useEffect(() => {
     if (!core || !shown) return
+    checkSemanticStatus()
+    window.addEventListener(DB_CHANGED, checkSemanticStatus)
+    window.addEventListener('focus', checkSemanticStatus)
+    return () => {
+      window.removeEventListener(DB_CHANGED, checkSemanticStatus)
+      window.removeEventListener('focus', checkSemanticStatus)
+    }
+  }, [core, shown, checkSemanticStatus])
+
+  useEffect(() => {
+    if (!core || !shown || (semanticState !== 'starting' && semanticState !== 'indexing')) return
+    const timer = window.setInterval(checkSemanticStatus, SEMANTIC_POLL_MS)
+    return () => window.clearInterval(timer)
+  }, [core, shown, semanticState, checkSemanticStatus])
+
+  useEffect(() => {
+    if (!core || !shown || semanticState === 'unknown') return
     lastUpdatedRef.current = updatedAt
     const loadGraph = () => {
       const generation = ++generationRef.current
@@ -77,7 +91,9 @@ export function LocalGraphPanel(props: {
         })
         .then(
           (view) => {
-            if (generationRef.current === generation) setLoad({ kind: 'ready', generation, view })
+            if (generationRef.current === generation) {
+              setLoad({ kind: 'ready', generation, noteId, view })
+            }
           },
           (e: unknown) => {
             console.warn('W_LOCAL_GRAPH_FAILED', errorCode(e))
@@ -96,6 +112,7 @@ export function LocalGraphPanel(props: {
     noteId,
     updatedAt,
     shown,
+    semanticState,
     settings.depth,
     settings.incoming,
     settings.outgoing,
@@ -106,7 +123,7 @@ export function LocalGraphPanel(props: {
     semanticAvailable,
   ])
 
-  const view = load.kind === 'ready' ? load.view : undefined
+  const view = load.kind === 'ready' && load.noteId === noteId ? load.view : undefined
 
   const connections = useMemo<DirectConnection[]>(() => {
     if (!view) return []
@@ -165,21 +182,23 @@ export function LocalGraphPanel(props: {
               : t('outline.graph')
           }
           onOpenNote={(id, options) => {
-            if (options?.focusOnly) {
-              requestGraph(id)
+            if (options?.focusOnly && onExpand) {
+              onExpand(id)
               return
             }
             onOpenNote(id, options)
           }}
         />
-        <button
-          type="button"
-          className="local-graph-expand"
-          title={t('graph.expandTitle')}
-          onClick={() => requestGraph(noteId)}
-        >
-          {t('graph.expand')}
-        </button>
+        {onExpand ? (
+          <button
+            type="button"
+            className="local-graph-expand"
+            title={t('graph.expandTitle')}
+            onClick={() => onExpand(noteId)}
+          >
+            {t('graph.expand')}
+          </button>
+        ) : null}
         {load.kind === 'failed' ? (
           <p role="alert" className="local-graph-empty">
             {t('graph.failed')}

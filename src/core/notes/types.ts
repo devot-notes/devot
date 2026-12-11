@@ -82,7 +82,13 @@ export interface StatusUndo {
   readonly bodyVersion: number
 }
 
-export type LinkGraphRequest = Omit<GraphOptions, 'books' | 'tags' | 'semanticEdges' | 'focusTitle'>
+export type LinkGraphRequest = Omit<
+  GraphOptions,
+  'books' | 'tags' | 'semanticEdges' | 'focusTitle' | 'searchMatchIds'
+> & {
+  /** Reuse the previous storage/semantic snapshot when only display or force settings changed. */
+  reuseSnapshot?: boolean | undefined
+}
 
 export interface NoteService {
   list(limit?: number): Promise<NoteSummary[]>

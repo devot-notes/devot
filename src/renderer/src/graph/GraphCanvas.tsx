@@ -4,19 +4,25 @@ import {
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
+  useState,
   type KeyboardEvent,
 } from 'react'
 import { clamp } from '../../../core/clamp'
 import {
   stepGraphPhysics,
   type GraphColorKey,
+  type GraphEdge,
   type GraphForceConfig,
   type GraphNote,
   type GraphView,
 } from '../../../core/graph'
 import { t } from '../i18n'
 import { motionReduced } from '../motionPreference'
+import { useStable } from '../stable'
+import { shownAppearance, subscribeAppearance } from '../theme/appearance'
+import { tagInk } from '../theme/tagInk'
 import {
   curveControl,
   dotRadius,
@@ -38,7 +44,7 @@ export interface GraphCanvasHandle {
   focusCanvas: () => void
 }
 
-type InteractionState =
+export type GraphInteraction =
   | { kind: 'idle'; hovered: number }
   | {
       kind: 'panning'
@@ -59,10 +65,11 @@ type InteractionState =
 
 type PhysicsState = { kind: 'settled' } | { kind: 'running'; alpha: number; rafId: number }
 
-const CLICK_SLOP = 4
 const ZOOM_STEP = 1.25
-const PAN_STEP = 60
-const SETTLE_ALPHA = 0.004
+const PAN_STEP = 56
+const CLICK_SLOP = 4
+const SETTLE_ALPHA = 0.015
+const REDUCE_MOTION_QUERY = '(prefers-reduced-motion: reduce)'
 
 interface GraphInk {
   surface: string
@@ -76,6 +83,7 @@ interface GraphInk {
   nodeTag: string
   nodeUnresolved: string
   focus: string
+  focusRing: string
   label: string
   labelActive: string
   pillBg: string
@@ -88,25 +96,26 @@ interface GraphInk {
 }
 
 function readInk(el: HTMLElement): GraphInk {
-  const css = getComputedStyle(el)
-  const tok = (name: string, fallback = '') => css.getPropertyValue(name).trim() || fallback
+  const s = getComputedStyle(el)
+  const tok = (name: string, fallback = '') => s.getPropertyValue(name).trim() || fallback
+  const family = tok('--font-sans', 'system-ui, sans-serif')
   const caption = tok('--font-size-caption', '11px')
-  const family = css.fontFamily
   return {
-    surface: tok('--color-surface-editor'),
+    surface: tok('--color-surface-editor', tok('--color-surface-canvas')),
     edge: tok('--color-graph-edge', tok('--color-line-control')),
-    edgeActive: tok('--color-graph-edge-active', tok('--color-accent-fill')),
-    edgeSemantic: tok('--color-graph-edge-semantic', tok('--color-editor-caret')),
-    edgeSemanticActive: tok('--color-graph-edge-semantic-active', tok('--color-editor-caret')),
+    edgeActive: tok('--color-graph-edge-active', tok('--color-text-secondary')),
+    edgeSemantic: tok('--color-graph-edge-semantic', tok('--color-accent-fill')),
+    edgeSemanticActive: tok('--color-graph-edge-semantic-active', tok('--color-accent-fill')),
     node: tok('--color-graph-node', tok('--color-text-tertiary')),
     nodeHub: tok('--color-graph-node-hub', tok('--color-text-primary')),
     nodeOrphan: tok('--color-graph-node-orphan', tok('--color-text-tertiary')),
-    nodeTag: tok('--color-graph-node-tag', tok('--color-syntax-heading')),
+    nodeTag: tok('--color-graph-node-tag', tok('--color-text-secondary')),
     nodeUnresolved: tok('--color-graph-node-unresolved', tok('--color-text-tertiary')),
-    focus: tok('--color-accent-fill'),
+    focus: tok('--color-accent-fill', tok('--color-text-primary')),
+    focusRing: tok('--color-focus-ring', tok('--color-accent-fill')),
     label: tok('--color-text-secondary'),
     labelActive: tok('--color-text-primary'),
-    pillBg: tok('--color-graph-pill-bg', tok('--color-surface-editor')),
+    pillBg: tok('--color-graph-pill-bg', tok('--color-surface-glass-bar')),
     pillEdge: tok('--color-line-glass-edge', tok('--color-line-hairline')),
     font: `400 ${caption} ${family}`,
     fontMedium: `500 ${caption} ${family}`,
@@ -145,9 +154,21 @@ function resolveColorStyle(color: GraphColorKey, ink: GraphInk): string {
     return ink.status[color.slice('status:'.length)] ?? ink.node
   }
   if (color.startsWith('custom:')) {
-    return color.slice('custom:'.length)
+    const hex = color.slice('custom:'.length)
+    return tagInk(hex, shownAppearance()).icon
   }
   return ink.node
+}
+
+/** Up to 2-hop neighborhood around `center` for global-mode focus spotlighting. */
+function neighbourhoodTwoHop(edges: readonly GraphEdge[], center: number): Set<number> {
+  const hop1 = neighbourhood(edges, center)
+  const hop2 = new Set(hop1)
+  for (const edge of edges) {
+    if (hop1.has(edge.source)) hop2.add(edge.target)
+    if (hop1.has(edge.target)) hop2.add(edge.source)
+  }
+  return hop2
 }
 
 function drawArrowhead(
@@ -172,6 +193,7 @@ function drawGraph(
   ys: Float64Array,
   camera: Camera,
   hovered: number,
+  keyboardSelected: number,
   focus: string | undefined,
   showArrows: boolean,
   ink: GraphInk,
@@ -194,7 +216,14 @@ function drawGraph(
   const count = notes.length
   if (count === 0) return
 
-  const near = hovered >= 0 ? neighbourhood(edges, hovered) : undefined
+  const focusIdx = focus !== undefined ? notes.findIndex((n) => n.id === focus) : -1
+  const spotlightCenter = hovered >= 0 ? hovered : keyboardSelected >= 0 ? keyboardSelected : -1
+  const near =
+    spotlightCenter >= 0
+      ? neighbourhood(edges, spotlightCenter)
+      : !compact && focusIdx >= 0
+        ? neighbourhoodTwoHop(edges, focusIdx)
+        : undefined
   const most = notes.reduce((m, n) => Math.max(m, n.links), 0)
   const zScale = clamp(camera.zoom, 0.72, 1.15)
   const screenX = new Float64Array(count)
@@ -207,7 +236,10 @@ function drawGraph(
     screenX[i] = pt.x
     screenY[i] = pt.y
     radii[i] = dotRadius(note, most) * zScale
-    styles[i] = note.id === focus || i === hovered ? ink.focus : resolveColorStyle(note.color, ink)
+    styles[i] =
+      note.id === focus || i === hovered || i === keyboardSelected
+        ? ink.focus
+        : resolveColorStyle(note.color, ink)
   }
 
   // 1. Curved organic edges
@@ -227,150 +259,157 @@ function drawGraph(
     ) {
       continue
     }
-    const active = hovered >= 0 && (a === hovered || b === hovered)
-    const bend = edge.kind === 'semantic' ? 0.14 : edge.kind === 'tag' ? 0.04 : 0.075
-    const cp = curveControl({ x: ax, y: ay }, { x: bx, y: by }, bend)
+    const isActive =
+      spotlightCenter >= 0
+        ? a === spotlightCenter || b === spotlightCenter
+        : near
+          ? near.has(a) && near.has(b)
+          : false
+    const dimmed = near !== undefined && !isActive
+    const ctrl = curveControl(
+      { x: ax, y: ay },
+      { x: bx, y: by },
+      edge.kind === 'semantic' ? 0.14 : 0.08,
+    )
 
     g.save()
-    g.beginPath()
-    if (edge.kind === 'semantic') g.setLineDash([2.5, 4])
-    g.lineCap = 'round'
-    if (active) {
-      if (edge.kind === 'semantic') {
-        g.strokeStyle = ink.edgeSemanticActive
-      } else {
-        const grad = g.createLinearGradient(ax, ay, bx, by)
-        grad.addColorStop(0, styles[a]!)
-        grad.addColorStop(1, styles[b]!)
-        g.strokeStyle = grad
-      }
-      g.lineWidth = edge.kind === 'semantic' ? 1.45 : 1.5
-      g.globalAlpha = 0.92
+    if (edge.kind === 'semantic') {
+      g.setLineDash([2.5, 4])
+      g.strokeStyle = isActive ? ink.edgeSemanticActive : ink.edgeSemantic
+      g.lineWidth = isActive ? 1.5 : 1.15
+    } else if (edge.kind === 'tag') {
+      g.setLineDash([2, 3])
+      g.strokeStyle = isActive ? ink.edgeActive : ink.edge
+      g.lineWidth = isActive ? 1.2 : 0.9
     } else {
-      g.strokeStyle = edge.kind === 'semantic' ? ink.edgeSemantic : ink.edge
-      g.lineWidth = edge.kind === 'tag' ? 0.8 : 0.95
-      g.globalAlpha = near ? 0.16 : 1
+      g.strokeStyle = isActive ? ink.edgeActive : ink.edge
+      g.lineWidth = isActive ? 1.5 : 1
     }
+    if (dimmed) g.globalAlpha = 0.16
+    g.beginPath()
     g.moveTo(ax, ay)
-    g.quadraticCurveTo(cp.x, cp.y, bx, by)
+    g.quadraticCurveTo(ctrl.x, ctrl.y, bx, by)
     g.stroke()
 
-    if (showArrows && edge.kind === 'link') {
+    if (showArrows && edge.kind === 'link' && !dimmed) {
+      const rb = radii[b]! + 3
+      const angleEnd = Math.atan2(by - ctrl.y, bx - ctrl.x)
+      const tipX = bx - Math.cos(angleEnd) * rb
+      const tipY = by - Math.sin(angleEnd) * rb
       g.setLineDash([])
-      g.fillStyle = active ? ink.edgeActive : ink.edge
-      const arrowSize = active ? 4.8 : 3.6
-      const drawEnd = (fromX: number, fromY: number, toX: number, toY: number, targetR: number) => {
-        const tVal = 0.96
-        const tx = 2 * (1 - tVal) * (cp.x - fromX) + 2 * tVal * (toX - cp.x)
-        const ty = 2 * (1 - tVal) * (cp.y - fromY) + 2 * tVal * (toY - cp.y)
-        const ang = Math.atan2(ty, tx)
-        const pad = targetR + 4
-        drawArrowhead(g, toX - Math.cos(ang) * pad, toY - Math.sin(ang) * pad, ang, arrowSize)
+      g.fillStyle = isActive ? ink.edgeActive : ink.edge
+      drawArrowhead(g, tipX, tipY, angleEnd, isActive ? 5.5 : 4.5)
+      if (edge.bidirectional) {
+        const ra = radii[a]! + 3
+        const angleStart = Math.atan2(ay - ctrl.y, ax - ctrl.x)
+        const startTipX = ax - Math.cos(angleStart) * ra
+        const startTipY = ay - Math.sin(angleStart) * ra
+        drawArrowhead(g, startTipX, startTipY, angleStart, isActive ? 5.5 : 4.5)
       }
-      drawEnd(ax, ay, bx, by, radii[b]!)
-      if (edge.bidirectional) drawEnd(bx, by, ax, ay, radii[a]!)
     }
     g.restore()
   }
 
-  // 2. Nodes (knock-out halo, hub orbit rings, hollow orphan rings, tag diamonds, unresolved rings)
+  // 2. Nodes with knock-out surface halo, hub orbits, hollow orphans, tag diamonds, unresolved rings
   for (let i = 0; i < count; i += 1) {
     const sx = screenX[i]!
     const sy = screenY[i]!
     const r = radii[i]!
-    if (sx < -24 || sy < -24 || sx > width + 24 || sy > height + 24) continue
+    if (sx < -r - 12 || sy < -r - 12 || sx > width + r + 12 || sy > height + r + 12) continue
     const note = notes[i]!
-    const dim = near !== undefined && !near.has(i)
     const isHov = i === hovered
+    const isKb = i === keyboardSelected
     const isFocus = note.id === focus
     const isHub = note.kind === 'note' && note.links >= 4
-    const col = styles[i]!
+    const dimmed = near !== undefined && !near.has(i)
+    const fill = styles[i]!
 
     g.save()
-    g.globalAlpha = dim ? 0.18 : 1
+    if (dimmed) g.globalAlpha = 0.22
 
-    if (isHov || isFocus) {
-      g.save()
-      g.globalAlpha = (dim ? 0.18 : 1) * 0.16
-      g.fillStyle = col
+    // Subtle double-ring orbit for hubs, focus, hover, or keyboard selection
+    if ((isHub && !compact) || isFocus || isHov || isKb) {
       g.beginPath()
-      g.arc(sx, sy, r + 6, 0, Math.PI * 2)
-      g.fill()
-      g.restore()
-    }
-
-    if (note.kind !== 'tag' && ink.surface) {
-      g.beginPath()
-      g.arc(sx, sy, r + 1.8, 0, Math.PI * 2)
-      g.fillStyle = ink.surface
-      g.fill()
+      g.arc(sx, sy, r + (isHov || isKb ? 4.5 : 3.2), 0, Math.PI * 2)
+      g.strokeStyle = isKb ? ink.focusRing : fill
+      g.lineWidth = isKb ? 2 : isFocus || isHov ? 1.5 : 1
+      g.globalAlpha = dimmed ? 0.14 : isKb ? 0.9 : isFocus || isHov ? 0.42 : 0.24
+      g.stroke()
+      g.globalAlpha = dimmed ? 0.22 : 1
     }
 
     if (note.kind === 'tag') {
-      g.translate(sx, sy)
-      g.rotate(Math.PI / 4)
-      g.save()
-      g.globalAlpha = (dim ? 0.18 : 1) * 0.2
-      g.fillStyle = col
-      g.fillRect(-r * 0.8, -r * 0.8, r * 1.6, r * 1.6)
-      g.restore()
-      g.strokeStyle = col
-      g.lineWidth = 1.25
-      g.strokeRect(-r * 0.8, -r * 0.8, r * 1.6, r * 1.6)
-    } else if (note.kind === 'unresolved') {
+      // Tag diamond
+      const d = r + 1
       g.beginPath()
-      g.setLineDash([2.5, 2.5])
-      g.arc(sx, sy, r, 0, Math.PI * 2)
-      g.strokeStyle = col
-      g.lineWidth = 1.2
-      g.stroke()
-    } else if (note.isOrphan && !isFocus) {
-      g.save()
-      g.globalAlpha = (dim ? 0.18 : 1) * 0.16
-      g.fillStyle = col
-      g.beginPath()
-      g.arc(sx, sy, r, 0, Math.PI * 2)
+      g.moveTo(sx, sy - d)
+      g.lineTo(sx + d, sy)
+      g.lineTo(sx, sy + d)
+      g.lineTo(sx - d, sy)
+      g.closePath()
+      if (ink.surface) {
+        g.strokeStyle = ink.surface
+        g.lineWidth = 3
+        g.stroke()
+      }
+      g.fillStyle = fill
       g.fill()
-      g.restore()
+    } else if (note.kind === 'unresolved') {
+      // Unresolved dashed hollow circle
+      if (ink.surface) {
+        g.beginPath()
+        g.arc(sx, sy, r + 1.2, 0, Math.PI * 2)
+        g.fillStyle = ink.surface
+        g.fill()
+      }
       g.beginPath()
       g.arc(sx, sy, r, 0, Math.PI * 2)
-      g.strokeStyle = col
-      g.lineWidth = 1.25
+      g.setLineDash([2.2, 2.2])
+      g.strokeStyle = fill
+      g.lineWidth = 1.4
+      g.stroke()
+    } else if (note.isOrphan && !isFocus && !isHov && !isKb) {
+      // Hollow quiet ring for orphan notes
+      g.beginPath()
+      g.arc(sx, sy, r, 0, Math.PI * 2)
+      if (ink.surface) {
+        g.fillStyle = ink.surface
+        g.fill()
+      }
+      g.strokeStyle = fill
+      g.lineWidth = 1.5
       g.stroke()
     } else {
+      // Standard note or hub dot with crisp surface knock-out ring
       g.beginPath()
       g.arc(sx, sy, r, 0, Math.PI * 2)
-      g.fillStyle = col
-      g.fill()
-      if (isHub || isHov || isFocus) {
-        g.save()
-        g.globalAlpha = (dim ? 0.18 : 1) * (isHov || isFocus ? 0.55 : 0.3)
-        g.beginPath()
-        g.arc(sx, sy, r + 2.8, 0, Math.PI * 2)
-        g.strokeStyle = col
-        g.lineWidth = isHov || isFocus ? 1.2 : 0.9
+      if (ink.surface) {
+        g.strokeStyle = ink.surface
+        g.lineWidth = 2.6
         g.stroke()
-        g.restore()
       }
+      g.fillStyle = fill
+      g.fill()
     }
     g.restore()
   }
 
-  // 3. Labels with canvas-matched scrim halo + priority-ordered AABB collision avoidance
-  const everyLabel = camera.zoom >= LABEL_ZOOM || count <= (compact ? 14 : FEW_NOTES)
-  const order = notes
-    .map((_, i) => i)
-    .sort((a, b) => {
-      if (a === hovered) return -1
-      if (b === hovered) return 1
-      const af = notes[a]!.id === focus
-      const bf = notes[b]!.id === focus
-      if (af !== bf) return af ? -1 : 1
-      const an = near?.has(a) ?? false
-      const bn = near?.has(b) ?? false
-      if (an !== bn) return an ? -1 : 1
-      return notes[b]!.links - notes[a]!.links
-    })
+  // 3. Labels with priority-ordered AABB collision avoidance & canvas-halo readability
+  const everyLabel =
+    compact ||
+    camera.zoom >= LABEL_ZOOM ||
+    count <= FEW_NOTES ||
+    (near !== undefined && near.size <= 16)
+  const order = Array.from({ length: count }, (_, i) => i).sort((a, b) => {
+    const score = (idx: number) => {
+      if (idx === hovered) return 1_000_000
+      if (idx === keyboardSelected) return 900_000
+      if (notes[idx]!.id === focus) return 800_000
+      if (near?.has(idx)) return 100_000 + notes[idx]!.links
+      return notes[idx]!.links
+    }
+    return score(b) - score(a)
+  })
 
   const placed: { x1: number; y1: number; x2: number; y2: number }[] = []
   g.textAlign = 'center'
@@ -379,35 +418,46 @@ function drawGraph(
   for (const i of order) {
     const note = notes[i]!
     const isHov = i === hovered
+    const isKb = i === keyboardSelected
     const isFocus = note.id === focus
     const isNear = near?.has(i) ?? false
     const isHub = note.links >= 4 || note.kind === 'tag'
-    const shown = everyLabel || isHov || isFocus || isNear || (!compact && isHub)
+    const shown = everyLabel || isHov || isKb || isFocus || isNear || (!compact && isHub)
     if (!shown) continue
     const sx = screenX[i]!
     const sy = screenY[i]!
     if (sx < -120 || sy < -24 || sx > width + 120 || sy > height + 24) continue
     const label = note.title || untitled
     const r = radii[i]!
-    g.font = isHov || isFocus ? ink.fontSemibold : isHub ? ink.fontMedium : ink.font
+    g.font = isHov || isKb || isFocus ? ink.fontSemibold : isHub ? ink.fontMedium : ink.font
     const tw = g.measureText(label).width + 10
     const th = 15
     const lx = sx - tw / 2
-    const ly = sy + r + 5
-    if (!isHov && !isFocus) {
-      const collides = placed.some(
-        (box) => lx < box.x2 && lx + tw > box.x1 && ly < box.y2 && ly + th > box.y1,
-      )
-      if (collides) continue
+    let ly = sy + r + 5
+
+    const overlaps = (x: number, y: number) =>
+      placed.some((box) => x < box.x2 && x + tw > box.x1 && y < box.y2 && y + th > box.y1)
+
+    if (isHov) {
+      // Highest priority: always reserve hovered pill box
+    } else if (isKb || isFocus) {
+      // Never cover a higher-priority hover/keyboard pill: flip above node if below collides
+      if (overlaps(lx, ly)) {
+        const aboveY = sy - r - th - 5
+        if (!overlaps(lx, aboveY)) ly = aboveY
+        else continue
+      }
+    } else if (overlaps(lx, ly)) {
+      continue
     }
     placed.push({ x1: lx, y1: ly, x2: lx + tw, y2: ly + th })
 
     g.save()
     g.globalAlpha = near && !isNear ? 0.18 : 1
-    if (isHov) {
+    if (isHov || isKb) {
       g.fillStyle = ink.pillBg
-      g.strokeStyle = ink.pillEdge
-      g.lineWidth = 0.75
+      g.strokeStyle = isKb ? ink.focusRing : ink.pillEdge
+      g.lineWidth = isKb ? 1.5 : 0.75
       g.beginPath()
       if (typeof g.roundRect === 'function') {
         g.roundRect(lx, ly - 2, tw, th + 2, 999)
@@ -438,11 +488,11 @@ export interface GraphCanvasProps {
   showArrows: boolean
   forces?: GraphForceConfig | undefined
   fitInsets: number | FitInsets
+  compact?: boolean
   ariaLabel: string
-  compact?: boolean | undefined
   onOpenNote: (id: string, options?: { newWindow?: boolean; focusOnly?: boolean }) => void
-  onSelectTag?: ((tagName: string) => void) | undefined
-  onZoomChange?: ((zoom: number) => void) | undefined
+  onSelectTag?: (tagName: string) => void
+  onZoomChange?: (zoom: number) => void
 }
 
 export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function GraphCanvas(
@@ -452,8 +502,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     showArrows,
     forces,
     fitInsets,
-    ariaLabel,
     compact = false,
+    ariaLabel,
     onOpenNote,
     onSelectTag,
     onZoomChange,
@@ -461,36 +511,47 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   ref,
 ) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const cameraRef = useRef<Camera>({ zoom: 1, x: 0, y: 0 })
-  const interactionRef = useRef<InteractionState>({ kind: 'idle', hovered: -1 })
-  const physicsRef = useRef<PhysicsState>({ kind: 'settled' })
   const inkRef = useRef<GraphInk | null>(null)
+  const cameraRef = useRef<Camera>({ x: 0, y: 0, zoom: 1 })
+  const interactionRef = useRef<GraphInteraction>({ kind: 'idle', hovered: -1 })
+  const physicsRef = useRef<PhysicsState>({ kind: 'settled' })
+  const frameRef = useRef(0)
+  const reportZoom = useStable((zoom: number) => {
+    onZoomChange?.(zoom)
+  })
+
+  // Live mutable positions for drag physics, re-seeded in useLayoutEffect whenever `view` changes.
   const posRef = useRef<{
+    view: GraphView | undefined
     x: Float64Array
     y: Float64Array
     vx: Float64Array
     vy: Float64Array
   }>({
+    view: undefined,
     x: new Float64Array(0),
     y: new Float64Array(0),
     vx: new Float64Array(0),
     vy: new Float64Array(0),
   })
-  const frameRef = useRef(0)
-  const untitled = t('note.untitled')
 
-  // Keep mutable positions synced whenever a new GraphView arrives.
-  useLayoutEffect(() => {
-    const count = view?.notes.length ?? 0
-    const x = new Float64Array(count)
-    const y = new Float64Array(count)
-    for (let i = 0; i < count; i += 1) {
-      x[i] = view!.notes[i]!.x
-      y[i] = view!.notes[i]!.y
+  // Accessible keyboard-navigable note list state (roving tabIndex).
+  const noteEntries = useMemo(() => {
+    if (!view) return []
+    const out: { note: GraphNote; index: number }[] = []
+    for (let i = 0; i < view.notes.length; i += 1) {
+      const note = view.notes[i]!
+      if (note.kind === 'note') out.push({ note, index: i })
     }
-    posRef.current = { x, y, vx: new Float64Array(count), vy: new Float64Array(count) }
-    interactionRef.current = { kind: 'idle', hovered: -1 }
+    return out
   }, [view])
+  const [kbPos, setKbPos] = useState(0)
+  const [kbFocused, setKbFocused] = useState(false)
+  const safeKbPos = noteEntries.length > 0 ? clamp(kbPos, 0, noteEntries.length - 1) : -1
+  const kbNodeIndex = kbFocused && safeKbPos >= 0 ? (noteEntries[safeKbPos]?.index ?? -1) : -1
+  const noteBtnRefs = useRef<(HTMLButtonElement | null)[]>([])
+
+  const untitled = t('note.untitled')
 
   const stopPhysics = useCallback(() => {
     const cur = physicsRef.current
@@ -500,7 +561,15 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
 
   const paintNow = useCallback(() => {
     const el = canvasRef.current
-    if (!el || !view) return
+    if (!el) return
+    if (!view) {
+      const g = el.getContext('2d')
+      if (g) {
+        g.setTransform(1, 0, 0, 1, 0, 0)
+        g.clearRect(0, 0, el.width, el.height)
+      }
+      return
+    }
     if (!inkRef.current) inkRef.current = readInk(el)
     const hovered =
       interactionRef.current.kind === 'idle'
@@ -515,21 +584,31 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       posRef.current.y,
       cameraRef.current,
       hovered,
+      kbNodeIndex,
       focus,
       showArrows,
       inkRef.current,
       untitled,
       compact,
     )
-  }, [view, focus, showArrows, untitled, compact])
+  }, [view, focus, showArrows, untitled, compact, kbNodeIndex])
 
   const redraw = useCallback(() => {
     cancelAnimationFrame(frameRef.current)
     frameRef.current = requestAnimationFrame(paintNow)
   }, [paintNow])
 
+  const scheduleRedraw = useStable(redraw)
+
+  const resetInteraction = useCallback(() => {
+    if (interactionRef.current.kind === 'idle' && interactionRef.current.hovered < 0) return
+    interactionRef.current = { kind: 'idle', hovered: -1 }
+    if (canvasRef.current) canvasRef.current.dataset['pointing'] = ''
+    redraw()
+  }, [redraw])
+
   const wakePhysics = useCallback(
-    (initialAlpha = 0.45) => {
+    (initialAlpha = 0.38) => {
       if (motionReduced() || !view || view.notes.length < 2) return
       const cur = physicsRef.current
       if (cur.kind === 'running') {
@@ -537,7 +616,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         return
       }
       const step = () => {
-        if (document.visibilityState === 'hidden') {
+        if (document.visibilityState === 'hidden' || motionReduced()) {
           physicsRef.current = { kind: 'settled' }
           return
         }
@@ -556,7 +635,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           forces,
         )
         paintNow()
-        if (nextAlpha < SETTLE_ALPHA && pinned < 0) {
+        if (nextAlpha < SETTLE_ALPHA) {
           physicsRef.current = { kind: 'settled' }
           return
         }
@@ -573,48 +652,99 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     const onVis = () => {
       if (document.visibilityState === 'hidden') stopPhysics()
     }
+    const reducedQuery =
+      typeof window.matchMedia === 'function' ? window.matchMedia(REDUCE_MOTION_QUERY) : null
+    const onMotion = () => {
+      if (motionReduced()) stopPhysics()
+    }
     document.addEventListener('visibilitychange', onVis)
+    reducedQuery?.addEventListener('change', onMotion)
     return () => {
       document.removeEventListener('visibilitychange', onVis)
+      reducedQuery?.removeEventListener('change', onMotion)
       stopPhysics()
       cancelAnimationFrame(frameRef.current)
     }
   }, [stopPhysics])
 
-  // Refresh cached CSS tokens when theme or appearance attributes change.
+  // Refresh cached CSS tokens on theme, appearance attribute, or OS appearance changes.
   useEffect(() => {
     const el = canvasRef.current
     if (!el) return
-    inkRef.current = readInk(el)
-    const obs = new MutationObserver(() => {
+    const refreshInk = () => {
       if (canvasRef.current) {
         inkRef.current = readInk(canvasRef.current)
         redraw()
       }
-    })
+    }
+    inkRef.current = readInk(el)
+    const obs = new MutationObserver(refreshInk)
     obs.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ['data-theme', 'data-appearance', 'style'],
     })
-    return () => obs.disconnect()
+    const unsubscribe = subscribeAppearance(refreshInk)
+    return () => {
+      obs.disconnect()
+      unsubscribe()
+    }
   }, [redraw])
 
-  const fit = useCallback(() => {
-    const el = canvasRef.current
-    if (!el || !view) return
-    const pts = view.notes.map((_, i) => ({
-      x: posRef.current.x[i]!,
-      y: posRef.current.y[i]!,
-    }))
-    cameraRef.current = fitCamera(pts, el.clientWidth, el.clientHeight, fitInsets)
-    onZoomChange?.(cameraRef.current.zoom)
-    redraw()
-  }, [view, fitInsets, onZoomChange, redraw])
+  const fitWithMode = useCallback(
+    (preferFocusNeighborhood: boolean) => {
+      const el = canvasRef.current
+      if (!el) return
+      if (!view) {
+        scheduleRedraw()
+        return
+      }
+      let indices: number[] | null = null
+      if (preferFocusNeighborhood && !compact && focus !== undefined) {
+        const focusIdx = view.notes.findIndex((n) => n.id === focus)
+        if (focusIdx >= 0) {
+          const near = neighbourhoodTwoHop(view.edges, focusIdx)
+          if (near.size > 0) indices = [...near]
+        }
+      }
+      const pts = indices
+        ? indices.map((i) => ({ x: posRef.current.x[i]!, y: posRef.current.y[i]! }))
+        : view.notes.map((_, i) => ({ x: posRef.current.x[i]!, y: posRef.current.y[i]! }))
+      cameraRef.current = fitCamera(pts, el.clientWidth, el.clientHeight, fitInsets)
+      reportZoom(cameraRef.current.zoom)
+      scheduleRedraw()
+    },
+    [view, fitInsets, focus, compact, reportZoom, scheduleRedraw],
+  )
 
+  const fit = useCallback(() => fitWithMode(false), [fitWithMode])
+
+  // Seed positions and auto-fit only when graph data, fit insets, or focus actually change — never on zoom reports.
   useLayoutEffect(() => {
+    if (posRef.current.view !== view) {
+      const n = view?.notes.length ?? 0
+      const x = new Float64Array(n)
+      const y = new Float64Array(n)
+      for (let i = 0; i < n; i += 1) {
+        x[i] = view!.notes[i]!.x
+        y[i] = view!.notes[i]!.y
+      }
+      posRef.current = {
+        view,
+        x,
+        y,
+        vx: new Float64Array(n),
+        vy: new Float64Array(n),
+      }
+      interactionRef.current = { kind: 'idle', hovered: -1 }
+    }
     stopPhysics()
-    fit()
-  }, [fit, stopPhysics])
+    fitWithMode(true)
+  }, [view, fitWithMode, stopPhysics])
+
+  // Repaint when keyboard highlight or arrow visibility toggles without resetting the camera.
+  useEffect(() => {
+    redraw()
+  }, [redraw])
 
   useImperativeHandle(
     ref,
@@ -629,12 +759,12 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           el.clientWidth / 2,
           el.clientHeight / 2,
         )
-        onZoomChange?.(cameraRef.current.zoom)
+        reportZoom(cameraRef.current.zoom)
         redraw()
       },
       focusCanvas: () => canvasRef.current?.focus(),
     }),
-    [fit, onZoomChange, redraw],
+    [fit, reportZoom, redraw],
   )
 
   useEffect(() => {
@@ -649,7 +779,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       const py = event.clientY - box.top
       if (event.ctrlKey || event.metaKey) {
         cameraRef.current = zoomAt(cameraRef.current, Math.exp(-event.deltaY / 100), px, py)
-        onZoomChange?.(cameraRef.current.zoom)
+        reportZoom(cameraRef.current.zoom)
       } else {
         const now = cameraRef.current
         cameraRef.current = { ...now, x: now.x - event.deltaX, y: now.y - event.deltaY }
@@ -661,7 +791,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       sizes.disconnect()
       el.removeEventListener('wheel', wheel)
     }
-  }, [redraw, onZoomChange])
+  }, [redraw, reportZoom])
 
   const pointAt = (event: { clientX: number; clientY: number }) => {
     const box = canvasRef.current!.getBoundingClientRect()
@@ -717,8 +847,26 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     if (!move) return
     event.preventDefault()
     cameraRef.current = move()
-    onZoomChange?.(cameraRef.current.zoom)
+    reportZoom(cameraRef.current.zoom)
     redraw()
+  }
+
+  const onNoteListKeyDown = (event: KeyboardEvent<HTMLButtonElement>, at: number) => {
+    if (noteEntries.length === 0) return
+    let next = -1
+    if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
+      next = (at + 1) % noteEntries.length
+    } else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
+      next = (at - 1 + noteEntries.length) % noteEntries.length
+    } else if (event.key === 'Home') {
+      next = 0
+    } else if (event.key === 'End') {
+      next = noteEntries.length - 1
+    }
+    if (next < 0) return
+    event.preventDefault()
+    setKbPos(next)
+    noteBtnRefs.current[next]?.focus()
   }
 
   return (
@@ -730,8 +878,15 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         role="img"
         aria-label={ariaLabel}
         onKeyDown={onKeyDown}
+        onBlur={resetInteraction}
+        onLostPointerCapture={(event) => {
+          const cur = interactionRef.current
+          if (cur.kind !== 'idle' && cur.pointerId !== event.pointerId) return
+          resetInteraction()
+        }}
         onPointerDown={(event) => {
           if (event.button !== 0 || !view) return
+          if (interactionRef.current.kind !== 'idle') return
           const at = pointAt(event)
           canvasRef.current?.setPointerCapture(event.pointerId)
           const hit = noteAt(currentNodesForHit(), cameraRef.current, at.x, at.y)
@@ -760,11 +915,11 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           const at = pointAt(event)
           const cur = interactionRef.current
           if (cur.kind === 'draggingNode') {
+            if (event.pointerId !== cur.pointerId) return
             const dx = at.x - cur.startX
             const dy = at.y - cur.startY
             if (!cur.moved && Math.hypot(dx, dy) > CLICK_SLOP) {
               cur.moved = true
-              wakePhysics(0.45)
             }
             if (cur.moved) {
               const world = toWorld(cameraRef.current, at.x, at.y)
@@ -772,11 +927,13 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
               posRef.current.y[cur.nodeIndex] = world.y
               posRef.current.vx[cur.nodeIndex] = 0
               posRef.current.vy[cur.nodeIndex] = 0
+              wakePhysics(0.35)
               redraw()
             }
             return
           }
           if (cur.kind === 'panning') {
+            if (event.pointerId !== cur.pointerId) return
             const dx = at.x - cur.startX
             const dy = at.y - cur.startY
             if (Math.hypot(dx, dy) > CLICK_SLOP) cur.moved = true
@@ -798,6 +955,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         }}
         onPointerUp={(event) => {
           const cur = interactionRef.current
+          if (cur.kind !== 'idle' && event.pointerId !== cur.pointerId) return
           interactionRef.current = { kind: 'idle', hovered: -1 }
           if (!view) return
           if (cur.kind === 'draggingNode' && !cur.moved) {
@@ -806,28 +964,49 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           }
           redraw()
         }}
-        onPointerCancel={() => {
-          interactionRef.current = { kind: 'idle', hovered: -1 }
-          redraw()
+        onPointerCancel={(event) => {
+          const cur = interactionRef.current
+          if (cur.kind !== 'idle' && event.pointerId !== cur.pointerId) return
+          resetInteraction()
         }}
         onPointerLeave={() => {
           if (interactionRef.current.kind !== 'idle' || interactionRef.current.hovered < 0) return
-          interactionRef.current = { kind: 'idle', hovered: -1 }
-          if (canvasRef.current) canvasRef.current.dataset['pointing'] = ''
-          redraw()
+          resetInteraction()
         }}
       />
-      {view ? (
-        <ul className="visually-hidden" aria-label={t('graph.notes')}>
-          {view.notes
-            .filter((n) => n.kind === 'note')
-            .map((note) => (
-              <li key={note.id}>
-                <button type="button" tabIndex={-1} onClick={() => onOpenNote(note.id)}>
-                  {note.title || untitled}
-                </button>
-              </li>
-            ))}
+      {noteEntries.length > 0 ? (
+        <ul
+          className="graph-a11y-list"
+          aria-label={t('graph.notes')}
+          data-focused={kbFocused || undefined}
+        >
+          {noteEntries.map(({ note }, idx) => (
+            <li key={note.id} data-active={idx === safeKbPos || undefined}>
+              <button
+                ref={(el) => {
+                  noteBtnRefs.current[idx] = el
+                }}
+                type="button"
+                tabIndex={idx === safeKbPos ? 0 : -1}
+                onFocus={() => {
+                  setKbPos(idx)
+                  setKbFocused(true)
+                }}
+                onBlur={(event) => {
+                  const nextTarget = event.relatedTarget as Node | null
+                  if (!event.currentTarget.closest('ul')?.contains(nextTarget)) {
+                    setKbFocused(false)
+                  }
+                }}
+                onKeyDown={(event) => onNoteListKeyDown(event, idx)}
+                onClick={(event) =>
+                  onOpenNote(note.id, event.shiftKey ? { newWindow: true } : undefined)
+                }
+              >
+                {note.title || untitled}
+              </button>
+            </li>
+          ))}
         </ul>
       ) : null}
     </>

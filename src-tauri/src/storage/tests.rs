@@ -2823,7 +2823,8 @@ fn gives_the_links_between_live_notes_outside_a_notebook_with_their_titles() {
         graph.links,
         [pair("a", "b"), pair("a", "c"), pair("b", "a")]
     );
-    assert_eq!(graph.unresolved, [pair("a", "gone"), pair("c", "template")]);
+    assert_eq!(graph.unresolved, [pair("a", "gone")]);
+    assert!(!graph.notes_capped && !graph.links_capped);
     let titles: Vec<_> = graph
         .notes
         .iter()
@@ -2837,6 +2838,62 @@ fn gives_the_links_between_live_notes_outside_a_notebook_with_their_titles() {
         store.link_graph(templates, 1).unwrap().links,
         [pair("a", "b")]
     );
+}
+
+#[test]
+fn graph_caps_count_unresolved_and_hydrate_old_link_endpoints() {
+    let (_dir, mut store) = temp_store();
+    let mut old = note("a", "Old linked note", 1);
+    old.book_id = Some("work".into());
+    old.status = "active".into();
+    old.pinned = true;
+    store
+        .put_note(&old, &["missing".into(), "z".into()])
+        .unwrap();
+    store.put_note(&note("z", "Z", 2), &[]).unwrap();
+    store
+        .conn
+        .execute_batch(
+            "INSERT INTO tags(id,name,name_hlc,created_at,updated_at) VALUES ('t','Topic','',1,1);
+         INSERT INTO note_tags VALUES ('a','t',1,'');",
+        )
+        .unwrap();
+    store
+        .conn
+        .execute(
+            "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i < ?1)
+         INSERT INTO notes(id,title_hlc,ydoc,created_at,updated_at)
+         SELECT 'recent-' || i, '', x'', 3, 3 FROM n",
+            [super::notes::MAX_GRAPH_NOTES_RAW - 2],
+        )
+        .unwrap();
+
+    let exact = store.link_graph("templates", 2).unwrap();
+    assert!(!exact.notes_capped && !exact.links_capped);
+    let expected = exact.notes.iter().find(|n| n.id == "a").unwrap();
+    assert_eq!(expected.tag_ids, ["t"]);
+    store.put_note(&note("new", "New", 4), &[]).unwrap();
+
+    let mixed = store.link_graph("templates", 1).unwrap();
+    assert!(mixed.notes_capped && mixed.links_capped);
+    assert!(mixed.links.is_empty());
+    assert_eq!(mixed.unresolved, [("a".into(), "missing".into())]);
+    let hydrated = store.link_graph("templates", 2).unwrap();
+    assert!(hydrated.notes_capped && !hydrated.links_capped);
+    assert_eq!(hydrated.notes.iter().find(|n| n.id == "a"), Some(expected));
+    assert_eq!(
+        hydrated.notes.len(),
+        super::notes::MAX_GRAPH_NOTES_RAW as usize + 1
+    );
+
+    let workspace = store
+        .graph_eligibility("templates", Some(&["work".into()]))
+        .unwrap();
+    assert_eq!(workspace.eligible_notes, ["a".to_owned()].into());
+    assert!(workspace.excluded_pairs.is_empty());
+    let all = store.graph_eligibility("templates", None).unwrap();
+    assert_eq!(all.eligible_notes.len(), hydrated.notes.len());
+    assert_eq!(all.excluded_pairs, [("a".into(), "z".into())].into());
 }
 
 fn link_rows(store: &Store) -> Vec<(String, String)> {

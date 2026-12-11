@@ -146,6 +146,7 @@ export function useLibrarySidebar({
   const sidebarSearchBooks = useStable(() => openPalette('book'))
   const sidebarSearchTags = useStable(() => openPalette('tag'))
   const sidebarNewNote = useStable(() => {
+    onCloseGraph?.()
     if (inTrash) showLibrary({ kind: 'all' })
     void create()
   })

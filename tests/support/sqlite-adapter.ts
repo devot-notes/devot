@@ -376,14 +376,14 @@ export const LIST_SQL = {
      ORDER BY updated_at DESC, id DESC LIMIT @limit`,
   /** The graph's links: directed links from live notes outside `@excludeBook`, flagging whether the target is live outside `@excludeBook`. */
   linkGraph: `SELECT l.source_id, l.target_id,
-            CASE WHEN t.id IS NOT NULL AND t.deleted_at IS NULL AND t.purged_at IS NULL
-                      AND (t.book_id IS NULL OR t.book_id <> @excludeBook)
-                 THEN 1 ELSE 0 END AS targetLive
+            (t.id IS NOT NULL AND t.deleted_at IS NULL AND t.purged_at IS NULL) AS targetLive
      FROM links l
      JOIN notes s ON s.id = l.source_id
      LEFT JOIN notes t ON t.id = l.target_id
      WHERE l.source_id <> l.target_id
        AND s.deleted_at IS NULL AND s.purged_at IS NULL AND (s.book_id IS NULL OR s.book_id <> @excludeBook)
+       AND (t.id IS NULL OR t.deleted_at IS NOT NULL OR t.purged_at IS NOT NULL
+            OR t.book_id IS NULL OR t.book_id <> @excludeBook)
      ORDER BY l.source_id, l.target_id LIMIT @limit`,
   graphNotes: `SELECT id, title, book_id AS bookId, status, pinned, updated_at AS updatedAt,
             (SELECT group_concat(nt.tag_id) FROM note_tags nt
@@ -842,16 +842,41 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
   >(LIST_SQL.linkGraph)
   const graphNotes = db.prepare<
     [{ excludeBook: string; noteLimit: number }],
-    {
-      id: string
-      title: string
-      bookId: string | null
-      status: NoteStatus
-      pinned: number
-      updatedAt: number
-      tagIds: string | null
-    }
+    Omit<SummaryRow, 'bodyVersion' | 'createdAt'>
   >(LIST_SQL.graphNotes)
+  const readLinkGraph = db.transaction((excludeBook: string, limit: number) => {
+    const noteLimit = 10_000
+    const rows = linkGraph.all({ excludeBook, limit: limit + 1 })
+    const linksCapped = rows.length > limit
+    if (linksCapped) rows.pop()
+    const links: [string, string][] = []
+    const unresolved: [string, string][] = []
+    for (const row of rows) {
+      if (row.targetLive) links.push([row.source_id, row.target_id])
+      else unresolved.push([row.source_id, row.target_id])
+    }
+
+    const noteRows = graphNotes.all({ excludeBook, noteLimit: noteLimit + 1 })
+    const notesCapped = noteRows.length > noteLimit
+    if (notesCapped) {
+      noteRows.pop()
+      const known = new Set(noteRows.map((row) => row.id))
+      const missing = new Set(links.flat().filter((id) => !known.has(id)))
+      if (missing.size) noteRows.push(...summaries.all({ ids: JSON.stringify([...missing]) }))
+    }
+    const notes = noteRows
+      .sort((a, b) => (a.id < b.id ? -1 : 1))
+      .map((row) => ({
+        id: row.id,
+        title: row.title,
+        bookId: row.bookId,
+        status: row.status,
+        pinned: row.pinned !== 0,
+        updatedAt: row.updatedAt,
+        tagIds: row.tagIds ? row.tagIds.split(',') : [],
+      }))
+    return { notes, links, unresolved, notesCapped, linksCapped }
+  })
   // Wipes the content and keeps the tombstone; a purge is final.
   const purge = db.prepare(
     `UPDATE notes SET title = '', title_hlc = MAX(title_hlc, @hlc), body_md = '', ydoc = x'',
@@ -1283,28 +1308,7 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
     },
     listBacklinks: async (id, excludeBook, limit) =>
       backlinks.all({ id, excludeBook, limit }).map(toSummary),
-    async listLinkGraph(excludeBook, limit) {
-      const rows = linkGraph.all({ excludeBook, limit })
-      const links: [string, string][] = []
-      const unresolved: [string, string][] = []
-      for (const row of rows) {
-        if (row.targetLive) links.push([row.source_id, row.target_id])
-        else unresolved.push([row.source_id, row.target_id])
-      }
-      const notes = graphNotes
-        .all({ excludeBook, noteLimit: 10_000 })
-        .sort((a, b) => (a.id < b.id ? -1 : 1))
-        .map((row) => ({
-          id: row.id,
-          title: row.title,
-          bookId: row.bookId,
-          status: row.status,
-          pinned: row.pinned !== 0,
-          updatedAt: row.updatedAt,
-          tagIds: row.tagIds ? row.tagIds.split(',') : [],
-        }))
-      return { notes, links, unresolved }
-    },
+    listLinkGraph: async (excludeBook, limit) => readLinkGraph(excludeBook, limit),
     searchNotesInBooks: async (query, bookIds, limit) =>
       bookIds.length === 0
         ? []
