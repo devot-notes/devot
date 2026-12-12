@@ -121,6 +121,12 @@ it('the main window loads no Markdown parsing or server rendering before its fir
   expect(bytesOf(chunks)).toBeLessThan(MAIN_EAGER_BUDGET)
 })
 
+it('loads the saved search dialog only when saving or editing a search', () => {
+  const dialog = /\/src\/renderer\/src\/SavedSearchDialog\.tsx$/
+  expect(modulesOf(eager(main, 'main'), dialog)).toEqual([])
+  expect(modulesOf([...main.values()], dialog)).toHaveLength(1)
+})
+
 it('loads the Kubai picker catalog only when the notebook icon dialog opens', () => {
   expect(modulesOf(eager(main, 'main'), NOTEBOOK_ICON_PICKER)).toEqual([])
   expect(modulesOf([...main.values()], NOTEBOOK_ICON_PICKER)).toHaveLength(2)
