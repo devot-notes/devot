@@ -15,6 +15,7 @@ import {
   bookQuery,
   tagQuery,
   tagClause,
+  renameTagInQuery,
   MAX_TERM_CHARS,
   SEARCH_LIMIT,
   type BookRecord,
@@ -468,6 +469,17 @@ describe('full-text search on SQLite', () => {
     expect(
       await titles(notes, 'red OR blue', { bookId: null, filter: { kind: 'pinned' } }),
     ).toEqual([])
+  })
+
+  it('preserves a standalone minus and renamed tags at group boundaries', () => {
+    expect(searchPlan('(apple -) OR pear').branches).toEqual([
+      [any('apple'), any('-')],
+      [any('pear')],
+    ])
+    const tag = { id: '0190a000-0000-7000-8000-000000000001', name: 'old' }
+    const renamed = renameTagInQuery('tag:old OR tag:other', tag, `a"')z`)
+    expect(renamed).toBe(`tagId:${tag.id} OR tag:other`)
+    expect(searchPlan(renamed).branches).toHaveLength(2)
   })
 
   it('bounds expansion and falls back to literal terms without running partial groups', () => {

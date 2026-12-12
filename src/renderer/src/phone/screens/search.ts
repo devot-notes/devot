@@ -3,6 +3,7 @@ import {
   parseSearch,
   searchValue,
   searchPlan,
+  quoteSearchPhrase,
   type SearchClause,
   type SearchField,
   type SearchScope,
@@ -53,8 +54,11 @@ export function titlesOnly(query: string): string {
   const { branches, spans } = searchPlan(query)
   if (branches.length > 1) {
     let titled = query
-    for (const { clause, start } of spans.reverse()) {
-      if (clause.field === 'any') titled = titled.slice(0, start) + 'title:' + titled.slice(start)
+    for (const { clause, start, end } of spans.reverse()) {
+      if (clause.field === 'any') {
+        titled =
+          titled.slice(0, start) + 'title:' + quoteSearchPhrase(clause.value) + titled.slice(end)
+      }
     }
     return titled
   }

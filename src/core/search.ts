@@ -197,7 +197,7 @@ function tokenize(query: string, tokens?: SearchToken[]): SearchSpan[] {
       continue
     }
     // A leading minus excludes, unless nothing follows it.
-    const negate = text[at] === '-' && at + 1 < text.length && !SPACE.test(text[at + 1]!)
+    const negate = text[at] === '-' && at + 1 < text.length && !wordEnd.test(text[at + 1]!)
     if (negate) at += 1
     const bodyStart = at
 
@@ -206,7 +206,7 @@ function tokenize(query: string, tokens?: SearchToken[]): SearchSpan[] {
     let qualified = false
     if (opensPhrase()) {
       value = quoted()
-    } else if (text[at] === '#' && at + 1 < text.length && !SPACE.test(text[at + 1]!)) {
+    } else if (text[at] === '#' && at + 1 < text.length && !wordEnd.test(text[at + 1]!)) {
       qualified = true
       field = 'hashtag'
       at += 1
@@ -256,16 +256,22 @@ function tokenize(query: string, tokens?: SearchToken[]): SearchSpan[] {
   return clauses
 }
 
+export function quoteSearchPhrase(value: string): string {
+  return `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
+}
+
 /** A value as a query would spell it, so that it parses back whole after a qualifier or `#`. */
 export function searchValue(value: string): string {
   if (!/[()]/.test(value) && !SPACE.test(value) && value[0] !== '"' && value[0] !== "'")
     return value
-  return value.includes('"') ? `'${value}'` : `"${value.replaceAll('\\', '\\\\')}"`
+  return value.includes('"') ? `'${value}'` : quoteSearchPhrase(value)
 }
 
 const parsesBack = (query: string, field: SearchField, name: string) => {
   const [clause, ...rest] = parseSearch(query)
-  return rest.length === 0 && clause?.field === field && clause.value === name
+  if (rest.length || clause?.field !== field || clause.value !== name) return false
+  // A generated name must also survive insertion immediately before a closing group.
+  return !query.includes(')') || tokenize(query, [])[0]?.end === query.length
 }
 
 /** A query for this tag: by name, or by ID when no quoting holds the name (`Clients' "urgent"`). */
