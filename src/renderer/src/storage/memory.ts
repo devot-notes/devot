@@ -14,6 +14,7 @@
 // that key is `hold`, makes revision writes fail with
 // one in `devot.test.failRevisions`, and the listing of notes (the first load
 // of the lists) with one in `devot.test.failList`.
+import { matchingRange, rangeExcerpt, rangeGroups } from '../../../core/rangeSearch'
 import { matchingTask, taskExcerpt } from '../../../core/taskSearch'
 import { isNotebookIcon } from '../../../core/notebookIcons'
 import { writeWelcomeSeed } from '../../../core/welcome'
@@ -35,7 +36,7 @@ import { checkUpload, fileUri, type FileMeta } from '../../../core/files'
 import { noteLinks } from '../../../core/links'
 import { checkNote } from '../../../core/noteLimits'
 import { sleep } from '../../../core/sleep'
-import { bodyExcerpt, excerptTerms } from '../../../core/search'
+import { bodyExcerpt, excerptTerms, isRangeField } from '../../../core/search'
 import { savedSearchOrder } from '../../../core/savedSearches'
 import { checkDrawings, type NoteDrawingsRecord } from '../../../core/plugins/drawings'
 import { isTagColor, isTagColorValue } from '../../../core/tags'
@@ -280,12 +281,15 @@ export const memoryStorage: StorageAdapter = {
     const stored = new Map(read<Stored>(NOTES).map((n) => [n.id, n]))
     const has = (text: string, value: string) => text.toLowerCase().includes(value.toLowerCase())
     const found: NoteSummary[] = []
+    const groups = rangeGroups(query)
     for (const note of live) {
       const { title = '', bodyMd = '' } = stored.get(note.id) ?? {}
       const text = { any: `${title}\n${bodyMd}`, title, body: bodyMd }
       const meets =
+        groups.every((g) => (matchingRange(bodyMd, g) !== undefined) !== g.exclude) &&
         query.text.every(
           (t) =>
+            isRangeField(t.field) ||
             (t.field === 'any' || t.field === 'body' || t.field === 'title'
               ? has(text[t.field], t.value)
               : matchingTask(bodyMd, t.value, t.field) !== undefined) !== t.negate,
@@ -297,7 +301,10 @@ export const memoryStorage: StorageAdapter = {
         }) &&
         ((query.pinned ?? null) === null || query.pinned === note.pinned)
       if (!meets) continue
-      const excerpt = taskExcerpt(bodyMd, query) ?? bodyExcerpt(bodyMd, excerptTerms(query))
+      const excerpt =
+        taskExcerpt(bodyMd, query) ??
+        rangeExcerpt(bodyMd, groups) ??
+        bodyExcerpt(bodyMd, excerptTerms(query))
       found.push(excerpt === undefined ? note : { ...note, excerpt })
       if (found.length === limit) break
     }

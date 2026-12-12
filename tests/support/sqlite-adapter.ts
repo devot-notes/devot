@@ -9,6 +9,7 @@ import { onTestFinished } from 'vitest'
 import type { AiStorage } from '../../src/core/ai'
 import type { AgentWriteRow } from '../../src/core/authorship'
 import { checkUpload } from '../../src/core/files'
+import { matchingRange, rangeExcerpt, rangeGroups } from '../../src/core/rangeSearch'
 import { matchingTask, taskExcerpt } from '../../src/core/taskSearch'
 import { noteLinks } from '../../src/core/links'
 import { checkNote, checkNoteMeta } from '../../src/core/noteLimits'
@@ -25,6 +26,7 @@ import {
   foldText,
   ftsQuery,
   indexable,
+  isRangeField,
   scanFolding,
 } from '../../src/core/search'
 import type {
@@ -439,7 +441,14 @@ export function searchStatement(
     params['row'] = scanRow
   }
   const scans: string[] = []
+  for (const group of rangeGroups(query)) {
+    const body = textColumn('body', ranked.length > 0)
+    scans.push(
+      `${group.exclude ? 'NOT ' : ''}devot_range(${body}, ${param(JSON.stringify(group))})`,
+    )
+  }
   for (const t of query.text) {
+    if (isRangeField(t.field)) continue
     if (t.field.startsWith('task')) {
       const body = textColumn('body', ranked.length > 0)
       scans.push(
@@ -786,6 +795,13 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
     // The SQL function the Rust store registers too (storage/search.rs): terms
     // too short for the trigram index are scanned with it, so they ignore
     // case in every script as the index does (SQLite's lower() is ASCII only).
+    db.function('devot_range', { deterministic: true }, (body, spec) =>
+      Number(
+        typeof body === 'string' &&
+          typeof spec === 'string' &&
+          matchingRange(body, JSON.parse(spec)) !== undefined,
+      ),
+    )
     db.function('devot_task', { deterministic: true }, (body, term, field) =>
       Number(
         typeof body === 'string' &&
@@ -1205,7 +1221,11 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
   })
   const search = (query: NoteQuery, limit: number) => {
     if (
-      query.text.some((t) => (!t.negate || !t.field.startsWith('task')) && indexable(t.value)) &&
+      query.text.some(
+        (t) =>
+          (!t.negate || (!t.field.startsWith('task') && !isRangeField(t.field))) &&
+          indexable(t.value),
+      ) &&
       nextStale.get()
     ) {
       const [term] = query.text
@@ -1362,10 +1382,12 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
     },
     async searchNotes(query, limit) {
       const terms = excerptTerms(query)
+      const groups = rangeGroups(query)
       return search(query, limit).map((row) => {
         const body = terms.length ? bodyOf(row.id) : ''
         const excerpt = terms.length
           ? (taskExcerpt(body, query) ??
+            rangeExcerpt(body, groups) ??
             bodyExcerpt(body, terms) ??
             bodyExcerpt(imageTextOf.get(row.id)?.text ?? '', terms))
           : undefined

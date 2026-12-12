@@ -1,0 +1,16 @@
+[
+  { "body": "red apple and blue pear", "line": true, "block": true, "section": true },
+  { "body": "red apple\r\nblue pear", "line": false, "block": true, "section": true },
+  { "body": "red apple\n\nblue pear", "line": false, "block": false, "section": true },
+  { "body": "# red apple\ntext\n## blue pear", "line": false, "block": false, "section": false },
+  { "body": "red\n\nblue\n====", "line": false, "block": false, "section": false },
+  {
+    "body": "# red\n\n```md\n# ignored\n```\nblue",
+    "line": false,
+    "block": false,
+    "section": true
+  },
+  { "body": "- red\n- blue", "line": false, "block": false, "section": true },
+  { "body": "---\ncolor: red blue\n---\nplain", "line": false, "block": false, "section": false },
+  { "body": "# blue\n\nred BLUE", "line": true, "block": true, "section": true }
+]

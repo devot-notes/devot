@@ -6170,42 +6170,6 @@ public enum L10n {
     text("search.help.intro", "Spaces require all terms. Use uppercase OR for alternatives, as in plan (work OR home). Names ignore case.")
   }
 
-  public static func searchHelpText() -> String {
-    text("search.help.text", "Title or body contains the words")
-  }
-
-  public static func searchHelpPart() -> String {
-    text("search.help.part", "Only the title, or only the body")
-  }
-
-  public static func searchHelpTask() -> String {
-    text("search.help.task", "Search all, unchecked, or checked task lines")
-  }
-
-  public static func searchHelpBook() -> String {
-    text("search.help.book", "In a notebook and its sub-notebooks")
-  }
-
-  public static func searchHelpTag() -> String {
-    text("search.help.tag", "Has the tag")
-  }
-
-  public static func searchHelpStatus() -> String {
-    text("search.help.status", "Has the status, such as on_hold or “On Hold”")
-  }
-
-  public static func searchHelpIds() -> String {
-    text("search.help.ids", "Notebook or tag by its ID")
-  }
-
-  public static func searchHelpPinned() -> String {
-    text("search.help.pinned", "Pinned, or not pinned")
-  }
-
-  public static func searchHelpExclude() -> String {
-    text("search.help.exclude", "A leading minus excludes what a clause matches")
-  }
-
   public static func searchOptions() -> String {
     text("search.options", "Search Options")
   }
@@ -6944,6 +6908,54 @@ public enum L10n {
 
   public static func emptyPaneHint() -> String {
     text("empty.paneHint", "Select a note or start from an action below.")
+  }
+
+  public static func searchHelpText() -> String {
+    text("search.help.text", "Title or body contains the words")
+  }
+
+  public static func searchHelpPart() -> String {
+    text("search.help.part", "Only the title, or only the body")
+  }
+
+  public static func searchHelpTask() -> String {
+    text("search.help.task", "Search all, unchecked, or checked task lines")
+  }
+
+  public static func searchHelpLine() -> String {
+    text("search.help.line", "All terms on one line")
+  }
+
+  public static func searchHelpBlock() -> String {
+    text("search.help.block", "In one Markdown block, such as a paragraph or list item")
+  }
+
+  public static func searchHelpSection() -> String {
+    text("search.help.section", "Between headings, including the opening heading")
+  }
+
+  public static func searchHelpBook() -> String {
+    text("search.help.book", "In a notebook and its sub-notebooks")
+  }
+
+  public static func searchHelpTag() -> String {
+    text("search.help.tag", "Has the tag")
+  }
+
+  public static func searchHelpStatus() -> String {
+    text("search.help.status", "Has the status, such as on_hold or “On Hold”")
+  }
+
+  public static func searchHelpIds() -> String {
+    text("search.help.ids", "Notebook or tag by its ID")
+  }
+
+  public static func searchHelpPinned() -> String {
+    text("search.help.pinned", "Pinned, or not pinned")
+  }
+
+  public static func searchHelpExclude() -> String {
+    text("search.help.exclude", "A leading minus excludes what a clause matches")
   }
 
   public static func phoneTabNotes() -> String {

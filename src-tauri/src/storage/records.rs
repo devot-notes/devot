@@ -479,14 +479,19 @@ pub struct NoteQuery {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TextCondition {
+    /// Source group within this branch. Only range filters can share one.
+    pub group: Option<u32>,
     pub field: TextField,
     pub value: String,
     pub negate: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TextField {
+    Line,
+    Block,
+    Section,
     Any,
     Title,
     Body,
@@ -524,7 +529,7 @@ pub fn validate_query(query: &NoteQuery) -> std::result::Result<(), &'static str
     }
     if query.text.iter().any(|t| {
         let n = t.value.chars().count();
-        n == 0 || n > MAX_TERM_CHARS
+        n == 0 || n > MAX_TERM_CHARS || (t.group.is_some() && !t.field.is_range())
     }) {
         return Err("E_SEARCH_TERM_INVALID");
     }

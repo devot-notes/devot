@@ -267,6 +267,9 @@ function matches(n: ModelNote, c: SearchClause): boolean {
       return n.pinned === (c.value === 'true')
     case 'bookId':
     case 'tagId':
+    case 'line':
+    case 'block':
+    case 'section':
     case 'task':
     case 'task-todo':
     case 'task-done':

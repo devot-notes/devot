@@ -105,6 +105,7 @@ fn put_image(db: &Db, note: &str, file: &str, data: &[u8]) {
 fn found(db: &Db, word: &str) -> Vec<String> {
     let query = NoteQuery {
         text: vec![TextCondition {
+            group: None,
             field: TextField::Any,
             value: word.into(),
             negate: false,

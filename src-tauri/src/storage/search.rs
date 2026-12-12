@@ -1,3 +1,4 @@
+mod ranges;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior};
 use std::ffi::c_int;
 use std::sync::Arc;
@@ -11,6 +12,9 @@ use super::{
 };
 
 impl TextField {
+    pub(super) fn is_range(self) -> bool {
+        matches!(self, Self::Line | Self::Block | Self::Section)
+    }
     fn column(self, ranked: bool) -> String {
         let body = if ranked {
             "(SELECT body_md FROM notes b WHERE b.rowid = n.rid)"
@@ -127,6 +131,7 @@ fn matching_task<'a>(body: &'a str, term: &str, state: i32) -> Option<&'a str> {
 }
 
 pub(super) fn register_fold(conn: &Connection) -> rusqlite::Result<()> {
+    ranges::register(conn)?;
     use rusqlite::functions::FunctionFlags;
     use rusqlite::types::{Value, ValueRef};
     conn.create_scalar_function(
@@ -502,7 +507,13 @@ fn build_search_sql(
         "n.purged_at IS NULL".to_string(),
     ];
     let mut scans: Vec<String> = Vec::new();
-    for t in &query.text {
+    for range in ranges::groups(query) {
+        let body = TextField::Body.column(!ranked.is_empty());
+        let spec = param(serde_json::to_string(&range).expect("serializable search terms"));
+        let not = if range.exclude { "NOT " } else { "" };
+        scans.push(format!("{not}devot_range({body}, {spec})"));
+    }
+    for t in query.text.iter().filter(|t| !t.field.is_range()) {
         if let Some(state) = t.field.task_state() {
             // Positive long terms already narrow candidates through body FTS. A
             // negative must only exclude a matching task, never ordinary prose.
@@ -762,11 +773,10 @@ impl Store {
     }
 
     pub(crate) fn search_matches(&self, query: &NoteQuery, limit: u32) -> Result<Vec<NoteSummary>> {
-        if query
-            .text
-            .iter()
-            .any(|t| (!t.negate || t.field.task_state().is_none()) && indexable(&t.value))
-            && self.conn.prepare_cached(NEXT_STALE_SQL)?.exists([])?
+        if query.text.iter().any(|t| {
+            (!t.negate || (t.field.task_state().is_none() && !t.field.is_range()))
+                && indexable(&t.value)
+        }) && self.conn.prepare_cached(NEXT_STALE_SQL)?.exists([])?
         {
             if let [term] = query.text.as_slice()
                 && !term.negate
@@ -797,6 +807,7 @@ impl Store {
             .map(|t| t.value.as_str())
             .collect();
         if !terms.is_empty() {
+            let ranges = ranges::groups(query);
             let mut body = self
                 .conn
                 .prepare_cached("SELECT body_md FROM notes WHERE id = ?1")?;
@@ -813,6 +824,12 @@ impl Store {
                     .find_map(|t| {
                         let line = matching_task(&text, &t.value, t.field.task_state()?)?;
                         body_excerpt(line, &[&t.value])
+                    })
+                    .or_else(|| {
+                        ranges
+                            .iter()
+                            .filter(|r| !r.exclude)
+                            .find_map(|r| body_excerpt(r.find(&text)?, &terms))
                     })
                     .or_else(|| body_excerpt(&text, &terms));
                 if note.excerpt.is_none() {

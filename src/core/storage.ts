@@ -77,7 +77,18 @@ export interface NoteSummary {
 }
 
 export interface TextCondition {
-  field: 'any' | 'title' | 'body' | 'task' | 'task-todo' | 'task-done'
+  field:
+    | 'any'
+    | 'title'
+    | 'body'
+    | 'task'
+    | 'task-todo'
+    | 'task-done'
+    | 'line'
+    | 'block'
+    | 'section'
+  /** Terms sharing a group must match one source range. */
+  group?: number
   value: string
   negate: boolean
 }

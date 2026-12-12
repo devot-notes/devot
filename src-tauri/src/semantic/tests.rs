@@ -207,6 +207,7 @@ fn the_filter_keeps_only_notes_the_search_would_show() {
     assert_eq!(ids, vec![A, C]);
     let mut without_draft = query("water tomatoes");
     without_draft.filter.text.push(TextCondition {
+        group: None,
         field: TextField::Any,
         value: "draft".into(),
         negate: true,
@@ -395,6 +396,7 @@ fn queries_are_validated_before_anything_runs() {
     );
     let mut positive = query("a");
     positive.filter.text.push(TextCondition {
+        group: None,
         field: TextField::Any,
         value: "b".into(),
         negate: false,

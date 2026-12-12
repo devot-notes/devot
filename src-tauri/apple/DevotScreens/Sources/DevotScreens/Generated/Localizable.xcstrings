@@ -33610,6 +33610,23 @@
         }
       }
     },
+    "search.help.block" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In one Markdown block, such as a paragraph or list item"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同一个 Markdown 块中，例如同一段落或列表项"
+          }
+        }
+      }
+    },
     "search.help.book" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33695,6 +33712,23 @@
         }
       }
     },
+    "search.help.line" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All terms on one line"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所有词出现在同一行"
+          }
+        }
+      }
+    },
     "search.help.part" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33725,6 +33759,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已置顶或未置顶"
+          }
+        }
+      }
+    },
+    "search.help.section" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Between headings, including the opening heading"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "两个标题之间，包含开头的标题"
           }
         }
       }
