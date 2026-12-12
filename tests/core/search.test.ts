@@ -9,6 +9,7 @@ import {
   searchPattern,
   bodyExcerpt,
   parseSearch,
+  searchPlan,
   resolveSearch,
   searchValue,
   bookQuery,
@@ -447,6 +448,55 @@ describe('bodyExcerpt', () => {
 })
 
 describe('full-text search on SQLite', () => {
+  it('binds adjacent terms before OR, respects nested groups and deduplicates overlaps', async () => {
+    const { notes } = setup()
+    await note(notes, 'Alpha', 'red apple')
+    await note(notes, 'Beta', 'blue pear')
+    await note(notes, 'Gamma', 'red pear')
+    await note(notes, 'Delta', 'blue apple')
+    expect(await titles(notes, 'red apple OR blue pear')).toEqual(['Alpha', 'Beta'])
+    expect(await titles(notes, '(red OR (blue title:Beta)) pear')).toEqual(['Beta', 'Gamma'])
+    expect(await titles(notes, 'red (apple OR pear) -title:Gamma')).toEqual(['Alpha'])
+    expect(await titles(notes, '(red OR blue) (apple OR pear)')).toEqual([
+      'Alpha',
+      'Beta',
+      'Delta',
+      'Gamma',
+    ])
+    expect(await titles(notes, 'red OR apple')).toEqual(['Alpha', 'Delta', 'Gamma'])
+    expect(await titles(notes, 'tag:missing OR title:Beta')).toEqual(['Beta'])
+    expect(
+      await titles(notes, 'red OR blue', { bookId: null, filter: { kind: 'pinned' } }),
+    ).toEqual([])
+  })
+
+  it('bounds expansion and falls back to literal terms without running partial groups', () => {
+    expect(searchPlan('(a OR b OR c) (d OR e) (f OR g)').branches).toHaveLength(12)
+    const wide = searchPlan('(a OR b) (c OR d) (e OR f) (g OR h)')
+    expect(wide.branches).toHaveLength(1)
+    expect(wide.branches[0]).toContainEqual(any('OR'))
+    expect(searchPlan('('.repeat(10000) + 'a OR b' + ')'.repeat(10000)).branches).toHaveLength(1)
+  })
+
+  it('keeps quoted operators and incomplete groups literal', async () => {
+    const { notes } = setup()
+    await note(notes, 'One', 'tea OR coffee')
+    await note(notes, 'Two', 'tea')
+    expect(await titles(notes, '"tea OR coffee"')).toEqual(['One'])
+    expect(await titles(notes, 'tea OR')).toEqual(['One'])
+    expect(parseSearch('tea (milk OR sugar')).toEqual([
+      any('tea'),
+      any('(milk'),
+      any('OR'),
+      any('sugar'),
+    ])
+    expect(parseSearch('a (b OR c)')).toEqual([any('a'), any('b'), any('c')])
+    expect(parseSearch('title:OR "OR"')).toEqual([
+      { field: 'title', value: 'OR', negate: false },
+      any('OR'),
+    ])
+  })
+
   it('finds English and Chinese substrings in titles and bodies', async () => {
     const { notes } = setup()
     await note(notes, 'Relay design', 'WebSocket hibernation and backoff')
@@ -663,6 +713,12 @@ describe('qualifiers combined with full-text search on SQLite', () => {
     const capped = await notes.search('plan')
     expect(capped.found).toHaveLength(SEARCH_LIMIT)
     expect(capped.capped).toBe(true)
+    const combined = await notes.search('title:Filler OR book:Work')
+    expect(combined.capped).toBe(true)
+    expect(new Set(combined.found.map((n) => n.id)).size).toBe(SEARCH_LIMIT)
+    const work = await notes.search('book:Work')
+    expect(combined.found[1]?.id).toBe(work.found[0]?.id)
+    expect(combined.found[3]?.id).toBe(work.found[1]?.id)
     expect((await notes.search('plan book:Work')).capped).toBe(false)
     expect(await titles(notes, 'plan book:Work')).toEqual(['Editor plan', 'Relay plan'])
     expect(await titles(notes, 'plan', { bookId: books.weekly, filter: null })).toEqual(['Week 41'])

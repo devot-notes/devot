@@ -12,7 +12,7 @@ import {
 import { findBacklinks, linkText, noteLinks, noteUri } from '../links'
 import { findMention, mentionable, mentionExcerpt } from '../mentions'
 import type { NoteLinkTarget } from '../preview/registry'
-import { excludeTemplates, parseSearch, resolveSearch, SEARCH_LIMIT } from '../search'
+import { excludeTemplates, searchPlan, resolveSearch, SEARCH_LIMIT } from '../search'
 import {
   MAX_BODY_IDS,
   type BookRecord,
@@ -135,39 +135,24 @@ export function linkMethods(
       // graph filtering matches library search (e.g. body: clauses search note bodies, not titles).
       let searchMatchIds: ReadonlySet<string> | undefined
       if (req.query?.trim()) {
-        const clauses = parseSearch(req.query)
+        const { branches } = searchPlan(req.query)
         const liveBooks = books.filter((b) => b.deletedAt === null)
         const liveTags = tags.filter((t) => t.deletedAt === null)
-        // `book:` and `bookId:` never name Templates.
-        const resolved = resolveSearch(clauses, {
-          books: liveBooks,
-          tags: liveTags,
-          nameable: liveBooks.filter((b) => b.id !== TEMPLATES_BOOK_ID),
-        })
-        if (resolved === null) {
-          searchMatchIds = new Set<string>()
-        } else if (resolved.text.length > 0) {
-          // Scope to the workspace before the limit, so notes outside it never displace matches inside.
-          const scopeIds = (req.workspaceBookIds ?? []).filter((id) => id !== TEMPLATES_BOOK_ID)
-          if (req.workspaceBookIds && req.workspaceBookIds.length > 0 && scopeIds.length === 0) {
-            searchMatchIds = new Set<string>()
-          } else {
-            const scoped =
-              scopeIds.length > 0
-                ? {
-                    ...resolved,
-                    sets: [
-                      ...resolved.sets,
-                      { kind: 'book' as const, ids: scopeIds, negate: false },
-                    ],
-                  }
-                : resolved
-            const query = excludeTemplates(scoped)
-            const ids = storage.searchGraphNoteIds
-              ? await storage.searchGraphNoteIds(query, MAX_GRAPH_NOTES)
-              : (await storage.searchNotes(query, SEARCH_LIMIT)).map((h) => h.id)
-            searchMatchIds = new Set(ids)
-          }
+        const nameable = liveBooks.filter((b) => b.id !== TEMPLATES_BOOK_ID)
+        const scopeIds = (req.workspaceBookIds ?? []).filter((id) => id !== TEMPLATES_BOOK_ID)
+        const matches = new Set<string>()
+        for (const clauses of branches) {
+          const resolved = resolveSearch(clauses, { books: liveBooks, tags: liveTags, nameable })
+          if (!resolved || !resolved.text.length) continue
+          searchMatchIds = matches
+          if (req.workspaceBookIds?.length && !scopeIds.length) continue
+          // Scope every alternative before its result limit.
+          if (scopeIds.length) resolved.sets.push({ kind: 'book', ids: scopeIds, negate: false })
+          const query = excludeTemplates(resolved)
+          const ids = storage.searchGraphNoteIds
+            ? await storage.searchGraphNoteIds(query, MAX_GRAPH_NOTES)
+            : (await storage.searchNotes(query, SEARCH_LIMIT)).map((h) => h.id)
+          for (const id of ids) matches.add(id)
         }
       }
 

@@ -9,7 +9,9 @@ import {
   createSavedSearchService,
   createTagService,
   pinTagNames,
+  renameTagInQuery,
   savedSearchQuery,
+  savedSearchBranches,
   type SavedSearchRecord,
 } from '../../src/core'
 import { createSyncEngine } from '../../src/core/sync/engine'
@@ -173,6 +175,11 @@ describe('saving a #Name that names a tag', () => {
 
   it('spells it tag:Name, kept in place, and leaves the rest as written', () => {
     expect(pinTagNames('#Urgent', tags)).toBe('tag:urgent')
+    const grouped = pinTagNames('plan (#urgent OR #urgent)', tags)
+    expect(grouped).toBe('plan (tag:urgent OR tag:urgent)')
+    expect(renameTagInQuery(grouped, { id: '1', name: 'urgent' }, 'next up')).toBe(
+      'plan (tag:"next up" OR tag:"next up")',
+    )
     expect(pinTagNames('-#urgent  is:active', tags)).toBe('-tag:urgent  is:active')
     expect(pinTagNames('relay #"big clients" #include "#urgent"', tags)).toBe(
       'relay tag:"Big Clients" #include "#urgent"',
@@ -219,6 +226,8 @@ describe('counting what a saved search matches', () => {
     const work = await tags.addToNote(plan, 'work')
     await notes.flush()
     const context = { books: await books.list(), tags: await tags.list() }
+    const grouped = savedSearchBranches({ query: '(tag:work OR is:active) pinned:false' }, context)
+    expect(countMatches(await storage.listNotes(), grouped)).toBe(1)
     const active = savedSearchQuery({ query: 'is:active tag:work' }, context)
     expect(countMatches(await storage.listNotes(), active)).toBe(1)
     await notes.setStatus(plan, 'completed')

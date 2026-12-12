@@ -9,7 +9,7 @@ import { receiveStored, type Clock } from './hlc'
 import { compareKeys, keyBetween } from './order'
 import {
   excludeTemplates,
-  parseSearch,
+  searchPlan,
   pinTagNames,
   renameTagInQuery,
   resolveSearch,
@@ -204,24 +204,32 @@ export interface SavedSearchContext {
 }
 
 /**
- * The query a saved search runs now, resolved against the notebooks and tags
- * as they are (as NoteService.search resolves one); null when it can match
- * nothing, such as a name nothing has any more.
+ * Resolve a single conjunction. For alternatives use savedSearchBranches.
  */
 export function savedSearchQuery(
   search: Pick<SavedSearchRecord, 'query'>,
   context: SavedSearchContext,
 ): NoteQuery | null {
-  const clauses = parseSearch(search.query)
-  if (clauses.length === 0) return null
+  const queries = savedSearchBranches(search, context)
+  return queries.length === 1 ? queries[0]! : null
+}
+
+export function savedSearchBranches(
+  search: Pick<SavedSearchRecord, 'query'>,
+  context: SavedSearchContext,
+): NoteQuery[] {
+  const { branches } = searchPlan(search.query)
+  if (!branches.length) return []
   const nameable = context.books.filter((b) => b.id !== TEMPLATES_BOOK_ID)
-  const resolved = resolveSearch(clauses, {
-    books: context.books,
-    tags: context.tags,
-    scope: context.scope,
-    nameable,
+  return branches.flatMap((clauses) => {
+    const resolved = resolveSearch(clauses, {
+      books: context.books,
+      tags: context.tags,
+      scope: context.scope,
+      nameable,
+    })
+    return resolved ? [excludeTemplates(resolved)] : []
   })
-  return resolved ? excludeTemplates(resolved) : null
 }
 
 // The sidebar counts every saved search over every listed note on each change, so each set is looked up by hash, not searched.
@@ -250,8 +258,16 @@ function conditionsOf(query: NoteQuery): (note: NoteSummary) => boolean {
  */
 export function countMatches(
   notes: readonly NoteSummary[],
-  query: NoteQuery | null,
+  query: NoteQuery | NoteQuery[] | null,
 ): number | null {
+  if (Array.isArray(query)) {
+    if (query.length < 2) return countMatches(notes, query[0] ?? null)
+    if (query.some((branch) => branch.text.length)) return null
+    const matches = query.map(conditionsOf)
+    let count = 0
+    for (const note of notes) if (matches.some((match) => match(note))) count += 1
+    return count
+  }
   if (query === null) return 0
   if (query.text.length > 0) return null
   const meets = conditionsOf(query)

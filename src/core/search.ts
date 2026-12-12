@@ -1,4 +1,5 @@
-// Search queries. A query is a list of clauses, all of which must hold:
+// Adjacent clauses must all hold. Uppercase OR separates alternatives, with parentheses
+// for grouping: work (apple OR pear). Quote literal operators.
 //
 //   word  "a phrase"       the title or body contains it (case-insensitive substring)
 //   title:word  body:word  only the title, or only the body, contains it
@@ -18,6 +19,7 @@
 // or more and scans for shorter text (common two-character Chinese words).
 
 import { bookWithDescendants, MAX_BOOK_NAME_CHARS, TEMPLATES_BOOK_ID } from './books'
+import { expandGroups, type SearchToken } from './searchGroups'
 import { frontMatterEnd } from './frontMatterHead'
 import { UUID_V7 } from './ids'
 import { readableText } from './readable'
@@ -77,6 +79,7 @@ const QUALIFIERS = new Map<string, SearchField>([
 ])
 const QUALIFIER = /^([A-Za-z]+):/
 const SPACE = /\s/
+const MAX_SEARCH_TOKENS = 4 * MAX_SEARCH_TERMS
 
 export function statusFromName(name: string): NoteStatus | null {
   const key = name
@@ -116,7 +119,30 @@ export interface SearchSpan {
 /** Never throws: what cannot be read is searched as text. */
 export const parseSearch = (query: string): SearchClause[] => scanSearch(query).map((s) => s.clause)
 
+/** Spans stay in source order for highlights, tag renames and Titles scope. */
+export function searchPlan(query: string): { spans: SearchSpan[]; branches: SearchClause[][] } {
+  if (query.includes('OR')) {
+    const tokens: SearchToken[] = []
+    const spans = tokenize(query, tokens)
+    if (
+      tokens.includes('OR') &&
+      tokens.length <= MAX_SEARCH_TOKENS &&
+      spans.length <= MAX_SEARCH_TERMS
+    ) {
+      const branches = expandGroups(tokens)
+      if (branches) return { spans, branches }
+    }
+  }
+  // Incomplete expressions keep the original literal search behaviour while typing.
+  const spans = tokenize(query)
+  return { spans, branches: spans.length ? [spans.map((span) => span.clause)] : [] }
+}
+
 function scanSearch(query: string): SearchSpan[] {
+  return searchPlan(query).spans
+}
+
+function tokenize(query: string, tokens?: SearchToken[]): SearchSpan[] {
   const text = wellFormed(query)
   const clauses: SearchSpan[] = []
   let at = 0
@@ -124,7 +150,8 @@ function scanSearch(query: string): SearchSpan[] {
   /** The closing single quote is the next one at the end of the text or before a space, so an apostrophe inside ('don't stop') does not close it. */
   const closeSingle = (from: number) => {
     for (let i = text.indexOf("'", from + 1); i >= 0; i = text.indexOf("'", i + 1)) {
-      if (i + 1 === text.length || SPACE.test(text[i + 1]!)) return i
+      if (i + 1 === text.length || SPACE.test(text[i + 1]!) || (tokens && text[i + 1] === ')'))
+        return i
     }
     return -1
   }
@@ -150,13 +177,21 @@ function scanSearch(query: string): SearchSpan[] {
     at = close < 0 ? text.length : close + 1
     return value
   }
+  const wordEnd = tokens ? /[\s)]/ : SPACE
   const word = () => {
     const start = at
-    while (at < text.length && !SPACE.test(text[at]!)) at += 1
+    while (at < text.length && !wordEnd.test(text[at]!)) at += 1
     return text.slice(start, at)
   }
 
-  while (at < text.length && clauses.length < MAX_SEARCH_TERMS) {
+  while (at < text.length && clauses.length < MAX_SEARCH_TERMS + (tokens ? 1 : 0)) {
+    if (tokens && tokens.length > MAX_SEARCH_TOKENS) break
+    const char = text[at]
+    if (tokens && (char === '(' || char === ')')) {
+      tokens.push(char)
+      at += 1
+      continue
+    }
     if (SPACE.test(text[at]!)) {
       at += 1
       continue
@@ -189,6 +224,10 @@ function scanSearch(query: string): SearchSpan[] {
       }
     }
 
+    if (tokens && !negate && text.slice(bodyStart, at) === 'OR') {
+      tokens.push('OR')
+      continue
+    }
     let clean = clip(value, field)
     if (field === 'status') {
       const status = statusFromName(clean)
@@ -206,8 +245,10 @@ function scanSearch(query: string): SearchSpan[] {
     }
     // An empty phrase ("") is no clause.
     if (clean === '') continue
+    const clause = { field, value: clean, negate }
+    tokens?.push(clause)
     clauses.push({
-      clause: { field, value: clean, negate },
+      clause,
       start: bodyStart,
       end: at,
     })
@@ -217,7 +258,8 @@ function scanSearch(query: string): SearchSpan[] {
 
 /** A value as a query would spell it, so that it parses back whole after a qualifier or `#`. */
 export function searchValue(value: string): string {
-  if (!SPACE.test(value) && value[0] !== '"' && value[0] !== "'") return value
+  if (!/[()]/.test(value) && !SPACE.test(value) && value[0] !== '"' && value[0] !== "'")
+    return value
   return value.includes('"') ? `'${value}'` : `"${value.replaceAll('\\', '\\\\')}"`
 }
 
@@ -283,7 +325,7 @@ export function renameTagInQuery(
     if (!sameName(clause.value, tag.name)) continue
     // `tag:"a"title:x` is two clauses; the new value must not run into the one after it.
     const next = text[end]
-    const apart = next !== undefined && !SPACE.test(next) ? ' ' : ''
+    const apart = next !== undefined && next !== ')' && !SPACE.test(next) ? ' ' : ''
     text = text.slice(0, start) + spelled + apart + text.slice(end)
   }
   return text
@@ -615,4 +657,19 @@ export function tidyExcerpt(raw: string): string {
   const cut = raw.startsWith(ellipsis)
   const body = (cut ? raw.slice(1) : raw).replace(/\s+/g, ' ').trim()
   return body && cut ? `${ellipsis}${body}` : body
+}
+
+/** Scores from separate queries are not comparable. Interleave ranks, breaking ties in query order. */
+export function mergeSearchHits<T extends { id: string }>(pages: T[][], limit: number): T[] {
+  if (pages.length === 1 && pages[0]!.length <= limit) return pages[0]!
+  const seen = new Map<string, T>()
+  const depth = Math.max(0, ...pages.map((page) => page.length))
+  for (let i = 0; i < depth && seen.size < limit; i += 1) {
+    for (const page of pages) {
+      const row = page[i]
+      if (row && !seen.has(row.id)) seen.set(row.id, row)
+      if (seen.size >= limit) break
+    }
+  }
+  return [...seen.values()]
 }

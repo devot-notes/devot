@@ -313,6 +313,8 @@ describe('the link graph of a library', () => {
 
     const graph = await notes.linkGraph({ query: 'body:quantum' })
     expect(graph.notes.map((n) => n.title)).toEqual(['Summary'])
+    const union = await notes.linkGraph({ query: 'body:quantum OR title:Quantum' })
+    expect(union.notes.map((n) => n.title).sort()).toEqual(['Quantum', 'Summary'])
   })
 })
 

@@ -36,6 +36,9 @@ test('finds notes by title and body, in English and Chinese', async ({ page }) =
   await search(page).fill('\u540c\u6b65')
   await expect(noteRows(page)).toHaveText([new RegExp(`^${SYNC_PLAN}`)])
 
+  await search(page).fill('(title:Relay OR body:apples) -body:Yjs')
+  await expect(noteRows(page)).toHaveText([/^Relay design/, /^Groceries/])
+
   await search(page).press('Escape')
   await expect(header(page)).toHaveText('All Notes')
   await expect(noteRows(page)).toHaveCount(3)
@@ -110,6 +113,7 @@ test('the syntax help opens from its button, and Escape closes it before clearin
   await expect(help).toBeVisible()
   await expect(help).toContainText('-status:')
   await expect(help).toContainText('bookId:ID')
+  await expect(help).toContainText('plan (work OR home)')
 
   // The first Escape closes the help and keeps the query; the next clears it.
   await search(page).focus()

@@ -12,7 +12,8 @@ export const messages: Record<keyof typeof en, string> = {
   'search.removeFilter': '移除筛选条件 {filter}',
   'search.help': '搜索语法',
   'search.help.button': '?',
-  'search.help.intro': '每个条件都必须满足。名称不区分大小写。',
+  'search.help.intro':
+    '空格表示同时满足，用大写 OR 表示任选其一，例如 计划 (工作 OR 家庭)。名称不区分大小写。',
   'search.help.text': '标题或正文包含这些词',
   'search.help.part': '只搜标题，或只搜正文',
   'search.help.book': '在某个笔记本及其子笔记本中',

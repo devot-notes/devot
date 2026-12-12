@@ -33684,13 +33684,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Every clause must match. Names ignore case."
+            "value" : "Spaces require all terms. Use uppercase OR for alternatives, as in plan (work OR home). Names ignore case."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每个条件都必须满足。名称不区分大小写。"
+            "value" : "空格表示同时满足，用大写 OR 表示任选其一，例如 计划 (工作 OR 家庭)。名称不区分大小写。"
           }
         }
       }

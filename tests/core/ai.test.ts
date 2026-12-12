@@ -116,6 +116,9 @@ describe('what AI can see', () => {
     expect(await s.ai.search('kiwi -tag:fruit')).toEqual([])
     // A hidden notebook cannot be named, or found by excluding the rest.
     expect(await s.ai.search('kiwi book:Private')).toEqual([])
+    expect((await s.ai.search('book:Private OR kiwi OR tag:fruit')).map((h) => h.id)).toEqual([
+      ids.shared,
+    ])
     expect(await s.ai.search('kiwi book:Inside')).toEqual([])
     expect((await s.ai.search('kiwi -book:Private')).map((h) => h.id)).toEqual([ids.shared])
     expect(await s.ai.search('kiwi -book:Shared')).toEqual([])
