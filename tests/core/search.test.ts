@@ -480,6 +480,9 @@ describe('full-text search on SQLite', () => {
     const full = 'w'.repeat(989) + ' tag:"a b")'
     expect(full).toHaveLength(1000)
     expect(renameTagInQuery(full, { id: '1', name: 'a b' }, 'c d')).toBe(full.replace('a b', 'c d'))
+    expect(renameTagInQuery('( tag:old title:plan', { id: '1', name: 'old' }, 'new)OR')).toBe(
+      '( tag:"new)OR" title:plan',
+    )
     expect(tagClause(two)).toBe(String.raw`tag:'a \\ b'`)
     expect(parseSearch(tagClause(two))).toEqual(parseSearch(saved))
     expect(renameTagInQuery(saved, one, 'other')).toBe(saved)

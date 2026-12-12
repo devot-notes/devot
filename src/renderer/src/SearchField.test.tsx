@@ -154,6 +154,16 @@ describe('SearchField filter pills and autocomplete', () => {
     expect(onSubmit).toHaveBeenCalledTimes(1)
   })
 
+  it('does not defer a caret jump when a grouped completion is unchanged', () => {
+    const ui = mount('', { tags: TAGS })
+    ui.setValue('(tag:urgent OR title:plan)', 11)
+    expect(ui.suggestions()).toHaveLength(1)
+    ui.press('Enter')
+    expect(ui.suggestions()).toHaveLength(0)
+    ui.setValue('(tag:urgentx OR title:plan)', 12)
+    expect(ui.input().selectionStart).toBe(12)
+  })
+
   it('compiles and works without optional books or tags props', () => {
     const ui = mount('')
     ui.setValue('is:')

@@ -147,7 +147,7 @@ function scanSearch(query: string): SearchSpan[] {
 export function completionSpans(query: string) {
   // Preserve every operator recognized by the running search. A pending single
   // quote must not extend a replacement over an existing alternative.
-  return groupedDraft(query)?.spans ?? tokenize(query, undefined, true)
+  return tokenize(query, groupedDraft(query) ? [] : undefined, true)
 }
 
 function tokenize(query: string, tokens?: SearchToken[], completing = false): SearchSpan[] {
@@ -182,11 +182,13 @@ function tokenize(query: string, tokens?: SearchToken[], completing = false): Se
   const quoted = (literalName = false) => {
     const single = text[at] === "'"
     const close = single ? closeSingle(at) : literalName ? text.indexOf('"', at + 1) : closeDouble()
-    const end = close < 0 ? text.length : close
+    const boundary =
+      close < 0 && tokens && completing ? text.slice(at + 1).search(/\)|\s+OR(?=[\s)]|$)/) : -1
+    const end = close >= 0 ? close : boundary >= 0 ? at + 1 + boundary : text.length
     const raw = text.slice(at + 1, end)
     const value =
       single || literalName || !raw.includes('\\') ? raw : raw.replace(/\\(["\\])/g, '$1')
-    at = close < 0 ? text.length : close + 1
+    at = close < 0 ? end : close + 1
     return value
   }
   const wordEnd = tokens ? /[\s)]/ : SPACE
@@ -275,7 +277,7 @@ export function quoteSearchPhrase(value: string): string {
 /** A value as a query would spell it, so that it parses back whole after a qualifier or `#`. */
 export function searchValue(value: string, grouped = true): string {
   if (
-    (!grouped || !value.includes(')')) &&
+    (!(grouped || value.includes('OR')) || !value.includes(')')) &&
     !SPACE.test(value) &&
     value[0] !== '"' &&
     value[0] !== "'"

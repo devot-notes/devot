@@ -278,50 +278,29 @@ export function searchSuggestions(
     (s) => s.end === caret || (s.start < caret && s.end > caret && SPACE.test(draft[caret]!)),
   )
   if (!span) return { start: caret, end: caret, items: [] }
-  const start = span.start - Number(span.clause.negate)
-  const tok = { start, end: span.end, raw: draft.slice(start, caret) }
-
-  const negate = tok.raw.startsWith('-')
-  const body = negate ? tok.raw.slice(1) : tok.raw
+  const { negate } = span.clause
+  const start = span.start - Number(negate)
+  const end = span.end
+  const body = draft.slice(span.start, caret)
   const neg = negate ? '-' : ''
-
-  if (body.startsWith('#')) {
-    const fragment = stripOpenQuote(body.slice(1))
-    const tags = rankMatch(context.tags ?? [], fragment, (tag) => tag.name)
-    return {
-      start: tok.start,
-      end: tok.end,
-      items: tags.map((tag) => {
-        const ref = namedOrIdClause('#', 'tagId:', 'hashtag', tag.name, tag.id, negate)
-        return {
-          id: `hashtag:${neg}${tag.id}`,
-          clause: ref.clause,
-          prefix: ref.prefix,
-          label: tag.name,
-          tagColor: tag.color,
-        }
-      }),
-    }
-  }
-
+  const hash = body.startsWith('#')
   const m = SUGGEST_QUALIFIER.exec(body)
-  if (!m) return { start: caret, end: caret, items: [] }
-  const qual = m[1]!
+  if (!hash && !m) return { start: caret, end: caret, items: [] }
+  const qual = m?.[1] ?? '#'
   const key = qual.toLowerCase()
-  const fragment = stripOpenQuote(m[2]!)
+  const fragment = stripOpenQuote(m?.[2] ?? body.slice(1))
 
   if (key === 'in' || key === 'book') {
     const liveBooks = (context.books ?? []).filter((b) => b.id !== TEMPLATES_BOOK_ID)
     const books = rankMatch(liveBooks, fragment, (b) => b.name)
     return {
-      start: tok.start,
-      end: tok.end,
+      start,
+      end,
       items: books.map((book) => {
         const ref = namedOrIdClause(`${qual}:`, 'bookId:', 'book', book.name, book.id, negate)
         return {
           id: `book:${neg}${qual}:${book.id}`,
-          clause: ref.clause,
-          prefix: ref.prefix,
+          ...ref,
           label: book.name,
           icon: 'notebook',
         }
@@ -329,17 +308,23 @@ export function searchSuggestions(
     }
   }
 
-  if (key === 'tag') {
+  if (hash || key === 'tag') {
     const tags = rankMatch(context.tags ?? [], fragment, (tag) => tag.name)
     return {
-      start: tok.start,
-      end: tok.end,
+      start,
+      end,
       items: tags.map((tag) => {
-        const ref = namedOrIdClause(`${qual}:`, 'tagId:', 'tag', tag.name, tag.id, negate)
+        const ref = namedOrIdClause(
+          hash ? '#' : `${qual}:`,
+          'tagId:',
+          hash ? 'hashtag' : 'tag',
+          tag.name,
+          tag.id,
+          negate,
+        )
         return {
-          id: `tag:${neg}${qual}:${tag.id}`,
-          clause: ref.clause,
-          prefix: ref.prefix,
+          id: hash ? `hashtag:${neg}${tag.id}` : `tag:${neg}${qual}:${tag.id}`,
+          ...ref,
           label: tag.name,
           tagColor: tag.color,
         }
@@ -351,8 +336,8 @@ export function searchSuggestions(
     const labelOf = (s: NoteStatus) => t(`status.${s}` as MessageKey)
     const statuses = rankMatch(NOTE_STATUSES, fragment, (s) => s, labelOf)
     return {
-      start: tok.start,
-      end: tok.end,
+      start,
+      end,
       items: statuses.map((status) => ({
         id: `status:${neg}${qual}:${status}`,
         clause: `${neg}${qual}:${status}`,
@@ -367,8 +352,8 @@ export function searchSuggestions(
 
   const bools = rankMatch(['true', 'false'] as const, fragment, (v) => v)
   return {
-    start: tok.start,
-    end: tok.end,
+    start,
+    end,
     items: bools.map((val) => ({
       id: `pinned:${neg}${val}`,
       clause: `${neg}pinned:${val}`,

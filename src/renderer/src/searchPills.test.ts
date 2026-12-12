@@ -137,6 +137,12 @@ describe('searchSuggestions', () => {
   })
 
   it('preserves OR after a pending quote and separates single quotes in literal fallback', () => {
+    for (const query of ["title:plan OR in:'Weekly n", "(in:'Weekly n OR tag:urgent)"]) {
+      const found = searchSuggestions(query, query.indexOf('Weekly n') + 8, { books: BOOKS })
+      expect(applySearchSuggestion([], query, found, found.items[0]!)).toBe(
+        query.replace("'Weekly n", '"Weekly notes"'),
+      )
+    }
     const draft = "tag:'urg OR title:plan"
     const match = searchSuggestions(draft, 8, { tags: TAGS })
     expect(applySearchSuggestion([], draft, match, match.items[0]!)).toBe(
