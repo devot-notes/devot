@@ -120,10 +120,10 @@ export interface SearchSpan {
 export const parseSearch = (query: string): SearchClause[] => scanSearch(query).map((s) => s.clause)
 
 /** Keep operator boundaries for completion even before the closing parenthesis is typed. */
-export function groupedDraft(query: string) {
+export function groupedDraft(query: string, completing = false) {
   if (!query.includes('OR')) return null
   const tokens: SearchToken[] = []
-  const spans = tokenize(query, tokens)
+  const spans = tokenize(query, tokens, completing)
   return tokens.includes('OR') ? { tokens, spans } : null
 }
 
@@ -143,7 +143,12 @@ function scanSearch(query: string): SearchSpan[] {
   return searchPlan(query).spans
 }
 
-function tokenize(query: string, tokens?: SearchToken[]): SearchSpan[] {
+/** Completion accepts unfinished quoted filter names and incomplete groups. */
+export function completionSpans(query: string) {
+  return groupedDraft(query, true)?.spans ?? tokenize(query, undefined, true)
+}
+
+function tokenize(query: string, tokens?: SearchToken[], completing = false): SearchSpan[] {
   const text = wellFormed(query)
   const clauses: SearchSpan[] = []
   let at = 0
@@ -157,7 +162,8 @@ function tokenize(query: string, tokens?: SearchToken[]): SearchSpan[] {
     return -1
   }
   /** A single quote opens a phrase only when a closing one follows, so don't and 'tis stay words. */
-  const opensPhrase = () => text[at] === '"' || (text[at] === "'" && closeSingle(at) >= 0)
+  const opensPhrase = (filter = false) =>
+    text[at] === '"' || (text[at] === "'" && ((filter && completing) || closeSingle(at) >= 0))
   const closeDouble = () => {
     let close = text.indexOf('"', at + 1)
     // An odd run of backslashes escapes the quote.
@@ -214,7 +220,7 @@ function tokenize(query: string, tokens?: SearchToken[]): SearchSpan[] {
       qualified = true
       field = 'hashtag'
       at += 1
-      value = opensPhrase() ? quoted(true) : word()
+      value = opensPhrase(true) ? quoted(true) : word()
     } else {
       const key = QUALIFIER.exec(text.slice(at, at + 12))
       const name = key?.[1] ? QUALIFIERS.get(key[1].toLowerCase()) : undefined
@@ -222,7 +228,7 @@ function tokenize(query: string, tokens?: SearchToken[]): SearchSpan[] {
         qualified = true
         field = name
         at += key[0].length
-        value = opensPhrase() ? quoted(field === 'tag' || field === 'book') : word()
+        value = opensPhrase(true) ? quoted(field === 'tag' || field === 'book') : word()
       } else {
         value = word()
       }
@@ -273,7 +279,8 @@ export function searchValue(value: string, grouped = true): string {
     value[0] !== "'"
   )
     return value
-  return value.includes('"') ? `'${value}'` : `"${value}"`
+  // Single quotes also preserve backslashes for clients that decode double-quoted escapes.
+  return value.includes('"') || value.includes('\\') ? `'${value}'` : `"${value}"`
 }
 
 export const searchNameRoundTrips = (
@@ -317,12 +324,28 @@ export function pinTagNames(
   query: string,
   tags: readonly Pick<TagRecord, 'id' | 'name'>[],
 ): string {
-  let text = wellFormed(query)
-  for (const { clause, start, end } of scanSearch(query).reverse()) {
-    if (clause.field !== 'hashtag') continue
+  return rewriteTags(query, (clause, grouped) => {
+    if (clause.field !== 'hashtag') return
     const tag = tags.find((t) => sameName(t.name, clause.value))
-    if (!tag) continue
-    text = text.slice(0, start) + tagClause(tag) + text.slice(end)
+    return tag && tagClause(tag, grouped)
+  })
+}
+
+function rewriteTags(
+  query: string,
+  spell: (clause: SearchClause, grouped: boolean) => string | undefined,
+) {
+  const { branches, spans } = searchPlan(query)
+  const grouped = branches.length > 1
+  let text = wellFormed(query)
+  for (const { clause, start, end } of spans.reverse()) {
+    if (clause.field !== 'tag' && clause.field !== 'hashtag') continue
+    const spelled = spell(clause, grouped)
+    if (!spelled) continue
+    // Closing a quote can end a clause without whitespace, as in #"a"title:x.
+    const next = text[end]
+    const apart = next !== undefined && (!grouped || next !== ')') && !SPACE.test(next) ? ' ' : ''
+    text = text.slice(0, start) + spelled + apart + text.slice(end)
   }
   return text
 }
@@ -338,19 +361,10 @@ export function renameTagInQuery(
   name: string,
   byId = false,
 ): string {
-  const { branches, spans } = searchPlan(query)
-  const grouped = branches.length > 1
-  const spelled = byId ? `tagId:${tag.id}` : tagClause({ id: tag.id, name }, grouped)
-  let text = wellFormed(query)
-  for (const { clause, start, end } of spans.reverse()) {
-    if (clause.field !== 'tag' && clause.field !== 'hashtag') continue
-    if (!sameName(clause.value, tag.name)) continue
-    // `tag:"a"title:x` is two clauses; the new value must not run into the one after it.
-    const next = text[end]
-    const apart = next !== undefined && (!grouped || next !== ')') && !SPACE.test(next) ? ' ' : ''
-    text = text.slice(0, start) + spelled + apart + text.slice(end)
-  }
-  return text
+  return rewriteTags(query, (clause, grouped) => {
+    if (!sameName(clause.value, tag.name)) return
+    return byId ? `tagId:${tag.id}` : tagClause({ id: tag.id, name }, grouped)
+  })
 }
 
 /** `#x` is known only here, where the tags are: the parser cannot tell a tag from `#include`. */

@@ -174,6 +174,8 @@ describe('saving a #Name that names a tag', () => {
   ]
 
   it('spells it tag:Name, kept in place, and leaves the rest as written', () => {
+    expect(pinTagNames('#"a(b"title:x', [{ id: '3', name: 'a(b' }])).toBe('tag:a(b title:x')
+    expect(pinTagNames('#"urgent")', tags)).toBe('tag:urgent )')
     expect(pinTagNames('#Urgent', tags)).toBe('tag:urgent')
     const grouped = pinTagNames('plan (#urgent OR #urgent)', tags)
     expect(grouped).toBe('plan (tag:urgent OR tag:urgent)')

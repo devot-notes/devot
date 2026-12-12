@@ -476,7 +476,8 @@ describe('full-text search on SQLite', () => {
     const two = { id: '2', name: String.raw`a \\ b` }
     const saved = String.raw`tag:"a \\ b"`
     expect(parseSearch(saved)[0]?.value).toBe(two.name)
-    expect(tagClause(two)).toBe(saved)
+    expect(tagClause(two)).toBe(String.raw`tag:'a \\ b'`)
+    expect(parseSearch(tagClause(two))).toEqual(parseSearch(saved))
     expect(renameTagInQuery(saved, one, 'other')).toBe(saved)
     expect(renameTagInQuery(saved, two, 'other')).toBe('tag:other')
     expect(renameTagInQuery('tag:"old")', { id: '1', name: 'old' }, 'new')).toBe('tag:new )')

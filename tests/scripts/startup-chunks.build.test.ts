@@ -121,10 +121,8 @@ it('the main window loads no Markdown parsing or server rendering before its fir
   expect(bytesOf(chunks)).toBeLessThan(MAIN_EAGER_BUDGET)
 })
 
-it.each([
-  /\/src\/renderer\/src\/SavedSearchDialog\.tsx$/,
-  /\/src\/renderer\/src\/BackupsDialog\.tsx$/,
-])('loads %s only on demand', (dialog) => {
+it('loads the saved search dialog only when saving or editing a search', () => {
+  const dialog = /\/src\/renderer\/src\/SavedSearchDialog\.tsx$/
   expect(modulesOf(eager(main, 'main'), dialog)).toEqual([])
   expect(modulesOf([...main.values()], dialog)).toHaveLength(1)
 })

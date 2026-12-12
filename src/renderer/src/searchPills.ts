@@ -3,6 +3,7 @@ import { UUID_V7 } from '../../core/ids'
 import {
   searchNameRoundTrips,
   groupedDraft,
+  completionSpans,
   searchValue,
   statusFromName,
   type SearchField,
@@ -225,49 +226,6 @@ export function backspaceSearchPill(
   return composeSearchValue(rest, draft)
 }
 
-function tokenAtCaret(
-  text: string,
-  caret: number,
-): { start: number; end: number; raw: string } | null {
-  if (caret < 0 || caret > text.length) return null
-  let at = 0
-  while (at < caret) {
-    while (at < caret && SPACE.test(text[at]!)) at += 1
-    if (at >= caret) return null
-    const start = at
-    let qualified = false
-    if (text[at] === '-') at += 1
-    if (at < caret && text[at] === '#') {
-      qualified = true
-      at += 1
-    } else {
-      const m = PILL_QUALIFIER.exec(text.slice(at, Math.min(caret, at + 12)))
-      if (m) {
-        qualified = true
-        at += m[0].length
-      }
-    }
-    const quote = at < caret ? text[at] : undefined
-    const close =
-      quote === '"' ? text.indexOf('"', at + 1) : quote === "'" ? closeSingle(text, at) : -1
-    if (quote === '"' || (quote === "'" && (qualified || close >= 0))) {
-      if (close < 0 || close >= caret) {
-        if (caret === text.length || SPACE.test(text[caret]!) || close === caret - 1) {
-          return { start, end: caret, raw: text.slice(start, caret) }
-        }
-        return null
-      }
-      at = close + 1
-      while (at < text.length && !SPACE.test(text[at]!)) at += 1
-    } else {
-      while (at < text.length && !SPACE.test(text[at]!)) at += 1
-    }
-    if (at === caret) return { start, end: caret, raw: text.slice(start, caret) }
-    if (at > caret) return null
-  }
-  return null
-}
-
 function namedOrIdClause(
   prefix: string,
   idPrefix: string,
@@ -314,15 +272,10 @@ export function searchSuggestions(
   caret: number,
   context: SearchFieldContext = {},
 ): SearchSuggestionMatch {
-  const group = groupedDraft(draft)
-  const span = group?.spans.find((s) => s.end === caret)
-  const start = span ? span.start - Number(span.clause.negate) : caret
-  const tok = !group
-    ? tokenAtCaret(draft, caret)
-    : span
-      ? { start, end: caret, raw: draft.slice(start, caret) }
-      : null
-  if (!tok) return { start: caret, end: caret, items: [] }
+  const span = completionSpans(draft).find((s) => s.end === caret)
+  if (!span) return { start: caret, end: caret, items: [] }
+  const start = span.start - Number(span.clause.negate)
+  const tok = { start, end: caret, raw: draft.slice(start, caret) }
 
   const negate = tok.raw.startsWith('-')
   const body = negate ? tok.raw.slice(1) : tok.raw
