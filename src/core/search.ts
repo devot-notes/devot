@@ -120,10 +120,10 @@ export interface SearchSpan {
 export const parseSearch = (query: string): SearchClause[] => scanSearch(query).map((s) => s.clause)
 
 /** Keep operator boundaries for completion even before the closing parenthesis is typed. */
-export function groupedDraft(query: string, completing = false) {
+export function groupedDraft(query: string) {
   if (!query.includes('OR')) return null
   const tokens: SearchToken[] = []
-  const spans = tokenize(query, tokens, completing)
+  const spans = tokenize(query, tokens)
   return tokens.includes('OR') ? { tokens, spans } : null
 }
 
@@ -145,7 +145,9 @@ function scanSearch(query: string): SearchSpan[] {
 
 /** Completion accepts unfinished quoted filter names and incomplete groups. */
 export function completionSpans(query: string) {
-  return groupedDraft(query, true)?.spans ?? tokenize(query, undefined, true)
+  // Preserve every operator recognized by the running search. A pending single
+  // quote must not extend a replacement over an existing alternative.
+  return groupedDraft(query)?.spans ?? tokenize(query, undefined, true)
 }
 
 function tokenize(query: string, tokens?: SearchToken[], completing = false): SearchSpan[] {
@@ -360,7 +362,14 @@ export function replaceFilter(
   grouped: boolean,
 ) {
   const next = text[end]
-  const apart = next !== undefined && (!grouped || next !== ')') && !SPACE.test(next) ? ' ' : ''
+  // A double-quoted name already ends unambiguously, even in literal mode.
+  const apart =
+    next !== undefined &&
+    (!grouped || next !== ')') &&
+    !SPACE.test(next) &&
+    !/^-?(?:[a-z]+:|#)"/i.test(spelled)
+      ? ' '
+      : ''
   return text.slice(0, start) + spelled + apart + text.slice(end)
 }
 

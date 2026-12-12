@@ -5,6 +5,7 @@ import {
   groupedDraft,
   completionSpans,
   replaceFilter,
+  searchPlan,
   searchValue,
   statusFromName,
   type SearchField,
@@ -388,7 +389,13 @@ export function applySearchSuggestion(
   if (groupedDraft(draft)) {
     return composeSearchValue(
       pills,
-      replaceFilter(draft, match.start, match.end, suggestion.clause, true),
+      replaceFilter(
+        draft,
+        match.start,
+        match.end,
+        suggestion.clause,
+        searchPlan(draft).branches.length > 1,
+      ),
     )
   }
   const before = draft.slice(0, match.start).trimEnd()

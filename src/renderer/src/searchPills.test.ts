@@ -136,6 +136,19 @@ describe('searchSuggestions', () => {
     expect(applySearchSuggestion([], draft, match, match.items[0]!)).toBe('(tag:a"b title:x OR y)')
   })
 
+  it('preserves OR after a pending quote and separates single quotes in literal fallback', () => {
+    const draft = "tag:'urg OR title:plan"
+    const match = searchSuggestions(draft, 8, { tags: TAGS })
+    expect(applySearchSuggestion([], draft, match, match.items[0]!)).toBe(
+      'tag:urgent OR title:plan',
+    )
+    const unfinished = '(x OR tag:say) OR'
+    const quoted = searchSuggestions(unfinished, 13, { tags: [tag('3', 'say "hi"')] })
+    expect(applySearchSuggestion([], unfinished, quoted, quoted.items[0]!)).toBe(
+      `(x OR tag:'say "hi"' ) OR`,
+    )
+  })
+
   it('uses the ID when a quote and closing parenthesis would break a group', () => {
     const id = '01950000-0000-7000-8000-000000000002'
     const draft = '(tag:a OR title:plan)'
