@@ -1,10 +1,11 @@
 // Browser and test-store counterpart of storage/search/ranges.rs.
-import { parser, Table } from '@lezer/markdown'
+import { Table } from '@lezer/markdown'
+import { footnoteParser } from './extract'
 import { frontMatterEnd } from './frontMatterHead'
 import { bodyExcerpt, foldText, isRangeField } from './search'
 import type { NoteQuery, TextCondition } from './storage'
 
-const markdown = parser.configure([Table])
+const markdown = footnoteParser.configure([Table])
 interface RangeQuery {
   field: TextCondition['field']
   group?: number
@@ -40,6 +41,11 @@ export function matchingRange(body: string, query: RangeQuery) {
     return query.terms.every((t) => folded.includes(t.value) !== t.negate)
   }
   if (query.field === 'line') return text.split(/[\r\n]/).find(accepts)
+  const required = query.terms.filter((term) => !term.negate)
+  if (required.length) {
+    const folded = foldText(text)
+    if (required.some((term) => !folded.includes(term.value))) return undefined
+  }
   let start = 0
   let match: string | undefined
   markdown.parse(text.replace(/\r(?!\n)/g, '\n')).iterate({
@@ -54,7 +60,15 @@ export function matchingRange(body: string, query: RangeQuery) {
         }
       } else if (
         heading ||
-        ['Paragraph', 'FencedCode', 'CodeBlock', 'HTMLBlock', 'Table'].includes(node.name)
+        [
+          'Paragraph',
+          'FencedCode',
+          'CodeBlock',
+          'HTMLBlock',
+          'CommentBlock',
+          'ProcessingInstructionBlock',
+          'Table',
+        ].includes(node.name)
       ) {
         const part = text.slice(node.from, node.to)
         if (accepts(part)) match = part
@@ -71,11 +85,12 @@ export function rangeExcerpt(body: string, groups: RangeQuery[]) {
   for (const group of groups) {
     if (group.exclude) continue
     const part = matchingRange(body, group)
-    if (part)
-      return bodyExcerpt(
-        part,
-        group.terms.filter((t) => !t.negate).map((t) => t.value),
-      )
+    if (!part) continue
+    const excerpt = bodyExcerpt(
+      part,
+      group.terms.filter((t) => !t.negate).map((t) => t.value),
+    )
+    if (excerpt) return excerpt
   }
   return undefined
 }

@@ -12,5 +12,9 @@
   },
   { "body": "- red\n- blue", "line": false, "block": false, "section": true },
   { "body": "---\ncolor: red blue\n---\nplain", "line": false, "block": false, "section": false },
-  { "body": "# blue\n\nred BLUE", "line": true, "block": true, "section": true }
+  { "body": "# blue\n\nred BLUE", "line": true, "block": true, "section": true },
+  { "body": "[^a]: red\n    blue", "line": false, "block": true, "section": true },
+  { "body": "<!-- red blue -->", "line": true, "block": true, "section": true },
+  { "body": "<?red blue?>", "line": true, "block": true, "section": true },
+  { "body": "---\rcolor: red blue\r---\rplain", "line": false, "block": false, "section": false }
 ]

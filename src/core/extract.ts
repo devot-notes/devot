@@ -97,7 +97,7 @@ export function hasIndentedTask(text: string): boolean {
 }
 
 const FOOTNOTE_LABEL = /\[\^(?:\\[[\]\\]|[^\r\n\t [\]\\]|\\(?![[\]\\])){1,999}\]:[ \t]*/y
-const taskParser = markdownParser.configure({
+export const footnoteParser = markdownParser.configure({
   defineNodes: [
     {
       name: 'FootnoteDefinition',
@@ -132,7 +132,7 @@ const taskParser = markdownParser.configure({
 
 function excludedRanges(text: string, searching: boolean): { from: number; to: number }[] {
   const ranges: { from: number; to: number }[] = []
-  taskParser.parse(text.replace(/\r(?!\n)/g, '\n')).iterate({
+  footnoteParser.parse(text.replace(/\r(?!\n)/g, '\n')).iterate({
     enter(node) {
       if (node.name === 'FencedCode') {
         if (!searching) {

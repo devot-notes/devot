@@ -470,6 +470,12 @@ describe('full-text search on SQLite', () => {
     }
   })
 
+  it('skips negative-only groups when choosing a matching excerpt', async () => {
+    const { notes } = setup()
+    await note(notes, 'First', 'intro\nred blue\nblue')
+    expect((await notes.search('line:(-red) line:(blue -red)')).found[0]?.excerpt).toBe('blue')
+  })
+
   it('bounds alternatives, exclusions, phrases and independent range groups', async () => {
     const { notes } = setup()
     await note(notes, 'First', 'red elsewhere\r\nred blue pear\npear green')

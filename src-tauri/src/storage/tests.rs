@@ -2024,6 +2024,27 @@ fn found(store: &Store, text: Vec<TextCondition>, sets: Vec<SetCondition>) -> Ve
 }
 
 #[test]
+fn range_timeout_leaves_the_worker_available() {
+    let (_dir, mut store) = temp_store();
+    let query = NoteQuery {
+        text: vec![text(TextField::Block, "x", false)],
+        sets: vec![],
+        pinned: None,
+    };
+    let mut first = note("first", "First", 1);
+    first.body_md = "x".into();
+    store.put_note(&first, &[]).unwrap();
+    let sql = search_sql(&query, 10);
+    let error =
+        super::search::timed_matches(&store.conn, sql, std::time::Duration::ZERO).unwrap_err();
+    assert_eq!(error.code(), "E_STORAGE_BUSY");
+    let mut n = note("saved", "Saved", 10);
+    n.body_md = "x".into();
+    store.put_note(&n, &[]).unwrap();
+    assert_eq!(store.search_notes(&query, 10).unwrap().len(), 2);
+}
+
+#[test]
 fn scoped_exclusions_apply_before_limit() {
     let (_dir, mut store) = temp_store();
     for (id, body, time) in [("new", "blue red", 20), ("old", "red\nblue", 10)] {

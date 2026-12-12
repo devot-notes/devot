@@ -5,6 +5,29 @@ use pulldown_cmark::{Event, Options, Parser, Tag};
 use rusqlite::{Connection, functions::FunctionFlags};
 use serde::{Deserialize, Serialize};
 
+use std::cell::Cell;
+use std::time::Instant;
+
+// SQLite invokes scalar functions on the thread stepping the statement.
+// All groups share one deadline, restored even on an early return or panic.
+thread_local! {
+    static DEADLINE: Cell<Option<Instant>> = const { Cell::new(None) };
+}
+
+pub(super) struct Deadline(Option<Instant>);
+
+impl Deadline {
+    pub(super) fn install(end: Instant) -> Self {
+        Self(DEADLINE.replace(Some(end)))
+    }
+}
+
+impl Drop for Deadline {
+    fn drop(&mut self) {
+        DEADLINE.set(self.0);
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 pub(super) struct Range {
     field: TextField,
@@ -48,10 +71,35 @@ impl Range {
             .all(|(term, negate)| folded.contains(term) != *negate)
     }
 
-    pub(super) fn find<'a>(&self, body: &'a str) -> Option<&'a str> {
+    pub(super) fn excerpt(&self, body: &str) -> Option<String> {
+        let terms: Vec<_> = self
+            .terms
+            .iter()
+            .filter(|(_, negate)| !negate)
+            .map(|(term, _)| term.as_str())
+            .collect();
+        if terms.is_empty() {
+            return None;
+        }
+        super::body_excerpt(self.find(body)?, &terms)
+    }
+
+    fn find<'a>(&self, body: &'a str) -> Option<&'a str> {
         let body = &body[after_front_matter(body)..];
         if self.field == TextField::Line {
             return body.split(['\r', '\n']).find(|line| self.accepts(line));
+        }
+        // Short positives cannot use the trigram index. Reject a missing
+        // term before constructing a Markdown event stream.
+        if self.terms.iter().any(|(_, negate)| !negate) {
+            let folded = fold_text(body);
+            if self
+                .terms
+                .iter()
+                .any(|(term, negate)| !negate && !folded.contains(term))
+            {
+                return None;
+            }
         }
         let mut start = 0;
         let mut item = None;
@@ -131,16 +179,16 @@ fn is_block(tag: &Tag<'_>) -> bool {
 }
 
 pub(super) fn register(conn: &Connection) -> rusqlite::Result<()> {
-    conn.create_scalar_function(
-        "devot_range",
-        2,
-        FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
-        |ctx| {
-            let group = ctx.get_or_create_aux(1, |v| -> rusqlite::Result<Range> {
-                serde_json::from_str(v.as_str()?)
-                    .map_err(|e| rusqlite::Error::UserFunctionError(Box::new(e)))
-            })?;
-            Ok(group.find(ctx.get_raw(0).as_str()?).is_some())
-        },
-    )
+    conn.create_scalar_function("devot_range", 2, FunctionFlags::SQLITE_UTF8, |ctx| {
+        if DEADLINE.get().is_some_and(|end| Instant::now() >= end) {
+            return Err(rusqlite::Error::UserFunctionError(
+                "range search timed out".into(),
+            ));
+        }
+        let group = ctx.get_or_create_aux(1, |v| -> rusqlite::Result<Range> {
+            serde_json::from_str(v.as_str()?)
+                .map_err(|e| rusqlite::Error::UserFunctionError(Box::new(e)))
+        })?;
+        Ok(group.find(ctx.get_raw(0).as_str()?).is_some())
+    })
 }
