@@ -16,6 +16,7 @@ export const messages: Record<keyof typeof en, string> = {
     '空格表示同时满足，用大写 OR 表示任选其一，例如 计划 (工作 OR 家庭)。名称不区分大小写。',
   'search.help.text': '标题或正文包含这些词',
   'search.help.part': '只搜标题，或只搜正文',
+  'search.help.task': '搜索所有、未完成或已完成的任务行',
   'search.help.book': '在某个笔记本及其子笔记本中',
   'search.help.tag': '带有该标签',
   'search.help.status': '具有该状态，如 on_hold 或“On Hold”',

@@ -14,6 +14,7 @@
 // that key is `hold`, makes revision writes fail with
 // one in `devot.test.failRevisions`, and the listing of notes (the first load
 // of the lists) with one in `devot.test.failList`.
+import { matchingTask, taskExcerpt } from '../../../core/taskSearch'
 import { isNotebookIcon } from '../../../core/notebookIcons'
 import { writeWelcomeSeed } from '../../../core/welcome'
 import type {
@@ -283,7 +284,12 @@ export const memoryStorage: StorageAdapter = {
       const { title = '', bodyMd = '' } = stored.get(note.id) ?? {}
       const text = { any: `${title}\n${bodyMd}`, title, body: bodyMd }
       const meets =
-        query.text.every((t) => has(text[t.field], t.value) !== t.negate) &&
+        query.text.every(
+          (t) =>
+            (t.field === 'any' || t.field === 'body' || t.field === 'title'
+              ? has(text[t.field], t.value)
+              : matchingTask(bodyMd, t.value, t.field) !== undefined) !== t.negate,
+        ) &&
         query.sets.every((set) => {
           const values =
             set.kind === 'book' ? [note.bookId] : set.kind === 'tag' ? note.tagIds : [note.status]
@@ -291,7 +297,7 @@ export const memoryStorage: StorageAdapter = {
         }) &&
         ((query.pinned ?? null) === null || query.pinned === note.pinned)
       if (!meets) continue
-      const excerpt = bodyExcerpt(bodyMd, excerptTerms(query))
+      const excerpt = taskExcerpt(bodyMd, query) ?? bodyExcerpt(bodyMd, excerptTerms(query))
       found.push(excerpt === undefined ? note : { ...note, excerpt })
       if (found.length === limit) break
     }

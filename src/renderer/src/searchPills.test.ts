@@ -107,6 +107,14 @@ describe('splitSearchPills', () => {
 })
 
 describe('searchSuggestions', () => {
+  it('only offers notebook filters outside task-scoped groups', () => {
+    const draft = 'task-todo:(book:W OR review) book:W'
+    expect(searchSuggestions(draft, draft.indexOf('W') + 1, { books: BOOKS }).items).toEqual([])
+    expect(searchSuggestions(draft, draft.length, { books: BOOKS }).items[0]?.clause).toBe(
+      'book:Work',
+    )
+  })
+
   it('keeps alternatives editable and completes the filter in place', () => {
     const query = 'tag:urgent OR title:plan'
     expect(splitSearchPills(query, { tags: TAGS })).toEqual({ pills: [], draft: query })

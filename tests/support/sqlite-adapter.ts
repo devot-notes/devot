@@ -9,6 +9,7 @@ import { onTestFinished } from 'vitest'
 import type { AiStorage } from '../../src/core/ai'
 import type { AgentWriteRow } from '../../src/core/authorship'
 import { checkUpload } from '../../src/core/files'
+import { matchingTask, taskExcerpt } from '../../src/core/taskSearch'
 import { noteLinks } from '../../src/core/links'
 import { checkNote, checkNoteMeta } from '../../src/core/noteLimits'
 import {
@@ -76,7 +77,7 @@ const textColumn = (field: TextCondition['field'], ranked: boolean) => {
 const imageColumn = (ranked: boolean) =>
   `coalesce((SELECT text FROM note_image_text i WHERE i.rowid = ${ranked ? 'n.rid' : 'n.rowid'}), '')`
 
-const inImages = (field: TextCondition['field']) => field !== 'title'
+const inImages = (field: TextCondition['field']) => field === 'body' || field === 'any'
 
 /** As the Tauri commands refuse: a delete time needs its stamp, while a live record may carry one. */
 const refuseUnstampedDelete = (
@@ -439,7 +440,12 @@ export function searchStatement(
   }
   const scans: string[] = []
   for (const t of query.text) {
-    if (scanRow === undefined && indexable(t.value)) {
+    if (t.field.startsWith('task')) {
+      const body = textColumn('body', ranked.length > 0)
+      scans.push(
+        `${t.negate ? 'NOT ' : ''}devot_task(${body}, ${param(t.value)}, ${param(t.field)})`,
+      )
+    } else if (scanRow === undefined && indexable(t.value)) {
       if (t.negate) {
         where.push(
           `n.rowid NOT IN (SELECT rowid FROM notes_fts WHERE notes_fts MATCH ${param(ftsQuery([t]))})`,
@@ -780,6 +786,14 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
     // The SQL function the Rust store registers too (storage/search.rs): terms
     // too short for the trigram index are scanned with it, so they ignore
     // case in every script as the index does (SQLite's lower() is ASCII only).
+    db.function('devot_task', { deterministic: true }, (body, term, field) =>
+      Number(
+        typeof body === 'string' &&
+          typeof term === 'string' &&
+          typeof field === 'string' &&
+          matchingTask(body, term, field) !== undefined,
+      ),
+    )
     db.function('devot_fold', { deterministic: true }, (text) =>
       typeof text === 'string' ? foldText(text) : text,
     )
@@ -1190,7 +1204,10 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
     return candidate && readMatches(query, limit, candidate.rowid)
   })
   const search = (query: NoteQuery, limit: number) => {
-    if (query.text.some((t) => indexable(t.value)) && nextStale.get()) {
+    if (
+      query.text.some((t) => (!t.negate || !t.field.startsWith('task')) && indexable(t.value)) &&
+      nextStale.get()
+    ) {
       const [term] = query.text
       if (
         term &&
@@ -1346,8 +1363,10 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
     async searchNotes(query, limit) {
       const terms = excerptTerms(query)
       return search(query, limit).map((row) => {
+        const body = terms.length ? bodyOf(row.id) : ''
         const excerpt = terms.length
-          ? (bodyExcerpt(bodyOf(row.id), terms) ??
+          ? (taskExcerpt(body, query) ??
+            bodyExcerpt(body, terms) ??
             bodyExcerpt(imageTextOf.get(row.id)?.text ?? '', terms))
           : undefined
         return excerpt === undefined ? toSummary(row) : { ...toSummary(row), excerpt }
@@ -1356,8 +1375,7 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
     listBacklinks: async (id, excludeBook, limit) =>
       backlinks.all({ id, excludeBook, limit }).map(toSummary),
     listLinkGraph: async (excludeBook, limit) => readLinkGraph(excludeBook, limit),
-    searchGraphNoteIds: async (query, limit) =>
-      (await adapter.searchNotes(query, limit)).map((n) => n.id),
+    searchGraphNoteIds: async (query, limit) => search(query, limit).map((n) => n.id),
     searchNotesInBooks: async (query, bookIds, limit) =>
       bookIds.length === 0
         ? []

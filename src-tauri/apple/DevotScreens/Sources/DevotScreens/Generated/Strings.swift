@@ -6178,6 +6178,10 @@ public enum L10n {
     text("search.help.part", "Only the title, or only the body")
   }
 
+  public static func searchHelpTask() -> String {
+    text("search.help.task", "Search all, unchecked, or checked task lines")
+  }
+
   public static func searchHelpBook() -> String {
     text("search.help.book", "In a notebook and its sub-notebooks")
   }

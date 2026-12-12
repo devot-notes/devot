@@ -1,0 +1,21 @@
+[
+  { "body": "- [ ] release draft\n- [X] RELEASE final", "todo": true, "done": true },
+  { "body": "* [ ]\n  release later", "todo": false, "done": false },
+  { "body": "[x] release\n- [x]release", "todo": false, "done": false },
+  { "body": "> 1. [x] release today", "todo": false, "done": true },
+  { "body": "- outer\n  - [ ] release", "todo": true, "done": false },
+  { "body": "---\r\n- [ ] release\r\n...\r\n- [x] release", "todo": false, "done": true },
+  { "body": "    - [ ] release\n\n-     [x] release", "todo": false, "done": false },
+  {
+    "body": "~~~markdown\n- [ ] release\n~~~\n\n```\n- [x] release\n```",
+    "todo": false,
+    "done": false
+  },
+  { "body": "- [ ] docs\nrelease in prose\n- [x] done", "todo": false, "done": false },
+  { "body": "Note[^1]\n\n[^1]: Details\n    - [ ] release", "todo": true, "done": false },
+  { "body": "Note[^1]\n\n[^1]: Details\n\n        - [x] release", "todo": false, "done": false },
+  { "body": "<pre>\n- [ ] release\n</pre>", "todo": false, "done": false },
+  { "body": "<div>\n- [x] release\n</div>\n\n- [ ] release", "todo": true, "done": false },
+  { "body": "<?php\n- [ ] release\n?>", "todo": false, "done": false },
+  { "body": "<div>\n```\n</div>\n\n- [ ] release", "todo": true, "done": false }
+]

@@ -3,6 +3,8 @@
 //
 //   word  "a phrase"       the title or body contains it (case-insensitive substring)
 //   title:word  body:word  only the title, or only the body, contains it
+//   task:word              an unchecked or checked Markdown task line contains it
+//   task-todo:  task-done: only unchecked or only checked task lines
 //   book:Name  in:Name     the note is in that notebook or one of its sub-notebooks
 //   tag:Name               the note has that tag
 //   #Name                  the note has that tag, or if no tag has that name, contains the text #Name
@@ -43,9 +45,7 @@ export const MAX_TERM_CHARS = 100
 export const SEARCH_LIMIT = 200
 
 export type SearchField =
-  | 'any'
-  | 'title'
-  | 'body'
+  | TextCondition['field']
   | 'book'
   | 'tag'
   | 'hashtag'
@@ -65,19 +65,24 @@ export interface SearchScope {
   filter: NoteFilter | null
 }
 
+const TASK_FIELDS = ['task', 'task-todo', 'task-done'] as const
+const NAMED_FIELDS = [
+  'title',
+  'body',
+  ...TASK_FIELDS,
+  'book',
+  'tag',
+  'status',
+  'pinned',
+  'bookId',
+  'tagId',
+] as const
 const QUALIFIERS = new Map<string, SearchField>([
-  ['title', 'title'],
-  ['body', 'body'],
-  ['book', 'book'],
+  ...NAMED_FIELDS.map((field) => [field.toLowerCase(), field] as const),
   ['in', 'book'],
-  ['tag', 'tag'],
-  ['status', 'status'],
   ['is', 'status'],
-  ['bookid', 'bookId'],
-  ['tagid', 'tagId'],
-  ['pinned', 'pinned'],
 ])
-const QUALIFIER = /^([A-Za-z]+):/
+const QUALIFIER = /^([A-Za-z-]+):/
 const SPACE = /\s/
 const MAX_SEARCH_TOKENS = 4 * MAX_SEARCH_TERMS
 
@@ -154,6 +159,9 @@ function tokenize(query: string, tokens?: SearchToken[], completing = false): Se
   const text = wellFormed(query)
   const clauses: SearchSpan[] = []
   let at = 0
+  // A task-scoped group assigns its field to each alternative. Do not
+  // rewrite the source: phone Titles and the editor rely on its positions.
+  const scopes: SearchField[] = []
 
   /** The closing single quote is the next one at the end of the text or before a space, so an apostrophe inside ('don't stop') does not close it. */
   const closeSingle = (from: number) => {
@@ -202,6 +210,8 @@ function tokenize(query: string, tokens?: SearchToken[], completing = false): Se
     if (tokens && tokens.length > MAX_SEARCH_TOKENS) break
     const char = text[at]
     if (tokens && (char === '(' || char === ')')) {
+      if (char === '(') scopes.push(scopes.at(-1) ?? 'any')
+      else scopes.pop()
       tokens.push(char)
       at += 1
       continue
@@ -215,11 +225,13 @@ function tokenize(query: string, tokens?: SearchToken[], completing = false): Se
     if (negate) at += 1
     const bodyStart = at
 
-    let field: SearchField = 'any'
+    let field: SearchField = scopes.at(-1) ?? 'any'
     let value: string
     let qualified = false
     if (opensPhrase()) {
       value = quoted()
+    } else if (field !== 'any') {
+      value = word()
     } else if (text[at] === '#' && at + 1 < text.length && !wordEnd.test(text[at + 1]!)) {
       qualified = true
       field = 'hashtag'
@@ -232,6 +244,12 @@ function tokenize(query: string, tokens?: SearchToken[], completing = false): Se
         qualified = true
         field = name
         at += key[0].length
+        if (tokens && !negate && field.startsWith('task') && text[at] === '(') {
+          scopes.push(field)
+          tokens.push('(')
+          at += 1
+          continue
+        }
         value = opensPhrase(true) ? quoted(field === 'tag' || field === 'book') : word()
       } else {
         value = word()
@@ -413,7 +431,7 @@ export function highlightTerms(
   const positive = clauses.map((c) => settleHashtag(c, tags)).filter((c) => !c.negate)
   const of = (fields: SearchField[]) =>
     positive.filter((c) => fields.includes(c.field)).map((c) => c.value)
-  return { title: of(['any', 'title']), body: of(['any', 'body']) }
+  return { title: of(['any', 'title']), body: of(['any', 'body', ...TASK_FIELDS]) }
 }
 
 /** Longest terms first; null for none. */
@@ -636,7 +654,14 @@ export function resolveSearch(
 
   for (const clause of clauses) {
     const c = settleHashtag(clause, tags)
-    if (c.field === 'any' || c.field === 'title' || c.field === 'body') {
+    if (
+      c.field === 'any' ||
+      c.field === 'title' ||
+      c.field === 'body' ||
+      c.field === 'task' ||
+      c.field === 'task-todo' ||
+      c.field === 'task-done'
+    ) {
       text.push({ field: c.field, value: c.value, negate: c.negate })
       continue
     }
@@ -705,11 +730,12 @@ export function shortInTitles(query: NoteQuery): NoteQuery {
   }
 }
 
-const FTS_COLUMN = { any: '', title: 'title : ', body: 'body_md : ' } as const
+const ftsColumn = (field: TextCondition['field']) =>
+  field === 'any' ? '' : field === 'title' ? 'title : ' : 'body_md : '
 
 export function ftsQuery(conditions: readonly Pick<TextCondition, 'field' | 'value'>[]): string {
   return conditions
-    .map((c) => `${FTS_COLUMN[c.field]}"${c.value.replaceAll('"', '""')}"`)
+    .map((c) => `${ftsColumn(c.field)}"${c.value.replaceAll('"', '""')}"`)
     .join(' AND ')
 }
 

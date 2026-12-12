@@ -267,8 +267,11 @@ function matches(n: ModelNote, c: SearchClause): boolean {
       return n.pinned === (c.value === 'true')
     case 'bookId':
     case 'tagId':
+    case 'task':
+    case 'task-todo':
+    case 'task-done':
     case 'hashtag':
-      // IDs are not known when queries are drawn, and no drawn query has a `#`; the unit tests cover them.
+      // Queries do not draw task operators. IDs are not known when queries are drawn, and no drawn query has a `#`; the unit tests cover them.
       throw new Error('E_TEST_UNEXPECTED_FIELD')
   }
 }

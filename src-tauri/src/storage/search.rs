@@ -20,7 +20,7 @@ impl TextField {
         match self {
             Self::Any => format!("n.title || char(10) || {body}"),
             Self::Title => "n.title".into(),
-            Self::Body => body.into(),
+            _ => body.into(),
         }
     }
 
@@ -34,14 +34,23 @@ impl TextField {
     }
 
     fn in_images(self) -> bool {
-        self != Self::Title
+        matches!(self, Self::Any | Self::Body)
+    }
+
+    fn task_state(self) -> Option<i32> {
+        match self {
+            Self::Task => Some(-1),
+            Self::TaskTodo => Some(0),
+            Self::TaskDone => Some(1),
+            _ => None,
+        }
     }
 
     pub(super) fn fts(self, value: &str) -> String {
         let column = match self {
             Self::Any => "",
             Self::Title => "title : ",
-            Self::Body => "body_md : ",
+            _ => "body_md : ",
         };
         format!("{column}\"{}\"", value.replace('"', "\"\""))
     }
@@ -84,9 +93,52 @@ pub(super) fn fold_text(text: &str) -> String {
     }
 }
 
+/// Only the text following a Markdown checkbox on its own line can match.
+/// Parser offsets keep raw Markdown searchable and exclude fenced and indented code.
+fn matching_task<'a>(body: &'a str, term: &str, state: i32) -> Option<&'a str> {
+    use pulldown_cmark::{Event, Options, Parser};
+    let body = &body[after_front_matter(body)..];
+    if !body.contains('[') {
+        return None;
+    }
+    let needle = fold_text(term);
+    // Short and negated searches can visit the entire library. Avoid building
+    // a Markdown tree unless a line can contain both the marker and the term.
+    if !body.split(['\r', '\n']).any(|line| {
+        ((state != 1 && line.contains("[ ]"))
+            || (state != 0 && (line.contains("[x]") || line.contains("[X]"))))
+            && fold_text(line).contains(&needle)
+    }) {
+        return None;
+    }
+    let parser = Parser::new_ext(body, Options::ENABLE_TASKLISTS | Options::ENABLE_FOOTNOTES);
+    for (event, range) in parser.into_offset_iter() {
+        if let Event::TaskListMarker(done) = event {
+            if state != -1 && i32::from(done) != state {
+                continue;
+            }
+            let line = body[range.end..].split(['\r', '\n']).next()?.trim();
+            if fold_text(line).contains(&needle) {
+                return Some(line);
+            }
+        }
+    }
+    None
+}
+
 pub(super) fn register_fold(conn: &Connection) -> rusqlite::Result<()> {
     use rusqlite::functions::FunctionFlags;
     use rusqlite::types::{Value, ValueRef};
+    conn.create_scalar_function(
+        "devot_task",
+        3,
+        FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+        |ctx| {
+            let body = ctx.get_raw(0).as_str()?;
+            let term = ctx.get_raw(1).as_str()?;
+            Ok(matching_task(body, term, ctx.get(2)?).is_some())
+        },
+    )?;
     conn.create_scalar_function(
         "devot_fold",
         1,
@@ -451,7 +503,14 @@ fn build_search_sql(
     ];
     let mut scans: Vec<String> = Vec::new();
     for t in &query.text {
-        if scan_row.is_some() || !indexable(&t.value) {
+        if let Some(state) = t.field.task_state() {
+            // Positive long terms already narrow candidates through body FTS. A
+            // negative must only exclude a matching task, never ordinary prose.
+            let body = t.field.column(!ranked.is_empty());
+            let value = param(t.value.clone());
+            let not = if t.negate { "NOT " } else { "" };
+            scans.push(format!("{not}devot_task({body}, {value}, {state})"));
+        } else if scan_row.is_some() || !indexable(&t.value) {
             let value = param(t.value.clone());
             scans.push(scan_clause(t, !ranked.is_empty(), &value));
         } else if t.negate {
@@ -702,8 +761,11 @@ impl Store {
         Ok(more)
     }
 
-    fn search_matches(&self, query: &NoteQuery, limit: u32) -> Result<Vec<NoteSummary>> {
-        if query.text.iter().any(|t| indexable(&t.value))
+    pub(crate) fn search_matches(&self, query: &NoteQuery, limit: u32) -> Result<Vec<NoteSummary>> {
+        if query
+            .text
+            .iter()
+            .any(|t| (!t.negate || t.field.task_state().is_none()) && indexable(&t.value))
             && self.conn.prepare_cached(NEXT_STALE_SQL)?.exists([])?
         {
             if let [term] = query.text.as_slice()
@@ -744,7 +806,15 @@ impl Store {
             )?;
             for note in &mut found {
                 let text: String = body.query_row([&note.id], |row| row.get(0))?;
-                note.excerpt = body_excerpt(&text, &terms);
+                note.excerpt = query
+                    .text
+                    .iter()
+                    .filter(|t| !t.negate)
+                    .find_map(|t| {
+                        let line = matching_task(&text, &t.value, t.field.task_state()?)?;
+                        body_excerpt(line, &[&t.value])
+                    })
+                    .or_else(|| body_excerpt(&text, &terms));
                 if note.excerpt.is_none() {
                     let seen: Option<String> =
                         images.query_row([&note.id], |row| row.get(0)).optional()?;

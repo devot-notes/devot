@@ -33763,6 +33763,23 @@
         }
       }
     },
+    "search.help.task" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search all, unchecked, or checked task lines"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜索所有、未完成或已完成的任务行"
+          }
+        }
+      }
+    },
     "search.help.text" : {
       "extractionState" : "manual",
       "localizations" : {

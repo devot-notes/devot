@@ -130,7 +130,7 @@ const taskParser = markdownParser.configure({
   ],
 })
 
-function indentedCode(text: string): { from: number; to: number }[] {
+function excludedRanges(text: string, includeHtml: boolean): { from: number; to: number }[] {
   const ranges: { from: number; to: number }[] = []
   taskParser.parse(text.replace(/\r(?!\n)/g, '\n')).iterate({
     enter(node) {
@@ -138,7 +138,16 @@ function indentedCode(text: string): { from: number; to: number }[] {
         let parent = node.node.parent
         while (parent && parent.name !== 'FootnoteDefinition') parent = parent.parent
         if (!parent) return false
-      } else if (node.name !== 'CodeBlock') return
+      } else if (
+        node.name !== 'CodeBlock' &&
+        !(
+          includeHtml &&
+          (node.name === 'HTMLBlock' ||
+            node.name === 'CommentBlock' ||
+            node.name === 'ProcessingInstructionBlock')
+        )
+      )
+        return
       ranges.push({ from: node.from, to: node.to })
       return false
     },
@@ -157,11 +166,16 @@ export interface TaskProgress {
  * The task items in `text`, which starts at the start of a line, read with the code fence
  * `fence` open; and the fence open at its end.
  */
-export function tasksIn(text: string, fence?: Fence): TaskProgress & { fence: Fence | undefined } {
+export function tasksIn(
+  text: string,
+  fence?: Fence,
+  visit?: (from: number, checked: boolean) => boolean,
+): TaskProgress & { fence: Fence | undefined } {
   let done = 0
   let total = 0
   const lines = new RegExp(TASK_LINES)
-  const code = hasIndentedTask(text) ? indentedCode(text) : []
+  const includeHtml = !!visit && text.includes('<')
+  const code = hasIndentedTask(text) || includeHtml ? excludedRanges(text, includeHtml) : []
   let range = 0
   const quotedCode = new RegExp(EVERY_LINE)
   let scan = fence?.depth ? quotedCode : lines
@@ -185,6 +199,13 @@ export function tasksIn(text: string, fence?: Fence): TaskProgress & { fence: Fe
       continue
     }
     const line = found[1]
+    // A fence inside raw HTML is literal text, so it must not hide later tasks.
+    if (range < code.length) {
+      const marker =
+        found.index + (line === undefined ? found[0].lastIndexOf('[') : line.search(/[`~]/))
+      while (code[range] && code[range]!.to <= marker) range += 1
+      if (code[range] && code[range]!.from <= marker) continue
+    }
     if (line !== undefined || fence !== undefined) {
       if (line !== undefined) fence = readFence(line, fence).fence
       if (fence?.depth) {
@@ -193,13 +214,9 @@ export function tasksIn(text: string, fence?: Fence): TaskProgress & { fence: Fe
       }
       continue
     }
-    if (range < code.length) {
-      const marker = found.index + found[0].lastIndexOf('[')
-      while (code[range] && code[range]!.to <= marker) range += 1
-      if (code[range] && code[range]!.from <= marker) continue
-    }
     total += 1
     if (found[2] !== ' ') done += 1
+    if (visit?.(lines.lastIndex, found[2] !== ' ')) break
   }
   return { done, total, fence }
 }

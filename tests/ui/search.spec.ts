@@ -44,6 +44,18 @@ test('finds notes by title and body, in English and Chinese', async ({ page }) =
   await expect(noteRows(page)).toHaveCount(3)
 })
 
+test('filters task lines and shows the matching task instead of unrelated prose', async ({
+  page,
+}) => {
+  await createNote(page, 'Pending', 'release in prose\n- [ ] release build')
+  await createNote(page, 'Shipped', '- [x] release notes')
+  await search(page).fill('task-todo:release')
+  await expect(noteRows(page)).toHaveText([/^Pending/])
+  await expect(noteRows(page)).toContainText('release build')
+  await search(page).fill('task-done:release')
+  await expect(noteRows(page)).toHaveText([/^Shipped/])
+})
+
 test('the search field never autocorrects queries', async ({ page }) => {
   await expect(search(page)).toHaveAttribute('autocorrect', 'off')
   await expect(search(page)).toHaveAttribute('autocapitalize', 'off')
@@ -111,6 +123,7 @@ test('the syntax help opens from its button, and Escape closes it before clearin
   await search(page).fill('plan')
   await button.click()
   await expect(help).toBeVisible()
+  await expect(help).toContainText('task-todo:')
   await expect(help).toContainText('-status:')
   await expect(help).toContainText('bookId:ID')
   await expect(help).toContainText('plan (work OR home)')

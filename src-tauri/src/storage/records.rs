@@ -490,6 +490,11 @@ pub enum TextField {
     Any,
     Title,
     Body,
+    Task,
+    #[serde(rename = "task-todo")]
+    TaskTodo,
+    #[serde(rename = "task-done")]
+    TaskDone,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

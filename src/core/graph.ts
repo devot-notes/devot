@@ -255,7 +255,7 @@ function compileBranch(
       let hit = false
       if (cond.field === 'title') {
         hit = titleLower.includes(cond.needle)
-      } else if (cond.field === 'body') {
+      } else if (cond.field !== 'any') {
         // Without a full-text search result set, body-only clauses cannot match the title.
         hit = false
       } else {

@@ -492,7 +492,7 @@ pub async fn note_graph_search(
 ) -> Result<Vec<String>, String> {
     validate_query(&query).map_err(String::from)?;
     validate_graph_search_limit(limit).map_err(String::from)?;
-    db.call(move |store| store.search_notes(&query, limit))
+    db.call(move |store| store.search_matches(&query, limit))
         .await
         .map(|notes| notes.into_iter().map(|note| note.id).collect())
         .map_err(|e| e.to_string())
