@@ -125,6 +125,17 @@ describe('searchSuggestions', () => {
     }
   })
 
+  it('completes a quoted prefix without duplicating its suffix or swallowing adjacent filters', () => {
+    const bookDraft = 'in:"Weekly notes'
+    const bookMatch = searchSuggestions(bookDraft, 10, { books: BOOKS })
+    expect(applySearchSuggestion([], bookDraft, bookMatch, bookMatch.items[0]!)).toBe(
+      'in:"Weekly notes" ',
+    )
+    const draft = '(tag:"a"title:x OR y)'
+    const match = searchSuggestions(draft, 8, { tags: [tag('3', 'a"b')] })
+    expect(applySearchSuggestion([], draft, match, match.items[0]!)).toBe('(tag:a"b title:x OR y)')
+  })
+
   it('uses the ID when a quote and closing parenthesis would break a group', () => {
     const id = '01950000-0000-7000-8000-000000000002'
     const draft = '(tag:a OR title:plan)'

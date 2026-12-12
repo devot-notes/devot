@@ -4,6 +4,7 @@ import {
   searchNameRoundTrips,
   groupedDraft,
   completionSpans,
+  replaceFilter,
   searchValue,
   statusFromName,
   type SearchField,
@@ -272,10 +273,12 @@ export function searchSuggestions(
   caret: number,
   context: SearchFieldContext = {},
 ): SearchSuggestionMatch {
-  const span = completionSpans(draft).find((s) => s.end === caret)
+  const span = completionSpans(draft).find(
+    (s) => s.end === caret || (s.start < caret && s.end > caret && SPACE.test(draft[caret]!)),
+  )
   if (!span) return { start: caret, end: caret, items: [] }
   const start = span.start - Number(span.clause.negate)
-  const tok = { start, end: caret, raw: draft.slice(start, caret) }
+  const tok = { start, end: span.end, raw: draft.slice(start, caret) }
 
   const negate = tok.raw.startsWith('-')
   const body = negate ? tok.raw.slice(1) : tok.raw
@@ -385,7 +388,7 @@ export function applySearchSuggestion(
   if (groupedDraft(draft)) {
     return composeSearchValue(
       pills,
-      draft.slice(0, match.start) + suggestion.clause + draft.slice(match.end),
+      replaceFilter(draft, match.start, match.end, suggestion.clause, true),
     )
   }
   const before = draft.slice(0, match.start).trimEnd()

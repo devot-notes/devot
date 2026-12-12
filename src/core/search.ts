@@ -280,7 +280,9 @@ export function searchValue(value: string, grouped = true): string {
   )
     return value
   // Single quotes also preserve backslashes for clients that decode double-quoted escapes.
-  return value.includes('"') || value.includes('\\') ? `'${value}'` : `"${value}"`
+  return value.includes('"') || (value.includes('\\') && !/'[\s)]/.test(value))
+    ? `'${value}'`
+    : `"${value}"`
 }
 
 export const searchNameRoundTrips = (
@@ -337,17 +339,29 @@ function rewriteTags(
 ) {
   const { branches, spans } = searchPlan(query)
   const grouped = branches.length > 1
+  // An unfinished group still needs literal parentheses protected when spelling names.
+  const protect = query.includes('OR')
   let text = wellFormed(query)
   for (const { clause, start, end } of spans.reverse()) {
     if (clause.field !== 'tag' && clause.field !== 'hashtag') continue
-    const spelled = spell(clause, grouped)
+    const spelled = spell(clause, protect)
     if (!spelled) continue
-    // Closing a quote can end a clause without whitespace, as in #"a"title:x.
-    const next = text[end]
-    const apart = next !== undefined && (!grouped || next !== ')') && !SPACE.test(next) ? ' ' : ''
-    text = text.slice(0, start) + spelled + apart + text.slice(end)
+    text = replaceFilter(text, start, end, spelled, grouped)
   }
   return text
+}
+
+/** A quoted clause can be followed immediately by another, e.g. #"a"title:x. */
+export function replaceFilter(
+  text: string,
+  start: number,
+  end: number,
+  spelled: string,
+  grouped: boolean,
+) {
+  const next = text[end]
+  const apart = next !== undefined && (!grouped || next !== ')') && !SPACE.test(next) ? ' ' : ''
+  return text.slice(0, start) + spelled + apart + text.slice(end)
 }
 
 /**
