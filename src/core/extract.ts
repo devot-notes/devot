@@ -78,11 +78,20 @@ export function listExcerpt(markdown: string, title: string): string {
 // U+2028 and U+2029, which do not end a line here, and the CR of a CRLF, so a match there is passed over.
 const TASK_LINES =
   /^(?:((?: {0,3}>[ \t]?)* {0,3}(?:`{3,}|~{3,})[^\n\r]*)|[ \t]*(?:>[ \t]?)*[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[([ xX])\](?=[ \t\r\n]|(?![\s\S])))/gm
-const INDENTED_TASK = /^([ \t>]+)(?:[-*+]|\d{1,9}[.)])[ \t]+\[[ xX]\]/gm
+const INDENTED_TASK = /^([ \t>]*)(?:[-*+]|\d{1,9}[.)])([ \t]+)\[[ xX]\]/gm
 
 export function hasIndentedTask(text: string): boolean {
+  if (!text.includes('\t') && !text.includes('    ')) return false
   for (const match of text.matchAll(INDENTED_TASK)) {
-    if (/ {4}|\t/.test(match[1] ?? '')) return true
+    // Padding after a list marker can itself start code. Let the Markdown
+    // parser decide ambiguous tab stops in their container context.
+    const padding = match[2]!
+    if (
+      / {4}|\t/.test(match[1]!) ||
+      padding.length > 4 ||
+      (padding.length > 1 && padding.includes('\t'))
+    )
+      return true
   }
   return false
 }

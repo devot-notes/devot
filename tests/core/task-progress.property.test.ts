@@ -105,6 +105,17 @@ const piece = fc.constantFrom(
 )
 
 describe('taskProgress', () => {
+  it.each(['-\t\t[x]', '1.     [ ] code', '> - \t[x] quoted', '-\t  [X]'])(
+    'ignores code indentation after the list marker in %j',
+    (line) => {
+      expect(taskProgress(line)).toEqual({ done: 0, total: 0 })
+    },
+  )
+
+  it('counts ordinary list padding as tasks', () => {
+    expect(taskProgress('-\t[x] ok\n-    [ ] ok')).toEqual({ done: 1, total: 2 })
+  })
+
   it('counts as the line-by-line rules do', () => {
     fc.assert(
       fc.property(fc.array(piece, { maxLength: 40 }), (pieces) => {
