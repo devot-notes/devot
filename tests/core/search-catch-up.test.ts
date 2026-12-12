@@ -95,6 +95,56 @@ describe('the search index', () => {
     expect(statements.map(spaced)).toEqual(CATCH_UP_SQL.map(spaced))
   })
 
+  it('scans a lone large candidate until another hit needs ranking', async () => {
+    const s = sqlite()
+    await s.putNote(note('other', 'Shared', ''))
+    await s.putNote(note('draft', 'Obsolete', ''))
+    s.catchUpSearchIndex()
+    await s.putNote(note('draft', 'Current', 'a'.repeat(300_000) + ' Needle Shared', 1))
+    expect(await found(s, 'obsolete')).toEqual([])
+    expect(await found(s, 'needle')).toEqual(['draft'])
+    expect(await s.searchNotes({ ...words('needle'), pinned: true }, 10)).toEqual([])
+    expect(stale(s)).toBe(1)
+    const ranked = await found(s, 'shared')
+    expect(stale(s)).toBe(0)
+    expect(ranked).toEqual(['other', 'draft'])
+    expect(await found(s, 'shared')).toEqual(ranked)
+  })
+
+  it('matches the trigram fold and field boundaries before and after idle indexing', async () => {
+    const s = sqlite()
+    await s.putNote(
+      note('draft', 'Heading', 'a'.repeat(300_000) + ' \u017fee\u212a \u540c\u6b65\u8ba1\u5212'),
+    )
+    const matches = async () => [
+      await found(s, 'seek'),
+      await found(s, '\u540c\u6b65\u8ba1'),
+      await s.searchNotes(
+        { ...words('seek'), text: [{ field: 'title', value: 'seek', negate: false }] },
+        10,
+      ),
+    ]
+    const first = await matches()
+    expect(stale(s)).toBe(1)
+    s.catchUpSearchIndex()
+    expect(await matches()).toEqual([['draft'], ['draft'], []])
+    expect(first).toEqual(await matches())
+  })
+
+  it('catches up multiple stale notes and includes image-only matches', async () => {
+    const s = sqlite()
+    await s.putNote(note('other', 'Other', ''))
+    await s.putNote(note('draft', 'Draft', 'a'.repeat(300_000)))
+    expect(await found(s, 'other')).toEqual(['other'])
+    expect(stale(s)).toBe(0)
+    s.db.exec(
+      `INSERT INTO note_image_text(rowid, text) SELECT rowid, 'needle' FROM notes WHERE id = 'other'`,
+    )
+    await s.putNote(note('draft', 'Draft', 'a'.repeat(300_000) + ' needle', 1))
+    expect(await found(s, 'needle')).toEqual(['draft', 'other'])
+    expect(stale(s)).toBe(0)
+  })
+
   it('is left alone by a save and caught up by the next search', async () => {
     const s = sqlite()
     await s.putNote(note('plan', 'Launch plan', 'The relay goes first.'))

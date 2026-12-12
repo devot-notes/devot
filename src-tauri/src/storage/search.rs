@@ -330,6 +330,12 @@ fn scan_clause(t: &TextCondition, ranked: bool, value: &str) -> String {
     if t.field.in_images() {
         columns.push(TextField::image_column(ranked).into());
     }
+    // Trigram searches also fold long s (U+017F), unlike short substring scans.
+    if indexable(&t.value) && t.value.contains(['s', 'S']) {
+        for column in &mut columns {
+            *column = format!("replace({column}, char(383), 's')");
+        }
+    }
     let folding = scan_folding(&t.value);
     // The Kelvin sign matters only to a term with a k.
     let kelvin = t.value.contains(['k', 'K']);
@@ -419,6 +425,15 @@ pub(super) fn search_sql_within(
     limit: u32,
     within: Option<&[String]>,
 ) -> (String, Vec<String>) {
+    build_search_sql(query, limit, within, None)
+}
+
+fn build_search_sql(
+    query: &NoteQuery,
+    limit: u32,
+    within: Option<&[String]>,
+    scan_row: Option<i64>,
+) -> (String, Vec<String>) {
     let mut values: Vec<String> = Vec::new();
     // Numbered parameters: the SQL is built out of order.
     let mut param = |value: String| {
@@ -428,7 +443,7 @@ pub(super) fn search_sql_within(
     let ranked: Vec<&TextCondition> = query
         .text
         .iter()
-        .filter(|t| !t.negate && indexable(&t.value))
+        .filter(|t| scan_row.is_none() && !t.negate && indexable(&t.value))
         .collect();
     let mut clauses = vec![
         "n.deleted_at IS NULL".to_string(),
@@ -436,7 +451,7 @@ pub(super) fn search_sql_within(
     ];
     let mut scans: Vec<String> = Vec::new();
     for t in &query.text {
-        if !indexable(&t.value) {
+        if scan_row.is_some() || !indexable(&t.value) {
             let value = param(t.value.clone());
             scans.push(scan_clause(t, !ranked.is_empty(), &value));
         } else if t.negate {
@@ -467,8 +482,8 @@ pub(super) fn search_sql_within(
             ),
         });
     }
-    let notes = match within {
-        Some(ids) => {
+    let notes = match (within, scan_row) {
+        (Some(ids), _) => {
             let json = serde_json::to_string(ids).unwrap_or_default();
             clauses.push(format!(
                 "n.id IN (SELECT value FROM json_each({}))",
@@ -476,7 +491,11 @@ pub(super) fn search_sql_within(
             ));
             "notes n"
         }
-        None => "notes n INDEXED BY notes_list",
+        (None, Some(row)) => {
+            clauses.push(format!("n.rowid = {row}"));
+            "notes n"
+        }
+        (None, None) => "notes n INDEXED BY notes_list",
     };
     match query.pinned {
         Some(true) => clauses.push("n.pinned = 1".into()),
@@ -603,6 +622,25 @@ fn rebuild_checked(conn: &Connection) -> rusqlite::Result<u32> {
     )
 }
 
+// When only one large note is stale and no other note can match, ranking is
+// immaterial. Leave tokenization to idle catch-up. Check both indexes, even
+// for field-specific queries: a false positive just takes the ranked path.
+const LONE_CANDIDATE: &str = "SELECT n.rowid FROM notes n
+    WHERE n.rowid = (SELECT rowid FROM search_stale LIMIT 1)
+      AND NOT EXISTS (SELECT 1 FROM search_stale LIMIT 1 OFFSET 1)
+      AND octet_length(n.body_md) >= 262144
+      AND NOT EXISTS (SELECT 1 FROM notes_fts WHERE notes_fts MATCH ?1 AND rowid <> n.rowid)
+      AND NOT EXISTS (SELECT 1 FROM note_image_text WHERE note_image_text MATCH ?1 AND rowid <> n.rowid)";
+
+fn read_matches(
+    conn: &Connection,
+    (sql, values): (String, Vec<String>),
+) -> Result<Vec<NoteSummary>> {
+    let mut statement = conn.prepare(&sql)?;
+    let rows = statement.query_map(rusqlite::params_from_iter(values.iter()), summary)?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
 impl Store {
     /// Replaces the contentless index and checks its integrity and row count, all in one
     /// transaction: a failed check rolls the rebuild back, and so does `stop` answering true. SQLite
@@ -659,15 +697,32 @@ impl Store {
         Ok(more)
     }
 
-    pub fn search_notes(&self, query: &NoteQuery, limit: u32) -> Result<Vec<NoteSummary>> {
-        // Only a term of three characters or more reads the index (see `search_sql`).
-        if query.text.iter().any(|t| indexable(&t.value)) {
+    fn search_matches(&self, query: &NoteQuery, limit: u32) -> Result<Vec<NoteSummary>> {
+        if query.text.iter().any(|t| indexable(&t.value))
+            && self.conn.prepare_cached(NEXT_STALE_SQL)?.exists([])?
+        {
+            if let [term] = query.text.as_slice()
+                && !term.negate
+                && !term.value.contains(['\n', '\0'])
+                && scan_folding(&term.value) != ScanFolding::Fold
+            {
+                // The candidate check and the actual read must see the same snapshot.
+                let tx = self.conn.unchecked_transaction()?;
+                let row = tx
+                    .prepare_cached(LONE_CANDIDATE)?
+                    .query_row([TextField::Any.fts(&term.value)], |r| r.get(0))
+                    .optional()?;
+                if let Some(row) = row {
+                    return read_matches(&tx, build_search_sql(query, limit, None, Some(row)));
+                }
+            }
             self.catch_up_search_index(None)?;
         }
-        let (sql, values) = search_sql(query, limit);
-        let mut statement = self.conn.prepare(&sql)?;
-        let rows = statement.query_map(rusqlite::params_from_iter(values.iter()), summary)?;
-        let mut found: Vec<NoteSummary> = rows.collect::<rusqlite::Result<_>>()?;
+        read_matches(&self.conn, search_sql(query, limit))
+    }
+
+    pub fn search_notes(&self, query: &NoteQuery, limit: u32) -> Result<Vec<NoteSummary>> {
+        let mut found = self.search_matches(query, limit)?;
         let terms: Vec<&str> = query
             .text
             .iter()

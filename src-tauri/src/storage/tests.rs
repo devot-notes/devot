@@ -4691,6 +4691,28 @@ fn check_search_index(conn: &Connection) {
 }
 
 #[test]
+fn a_lone_large_search_candidate_can_wait_for_idle_indexing() {
+    let (_dir, mut store) = temp_store();
+    store.put_note(&note("other", "Shared", 1), &[]).unwrap();
+    store.put_note(&note("draft", "Obsolete", 2), &[]).unwrap();
+    store.catch_up_search_index(None).unwrap();
+    let mut draft = based_on(1, note("draft", "Current", 3));
+    draft.body_md = format!("{} Needle Shared \u{17f}ee\u{212a}", "a".repeat(300_000));
+    store.put_note(&draft, &[]).unwrap();
+    let count = |term: &str| store.search_notes(&words(&[term]), 10).unwrap().len();
+    assert_eq!(count("obsolete"), 0);
+    assert_eq!(count("needle"), 1);
+    assert_eq!(count("seek"), 1);
+    let mut pinned = words(&["needle"]);
+    pinned.pinned = Some(true);
+    assert!(store.search_notes(&pinned, 10).unwrap().is_empty());
+    assert_eq!(search_stale(&store), 1);
+    assert_eq!(count("shared"), 2);
+    assert_eq!(search_stale(&store), 0);
+    check_search_index(&store.conn);
+}
+
+#[test]
 fn a_save_leaves_the_search_index_alone_until_it_catches_up() {
     let (_dir, mut store) = temp_store();
     let mut plan = note("plan", "Launch plan", 1);
