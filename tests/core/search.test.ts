@@ -471,6 +471,26 @@ describe('full-text search on SQLite', () => {
     ).toEqual([])
   })
 
+  it('preserves legacy tag spelling and only retargets the tag actually named', () => {
+    const one = { id: '1', name: String.raw`a \ b` }
+    const two = { id: '2', name: String.raw`a \\ b` }
+    const saved = String.raw`tag:"a \\ b"`
+    expect(parseSearch(saved)[0]?.value).toBe(two.name)
+    expect(tagClause({ id: '3', name: "a' b\\" })).toBe(`tag:"a' b\\"`)
+    const full = 'w'.repeat(989) + ' tag:"a b")'
+    expect(full).toHaveLength(1000)
+    expect(renameTagInQuery(full, { id: '1', name: 'a b' }, 'c d')).toBe(full.replace('a b', 'c d'))
+    expect(renameTagInQuery('( tag:old title:plan', { id: '1', name: 'old' }, 'new)OR')).toBe(
+      '( tag:"new)OR" title:plan',
+    )
+    expect(tagClause(two)).toBe(String.raw`tag:'a \\ b'`)
+    expect(parseSearch(tagClause(two))).toEqual(parseSearch(saved))
+    expect(renameTagInQuery(saved, one, 'other')).toBe(saved)
+    expect(renameTagInQuery(saved, two, 'other')).toBe('tag:other')
+    expect(renameTagInQuery('tag:"old")', { id: '1', name: 'old' }, 'new')).toBe('tag:new )')
+    expect(renameTagInQuery('tag:old', { id: '1', name: 'old' }, 'x(y')).toBe('tag:x(y')
+  })
+
   it('preserves a standalone minus and renamed tags at group boundaries', () => {
     expect(searchPlan('(apple -) OR pear').branches).toEqual([
       [any('apple'), any('-')],

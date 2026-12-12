@@ -1,6 +1,15 @@
 import { TEMPLATES_BOOK_ID } from '../../core/books'
 import { UUID_V7 } from '../../core/ids'
-import { parseSearch, searchValue, statusFromName, type SearchField } from '../../core/search'
+import {
+  searchNameRoundTrips,
+  groupedDraft,
+  completionSpans,
+  replaceFilter,
+  searchPlan,
+  searchValue,
+  statusFromName,
+  type SearchField,
+} from '../../core/search'
 import {
   NOTE_STATUSES,
   type BookRecord,
@@ -113,6 +122,8 @@ export function splitSearchPills(
   value: string,
   context: SearchFieldContext = {},
 ): { pills: SearchPill[]; draft: string } {
+  // A pill would imply a global filter and removing it can strand an OR.
+  if (groupedDraft(value)) return { pills: [], draft: value }
   const pills: SearchPill[] = []
   let at = 0
   let lastEnd = 0
@@ -142,7 +153,7 @@ export function splitSearchPills(
     }
 
     const parsed = readClauseValue(value, at)
-    if (!parsed.closed) break
+    if (!parsed.closed || (value[at] === '"' && parsed.value.endsWith('\\'))) break
     at = parsed.nextAt
     // Completed clauses always end at whitespace so incomplete or unspaced tokens stay editable.
     if (at >= value.length || !SPACE.test(value[at]!)) break
@@ -217,49 +228,6 @@ export function backspaceSearchPill(
   return composeSearchValue(rest, draft)
 }
 
-function tokenAtCaret(
-  text: string,
-  caret: number,
-): { start: number; end: number; raw: string } | null {
-  if (caret < 0 || caret > text.length) return null
-  let at = 0
-  while (at < caret) {
-    while (at < caret && SPACE.test(text[at]!)) at += 1
-    if (at >= caret) return null
-    const start = at
-    let qualified = false
-    if (text[at] === '-') at += 1
-    if (at < caret && text[at] === '#') {
-      qualified = true
-      at += 1
-    } else {
-      const m = PILL_QUALIFIER.exec(text.slice(at, Math.min(caret, at + 12)))
-      if (m) {
-        qualified = true
-        at += m[0].length
-      }
-    }
-    const quote = at < caret ? text[at] : undefined
-    const close =
-      quote === '"' ? text.indexOf('"', at + 1) : quote === "'" ? closeSingle(text, at) : -1
-    if (quote === '"' || (quote === "'" && (qualified || close >= 0))) {
-      if (close < 0 || close >= caret) {
-        if (caret === text.length || SPACE.test(text[caret]!) || close === caret - 1) {
-          return { start, end: caret, raw: text.slice(start, caret) }
-        }
-        return null
-      }
-      at = close + 1
-      while (at < text.length && !SPACE.test(text[at]!)) at += 1
-    } else {
-      while (at < text.length && !SPACE.test(text[at]!)) at += 1
-    }
-    if (at === caret) return { start, end: caret, raw: text.slice(start, caret) }
-    if (at > caret) return null
-  }
-  return null
-}
-
 function namedOrIdClause(
   prefix: string,
   idPrefix: string,
@@ -271,13 +239,7 @@ function namedOrIdClause(
   const neg = negate ? '-' : ''
   const fullPrefix = `${neg}${prefix}`
   const named = `${fullPrefix}${searchValue(name)}`
-  const [clause, ...rest] = parseSearch(named)
-  const roundTrips =
-    rest.length === 0 &&
-    clause?.field === field &&
-    clause.value === name &&
-    clause.negate === negate
-  return roundTrips
+  return searchNameRoundTrips(named, field, name)
     ? { clause: named, prefix: fullPrefix }
     : { clause: `${neg}${idPrefix}${id}`, prefix: `${neg}${idPrefix}` }
 }
@@ -312,50 +274,33 @@ export function searchSuggestions(
   caret: number,
   context: SearchFieldContext = {},
 ): SearchSuggestionMatch {
-  const tok = tokenAtCaret(draft, caret)
-  if (!tok) return { start: caret, end: caret, items: [] }
-
-  const negate = tok.raw.startsWith('-')
-  const body = negate ? tok.raw.slice(1) : tok.raw
+  const span = completionSpans(draft).find(
+    (s) => s.end === caret || (s.start < caret && s.end > caret && SPACE.test(draft[caret]!)),
+  )
+  if (!span) return { start: caret, end: caret, items: [] }
+  const { negate } = span.clause
+  const start = span.start - Number(negate)
+  const end = span.end
+  const body = draft.slice(span.start, caret)
   const neg = negate ? '-' : ''
-
-  if (body.startsWith('#')) {
-    const fragment = stripOpenQuote(body.slice(1))
-    const tags = rankMatch(context.tags ?? [], fragment, (tag) => tag.name)
-    return {
-      start: tok.start,
-      end: tok.end,
-      items: tags.map((tag) => {
-        const ref = namedOrIdClause('#', 'tagId:', 'hashtag', tag.name, tag.id, negate)
-        return {
-          id: `hashtag:${neg}${tag.id}`,
-          clause: ref.clause,
-          prefix: ref.prefix,
-          label: tag.name,
-          tagColor: tag.color,
-        }
-      }),
-    }
-  }
-
+  const hash = body.startsWith('#')
   const m = SUGGEST_QUALIFIER.exec(body)
-  if (!m) return { start: caret, end: caret, items: [] }
-  const qual = m[1]!
+  if (!hash && !m) return { start: caret, end: caret, items: [] }
+  const qual = m?.[1] ?? '#'
   const key = qual.toLowerCase()
-  const fragment = stripOpenQuote(m[2]!)
+  const fragment = stripOpenQuote(m?.[2] ?? body.slice(1))
 
   if (key === 'in' || key === 'book') {
     const liveBooks = (context.books ?? []).filter((b) => b.id !== TEMPLATES_BOOK_ID)
     const books = rankMatch(liveBooks, fragment, (b) => b.name)
     return {
-      start: tok.start,
-      end: tok.end,
+      start,
+      end,
       items: books.map((book) => {
         const ref = namedOrIdClause(`${qual}:`, 'bookId:', 'book', book.name, book.id, negate)
         return {
           id: `book:${neg}${qual}:${book.id}`,
-          clause: ref.clause,
-          prefix: ref.prefix,
+          ...ref,
           label: book.name,
           icon: 'notebook',
         }
@@ -363,17 +308,23 @@ export function searchSuggestions(
     }
   }
 
-  if (key === 'tag') {
+  if (hash || key === 'tag') {
     const tags = rankMatch(context.tags ?? [], fragment, (tag) => tag.name)
     return {
-      start: tok.start,
-      end: tok.end,
+      start,
+      end,
       items: tags.map((tag) => {
-        const ref = namedOrIdClause(`${qual}:`, 'tagId:', 'tag', tag.name, tag.id, negate)
+        const ref = namedOrIdClause(
+          hash ? '#' : `${qual}:`,
+          'tagId:',
+          hash ? 'hashtag' : 'tag',
+          tag.name,
+          tag.id,
+          negate,
+        )
         return {
-          id: `tag:${neg}${qual}:${tag.id}`,
-          clause: ref.clause,
-          prefix: ref.prefix,
+          id: hash ? `hashtag:${neg}${tag.id}` : `tag:${neg}${qual}:${tag.id}`,
+          ...ref,
           label: tag.name,
           tagColor: tag.color,
         }
@@ -385,8 +336,8 @@ export function searchSuggestions(
     const labelOf = (s: NoteStatus) => t(`status.${s}` as MessageKey)
     const statuses = rankMatch(NOTE_STATUSES, fragment, (s) => s, labelOf)
     return {
-      start: tok.start,
-      end: tok.end,
+      start,
+      end,
       items: statuses.map((status) => ({
         id: `status:${neg}${qual}:${status}`,
         clause: `${neg}${qual}:${status}`,
@@ -401,8 +352,8 @@ export function searchSuggestions(
 
   const bools = rankMatch(['true', 'false'] as const, fragment, (v) => v)
   return {
-    start: tok.start,
-    end: tok.end,
+    start,
+    end,
     items: bools.map((val) => ({
       id: `pinned:${neg}${val}`,
       clause: `${neg}pinned:${val}`,
@@ -413,13 +364,25 @@ export function searchSuggestions(
   }
 }
 
-/** Accepts `suggestion`, hoisting the completed filter clause into the leading pill strip. */
+/** Accepts `suggestion`, keeping alternatives in place and hoisting simple filters. */
 export function applySearchSuggestion(
   pills: readonly SearchPill[],
   draft: string,
   match: SearchSuggestionMatch,
   suggestion: SearchSuggestion,
 ): string {
+  if (groupedDraft(draft)) {
+    return composeSearchValue(
+      pills,
+      replaceFilter(
+        draft,
+        match.start,
+        match.end,
+        suggestion.clause,
+        searchPlan(draft).branches.length > 1,
+      ),
+    )
+  }
   const before = draft.slice(0, match.start).trimEnd()
   const after = draft.slice(match.end).trimStart()
   const remaining = [before, after].filter(Boolean).join(' ')

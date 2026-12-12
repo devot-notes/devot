@@ -120,6 +120,11 @@ describe('the Titles scope', () => {
     ])
   })
 
+  it('keeps qualified phrases containing escaped quotes and apostrophes intact', () => {
+    const query = String.raw`body:"say \"hi\" James' notes"`
+    expect(clauses(query)).toEqual(parseSearch(query))
+  })
+
   it('keeps every qualified clause as it was read', () => {
     const query =
       'tag:work #home in:"Weekly notes" is:on_hold body:milk pinned:yes bookId:01890a5d-ac96-774b-bcce-b30209900001'

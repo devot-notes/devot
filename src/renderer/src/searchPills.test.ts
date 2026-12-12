@@ -107,6 +107,68 @@ describe('splitSearchPills', () => {
 })
 
 describe('searchSuggestions', () => {
+  it('keeps alternatives editable and completes the filter in place', () => {
+    const query = 'tag:urgent OR title:plan'
+    expect(splitSearchPills(query, { tags: TAGS })).toEqual({ pills: [], draft: query })
+    for (const draft of [
+      'title:plan OR tag:urg',
+      '(title:plan OR tag:urg)',
+      '(title:plan OR tag:urg',
+      '(tag:urg OR title:plan)',
+      'title:plan OR -tag:urg',
+    ]) {
+      const match = searchSuggestions(draft, draft.indexOf('urg') + 3, { tags: TAGS })
+      expect(match.items[0]?.clause).toBe(draft.includes('-tag') ? '-tag:urgent' : 'tag:urgent')
+      expect(applySearchSuggestion([], draft, match, match.items[0]!)).toBe(
+        draft.replace('urg', 'urgent'),
+      )
+    }
+  })
+
+  it('completes a quoted prefix without duplicating its suffix or swallowing adjacent filters', () => {
+    const bookDraft = 'in:"Weekly notes'
+    const bookMatch = searchSuggestions(bookDraft, 10, { books: BOOKS })
+    expect(applySearchSuggestion([], bookDraft, bookMatch, bookMatch.items[0]!)).toBe(
+      'in:"Weekly notes" ',
+    )
+    const draft = '(tag:"a"title:x OR y)'
+    const match = searchSuggestions(draft, 8, { tags: [tag('3', 'a"b')] })
+    expect(applySearchSuggestion([], draft, match, match.items[0]!)).toBe('(tag:a"b title:x OR y)')
+  })
+
+  it('preserves OR after a pending quote and separates single quotes in literal fallback', () => {
+    for (const query of ["title:plan OR in:'Weekly n", "(in:'Weekly n OR tag:urgent)"]) {
+      const found = searchSuggestions(query, query.indexOf('Weekly n') + 8, { books: BOOKS })
+      expect(applySearchSuggestion([], query, found, found.items[0]!)).toBe(
+        query.replace("'Weekly n", '"Weekly notes"'),
+      )
+    }
+    const draft = "tag:'urg OR title:plan"
+    const match = searchSuggestions(draft, 8, { tags: TAGS })
+    expect(applySearchSuggestion([], draft, match, match.items[0]!)).toBe(
+      'tag:urgent OR title:plan',
+    )
+    const unfinished = '(x OR tag:say) OR'
+    const quoted = searchSuggestions(unfinished, 13, { tags: [tag('3', 'say "hi"')] })
+    expect(applySearchSuggestion([], unfinished, quoted, quoted.items[0]!)).toBe(
+      `(x OR tag:'say "hi"' ) OR`,
+    )
+  })
+
+  it('uses the ID when a quote and closing parenthesis would break a group', () => {
+    const id = '01950000-0000-7000-8000-000000000002'
+    const draft = '(tag:a OR title:plan)'
+    const match = searchSuggestions(draft, 6, { tags: [tag(id, `a"')z`)] })
+    expect(applySearchSuggestion([], draft, match, match.items[0]!)).toBe(
+      `(tagId:${id} OR title:plan)`,
+    )
+  })
+
+  it('never splits a filter inside an escaped quote', () => {
+    const draft = String.raw`tag:"say \" hello" roadmap`
+    expect(splitSearchPills(draft)).toEqual({ pills: [], draft })
+  })
+
   it('suggests notebooks (excluding Templates), quotes names with spaces, and supports - negation', () => {
     const all = searchSuggestions('in:', 3, { books: BOOKS, tags: TAGS })
     expect(all.items.map((s) => s.clause)).toEqual(['in:Work', 'in:"Weekly notes"', 'in:Recipes'])
