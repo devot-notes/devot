@@ -1,3 +1,5 @@
+import { messages as searchExamples } from './searchExamples.ts'
+
 export const prefixes = [
   'noteList',
   'sort',
@@ -16,7 +18,7 @@ export const prefixes = [
   'empty',
 ]
 
-export const messages = {
+export const startup = {
   'search.label': 'Search notes',
   'search.placeholder': 'Search',
   'search.in': 'In {view}',
@@ -30,15 +32,6 @@ export const messages = {
   'search.help.button': '?',
   'search.help.intro':
     'Spaces require all terms. Use uppercase OR for alternatives, as in plan (work OR home). Names ignore case.',
-  'search.help.text': 'Title or body contains the words',
-  'search.help.part': 'Only the title, or only the body',
-  'search.help.task': 'Search all, unchecked, or checked task lines',
-  'search.help.book': 'In a notebook and its sub-notebooks',
-  'search.help.tag': 'Has the tag',
-  'search.help.status': 'Has the status, such as on_hold or \u201cOn Hold\u201d',
-  'search.help.ids': 'Notebook or tag by its ID',
-  'search.help.pinned': 'Pinned, or not pinned',
-  'search.help.exclude': 'A leading minus excludes what a clause matches',
   'search.options': 'Search Options',
   'note.moveToTrash': 'Move to Trash',
   'note.statusLabel': 'Status',
@@ -231,3 +224,5 @@ export const messages = {
   'empty.paneLabel': 'Quick Actions',
   'empty.paneHint': 'Select a note or start from an action below.',
 } as const
+
+export const messages = /* @__PURE__ */ Object.assign({}, startup, searchExamples)

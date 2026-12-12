@@ -1,5 +1,6 @@
 import {
   forwardRef,
+  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
@@ -32,18 +33,6 @@ import { useLocale } from './liveLocale'
 
 const suggestionsCloseRef = closingRef('scale', 'search-suggestions')
 const helpCloseRef = closingRef('scale', 'search-help')
-
-const SYNTAX = [
-  ['word  "a phrase"  \'a phrase\'', 'text'],
-  ['title:  body:', 'part'],
-  ['task:  task-todo:  task-done:', 'task'],
-  ['book:Name  in:Name', 'book'],
-  ['tag:Name  #Name', 'tag'],
-  ['status:Name  is:Name', 'status'],
-  ['bookId:ID  tagId:ID', 'ids'],
-  ['pinned:true  pinned:false', 'pinned'],
-  ['-word  -book:  -tag:  -status:  -pinned:', 'exclude'],
-] as const
 
 function mergeInputRef(
   local: RefObject<HTMLInputElement | null>,
@@ -93,6 +82,16 @@ export const SearchField = forwardRef<
   const pendingCaret = useRef<number | null>(null)
   const prevPillCount = useRef(0)
   const [helpOpen, setHelpOpen] = usePickerOpen(box)
+  const [Examples, setExamples] = useState<typeof import('./SearchExamples').SearchExamples>()
+  // Keep the help shell and Escape available even while loading. A failed
+  // chunk can retry the next time the user opens help.
+  useEffect(() => {
+    if (!helpOpen || Examples) return
+    void import('./SearchExamples').then(
+      (module) => setExamples(() => module.SearchExamples),
+      () => console.warn('W_SEARCH_EXAMPLES_LOAD_FAILED'),
+    )
+  }, [helpOpen, Examples])
   const [focused, setFocused] = useState(false)
   const [caret, setCaret] = useState(0)
   const [active, setActive] = useState(0)
@@ -412,14 +411,7 @@ export const SearchField = forwardRef<
           tabIndex={-1}
         >
           <p className="search-help-intro">{t('search.help.intro')}</p>
-          <dl>
-            {SYNTAX.map(([example, key]) => (
-              <div key={key}>
-                <dt>{example}</dt>
-                <dd>{t(`search.help.${key}`)}</dd>
-              </div>
-            ))}
-          </dl>
+          {Examples ? <Examples /> : null}
         </div>
       ) : null}
     </div>

@@ -113,6 +113,9 @@ it('the main window loads no Markdown parsing or server rendering before its fir
   expect(
     chunks.some((chunk) => chunk.code.includes(browserExtensions['browserExtensions.hint'])),
   ).toBe(false)
+  const examples = /\/src\/renderer\/src\/(?:SearchExamples\.tsx|i18n\/en\/searchExamples\.ts)$/
+  expect(modulesOf(chunks, examples)).toEqual([])
+  expect(modulesOf([...main.values()], examples)).toHaveLength(2)
   expect(modulesOf(chunks, IMPORT_UI)).toEqual([])
   expect(modulesOf([...main.values()], IMPORT_UI).length).toBeGreaterThan(0)
   expect(modulesOf(chunks, /\/src\/renderer\/src\/TemplatePicker\.tsx$/)).toEqual([])

@@ -3,6 +3,9 @@
 //
 //   word  "a phrase"       the title or body contains it (case-insensitive substring)
 //   title:word  body:word  only the title, or only the body, contains it
+//   line:(x y)             x and y occur on one line of Markdown
+//   block:(x y)            within one Markdown block
+//   section:(x y)          between consecutive headings, including the opening heading
 //   task:word              an unchecked or checked Markdown task line contains it
 //   task-todo:  task-done: only unchecked or only checked task lines
 //   book:Name  in:Name     the note is in that notebook or one of its sub-notebooks
@@ -56,6 +59,7 @@ export type SearchField =
 
 export interface SearchClause {
   field: SearchField
+  group?: number
   value: string
   negate: boolean
 }
@@ -65,11 +69,17 @@ export interface SearchScope {
   filter: NoteFilter | null
 }
 
+const RANGE_FIELDS = ['line', 'block', 'section'] as const
+export function isRangeField(field: string): field is (typeof RANGE_FIELDS)[number] {
+  return RANGE_FIELDS.some((name) => name === field)
+}
+
 const TASK_FIELDS = ['task', 'task-todo', 'task-done'] as const
 const NAMED_FIELDS = [
   'title',
   'body',
   ...TASK_FIELDS,
+  ...RANGE_FIELDS,
   'book',
   'tag',
   'status',
@@ -126,10 +136,12 @@ export const parseSearch = (query: string): SearchClause[] => scanSearch(query).
 
 /** Keep operator boundaries for completion even before the closing parenthesis is typed. */
 export function groupedDraft(query: string) {
-  if (!query.includes('OR')) return null
+  if (!query.includes('OR') && !query.includes(':(')) return null
   const tokens: SearchToken[] = []
   const spans = tokenize(query, tokens)
-  return tokens.includes('OR') ? { tokens, spans } : null
+  return tokens.includes('OR') || spans.some((s) => s.clause.group !== undefined)
+    ? { tokens, spans }
+    : null
 }
 
 /** Spans stay in source order for highlights, tag renames and Titles scope. */
@@ -161,7 +173,7 @@ function tokenize(query: string, tokens?: SearchToken[], completing = false): Se
   let at = 0
   // A task-scoped group assigns its field to each alternative. Do not
   // rewrite the source: phone Titles and the editor rely on its positions.
-  const scopes: SearchField[] = []
+  const scopes: { field: SearchField; group?: number }[] = []
 
   /** The closing single quote is the next one at the end of the text or before a space, so an apostrophe inside ('don't stop') does not close it. */
   const closeSingle = (from: number) => {
@@ -210,7 +222,7 @@ function tokenize(query: string, tokens?: SearchToken[], completing = false): Se
     if (tokens && tokens.length > MAX_SEARCH_TOKENS) break
     const char = text[at]
     if (tokens && (char === '(' || char === ')')) {
-      if (char === '(') scopes.push(scopes.at(-1) ?? 'any')
+      if (char === '(') scopes.push(scopes.at(-1) ?? { field: 'any' })
       else scopes.pop()
       tokens.push(char)
       at += 1
@@ -225,7 +237,8 @@ function tokenize(query: string, tokens?: SearchToken[], completing = false): Se
     if (negate) at += 1
     const bodyStart = at
 
-    let field: SearchField = scopes.at(-1) ?? 'any'
+    const scope = scopes.at(-1)
+    let field: SearchField = scope?.field ?? 'any'
     let value: string
     let qualified = false
     if (opensPhrase()) {
@@ -244,8 +257,13 @@ function tokenize(query: string, tokens?: SearchToken[], completing = false): Se
         qualified = true
         field = name
         at += key[0].length
-        if (tokens && !negate && field.startsWith('task') && text[at] === '(') {
-          scopes.push(field)
+        if (
+          tokens &&
+          !negate &&
+          (field.startsWith('task') || isRangeField(field)) &&
+          text[at] === '('
+        ) {
+          scopes.push(isRangeField(field) ? { field, group: at } : { field })
           tokens.push('(')
           at += 1
           continue
@@ -277,7 +295,8 @@ function tokenize(query: string, tokens?: SearchToken[], completing = false): Se
     }
     // An empty phrase ("") is no clause.
     if (clean === '') continue
-    const clause = { field, value: clean, negate }
+    const clause: SearchClause = { field, value: clean, negate }
+    if (scope?.group !== undefined) clause.group = scope.group
     tokens?.push(clause)
     clauses.push({
       clause,
@@ -360,9 +379,9 @@ function rewriteTags(
   spell: (clause: SearchClause, grouped: boolean) => string | undefined,
 ) {
   const { branches, spans } = searchPlan(query)
-  const grouped = branches.length > 1
+  const grouped = branches.length > 1 || spans.some((s) => s.clause.group !== undefined)
   // An unfinished group still needs literal parentheses protected when spelling names.
-  const protect = query.includes('OR')
+  const protect = grouped || query.includes('OR')
   let text = wellFormed(query)
   for (const { clause, start, end } of spans.reverse()) {
     if (clause.field !== 'tag' && clause.field !== 'hashtag') continue
@@ -431,7 +450,7 @@ export function highlightTerms(
   const positive = clauses.map((c) => settleHashtag(c, tags)).filter((c) => !c.negate)
   const of = (fields: SearchField[]) =>
     positive.filter((c) => fields.includes(c.field)).map((c) => c.value)
-  return { title: of(['any', 'title']), body: of(['any', 'body', ...TASK_FIELDS]) }
+  return { title: of(['any', 'title']), body: of(['any', 'body', ...TASK_FIELDS, ...RANGE_FIELDS]) }
 }
 
 /** Longest terms first; null for none. */
@@ -660,9 +679,10 @@ export function resolveSearch(
       c.field === 'body' ||
       c.field === 'task' ||
       c.field === 'task-todo' ||
-      c.field === 'task-done'
+      c.field === 'task-done' ||
+      isRangeField(c.field)
     ) {
-      text.push({ field: c.field, value: c.value, negate: c.negate })
+      text.push({ ...c, field: c.field })
       continue
     }
     if (c.field === 'pinned') {

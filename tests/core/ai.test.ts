@@ -121,6 +121,7 @@ describe('what AI can see', () => {
     await note(s, 'Finished', '- [x] publish', shared)
     const next = await note(s, 'Open', '- [ ] publish', shared)
     expect((await s.ai.search('task-todo:publish')).map((hit) => hit.id)).toEqual([next])
+    expect((await s.ai.search('line:(publish -"[x]")')).map((hit) => hit.id)).toEqual([next])
   })
 
   it('searches only the live notes filed directly in allowed notebooks', async () => {

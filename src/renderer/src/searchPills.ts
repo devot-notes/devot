@@ -277,7 +277,8 @@ export function searchSuggestions(
   const span = completionSpans(draft).find(
     (s) => s.end === caret || (s.start < caret && s.end > caret && SPACE.test(draft[caret]!)),
   )
-  if (!span || span.clause.field.startsWith('task')) return { start: caret, end: caret, items: [] }
+  if (!span || span.clause.group !== undefined || span.clause.field.startsWith('task'))
+    return { start: caret, end: caret, items: [] }
   const { negate } = span.clause
   const start = span.start - Number(negate)
   const end = span.end

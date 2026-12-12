@@ -449,6 +449,47 @@ describe('bodyExcerpt', () => {
 })
 
 describe('full-text search on SQLite', () => {
+  it('combines range filters with titles and short Unicode terms', async () => {
+    const { notes } = setup()
+    await note(notes, 'Plan', 'red\n\u53d1\u5e03 \u660e\u5929')
+    await note(notes, 'Other', '\u53d1\u5e03 \u660e\u5929')
+    expect(await titles(notes, 'title:Plan line:(\u53d1\u5e03 \u660e\u5929 -red)')).toEqual([
+      'Plan',
+    ])
+  })
+
+  it('checks all terms against the same line, Markdown block or section', async () => {
+    const cases = JSON.parse(
+      readFileSync(join(import.meta.dirname, '../support/range-search.json'), 'utf8'),
+    ) as { body: string; line: boolean; block: boolean; section: boolean }[]
+    const { notes } = setup()
+    for (const [i, entry] of cases.entries()) await note(notes, String(i), entry.body)
+    for (const field of ['line', 'block', 'section'] as const) {
+      const expected = cases.flatMap((entry, i) => (entry[field] ? [String(i)] : [])).sort()
+      expect(await titles(notes, `${field}:(red blue)`)).toEqual(expected)
+    }
+  })
+
+  it('skips negative-only groups when choosing a matching excerpt', async () => {
+    const { notes } = setup()
+    await note(notes, 'First', 'intro\nred blue\nblue')
+    expect((await notes.search('line:(-red) line:(blue -red)')).found[0]?.excerpt).toBe('blue')
+  })
+
+  it('bounds alternatives, exclusions, phrases and independent range groups', async () => {
+    const { notes } = setup()
+    await note(notes, 'First', 'red elsewhere\r\nred blue pear\npear green')
+    await note(notes, 'Second', 'red\nblue pear\ngreen')
+    expect(await titles(notes, 'line:(red (blue OR black))')).toEqual(['First'])
+    expect(await titles(notes, 'line:(red "blue pear") line:(pear green)')).toEqual(['First'])
+    expect(await titles(notes, 'line:(blue -red)')).toEqual(['Second'])
+    expect(await titles(notes, 'line:red -line:green')).toEqual([])
+    expect(await titles(notes, 'line:(red blue) OR title:Second')).toEqual(['First', 'Second'])
+    expect((await notes.search('line:(red blue)')).found[0]?.excerpt).toBe('red blue pear')
+    expect(await titles(notes, 'line:(red blue')).toEqual([])
+    expect(parseSearch('"line:red"')).toEqual([any('line:red')])
+  })
+
   it('agrees with the native task search fixtures', async () => {
     const cases = JSON.parse(
       readFileSync(join(import.meta.dirname, '../support/task-search.json'), 'utf8'),

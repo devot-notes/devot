@@ -48,6 +48,8 @@ describe('the native Search tab operation', () => {
     const miss = await notes.create('Shipping later')
     await notes.setBody(miss, '- [x] publish')
     const { rows } = await run({ query: 'Shipping task-todo:publish', scope: 'titles' })
+    const scoped = await run({ query: 'Shipping line:(publish -"[x]")', scope: 'titles' })
+    expect(scoped.rows.map((row) => row.id)).toEqual([hit])
     expect(rows.map((row) => row.id)).toEqual([hit])
   })
 

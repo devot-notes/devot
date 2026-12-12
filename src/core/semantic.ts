@@ -3,6 +3,7 @@
 // the notes the view shows. Storage ranks the passages (src-tauri/src/semantic).
 
 import type { NoteQuery, NoteSummary } from './storage'
+import { isRangeField } from './search'
 import { clamp } from './clamp'
 
 /** A query's text (the Rust command's MAX_TEXT_CHARS). */
@@ -42,7 +43,7 @@ export function semanticQuery(
   passages = false,
 ): SemanticQuery | null {
   // Embeddings cannot enforce checkbox state or task-line boundaries.
-  if (query.text.some((t) => t.field.startsWith('task'))) return null
+  if (query.text.some((t) => t.field.startsWith('task') || isRangeField(t.field))) return null
   const words = query.text.filter((t) => !t.negate).map((t) => t.value.trim())
   const text = words.filter(Boolean).join(' ').slice(0, MAX_SEMANTIC_TEXT).trim()
   if ([...text].length < MIN_SEMANTIC_TEXT) return null

@@ -87,6 +87,7 @@ fn words(terms: &[&str]) -> NoteQuery {
         text: terms
             .iter()
             .map(|t| TextCondition {
+                group: None,
                 field: TextField::Any,
                 value: t.to_string(),
                 negate: false,
@@ -1692,6 +1693,7 @@ fn short_search_terms_ignore_case_in_every_script() {
     assert_eq!(ids(words(&["em"])), Vec::<String>::new());
     let field = |field: TextField, term: &str, negate: bool| NoteQuery {
         text: vec![TextCondition {
+            group: None,
             field,
             value: term.into(),
             negate,
@@ -1988,6 +1990,7 @@ fn search_world() -> (tempfile::TempDir, Store) {
 
 fn text(field: TextField, value: &str, negate: bool) -> TextCondition {
     TextCondition {
+        group: None,
         field,
         value: value.into(),
         negate,
@@ -2018,6 +2021,99 @@ fn found(store: &Store, text: Vec<TextCondition>, sets: Vec<SetCondition>) -> Ve
         .collect();
     ids.sort();
     ids
+}
+
+#[test]
+fn range_timeout_leaves_the_worker_available() {
+    let (_dir, mut store) = temp_store();
+    let query = NoteQuery {
+        text: vec![text(TextField::Block, "x", false)],
+        sets: vec![],
+        pinned: None,
+    };
+    let mut first = note("first", "First", 1);
+    first.body_md = "x".into();
+    store.put_note(&first, &[]).unwrap();
+    let sql = search_sql(&query, 10);
+    let error =
+        super::search::timed_matches(&store.conn, sql, std::time::Duration::ZERO).unwrap_err();
+    assert_eq!(error.code(), "E_STORAGE_BUSY");
+    let mut n = note("saved", "Saved", 10);
+    n.body_md = "x".into();
+    store.put_note(&n, &[]).unwrap();
+    assert_eq!(store.search_notes(&query, 10).unwrap().len(), 2);
+}
+
+#[test]
+fn scoped_exclusions_apply_before_limit() {
+    let (_dir, mut store) = temp_store();
+    for (id, body, time) in [("new", "blue red", 20), ("old", "red\nblue", 10)] {
+        let mut n = note(id, "Title", time);
+        n.body_md = body.into();
+        store.put_note(&n, &[]).unwrap();
+    }
+    let mut terms = vec![
+        text(TextField::Line, "blue", false),
+        text(TextField::Line, "red", true),
+    ];
+    for t in &mut terms {
+        t.group = Some(1);
+    }
+    let hits = store
+        .search_notes(
+            &NoteQuery {
+                text: terms,
+                sets: vec![],
+                pinned: None,
+            },
+            1,
+        )
+        .unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].id, "old");
+}
+
+#[test]
+fn shared_range_search_cases() {
+    #[derive(serde::Deserialize)]
+    struct Case {
+        body: String,
+        line: bool,
+        block: bool,
+        section: bool,
+    }
+    let cases: Vec<Case> =
+        serde_json::from_str(include_str!("../../../tests/support/range-search.json")).unwrap();
+    let (_dir, mut store) = temp_store();
+    for (index, case) in cases.iter().enumerate() {
+        let mut n = note(&index.to_string(), "red blue", 10);
+        n.body_md.clone_from(&case.body);
+        store.put_note(&n, &[]).unwrap();
+    }
+    for (name, field) in [
+        ("line", TextField::Line),
+        ("block", TextField::Block),
+        ("section", TextField::Section),
+    ] {
+        let query: NoteQuery = serde_json::from_value(serde_json::json!({
+            "text":[{"field":name,"value":"red","negate":false,"group":1},{"field":name,"value":"blue","negate":false,"group":1}],
+            "sets":[],"pinned":null
+        })).unwrap();
+        validate_query(&query).unwrap();
+        let hits = found(&store, query.text, vec![]);
+        for (index, case) in cases.iter().enumerate() {
+            let expected = match field {
+                TextField::Line => case.line,
+                TextField::Block => case.block,
+                _ => case.section,
+            };
+            assert_eq!(
+                hits.contains(&index.to_string()),
+                expected,
+                "case {index}, {name}"
+            );
+        }
+    }
 }
 
 #[test]

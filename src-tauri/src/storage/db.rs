@@ -502,6 +502,7 @@ mod tests {
         let saved = file_len(&path);
         let query = NoteQuery {
             text: vec![TextCondition {
+                group: None,
                 field: TextField::Any,
                 value: "w1fz".into(),
                 negate: false,

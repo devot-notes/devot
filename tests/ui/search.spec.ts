@@ -124,6 +124,7 @@ test('the syntax help opens from its button, and Escape closes it before clearin
   await button.click()
   await expect(help).toBeVisible()
   await expect(help).toContainText('task-todo:')
+  await expect(help).toContainText('line:(red blue)')
   await expect(help).toContainText('-status:')
   await expect(help).toContainText('bookId:ID')
   await expect(help).toContainText('plan (work OR home)')

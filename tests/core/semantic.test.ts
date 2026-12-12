@@ -78,6 +78,7 @@ describe('semanticQuery', () => {
   it('does not suggest notes by meaning when a task line is required or excluded', async () => {
     const { notes, asked } = setup()
     expect(await notes.searchByMeaning('garden task-todo:water')).toEqual([])
+    expect(await notes.searchByMeaning('garden block:(water lilies)')).toEqual([])
     expect(await notes.searchByMeaning('garden -task-done:water')).toEqual([])
     expect(asked).toEqual([])
   })

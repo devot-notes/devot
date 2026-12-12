@@ -97,7 +97,7 @@ export function hasIndentedTask(text: string): boolean {
 }
 
 const FOOTNOTE_LABEL = /\[\^(?:\\[[\]\\]|[^\r\n\t [\]\\]|\\(?![[\]\\])){1,999}\]:[ \t]*/y
-const taskParser = markdownParser.configure({
+export const footnoteParser = markdownParser.configure({
   defineNodes: [
     {
       name: 'FootnoteDefinition',
@@ -130,18 +130,20 @@ const taskParser = markdownParser.configure({
   ],
 })
 
-function excludedRanges(text: string, includeHtml: boolean): { from: number; to: number }[] {
+function excludedRanges(text: string, searching: boolean): { from: number; to: number }[] {
   const ranges: { from: number; to: number }[] = []
-  taskParser.parse(text.replace(/\r(?!\n)/g, '\n')).iterate({
+  footnoteParser.parse(text.replace(/\r(?!\n)/g, '\n')).iterate({
     enter(node) {
       if (node.name === 'FencedCode') {
-        let parent = node.node.parent
-        while (parent && parent.name !== 'FootnoteDefinition') parent = parent.parent
-        if (!parent) return false
+        if (!searching) {
+          let parent = node.node.parent
+          while (parent && parent.name !== 'FootnoteDefinition') parent = parent.parent
+          if (!parent) return false
+        }
       } else if (
         node.name !== 'CodeBlock' &&
         !(
-          includeHtml &&
+          searching &&
           (node.name === 'HTMLBlock' ||
             node.name === 'CommentBlock' ||
             node.name === 'ProcessingInstructionBlock')
@@ -174,8 +176,8 @@ export function tasksIn(
   let done = 0
   let total = 0
   const lines = new RegExp(TASK_LINES)
-  const includeHtml = !!visit && text.includes('<')
-  const code = hasIndentedTask(text) || includeHtml ? excludedRanges(text, includeHtml) : []
+  const searching = !!visit
+  const code = hasIndentedTask(text) || searching ? excludedRanges(text, searching) : []
   let range = 0
   const quotedCode = new RegExp(EVERY_LINE)
   let scan = fence?.depth ? quotedCode : lines

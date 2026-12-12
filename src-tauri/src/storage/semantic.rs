@@ -1,5 +1,4 @@
-use super::notes::summary;
-use super::search::search_sql_within;
+use super::search::{bounded_matches, search_sql_within};
 use super::{NoteBody, NoteQuery, NoteSummary, Result, Store};
 
 impl Store {
@@ -20,10 +19,11 @@ impl Store {
             self.catch_up_search_index(None)?;
         }
         let limit = u32::try_from(ids.len()).unwrap_or(u32::MAX).max(1);
-        let (sql, values) = search_sql_within(query, limit, Some(ids));
-        let mut statement = self.conn.prepare(&sql)?;
-        let rows = statement.query_map(rusqlite::params_from_iter(values.iter()), summary)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        bounded_matches(
+            &self.conn,
+            query,
+            search_sql_within(query, limit, Some(ids)),
+        )
     }
 
     /// `get_bodies` for live notes only, with each body's version, which a reader compares with

@@ -51,7 +51,7 @@ export const startup = {
   ...history.messages,
   ...integrations.startup,
   ...licence.messages,
-  ...noteList.messages,
+  ...noteList.startup,
   ...phone.messages,
   ...settings.messages,
   ...share.messages,
@@ -65,7 +65,7 @@ export const en = /* @__PURE__ */ Object.assign(
   {},
   startup,
   integrations.messages,
-  browserExtensions.messages,
+  /* @__PURE__ */ Object.assign({}, noteList.messages, browserExtensions.messages),
 )
 
 export type MessageKey = keyof typeof en

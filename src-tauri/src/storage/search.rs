@@ -1,3 +1,4 @@
+mod ranges;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior};
 use std::ffi::c_int;
 use std::sync::Arc;
@@ -11,6 +12,9 @@ use super::{
 };
 
 impl TextField {
+    pub(super) fn is_range(self) -> bool {
+        matches!(self, Self::Line | Self::Block | Self::Section)
+    }
     fn column(self, ranked: bool) -> String {
         let body = if ranked {
             "(SELECT body_md FROM notes b WHERE b.rowid = n.rid)"
@@ -127,6 +131,7 @@ fn matching_task<'a>(body: &'a str, term: &str, state: i32) -> Option<&'a str> {
 }
 
 pub(super) fn register_fold(conn: &Connection) -> rusqlite::Result<()> {
+    ranges::register(conn)?;
     use rusqlite::functions::FunctionFlags;
     use rusqlite::types::{Value, ValueRef};
     conn.create_scalar_function(
@@ -173,11 +178,16 @@ fn chars_ahead(text: &str, at: usize, count: usize) -> usize {
 
 fn after_front_matter(body: &str) -> usize {
     let line_at = |from: usize| {
-        let (line, next) = match body[from..].find('\n') {
-            Some(i) => (&body[from..from + i], Some(from + i + 1)),
-            None => (&body[from..], None),
+        let Some(i) = body[from..].find(['\n', '\r']) else {
+            return (&body[from..], None);
         };
-        (line.strip_suffix('\r').unwrap_or(line), next)
+        let end = from + i;
+        let width = if body[end..].starts_with("\r\n") {
+            2
+        } else {
+            1
+        };
+        (&body[from..end], Some(end + width))
     };
     let (first, mut next) = line_at(0);
     if !readable::opens_front_matter(first) {
@@ -502,7 +512,13 @@ fn build_search_sql(
         "n.purged_at IS NULL".to_string(),
     ];
     let mut scans: Vec<String> = Vec::new();
-    for t in &query.text {
+    for range in ranges::groups(query) {
+        let body = TextField::Body.column(!ranked.is_empty());
+        let spec = param(serde_json::to_string(&range).expect("serializable search terms"));
+        let not = if range.exclude { "NOT " } else { "" };
+        scans.push(format!("{not}devot_range({body}, {spec})"));
+    }
+    for t in query.text.iter().filter(|t| !t.field.is_range()) {
         if let Some(state) = t.field.task_state() {
             // Positive long terms already narrow candidates through body FTS. A
             // negative must only exclude a matching task, never ordinary prose.
@@ -696,6 +712,36 @@ const LONE_CANDIDATE: &str = "SELECT n.rowid FROM notes n
       AND NOT EXISTS (SELECT 1 FROM note_image_text i WHERE i.rowid = n.rowid
                       AND instr(CAST(i.text AS BLOB), x'00') > 0)";
 
+// SQLite runs these callbacks synchronously on the library worker. Check the
+// budget between candidates, including when a sort needs all rows before LIMIT.
+// A timeout returns an error, never a partial list of matches.
+const RANGE_BUDGET: Duration = Duration::from_secs(2);
+
+pub(super) fn bounded_matches(
+    conn: &Connection,
+    query: &NoteQuery,
+    sql: (String, Vec<String>),
+) -> Result<Vec<NoteSummary>> {
+    if !query.text.iter().any(|term| term.field.is_range()) {
+        return read_matches(conn, sql);
+    }
+    timed_matches(conn, sql, RANGE_BUDGET)
+}
+
+pub(super) fn timed_matches(
+    conn: &Connection,
+    sql: (String, Vec<String>),
+    budget: Duration,
+) -> Result<Vec<NoteSummary>> {
+    let start = Instant::now();
+    let _scope = ranges::Deadline::install(start + budget);
+    let result = read_matches(conn, sql);
+    if start.elapsed() >= budget {
+        return Err(StorageError::Refused("E_STORAGE_BUSY"));
+    }
+    result
+}
+
 fn read_matches(
     conn: &Connection,
     (sql, values): (String, Vec<String>),
@@ -762,11 +808,10 @@ impl Store {
     }
 
     pub(crate) fn search_matches(&self, query: &NoteQuery, limit: u32) -> Result<Vec<NoteSummary>> {
-        if query
-            .text
-            .iter()
-            .any(|t| (!t.negate || t.field.task_state().is_none()) && indexable(&t.value))
-            && self.conn.prepare_cached(NEXT_STALE_SQL)?.exists([])?
+        if query.text.iter().any(|t| {
+            (!t.negate || (t.field.task_state().is_none() && !t.field.is_range()))
+                && indexable(&t.value)
+        }) && self.conn.prepare_cached(NEXT_STALE_SQL)?.exists([])?
         {
             if let [term] = query.text.as_slice()
                 && !term.negate
@@ -780,12 +825,16 @@ impl Store {
                     .query_row([TextField::Any.fts(&term.value)], |r| r.get(0))
                     .optional()?;
                 if let Some(row) = row {
-                    return read_matches(&tx, build_search_sql(query, limit, None, Some(row)));
+                    return bounded_matches(
+                        &tx,
+                        query,
+                        build_search_sql(query, limit, None, Some(row)),
+                    );
                 }
             }
             self.catch_up_search_index(None)?;
         }
-        read_matches(&self.conn, search_sql(query, limit))
+        bounded_matches(&self.conn, query, search_sql(query, limit))
     }
 
     pub fn search_notes(&self, query: &NoteQuery, limit: u32) -> Result<Vec<NoteSummary>> {
@@ -797,6 +846,7 @@ impl Store {
             .map(|t| t.value.as_str())
             .collect();
         if !terms.is_empty() {
+            let ranges = ranges::groups(query);
             let mut body = self
                 .conn
                 .prepare_cached("SELECT body_md FROM notes WHERE id = ?1")?;
@@ -804,7 +854,13 @@ impl Store {
                 "SELECT i.text FROM notes n JOIN note_image_text i ON i.rowid = n.rowid
                   WHERE n.id = ?1",
             )?;
+            let start = Instant::now();
             for note in &mut found {
+                // Excerpts are optional. Keep all matching notes when the
+                // additional work would hold the library worker too long.
+                if !ranges.is_empty() && start.elapsed() >= RANGE_BUDGET {
+                    break;
+                }
                 let text: String = body.query_row([&note.id], |row| row.get(0))?;
                 note.excerpt = query
                     .text
@@ -813,6 +869,12 @@ impl Store {
                     .find_map(|t| {
                         let line = matching_task(&text, &t.value, t.field.task_state()?)?;
                         body_excerpt(line, &[&t.value])
+                    })
+                    .or_else(|| {
+                        ranges
+                            .iter()
+                            .filter(|r| !r.exclude)
+                            .find_map(|r| r.excerpt(&text))
                     })
                     .or_else(|| body_excerpt(&text, &terms));
                 if note.excerpt.is_none() {

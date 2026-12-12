@@ -87,6 +87,7 @@ fn search(store: &Store, terms: &[(&str, TextField, bool)]) -> Vec<String> {
         text: terms
             .iter()
             .map(|(value, field, negate)| TextCondition {
+                group: None,
                 field: *field,
                 value: (*value).into(),
                 negate: *negate,
@@ -439,6 +440,7 @@ fn a_note_found_by_its_images_shows_an_excerpt_of_their_text() {
     let found = store.search_notes(
         &NoteQuery {
             text: vec![TextCondition {
+                group: None,
                 field: TextField::Any,
                 value: "gate".into(),
                 negate: false,
