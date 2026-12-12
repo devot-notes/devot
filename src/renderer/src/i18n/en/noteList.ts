@@ -32,6 +32,7 @@ export const messages = {
     'Spaces require all terms. Use uppercase OR for alternatives, as in plan (work OR home). Names ignore case.',
   'search.help.text': 'Title or body contains the words',
   'search.help.part': 'Only the title, or only the body',
+  'search.help.task': 'Search all, unchecked, or checked task lines',
   'search.help.book': 'In a notebook and its sub-notebooks',
   'search.help.tag': 'Has the tag',
   'search.help.status': 'Has the status, such as on_hold or \u201cOn Hold\u201d',

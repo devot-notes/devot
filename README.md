@@ -125,6 +125,7 @@ This list follows the current source; see the [release notes](https://github.com
 </p>
 
 - Full-text search with query qualifiers (notebook, tag, status, pinned, title, body and `-` exclusions) and saved searches in the sidebar.
+- Search Markdown task lines with `task:release`, `task-todo:(design OR review)` or `task-done:"send report"`. Combine them with notebook, tag and exclusion filters.
 - **Related by Meaning** shows semantic matches below keyword results using the system's on-device sentence model where available, without an AI provider or internet connection.
 - **Image text search (OCR)** finds notes by text inside attached screenshots, receipts and photos on Mac and iPhone; recognition runs on-device and never mutates the note or syncs extracted text.
 - Link notes with `[[`, inspect backlinks and unlinked mentions, embed notes and explore connections in Graph view.

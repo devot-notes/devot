@@ -75,6 +75,13 @@ async function note(notes: NoteService, title: string, body: string, bookId: str
 describe('semanticQuery', () => {
   const text = (value: string, negate = false) => ({ field: 'any' as const, value, negate })
 
+  it('does not suggest notes by meaning when a task line is required or excluded', async () => {
+    const { notes, asked } = setup()
+    expect(await notes.searchByMeaning('garden task-todo:water')).toEqual([])
+    expect(await notes.searchByMeaning('garden -task-done:water')).toEqual([])
+    expect(asked).toEqual([])
+  })
+
   it('reads the words asked for and keeps everything else as the filter', () => {
     const query = {
       text: [

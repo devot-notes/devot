@@ -79,6 +79,8 @@ tungstenite = { version = "0.30", default-features = false, features = ["handsha
 # The pairing code's QR code (`sync::pairing`), as modules the page draws; no image or SVG
 # rendering, so no dependencies of its own.
 qrcode = { version = "0.14", default-features = false }
+# Recognize Markdown task markers in native searches without rendering HTML.
+pulldown-cmark = { version = "0.13", default-features = false }
 
 [target.'cfg(not(target_os = "ios"))'.dependencies]
 # Isolated empty working folders per local CLI invocation (`ai::cli`).

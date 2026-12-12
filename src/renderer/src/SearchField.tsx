@@ -11,7 +11,7 @@ import {
 import type { BookRecord, TagRecord } from '../../core/storage'
 import type { MenuPoint } from './contextMenu'
 import { closingRef } from './closing'
-import { format, t, type MessageKey } from './i18n'
+import { format, t } from './i18n'
 import { Icon } from './icons/Icon'
 import type { IconName } from './icons/symbols'
 import { isImeKey } from './ime'
@@ -34,14 +34,15 @@ const suggestionsCloseRef = closingRef('scale', 'search-suggestions')
 const helpCloseRef = closingRef('scale', 'search-help')
 
 const SYNTAX = [
-  { example: 'word  "a phrase"  \'a phrase\'', note: 'search.help.text' },
-  { example: 'title:  body:', note: 'search.help.part' },
-  { example: 'book:Name  in:Name', note: 'search.help.book' },
-  { example: 'tag:Name  #Name', note: 'search.help.tag' },
-  { example: 'status:Name  is:Name', note: 'search.help.status' },
-  { example: 'bookId:ID  tagId:ID', note: 'search.help.ids' },
-  { example: 'pinned:true  pinned:false', note: 'search.help.pinned' },
-  { example: '-word  -book:  -tag:  -status:  -pinned:', note: 'search.help.exclude' },
+  ['word  "a phrase"  \'a phrase\'', 'text'],
+  ['title:  body:', 'part'],
+  ['task:  task-todo:  task-done:', 'task'],
+  ['book:Name  in:Name', 'book'],
+  ['tag:Name  #Name', 'tag'],
+  ['status:Name  is:Name', 'status'],
+  ['bookId:ID  tagId:ID', 'ids'],
+  ['pinned:true  pinned:false', 'pinned'],
+  ['-word  -book:  -tag:  -status:  -pinned:', 'exclude'],
 ] as const
 
 function mergeInputRef(
@@ -412,10 +413,10 @@ export const SearchField = forwardRef<
         >
           <p className="search-help-intro">{t('search.help.intro')}</p>
           <dl>
-            {SYNTAX.map((row) => (
-              <div key={row.note}>
-                <dt>{row.example}</dt>
-                <dd>{t(row.note as MessageKey)}</dd>
+            {SYNTAX.map(([example, key]) => (
+              <div key={key}>
+                <dt>{example}</dt>
+                <dd>{t(`search.help.${key}`)}</dd>
               </div>
             ))}
           </dl>

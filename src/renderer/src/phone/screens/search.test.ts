@@ -41,6 +41,16 @@ describe('the native Search tab operation', () => {
     expect(rows.map((row) => row.id)).toEqual([hit])
   })
 
+  it('keeps explicit task scopes in Titles and only returns matching tasks', async () => {
+    const { notes, run } = searching()
+    const hit = await notes.create('Shipping')
+    await notes.setBody(hit, '- [ ] publish')
+    const miss = await notes.create('Shipping later')
+    await notes.setBody(miss, '- [x] publish')
+    const { rows } = await run({ query: 'Shipping task-todo:publish', scope: 'titles' })
+    expect(rows.map((row) => row.id)).toEqual([hit])
+  })
+
   it('keeps alternatives inside the Titles scope', async () => {
     const { notes, run } = searching()
     const first = await notes.create('Quasar budget')

@@ -449,6 +449,46 @@ describe('bodyExcerpt', () => {
 })
 
 describe('full-text search on SQLite', () => {
+  it('agrees with the native task search fixtures', async () => {
+    const cases = JSON.parse(
+      readFileSync(join(import.meta.dirname, '../support/task-search.json'), 'utf8'),
+    ) as { body: string; todo: boolean; done: boolean }[]
+    const { notes } = setup()
+    for (const [i, entry] of cases.entries()) await note(notes, String(i), entry.body)
+    for (const state of ['todo', 'done'] as const) {
+      const expected = cases.flatMap((entry, i) => (entry[state] ? [String(i)] : [])).sort()
+      expect(await titles(notes, `task-${state}:release`)).toEqual(expected)
+    }
+  })
+
+  it('searches task lines by completion state and combines them with other scopes', async () => {
+    const { notes } = setup()
+    await note(notes, 'Open', 'release in prose\n- [ ] Release \u65b0\u7248\n- [x] review')
+    await note(notes, 'Done', '> 1. [X] release \u65b0\u7248')
+    await note(
+      notes,
+      'Other',
+      '---\n- [ ] release\n---\n~~~md\n- [x] release\n~~~\n\n    - [ ] release',
+    )
+    expect(await titles(notes, 'task:RELEASE')).toEqual(['Done', 'Open'])
+    expect(await titles(notes, 'TASK-todo:"release \u65b0\u7248"')).toEqual(['Open'])
+    expect(await titles(notes, 'task-done:\u65b0\u7248')).toEqual(['Done'])
+    expect(await titles(notes, 'task:release -task-done:release')).toEqual(['Open'])
+    expect(await titles(notes, '-task:release')).toEqual(['Other'])
+    expect(await titles(notes, 'title:open (task-done:review OR task-todo:missing)')).toEqual([
+      'Open',
+    ])
+    expect(await titles(notes, 'task-todo:(review OR release)')).toEqual(['Open'])
+    expect(await titles(notes, 'task-done:(review OR "release \u65b0\u7248")')).toEqual([
+      'Done',
+      'Open',
+    ])
+    expect((await notes.search('task-todo:release')).found[0]?.excerpt).toBe('Release \u65b0\u7248')
+    expect(await titles(notes, 'task-todo:review')).toEqual([])
+    expect(await titles(notes, 'task:"\u65b0\u7248 review"')).toEqual([])
+    expect(parseSearch('task:')).toEqual([any('task:')])
+  })
+
   it('binds adjacent terms before OR, respects nested groups and deduplicates overlaps', async () => {
     const { notes } = setup()
     await note(notes, 'Alpha', 'red apple')

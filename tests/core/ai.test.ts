@@ -113,6 +113,16 @@ describe('what AI can see', () => {
     expect(await s.ai.notebooks()).toEqual([{ id: books.shared, name: 'Shared', notes: 1 }])
   })
 
+  it('keeps task queries within authorized notebooks and checks task state', async () => {
+    const s = setup()
+    const shared = await s.books.create('Shared', null, { aiAccess: true })
+    const hidden = await s.books.create('Private', null)
+    await note(s, 'Private', '- [ ] publish', hidden)
+    await note(s, 'Finished', '- [x] publish', shared)
+    const next = await note(s, 'Open', '- [ ] publish', shared)
+    expect((await s.ai.search('task-todo:publish')).map((hit) => hit.id)).toEqual([next])
+  })
+
   it('searches only the live notes filed directly in allowed notebooks', async () => {
     const s = setup()
     const { books, ids } = await world(s)

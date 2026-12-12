@@ -1775,6 +1775,7 @@ fn short_terms_find_what_folding_finds_in_every_way_of_scanning() {
                     TextField::Any => format!("{title}\n{body}"),
                     TextField::Title => title.to_string(),
                     TextField::Body => body.to_string(),
+                    _ => unreachable!("only plain text fields are tested here"),
                 };
                 fold_text(&haystack).contains(&wanted) != negate
             })
@@ -2017,6 +2018,67 @@ fn found(store: &Store, text: Vec<TextCondition>, sets: Vec<SetCondition>) -> Ve
         .collect();
     ids.sort();
     ids
+}
+
+#[test]
+fn task_search_agrees_with_shared_markdown_cases() {
+    #[derive(serde::Deserialize)]
+    struct Case {
+        body: String,
+        todo: bool,
+        done: bool,
+    }
+    let cases: Vec<Case> =
+        serde_json::from_str(include_str!("../../../tests/support/task-search.json")).unwrap();
+    let (_dir, mut store) = temp_store();
+    for (index, case) in cases.iter().enumerate() {
+        let mut n = note(&index.to_string(), "Sample", 10);
+        n.body_md.clone_from(&case.body);
+        store.put_note(&n, &[]).unwrap();
+    }
+    for field in [TextField::TaskTodo, TextField::TaskDone] {
+        let hits = found(&store, vec![text(field, "release", false)], vec![]);
+        for (index, case) in cases.iter().enumerate() {
+            let expected = if field == TextField::TaskTodo {
+                case.todo
+            } else {
+                case.done
+            };
+            assert_eq!(
+                hits.contains(&index.to_string()),
+                expected,
+                "case {index}, {field:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn search_tasks_before_limiting_and_exclude_non_tasks() {
+    let (_dir, mut store) = temp_store();
+    for (id, body) in [
+        ("a", "- [ ] Release \u{65b0}\u{7248}\n- [x] review"),
+        ("b", "> 1. [X] release \u{65b0}\u{7248}"),
+        (
+            "c",
+            "---\n- [ ] release\n---\n~~~md\n- [x] release\n~~~\n\n    - [ ] release",
+        ),
+        ("d", "release release release"),
+    ] {
+        let mut n = note(id, "release", 10);
+        n.body_md = body.into();
+        store.put_note(&n, &[]).unwrap();
+    }
+    let hits = |field, value, negate| found(&store, vec![text(field, value, negate)], vec![]);
+    assert_eq!(hits(TextField::Task, "RELEASE", false), ["a", "b"]);
+    assert_eq!(hits(TextField::TaskDone, "\u{65b0}\u{7248}", false), ["b"]);
+    assert_eq!(hits(TextField::TaskTodo, "release", true), ["b", "c", "d"]);
+    let query = NoteQuery {
+        text: vec![text(TextField::TaskTodo, "release \u{65b0}\u{7248}", false)],
+        sets: vec![],
+        pinned: None,
+    };
+    assert_eq!(store.search_notes(&query, 1).unwrap()[0].id, "a");
 }
 
 #[test]

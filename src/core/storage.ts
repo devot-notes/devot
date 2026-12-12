@@ -77,7 +77,7 @@ export interface NoteSummary {
 }
 
 export interface TextCondition {
-  field: 'any' | 'title' | 'body'
+  field: 'any' | 'title' | 'body' | 'task' | 'task-todo' | 'task-done'
   value: string
   negate: boolean
 }

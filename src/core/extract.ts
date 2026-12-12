@@ -157,7 +157,11 @@ export interface TaskProgress {
  * The task items in `text`, which starts at the start of a line, read with the code fence
  * `fence` open; and the fence open at its end.
  */
-export function tasksIn(text: string, fence?: Fence): TaskProgress & { fence: Fence | undefined } {
+export function tasksIn(
+  text: string,
+  fence?: Fence,
+  visit?: (from: number, checked: boolean) => boolean,
+): TaskProgress & { fence: Fence | undefined } {
   let done = 0
   let total = 0
   const lines = new RegExp(TASK_LINES)
@@ -200,6 +204,7 @@ export function tasksIn(text: string, fence?: Fence): TaskProgress & { fence: Fe
     }
     total += 1
     if (found[2] !== ' ') done += 1
+    if (visit?.(lines.lastIndex, found[2] !== ' ')) break
   }
   return { done, total, fence }
 }

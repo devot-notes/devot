@@ -102,6 +102,8 @@ function beforeSearch(db: Database.Database, q: NoteQuery, limit: number) {
   const ranked = q.text.filter((t) => !t.negate && indexable(t.value))
   const where = ['n.deleted_at IS NULL', 'n.purged_at IS NULL']
   for (const t of q.text) {
+    if (t.field !== 'title' && t.field !== 'body' && t.field !== 'any')
+      throw new Error('E_TEST_BEFORE_SEARCH_FIELD')
     if (indexable(t.value)) {
       if (t.negate) {
         where.push(
