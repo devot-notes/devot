@@ -1,11 +1,8 @@
 import type { SearchResult } from '../../../../core/notes/types'
 import {
   parseSearch,
-  searchValue,
   searchPlan,
   quoteSearchPhrase,
-  type SearchClause,
-  type SearchField,
   type SearchScope,
 } from '../../../../core/search'
 import type { ScreensHandlers } from './ops'
@@ -19,57 +16,17 @@ export interface SearchCore {
   ) => Promise<SearchResult>
 }
 
-const QUALIFIER: Record<Exclude<SearchField, 'any' | 'hashtag'>, string> = {
-  title: 'title:',
-  body: 'body:',
-  book: 'in:',
-  tag: 'tag:',
-  status: 'is:',
-  bookId: 'bookId:',
-  tagId: 'tagId:',
-  pinned: 'pinned:',
-}
-
-const spell = (clause: SearchClause): string => {
-  const prefix =
-    clause.field === 'any' ? '' : clause.field === 'hashtag' ? '#' : QUALIFIER[clause.field]
-  return `${clause.negate ? '-' : ''}${prefix}${searchValue(clause.value)}`
-}
-
-const readsAs = (spelled: string, clause: SearchClause) => {
-  const [read, ...rest] = parseSearch(spelled)
-  return (
-    rest.length === 0 &&
-    read?.field === clause.field &&
-    read.value === clause.value &&
-    read.negate === clause.negate
-  )
-}
-
-/**
- * The query with its plain words and phrases searched in titles only; a clause with a qualifier
- * keeps it. A word no quoting can hold after `title:` stays plain.
- */
+/** Rewrite only unqualified spans so filters and parentheses survive verbatim. */
 export function titlesOnly(query: string): string {
-  const { branches, spans } = searchPlan(query)
-  if (branches.length > 1) {
-    let titled = query
-    for (const { clause, start, end } of spans.reverse()) {
-      if (clause.field === 'any') {
-        titled =
-          titled.slice(0, start) + 'title:' + quoteSearchPhrase(clause.value) + titled.slice(end)
-      }
+  const { spans } = searchPlan(query)
+  let titled = query
+  for (const { clause, start, end } of spans.reverse()) {
+    if (clause.field === 'any') {
+      titled =
+        titled.slice(0, start) + 'title:' + quoteSearchPhrase(clause.value) + titled.slice(end)
     }
-    return titled
   }
-  return parseSearch(query)
-    .map((clause) => {
-      if (clause.field !== 'any') return spell(clause)
-      const titled: SearchClause = { ...clause, field: 'title' }
-      const spelled = spell(titled)
-      return readsAs(spelled, titled) ? spelled : spell(clause)
-    })
-    .join(' ')
+  return titled
 }
 
 /** Rust has checked the query's length and its scope (`screens::message`). */

@@ -1,6 +1,12 @@
 import { TEMPLATES_BOOK_ID } from '../../core/books'
 import { UUID_V7 } from '../../core/ids'
-import { parseSearch, searchValue, statusFromName, type SearchField } from '../../core/search'
+import {
+  parseSearch,
+  groupedDraft,
+  searchValue,
+  statusFromName,
+  type SearchField,
+} from '../../core/search'
 import {
   NOTE_STATUSES,
   type BookRecord,
@@ -113,6 +119,8 @@ export function splitSearchPills(
   value: string,
   context: SearchFieldContext = {},
 ): { pills: SearchPill[]; draft: string } {
+  // A pill would imply a global filter and removing it can strand an OR.
+  if (groupedDraft(value)) return { pills: [], draft: value }
   const pills: SearchPill[] = []
   let at = 0
   let lastEnd = 0
@@ -142,7 +150,7 @@ export function splitSearchPills(
     }
 
     const parsed = readClauseValue(value, at)
-    if (!parsed.closed) break
+    if (!parsed.closed || (value[at] === '"' && parsed.value.endsWith('\\'))) break
     at = parsed.nextAt
     // Completed clauses always end at whitespace so incomplete or unspaced tokens stay editable.
     if (at >= value.length || !SPACE.test(value[at]!)) break
@@ -312,7 +320,14 @@ export function searchSuggestions(
   caret: number,
   context: SearchFieldContext = {},
 ): SearchSuggestionMatch {
-  const tok = tokenAtCaret(draft, caret)
+  const group = groupedDraft(draft)
+  const span = group?.spans.find((s) => s.end === caret)
+  const start = span ? span.start - Number(span.clause.negate) : caret
+  const tok = !group
+    ? tokenAtCaret(draft, caret)
+    : span
+      ? { start, end: caret, raw: draft.slice(start, caret) }
+      : null
   if (!tok) return { start: caret, end: caret, items: [] }
 
   const negate = tok.raw.startsWith('-')
@@ -413,13 +428,19 @@ export function searchSuggestions(
   }
 }
 
-/** Accepts `suggestion`, hoisting the completed filter clause into the leading pill strip. */
+/** Accepts `suggestion`, keeping alternatives in place and hoisting simple filters. */
 export function applySearchSuggestion(
   pills: readonly SearchPill[],
   draft: string,
   match: SearchSuggestionMatch,
   suggestion: SearchSuggestion,
 ): string {
+  if (groupedDraft(draft)) {
+    return composeSearchValue(
+      pills,
+      draft.slice(0, match.start) + suggestion.clause + draft.slice(match.end),
+    )
+  }
   const before = draft.slice(0, match.start).trimEnd()
   const after = draft.slice(match.end).trimStart()
   const remaining = [before, after].filter(Boolean).join(' ')

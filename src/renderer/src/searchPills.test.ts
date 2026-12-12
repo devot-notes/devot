@@ -107,6 +107,29 @@ describe('splitSearchPills', () => {
 })
 
 describe('searchSuggestions', () => {
+  it('keeps alternatives editable and completes the filter in place', () => {
+    const query = 'tag:urgent OR title:plan'
+    expect(splitSearchPills(query, { tags: TAGS })).toEqual({ pills: [], draft: query })
+    for (const draft of [
+      'title:plan OR tag:urg',
+      '(title:plan OR tag:urg)',
+      '(title:plan OR tag:urg',
+      '(tag:urg OR title:plan)',
+      'title:plan OR -tag:urg',
+    ]) {
+      const match = searchSuggestions(draft, draft.indexOf('urg') + 3, { tags: TAGS })
+      expect(match.items[0]?.clause).toBe(draft.includes('-tag') ? '-tag:urgent' : 'tag:urgent')
+      expect(applySearchSuggestion([], draft, match, match.items[0]!)).toBe(
+        draft.replace('urg', 'urgent'),
+      )
+    }
+  })
+
+  it('never splits a filter inside an escaped quote', () => {
+    const draft = String.raw`tag:"say \" hello" roadmap`
+    expect(splitSearchPills(draft)).toEqual({ pills: [], draft })
+  })
+
   it('suggests notebooks (excluding Templates), quotes names with spaces, and supports - negation', () => {
     const all = searchSuggestions('in:', 3, { books: BOOKS, tags: TAGS })
     expect(all.items.map((s) => s.clause)).toEqual(['in:Work', 'in:"Weekly notes"', 'in:Recipes'])

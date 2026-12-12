@@ -119,19 +119,20 @@ export interface SearchSpan {
 /** Never throws: what cannot be read is searched as text. */
 export const parseSearch = (query: string): SearchClause[] => scanSearch(query).map((s) => s.clause)
 
+/** Keep operator boundaries for completion even before the closing parenthesis is typed. */
+export function groupedDraft(query: string) {
+  if (!query.includes('OR')) return null
+  const tokens: SearchToken[] = []
+  const spans = tokenize(query, tokens)
+  return tokens.includes('OR') ? { tokens, spans } : null
+}
+
 /** Spans stay in source order for highlights, tag renames and Titles scope. */
 export function searchPlan(query: string): { spans: SearchSpan[]; branches: SearchClause[][] } {
-  if (query.includes('OR')) {
-    const tokens: SearchToken[] = []
-    const spans = tokenize(query, tokens)
-    if (
-      tokens.includes('OR') &&
-      tokens.length <= MAX_SEARCH_TOKENS &&
-      spans.length <= MAX_SEARCH_TERMS
-    ) {
-      const branches = expandGroups(tokens)
-      if (branches) return { spans, branches }
-    }
+  const group = groupedDraft(query)
+  if (group && group.tokens.length <= MAX_SEARCH_TOKENS && group.spans.length <= MAX_SEARCH_TERMS) {
+    const branches = expandGroups(group.tokens)
+    if (branches) return { spans: group.spans, branches }
   }
   // Incomplete expressions keep the original literal search behaviour while typing.
   const spans = tokenize(query)
@@ -168,12 +169,15 @@ function tokenize(query: string, tokens?: SearchToken[]): SearchSpan[] {
     }
     return close
   }
-  const quoted = () => {
+  // Stored notebook and tag names predate text escapes. A backslash in a
+  // name has always been literal, including right before the closing quote.
+  const quoted = (literalName = false) => {
     const single = text[at] === "'"
-    const close = single ? closeSingle(at) : closeDouble()
+    const close = single ? closeSingle(at) : literalName ? text.indexOf('"', at + 1) : closeDouble()
     const end = close < 0 ? text.length : close
     const raw = text.slice(at + 1, end)
-    const value = single || !raw.includes('\\') ? raw : raw.replace(/\\(["\\])/g, '$1')
+    const value =
+      single || literalName || !raw.includes('\\') ? raw : raw.replace(/\\(["\\])/g, '$1')
     at = close < 0 ? text.length : close + 1
     return value
   }
@@ -210,7 +214,7 @@ function tokenize(query: string, tokens?: SearchToken[]): SearchSpan[] {
       qualified = true
       field = 'hashtag'
       at += 1
-      value = opensPhrase() ? quoted() : word()
+      value = opensPhrase() ? quoted(true) : word()
     } else {
       const key = QUALIFIER.exec(text.slice(at, at + 12))
       const name = key?.[1] ? QUALIFIERS.get(key[1].toLowerCase()) : undefined
@@ -218,7 +222,7 @@ function tokenize(query: string, tokens?: SearchToken[]): SearchSpan[] {
         qualified = true
         field = name
         at += key[0].length
-        value = opensPhrase() ? quoted() : word()
+        value = opensPhrase() ? quoted(field === 'tag' || field === 'book') : word()
       } else {
         value = word()
       }
@@ -261,17 +265,22 @@ export function quoteSearchPhrase(value: string): string {
 }
 
 /** A value as a query would spell it, so that it parses back whole after a qualifier or `#`. */
-export function searchValue(value: string): string {
-  if (!/[()]/.test(value) && !SPACE.test(value) && value[0] !== '"' && value[0] !== "'")
+export function searchValue(value: string, grouped = true): string {
+  if (
+    (!grouped || !value.includes(')')) &&
+    !SPACE.test(value) &&
+    value[0] !== '"' &&
+    value[0] !== "'"
+  )
     return value
-  return value.includes('"') ? `'${value}'` : quoteSearchPhrase(value)
+  return value.includes('"') ? `'${value}'` : `"${value}"`
 }
 
-const parsesBack = (query: string, field: SearchField, name: string) => {
+const parsesBack = (query: string, field: SearchField, name: string, grouped = true) => {
   const [clause, ...rest] = parseSearch(query)
   if (rest.length || clause?.field !== field || clause.value !== name) return false
   // A generated name must also survive insertion immediately before a closing group.
-  return !query.includes(')') || tokenize(query, [])[0]?.end === query.length
+  return !grouped || !query.includes(')') || tokenize(query, [])[0]?.end === query.length
 }
 
 /** A query for this tag: by name, or by ID when no quoting holds the name (`Clients' "urgent"`). */
@@ -281,9 +290,9 @@ export function tagQuery(tag: { id: string; name: string }): string {
 }
 
 /** A clause for this tag that keeps meaning it when it is gone: `tag:Name`, or by ID when no quoting holds the name. */
-export function tagClause(tag: { id: string; name: string }): string {
-  const named = `tag:${searchValue(tag.name)}`
-  return parsesBack(named, 'tag', tag.name) ? named : `tagId:${tag.id}`
+export function tagClause(tag: { id: string; name: string }, grouped = true): string {
+  const named = `tag:${searchValue(tag.name, grouped)}`
+  return parsesBack(named, 'tag', tag.name, grouped) ? named : `tagId:${tag.id}`
 }
 
 /** A query for this notebook: by name, or by ID when no quoting holds the name. */
@@ -324,14 +333,16 @@ export function renameTagInQuery(
   name: string,
   byId = false,
 ): string {
-  const spelled = byId ? `tagId:${tag.id}` : tagClause({ id: tag.id, name })
+  const { branches, spans } = searchPlan(query)
+  const grouped = branches.length > 1
+  const spelled = byId ? `tagId:${tag.id}` : tagClause({ id: tag.id, name }, grouped)
   let text = wellFormed(query)
-  for (const { clause, start, end } of scanSearch(text).reverse()) {
+  for (const { clause, start, end } of spans.reverse()) {
     if (clause.field !== 'tag' && clause.field !== 'hashtag') continue
     if (!sameName(clause.value, tag.name)) continue
     // `tag:"a"title:x` is two clauses; the new value must not run into the one after it.
     const next = text[end]
-    const apart = next !== undefined && next !== ')' && !SPACE.test(next) ? ' ' : ''
+    const apart = next !== undefined && (!grouped || next !== ')') && !SPACE.test(next) ? ' ' : ''
     text = text.slice(0, start) + spelled + apart + text.slice(end)
   }
   return text
