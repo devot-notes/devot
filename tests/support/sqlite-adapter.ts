@@ -1204,7 +1204,10 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
     return candidate && readMatches(query, limit, candidate.rowid)
   })
   const search = (query: NoteQuery, limit: number) => {
-    if (query.text.some((t) => indexable(t.value)) && nextStale.get()) {
+    if (
+      query.text.some((t) => (!t.negate || !t.field.startsWith('task')) && indexable(t.value)) &&
+      nextStale.get()
+    ) {
       const [term] = query.text
       if (
         term &&
@@ -1372,8 +1375,7 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
     listBacklinks: async (id, excludeBook, limit) =>
       backlinks.all({ id, excludeBook, limit }).map(toSummary),
     listLinkGraph: async (excludeBook, limit) => readLinkGraph(excludeBook, limit),
-    searchGraphNoteIds: async (query, limit) =>
-      (await adapter.searchNotes(query, limit)).map((n) => n.id),
+    searchGraphNoteIds: async (query, limit) => search(query, limit).map((n) => n.id),
     searchNotesInBooks: async (query, bookIds, limit) =>
       bookIds.length === 0
         ? []

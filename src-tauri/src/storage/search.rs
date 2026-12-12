@@ -102,7 +102,16 @@ fn matching_task<'a>(body: &'a str, term: &str, state: i32) -> Option<&'a str> {
         return None;
     }
     let needle = fold_text(term);
-    let parser = Parser::new_ext(body, Options::ENABLE_TASKLISTS);
+    // Short and negated searches can visit the entire library. Avoid building
+    // a Markdown tree unless a line can contain both the marker and the term.
+    if !body.split(['\r', '\n']).any(|line| {
+        ((state != 1 && line.contains("[ ]"))
+            || (state != 0 && (line.contains("[x]") || line.contains("[X]"))))
+            && fold_text(line).contains(&needle)
+    }) {
+        return None;
+    }
+    let parser = Parser::new_ext(body, Options::ENABLE_TASKLISTS | Options::ENABLE_FOOTNOTES);
     for (event, range) in parser.into_offset_iter() {
         if let Event::TaskListMarker(done) = event {
             if state != -1 && i32::from(done) != state {
@@ -752,8 +761,11 @@ impl Store {
         Ok(more)
     }
 
-    fn search_matches(&self, query: &NoteQuery, limit: u32) -> Result<Vec<NoteSummary>> {
-        if query.text.iter().any(|t| indexable(&t.value))
+    pub(crate) fn search_matches(&self, query: &NoteQuery, limit: u32) -> Result<Vec<NoteSummary>> {
+        if query
+            .text
+            .iter()
+            .any(|t| (!t.negate || t.field.task_state().is_none()) && indexable(&t.value))
             && self.conn.prepare_cached(NEXT_STALE_SQL)?.exists([])?
         {
             if let [term] = query.text.as_slice()

@@ -2070,6 +2070,14 @@ fn search_tasks_before_limiting_and_exclude_non_tasks() {
         store.put_note(&n, &[]).unwrap();
     }
     let hits = |field, value, negate| found(&store, vec![text(field, value, negate)], vec![]);
+    let stale = search_stale(&store);
+    assert!(stale > 0);
+    assert_eq!(hits(TextField::TaskTodo, "release", true), ["b", "c", "d"]);
+    assert_eq!(
+        search_stale(&store),
+        stale,
+        "a negative task scan needs no FTS rebuild"
+    );
     assert_eq!(hits(TextField::Task, "RELEASE", false), ["a", "b"]);
     assert_eq!(hits(TextField::TaskDone, "\u{65b0}\u{7248}", false), ["b"]);
     assert_eq!(hits(TextField::TaskTodo, "release", true), ["b", "c", "d"]);
@@ -2078,7 +2086,12 @@ fn search_tasks_before_limiting_and_exclude_non_tasks() {
         sets: vec![],
         pinned: None,
     };
-    assert_eq!(store.search_notes(&query, 1).unwrap()[0].id, "a");
+    let graph = store.search_matches(&query, 1).unwrap();
+    assert_eq!(graph[0].id, "a");
+    assert!(graph[0].excerpt.is_none());
+    let list = store.search_notes(&query, 1).unwrap();
+    assert_eq!(list[0].id, graph[0].id);
+    assert_eq!(list[0].excerpt.as_deref(), Some("Release \u{65b0}\u{7248}"));
 }
 
 #[test]

@@ -66,18 +66,21 @@ export interface SearchScope {
 }
 
 const TASK_FIELDS = ['task', 'task-todo', 'task-done'] as const
+const NAMED_FIELDS = [
+  'title',
+  'body',
+  ...TASK_FIELDS,
+  'book',
+  'tag',
+  'status',
+  'pinned',
+  'bookId',
+  'tagId',
+] as const
 const QUALIFIERS = new Map<string, SearchField>([
-  ['title', 'title'],
-  ['body', 'body'],
-  ...TASK_FIELDS.map((field) => [field, field] as const),
-  ['book', 'book'],
+  ...NAMED_FIELDS.map((field) => [field.toLowerCase(), field] as const),
   ['in', 'book'],
-  ['tag', 'tag'],
-  ['status', 'status'],
   ['is', 'status'],
-  ['bookid', 'bookId'],
-  ['tagid', 'tagId'],
-  ['pinned', 'pinned'],
 ])
 const QUALIFIER = /^([A-Za-z-]+):/
 const SPACE = /\s/

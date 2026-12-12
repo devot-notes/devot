@@ -130,7 +130,7 @@ const taskParser = markdownParser.configure({
   ],
 })
 
-function indentedCode(text: string): { from: number; to: number }[] {
+function excludedRanges(text: string, includeHtml: boolean): { from: number; to: number }[] {
   const ranges: { from: number; to: number }[] = []
   taskParser.parse(text.replace(/\r(?!\n)/g, '\n')).iterate({
     enter(node) {
@@ -138,7 +138,11 @@ function indentedCode(text: string): { from: number; to: number }[] {
         let parent = node.node.parent
         while (parent && parent.name !== 'FootnoteDefinition') parent = parent.parent
         if (!parent) return false
-      } else if (node.name !== 'CodeBlock') return
+      } else if (
+        node.name !== 'CodeBlock' &&
+        !(includeHtml && (node.name === 'HTMLBlock' || node.name === 'CommentBlock'))
+      )
+        return
       ranges.push({ from: node.from, to: node.to })
       return false
     },
@@ -165,7 +169,8 @@ export function tasksIn(
   let done = 0
   let total = 0
   const lines = new RegExp(TASK_LINES)
-  const code = hasIndentedTask(text) ? indentedCode(text) : []
+  const includeHtml = !!visit && text.includes('<')
+  const code = hasIndentedTask(text) || includeHtml ? excludedRanges(text, includeHtml) : []
   let range = 0
   const quotedCode = new RegExp(EVERY_LINE)
   let scan = fence?.depth ? quotedCode : lines
