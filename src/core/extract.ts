@@ -140,7 +140,12 @@ function excludedRanges(text: string, includeHtml: boolean): { from: number; to:
         if (!parent) return false
       } else if (
         node.name !== 'CodeBlock' &&
-        !(includeHtml && (node.name === 'HTMLBlock' || node.name === 'CommentBlock'))
+        !(
+          includeHtml &&
+          (node.name === 'HTMLBlock' ||
+            node.name === 'CommentBlock' ||
+            node.name === 'ProcessingInstructionBlock')
+        )
       )
         return
       ranges.push({ from: node.from, to: node.to })
@@ -194,6 +199,13 @@ export function tasksIn(
       continue
     }
     const line = found[1]
+    // A fence inside raw HTML is literal text, so it must not hide later tasks.
+    if (range < code.length) {
+      const marker =
+        found.index + (line === undefined ? found[0].lastIndexOf('[') : line.search(/[`~]/))
+      while (code[range] && code[range]!.to <= marker) range += 1
+      if (code[range] && code[range]!.from <= marker) continue
+    }
     if (line !== undefined || fence !== undefined) {
       if (line !== undefined) fence = readFence(line, fence).fence
       if (fence?.depth) {
@@ -201,11 +213,6 @@ export function tasksIn(
         scan = quotedCode
       }
       continue
-    }
-    if (range < code.length) {
-      const marker = found.index + found[0].lastIndexOf('[')
-      while (code[range] && code[range]!.to <= marker) range += 1
-      if (code[range] && code[range]!.from <= marker) continue
     }
     total += 1
     if (found[2] !== ' ') done += 1

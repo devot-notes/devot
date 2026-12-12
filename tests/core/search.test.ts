@@ -486,6 +486,7 @@ describe('full-text search on SQLite', () => {
     expect((await notes.search('task-todo:release')).found[0]?.excerpt).toBe('Release \u65b0\u7248')
     expect(await titles(notes, 'task-todo:review')).toEqual([])
     expect(await titles(notes, 'task:"\u65b0\u7248 review"')).toEqual([])
+    expect(parseSearch('"task-todo:release"')).toEqual([any('task-todo:release')])
     expect(parseSearch('task:')).toEqual([any('task:')])
   })
 

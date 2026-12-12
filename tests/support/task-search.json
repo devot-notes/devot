@@ -15,5 +15,7 @@
   { "body": "Note[^1]\n\n[^1]: Details\n    - [ ] release", "todo": true, "done": false },
   { "body": "Note[^1]\n\n[^1]: Details\n\n        - [x] release", "todo": false, "done": false },
   { "body": "<pre>\n- [ ] release\n</pre>", "todo": false, "done": false },
-  { "body": "<div>\n- [x] release\n</div>\n\n- [ ] release", "todo": true, "done": false }
+  { "body": "<div>\n- [x] release\n</div>\n\n- [ ] release", "todo": true, "done": false },
+  { "body": "<?php\n- [ ] release\n?>", "todo": false, "done": false },
+  { "body": "<div>\n```\n</div>\n\n- [ ] release", "todo": true, "done": false }
 ]
