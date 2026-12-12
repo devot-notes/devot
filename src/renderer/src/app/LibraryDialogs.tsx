@@ -1,11 +1,14 @@
 import { lazy, Suspense } from 'react'
 import type { BookNode } from '../../../core/books'
-import { BackupsDialog } from '../BackupsDialog'
 import type { Core } from '../core-client'
 import { RestoreSyncChoice } from '../RestoreSyncChoice'
 import type { useSheets } from '../sheets'
 import type { Selection } from '../Sidebar'
 import type { SyncSnapshot } from '../sync'
+
+const BackupsDialog = lazy(() =>
+  import('../BackupsDialog').then((module) => ({ default: module.BackupsDialog })),
+)
 
 const ImportDialog = lazy(() =>
   import('../ImportDialog').then((module) => ({ default: module.ImportDialog })),
@@ -45,7 +48,9 @@ export function LibraryDialogs({
         </Suspense>
       ) : null}
       {backupsOpen ? (
-        <BackupsDialog onRestore={restore} onClose={closeBackups} readOnly={!editing} />
+        <Suspense fallback={null}>
+          <BackupsDialog onRestore={restore} onClose={closeBackups} readOnly={!editing} />
+        </Suspense>
       ) : null}
       {syncCore ? (
         <RestoreSyncChoice
