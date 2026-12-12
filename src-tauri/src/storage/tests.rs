@@ -4691,6 +4691,19 @@ fn check_search_index(conn: &Connection) {
 }
 
 #[test]
+fn a_large_note_with_embedded_nul_uses_the_trigram_tokenizer() {
+    let (_dir, mut store) = temp_store();
+    let mut draft = note("draft", "Draft", 1);
+    draft.body_md = format!("{} nee\0dle", "a".repeat(300_000));
+    store.put_note(&draft, &[]).unwrap();
+    assert_eq!(
+        store.search_notes(&words(&["needle"]), 10).unwrap().len(),
+        1
+    );
+    assert_eq!(search_stale(&store), 0);
+}
+
+#[test]
 fn a_lone_large_search_candidate_can_wait_for_idle_indexing() {
     let (_dir, mut store) = temp_store();
     store.put_note(&note("other", "Shared", 1), &[]).unwrap();

@@ -32,6 +32,25 @@ function searching(started?: () => Promise<SearchCore>) {
 }
 
 describe('the native Search tab operation', () => {
+  it('keeps a malformed quoted qualifier in one title clause under OR', async () => {
+    const { notes, run } = searching()
+    const hit = await notes.create('is:"not real"')
+    const wrong = await notes.create('is:"not')
+    await notes.setBody(wrong, 'real"')
+    const { rows } = await run({ query: 'is:"not real" OR comet', scope: 'titles' })
+    expect(rows.map((row) => row.id)).toEqual([hit])
+  })
+
+  it('keeps alternatives inside the Titles scope', async () => {
+    const { notes, run } = searching()
+    const first = await notes.create('Quasar budget')
+    const second = await notes.create('Comet budget')
+    const hidden = await notes.create('Other budget')
+    await notes.setBody(hidden, 'quasar')
+    const { rows } = await run({ query: '(quasar OR comet) budget', scope: 'titles' })
+    expect(rows.map((row) => row.id).sort()).toEqual([first, second].sort())
+  })
+
   it('answers the notes the core finds, in its order, with their excerpts', async () => {
     const { notes, run } = searching()
     const first = await notes.create('Quarterly zephyrine review')

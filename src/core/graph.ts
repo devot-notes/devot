@@ -3,7 +3,7 @@
 // deterministically with Barnes-Hut Fruchterman-Reingold, and provides a pure single-step
 // damped physics integrator for interactive node dragging.
 import { clamp } from './clamp'
-import { parseSearch, resolveSearch } from './search'
+import { searchPlan, resolveSearch, type SearchClause } from './search'
 import {
   TAG_COLORS,
   type BookRecord,
@@ -200,8 +200,22 @@ function compileQuery(
   searchMatchIds: ReadonlySet<string> | undefined,
 ): (note: LinkGraphNote) => boolean {
   if (!query || !query.trim()) return () => true
-  const clauses = parseSearch(query)
-  if (clauses.length === 0) return () => true
+  const { branches } = searchPlan(query)
+  if (!branches.length) return () => true
+  const matches = branches.map((clauses) =>
+    compileBranch(clauses, liveBooks, liveTags, bookById, tagById, searchMatchIds),
+  )
+  return (note) => matches.some((match) => match(note))
+}
+
+function compileBranch(
+  clauses: SearchClause[],
+  liveBooks: readonly Pick<BookRecord, 'id' | 'name' | 'parentId'>[],
+  liveTags: readonly Pick<TagRecord, 'id' | 'name'>[],
+  bookById: ReadonlyMap<string, Pick<BookRecord, 'id' | 'name'>>,
+  tagById: ReadonlyMap<string, Pick<TagRecord, 'id' | 'name'>>,
+  searchMatchIds: ReadonlySet<string> | undefined,
+): (note: LinkGraphNote) => boolean {
   const resolved = resolveSearch(clauses, { books: liveBooks, tags: liveTags })
   if (resolved === null) return () => false
 

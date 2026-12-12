@@ -22,7 +22,7 @@ import { MAX_NOTE_LINKS, noteLinks } from './links'
 import { MAX_BODY_BYTES, MAX_TITLE_CHARS } from './noteLimits'
 import { createNoteService } from './notes'
 import { escapeRegExp } from './escapeRegExp'
-import { highlightTerms, parseSearch, resolveSearch } from './search'
+import { highlightTerms, searchPlan, mergeSearchHits, resolveSearch } from './search'
 import {
   MAX_BODY_IDS,
   NOTE_STATUSES,
@@ -404,17 +404,24 @@ export function createAiService(options: AiServiceOptions): AiService {
     },
 
     async search(query, limit = AI_SEARCH_LIMIT) {
-      const clauses = parseSearch(query)
-      if (clauses.length === 0) throw new Error('E_SEARCH_QUERY_EMPTY')
+      const { branches, spans } = searchPlan(query)
+      if (!branches.length) throw new Error('E_SEARCH_QUERY_EMPTY')
       const [all, tags] = await Promise.all([storage.listBooks(), storage.listTags()])
       const books = allowedOf(all)
       if (books.size === 0) return []
       // `book:` names only notebooks AI may see.
-      const resolved = resolveSearch(clauses, { books: all, tags, nameable: [...books.values()] })
-      if (!resolved) return []
-      const terms = highlightTerms(clauses, tags).body
+      const terms = highlightTerms(
+        spans.map((span) => span.clause),
+        tags,
+      ).body
       const count = clamp(Math.floor(limit) || 1, 1, MAX_AI_SEARCH_LIMIT)
-      const found = await aiStorage.searchNotesInBooks(resolved, [...books.keys()], count)
+      const pages = []
+      for (const branch of branches) {
+        const resolved = resolveSearch(branch, { books: all, tags, nameable: [...books.values()] })
+        if (resolved)
+          pages.push(await aiStorage.searchNotesInBooks(resolved, [...books.keys()], count))
+      }
+      const found = mergeSearchHits(pages, count)
       const hits: AiSearchHit[] = []
       for (const summary of found) {
         if (hits.length >= count) break

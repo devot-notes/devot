@@ -1176,7 +1176,11 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
       AND NOT EXISTS (SELECT 1 FROM search_stale LIMIT 1 OFFSET 1)
       AND octet_length(n.body_md) >= 262144
       AND NOT EXISTS (SELECT 1 FROM notes_fts WHERE notes_fts MATCH @phrase AND rowid <> n.rowid)
-      AND NOT EXISTS (SELECT 1 FROM note_image_text WHERE note_image_text MATCH @phrase AND rowid <> n.rowid)`)
+      AND NOT EXISTS (SELECT 1 FROM note_image_text WHERE note_image_text MATCH @phrase AND rowid <> n.rowid)
+      AND instr(CAST(n.title AS BLOB), x'00') = 0
+      AND instr(CAST(n.body_md AS BLOB), x'00') = 0
+      AND NOT EXISTS (SELECT 1 FROM note_image_text i WHERE i.rowid = n.rowid
+                      AND instr(CAST(i.text AS BLOB), x'00') > 0)`)
   const readMatches = (query: NoteQuery, limit: number, row?: number) => {
     const { sql, params } = searchStatement(query, limit, row)
     return db.prepare<[Record<string, string | number>], SummaryRow>(sql).all(params)

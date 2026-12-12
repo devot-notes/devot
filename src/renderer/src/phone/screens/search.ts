@@ -2,6 +2,8 @@ import type { SearchResult } from '../../../../core/notes/types'
 import {
   parseSearch,
   searchValue,
+  searchPlan,
+  quoteSearchPhrase,
   type SearchClause,
   type SearchField,
   type SearchScope,
@@ -49,6 +51,17 @@ const readsAs = (spelled: string, clause: SearchClause) => {
  * keeps it. A word no quoting can hold after `title:` stays plain.
  */
 export function titlesOnly(query: string): string {
+  const { branches, spans } = searchPlan(query)
+  if (branches.length > 1) {
+    let titled = query
+    for (const { clause, start, end } of spans.reverse()) {
+      if (clause.field === 'any') {
+        titled =
+          titled.slice(0, start) + 'title:' + quoteSearchPhrase(clause.value) + titled.slice(end)
+      }
+    }
+    return titled
+  }
   return parseSearch(query)
     .map((clause) => {
       if (clause.field !== 'any') return spell(clause)

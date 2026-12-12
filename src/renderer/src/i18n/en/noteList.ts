@@ -28,7 +28,8 @@ export const messages = {
   'search.removeFilter': 'Remove filter {filter}',
   'search.help': 'Search Syntax',
   'search.help.button': '?',
-  'search.help.intro': 'Every clause must match. Names ignore case.',
+  'search.help.intro':
+    'Spaces require all terms. Use uppercase OR for alternatives, as in plan (work OR home). Names ignore case.',
   'search.help.text': 'Title or body contains the words',
   'search.help.part': 'Only the title, or only the body',
   'search.help.book': 'In a notebook and its sub-notebooks',

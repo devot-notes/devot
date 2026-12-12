@@ -625,12 +625,17 @@ fn rebuild_checked(conn: &Connection) -> rusqlite::Result<u32> {
 // When only one large note is stale and no other note can match, ranking is
 // immaterial. Leave tokenization to idle catch-up. Check both indexes, even
 // for field-specific queries: a false positive just takes the ranked path.
+// FTS5 skips embedded NULs, but instr treats them as part of the text.
 const LONE_CANDIDATE: &str = "SELECT n.rowid FROM notes n
     WHERE n.rowid = (SELECT rowid FROM search_stale LIMIT 1)
       AND NOT EXISTS (SELECT 1 FROM search_stale LIMIT 1 OFFSET 1)
       AND octet_length(n.body_md) >= 262144
       AND NOT EXISTS (SELECT 1 FROM notes_fts WHERE notes_fts MATCH ?1 AND rowid <> n.rowid)
-      AND NOT EXISTS (SELECT 1 FROM note_image_text WHERE note_image_text MATCH ?1 AND rowid <> n.rowid)";
+      AND NOT EXISTS (SELECT 1 FROM note_image_text WHERE note_image_text MATCH ?1 AND rowid <> n.rowid)
+      AND instr(CAST(n.title AS BLOB), x'00') = 0
+      AND instr(CAST(n.body_md AS BLOB), x'00') = 0
+      AND NOT EXISTS (SELECT 1 FROM note_image_text i WHERE i.rowid = n.rowid
+                      AND instr(CAST(i.text AS BLOB), x'00') > 0)";
 
 fn read_matches(
     conn: &Connection,

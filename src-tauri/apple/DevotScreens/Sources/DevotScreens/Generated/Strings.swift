@@ -6167,7 +6167,7 @@ public enum L10n {
   }
 
   public static func searchHelpIntro() -> String {
-    text("search.help.intro", "Every clause must match. Names ignore case.")
+    text("search.help.intro", "Spaces require all terms. Use uppercase OR for alternatives, as in plan (work OR home). Names ignore case.")
   }
 
   public static func searchHelpText() -> String {

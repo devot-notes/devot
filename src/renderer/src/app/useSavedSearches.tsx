@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import type { SavedSearchRecord, TagRecord } from '../../../core'
 import type { BookNode } from '../../../core/books'
 import { MAX_SAVED_SEARCH_NAME_CHARS, savedQueryText } from '../../../core/savedSearches'
@@ -6,12 +6,15 @@ import type { SearchScope } from '../../../core/search'
 import { clipChars } from '../../../core/text'
 import { useContextMenu, type MenuPoint } from '../contextMenu'
 import type { Core } from '../core-client'
-import { SavedSearchDialog } from '../SavedSearchDialog'
 import { SEARCH_FIELD_MENU } from '../savedSearchMenu'
 import type { Selection } from '../Sidebar'
 import { useStable } from '../stable'
 import type { useSearch } from '../useSearch'
 import type { Confirm } from './useConfirm'
+
+const SavedSearchDialog = lazy(() =>
+  import('../SavedSearchDialog').then((module) => ({ default: module.SavedSearchDialog })),
+)
 
 /** Saved searches: running one in the search field, saving the query typed, and editing them from the sidebar. */
 export function useSavedSearches({
@@ -119,13 +122,15 @@ export function useSavedSearches({
     if (editing) void showSearchFieldMenu({ query }, at)
   })
   const dialog = searchDialog ? (
-    <SavedSearchDialog
-      editing={searchDialog.id !== undefined}
-      name={searchDialog.name}
-      query={searchDialog.query}
-      onSave={finishSearchDialog}
-      onCancel={() => setSearchDialog(undefined)}
-    />
+    <Suspense fallback={null}>
+      <SavedSearchDialog
+        editing={searchDialog.id !== undefined}
+        name={searchDialog.name}
+        query={searchDialog.query}
+        onSave={finishSearchDialog}
+        onCancel={() => setSearchDialog(undefined)}
+      />
+    </Suspense>
   ) : null
   return {
     runSavedSearch,

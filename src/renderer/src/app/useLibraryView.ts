@@ -7,7 +7,7 @@ import {
   buildBookTree,
   TEMPLATES_BOOK_ID,
 } from '../../../core/books'
-import { countMatches, savedSearchQuery } from '../../../core/savedSearches'
+import { countMatches, savedSearchBranches } from '../../../core/savedSearches'
 import { highlightTerms, parseSearch, searchPattern, type SearchScope } from '../../../core/search'
 import { noteGroups, statusCounts, tagCounts, type NoteFilter } from '../../../core/tags'
 import { findBookNode, workspaceParents, workspaceTree } from '../../../core/workspace'
@@ -273,7 +273,7 @@ export function useLibraryView({
     const scope = workspaceNode ? { bookId: workspaceNode.id, filter: null } : undefined
     return savedSearches.map((search) => ({
       search,
-      resolved: savedSearchQuery(search, { books, tags, scope }),
+      resolved: savedSearchBranches(search, { books, tags, scope }),
     }))
   }, [savedSearches, books, tags, workspaceNode])
   const savedSearchRows = useKept(

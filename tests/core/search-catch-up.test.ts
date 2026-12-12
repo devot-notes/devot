@@ -131,6 +131,30 @@ describe('the search index', () => {
     expect(first).toEqual(await matches())
   })
 
+  it('keeps trigram matches across embedded NULs in a large candidate', async () => {
+    for (const field of ['title', 'body', 'image']) {
+      const s = sqlite()
+      const term = 'nee\0dle'
+      await s.putNote(
+        note(
+          'draft',
+          field === 'title' ? term : 'Draft',
+          'a'.repeat(300_000) + (field === 'body' ? term : ''),
+        ),
+      )
+      if (field === 'image') {
+        s.db
+          .prepare(
+            "INSERT INTO note_image_text(rowid, text) SELECT rowid, ? FROM notes WHERE id = 'draft'",
+          )
+          .run(term)
+      }
+      expect(await found(s, 'needle')).toEqual(['draft'])
+      expect(stale(s)).toBe(0)
+      expect(await found(s, 'needle')).toEqual(['draft'])
+    }
+  })
+
   it('catches up multiple stale notes and includes image-only matches', async () => {
     const s = sqlite()
     await s.putNote(note('other', 'Other', ''))
