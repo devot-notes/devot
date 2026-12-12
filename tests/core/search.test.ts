@@ -73,6 +73,28 @@ const excerptBody = (parts: ExcerptCase['parts']) => parts.map(([t, n]) => t.rep
 const EXCERPTS_BUDGET_MS = 100
 
 describe('parseSearch', () => {
+  it('keeps escaped double quotes in a phrase and respects the following clause', () => {
+    expect(parseSearch(String.raw`-body:"say \"yes\" now" tag:work`)).toEqual([
+      { field: 'body', value: 'say "yes" now', negate: true },
+      { field: 'tag', value: 'work', negate: false },
+    ])
+    for (const name of ['a b\\', 'a b\\\\c', 'a b\\c']) {
+      expect(parseSearch(`in:${searchValue(name)}`)[0]?.value).toBe(name)
+    }
+  })
+
+  it('clips a long pasted phrase at a code point boundary without losing the next term', () => {
+    const prefix = 'x'.repeat(MAX_TERM_CHARS - 1) + '\u{1f600}'
+    expect(parseSearch(`"${prefix}${'a'.repeat(100000)}" next`)).toEqual([any(prefix), any('next')])
+  })
+
+  it('matches literal quotes in an indexed phrase', async () => {
+    const { notes } = setup()
+    await note(notes, 'A', 'say "yes" now')
+    await note(notes, 'B', 'say yes now')
+    expect(await titles(notes, String.raw`body:"say \"yes\" now"`)).toEqual(['A'])
+  })
+
   it('splits on spaces and keeps quoted phrases whole', () => {
     expect(parseSearch('  yjs   "offline merge"  relay ')).toEqual([
       any('yjs'),
