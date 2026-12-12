@@ -103,7 +103,7 @@ impl Range {
         }
         let mut start = 0;
         let mut item = None;
-        let mut awaiting_inline = false;
+        let mut item_parents = Vec::new();
         for (event, span) in
             Parser::new_ext(body, Options::ENABLE_TABLES | Options::ENABLE_FOOTNOTES)
                 .into_offset_iter()
@@ -118,46 +118,46 @@ impl Range {
                 }
                 continue;
             }
-            // Tight lists omit Paragraph events. Their first inline run ends
-            // at the next nested block or the end of the item.
-            if let Some(from) = item
-                && (matches!(event, Event::Start(ref tag) if is_block(tag))
-                    || matches!(event, Event::End(pulldown_cmark::TagEnd::Item)))
-            {
-                let end = if matches!(event, Event::End(_)) {
-                    span.end
-                } else {
-                    span.start
-                };
-                let block = &body[from..end];
-                if self.accepts(block) {
-                    return Some(block);
-                }
-                item = None;
-            }
-            if awaiting_inline {
-                awaiting_inline = false;
-                if !matches!(event,Event::Start(ref tag) if is_block(tag))
-                    && !matches!(event, Event::End(_) | Event::Rule)
-                {
-                    item = Some(span.start);
-                }
-            }
-            match event {
-                Event::Start(Tag::Item) => awaiting_inline = true,
-                Event::Start(
-                    Tag::Paragraph
-                    | Tag::Heading { .. }
-                    | Tag::CodeBlock(_)
-                    | Tag::HtmlBlock
-                    | Tag::Table(_),
-                ) => {
-                    let block = &body[span];
+            // Tight lists omit paragraph events. Each run of inline children
+            // directly under an item is a paragraph, even after a nested block.
+            let boundary = matches!(
+                event,
+                Event::Rule | Event::End(pulldown_cmark::TagEnd::Item)
+            ) || matches!(&event, Event::Start(tag) if is_block(tag));
+            if boundary {
+                if let Some(from) = item.take() {
+                    let end = if matches!(event, Event::End(_)) {
+                        span.end
+                    } else {
+                        span.start
+                    };
+                    let block = &body[from..end];
                     if self.accepts(block) {
                         return Some(block);
                     }
                 }
+            } else if item_parents.last() == Some(&true) {
+                item.get_or_insert(span.start);
+            }
+            match &event {
+                Event::Start(tag) => item_parents.push(matches!(tag, Tag::Item)),
+                Event::End(_) => {
+                    item_parents.pop();
+                }
                 _ => {}
+            }
+            if let Event::Start(
+                Tag::Paragraph
+                | Tag::Heading { .. }
+                | Tag::CodeBlock(_)
+                | Tag::HtmlBlock
+                | Tag::Table(_),
+            ) = event
+            {
+                let block = &body[span];
+                if self.accepts(block) {
+                    return Some(block);
+                }
             }
         }
         (self.field == TextField::Section && self.accepts(&body[start..])).then_some(&body[start..])

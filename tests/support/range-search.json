@@ -16,5 +16,10 @@
   { "body": "[^a]: red\n    blue", "line": false, "block": true, "section": true },
   { "body": "<!-- red blue -->", "line": true, "block": true, "section": true },
   { "body": "<?red blue?>", "line": true, "block": true, "section": true },
-  { "body": "---\rcolor: red blue\r---\rplain", "line": false, "block": false, "section": false }
+  { "body": "---\rcolor: red blue\r---\rplain", "line": false, "block": false, "section": false },
+  { "body": "- red\n  ***\n  blue", "line": false, "block": false, "section": true },
+  { "body": "- red\n  blue", "line": false, "block": true, "section": true },
+  { "body": "- ```\n  red\n  ```\n  blue", "line": false, "block": false, "section": true },
+  { "body": "- ```\n  text\n  ```\n  red\n  blue", "line": false, "block": true, "section": true },
+  { "body": "- text\n  ***\n  red\n  blue", "line": false, "block": true, "section": true }
 ]
