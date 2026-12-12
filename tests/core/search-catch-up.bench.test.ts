@@ -88,9 +88,9 @@ it('saves a 1 MB note without re-indexing it', { timeout: 60_000 }, async (conte
   expect(found.map((n) => n.id)).toEqual(['big'])
 })
 
-// The first search after such a save pays for the re-index the save skipped.
+// A unique hit can be read before idle indexing runs.
 it(
-  're-indexes a 1 MB note in the first search after its save',
+  'finds the current text in a 1 MB note before idle indexing',
   { timeout: 60_000 },
   async (context) => {
     const times: number[] = []
@@ -102,6 +102,7 @@ it(
         await cpuMs(async () => (found = await storage.searchNotes(query(`Edit ${edit}`), 1))),
       )
       expect(found.map((n) => n.id)).toEqual(['big'])
+      expect(staleNotes()).toBe(1)
     }
     times.sort((a, b) => a - b)
     expectWithinBudget(context, times[Math.floor(SAVES / 2)]!, SEARCH_BUDGET_MS)

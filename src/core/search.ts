@@ -101,11 +101,10 @@ const MAX_CHARS: Partial<Record<SearchField, number>> = {
   hashtag: MAX_TAG_NAME_CHARS,
 }
 
-const clip = (value: string, field: SearchField = 'any') =>
-  [...value]
-    .slice(0, MAX_CHARS[field] ?? MAX_TERM_CHARS)
-    .join('')
-    .trim()
+const clip = (value: string, field: SearchField = 'any') => {
+  const limit = MAX_CHARS[field] ?? MAX_TERM_CHARS
+  return (value.length <= limit ? value : value.slice(0, codePointsAhead(value, 0, limit))).trim()
+}
 
 /** A clause with where it sits in the (well-formed) query: from after its minus sign to its end. */
 export interface SearchSpan {
@@ -131,10 +130,23 @@ function scanSearch(query: string): SearchSpan[] {
   }
   /** A single quote opens a phrase only when a closing one follows, so don't and 'tis stay words. */
   const opensPhrase = () => text[at] === '"' || (text[at] === "'" && closeSingle(at) >= 0)
+  const closeDouble = () => {
+    let close = text.indexOf('"', at + 1)
+    // An odd run of backslashes escapes the quote.
+    while (close >= 0 && text[close - 1] === '\\') {
+      let start = close - 1
+      while (text[start - 1] === '\\') start -= 1
+      if ((close - start) % 2 === 0) break
+      close = text.indexOf('"', close + 1)
+    }
+    return close
+  }
   const quoted = () => {
-    const close = text[at] === "'" ? closeSingle(at) : text.indexOf('"', at + 1)
+    const single = text[at] === "'"
+    const close = single ? closeSingle(at) : closeDouble()
     const end = close < 0 ? text.length : close
-    const value = text.slice(at + 1, end)
+    const raw = text.slice(at + 1, end)
+    const value = single || !raw.includes('\\') ? raw : raw.replace(/\\(["\\])/g, '$1')
     at = close < 0 ? text.length : close + 1
     return value
   }
@@ -206,7 +218,7 @@ function scanSearch(query: string): SearchSpan[] {
 /** A value as a query would spell it, so that it parses back whole after a qualifier or `#`. */
 export function searchValue(value: string): string {
   if (!SPACE.test(value) && value[0] !== '"' && value[0] !== "'") return value
-  return value.includes('"') ? `'${value}'` : `"${value}"`
+  return value.includes('"') ? `'${value}'` : `"${value.replaceAll('\\', '\\\\')}"`
 }
 
 const parsesBack = (query: string, field: SearchField, name: string) => {

@@ -129,6 +129,10 @@ const scanClause = (t: TextCondition, ranked: boolean, value: string) => {
       ? [textColumn('title', ranked), textColumn('body', ranked)]
       : [textColumn(t.field, ranked)]
   if (inImages(t.field)) columns.push(imageColumn(ranked))
+  // Long s folds to ASCII s in the trigram index.
+  if (indexable(t.value) && /s/i.test(t.value)) {
+    for (const [i, column] of columns.entries()) columns[i] = `replace(${column}, char(383), 's')`
+  }
   // The Kelvin sign matters only to a term with a k.
   const kelvin = /k/i.test(t.value)
   const found = columns.map((c) =>
@@ -418,6 +422,7 @@ export const LIST_SQL = {
 export function searchStatement(
   query: NoteQuery,
   limit: number,
+  scanRow?: number,
 ): { sql: string; params: Record<string, string | number> } {
   const params: Record<string, string | number> = { limit }
   const param = (value: string) => {
@@ -425,11 +430,16 @@ export function searchStatement(
     params[name] = value
     return `@${name}`
   }
-  const ranked = query.text.filter((t) => !t.negate && indexable(t.value))
+  const ranked =
+    scanRow === undefined ? query.text.filter((t) => !t.negate && indexable(t.value)) : []
   const where = ['n.deleted_at IS NULL', 'n.purged_at IS NULL']
+  if (scanRow !== undefined) {
+    where.push('n.rowid = @row')
+    params['row'] = scanRow
+  }
   const scans: string[] = []
   for (const t of query.text) {
-    if (indexable(t.value)) {
+    if (scanRow === undefined && indexable(t.value)) {
       if (t.negate) {
         where.push(
           `n.rowid NOT IN (SELECT rowid FROM notes_fts WHERE notes_fts MATCH ${param(ftsQuery([t]))})`,
@@ -484,7 +494,7 @@ export function searchStatement(
           WHERE ${where.join('\n  AND ')}
           ORDER BY h.score, n.updated_at DESC, n.id DESC)
      ${select} FROM ranked n`
-    : `${hits} ${select} FROM notes n INDEXED BY notes_list${hits ? ' JOIN hits h ON h.rid = n.rowid' : ''}`
+    : `${hits} ${select} FROM notes n${scanRow === undefined ? ' INDEXED BY notes_list' : ''}${hits ? ' JOIN hits h ON h.rid = n.rowid' : ''}`
   const conditions = early ? scans : [...where, ...scans]
   const sql = [
     source,
@@ -1158,11 +1168,40 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
     'SELECT rowid FROM notes WHERE id = ? AND purged_at IS NULL',
   )
 
-  /** Runs a search (see searchStatement). */
-  const search = (query: NoteQuery, limit: number) => {
-    if (query.text.some((t) => indexable(t.value))) catchUpSearchIndex()
-    const { sql, params } = searchStatement(query, limit)
+  const loneCandidate = db.prepare<
+    [{ phrase: string }],
+    { rowid: number }
+  >(`SELECT n.rowid FROM notes n
+    WHERE n.rowid = (SELECT rowid FROM search_stale LIMIT 1)
+      AND NOT EXISTS (SELECT 1 FROM search_stale LIMIT 1 OFFSET 1)
+      AND octet_length(n.body_md) >= 262144
+      AND NOT EXISTS (SELECT 1 FROM notes_fts WHERE notes_fts MATCH @phrase AND rowid <> n.rowid)
+      AND NOT EXISTS (SELECT 1 FROM note_image_text WHERE note_image_text MATCH @phrase AND rowid <> n.rowid)`)
+  const readMatches = (query: NoteQuery, limit: number, row?: number) => {
+    const { sql, params } = searchStatement(query, limit, row)
     return db.prepare<[Record<string, string | number>], SummaryRow>(sql).all(params)
+  }
+  const scanCandidate = db.transaction((query: NoteQuery, limit: number, value: string) => {
+    const candidate = loneCandidate.get({ phrase: ftsQuery([{ field: 'any', value }]) })
+    return candidate && readMatches(query, limit, candidate.rowid)
+  })
+  const search = (query: NoteQuery, limit: number) => {
+    if (query.text.some((t) => indexable(t.value)) && nextStale.get()) {
+      const [term] = query.text
+      if (
+        term &&
+        query.text.length === 1 &&
+        !term.negate &&
+        !term.value.includes('\n') &&
+        !term.value.includes('\0') &&
+        scanFolding(term.value) !== 'fold'
+      ) {
+        const matches = scanCandidate(query, limit, term.value)
+        if (matches) return matches
+      }
+      catchUpSearchIndex()
+    }
+    return readMatches(query, limit)
   }
   // Bodies are read for the notes returned only, never for every match.
   const bodyOf = (id: string) => bodyMd.get(id)?.body_md ?? ''

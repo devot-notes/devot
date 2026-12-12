@@ -199,6 +199,7 @@ export async function runLargeNotes() {
                 JSON.stringify(data),
               )
             }
+            await time('index-deferred', async () => store.catchUpSearchIndex(), record)
             await time('search-warm', () => notes.search('planning'), record)
             const before = pushed
             await time('sync-push-client', () => engine.syncNow(), record)
@@ -264,6 +265,7 @@ export async function runLargeNotes() {
     quick,
     machine,
     limitations: [
+      'search-catchup measures the first search. index-deferred drains remaining index work before search-warm.',
       'Core/storage wall time only: no editor rendering or Rust IPC scheduling.',
       'Sync includes real engine encode and base64/JSON IPC copies; Rust AES-256-GCM encryption is NOT included.',
       'Relay uses the real Worker/SQLite Durable Object in Miniflare over loopback WebSocket, including framing/copies/network; payload is unencrypted but identical in size except cipher overhead.',
