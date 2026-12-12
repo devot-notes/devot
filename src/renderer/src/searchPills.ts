@@ -1,7 +1,7 @@
 import { TEMPLATES_BOOK_ID } from '../../core/books'
 import { UUID_V7 } from '../../core/ids'
 import {
-  parseSearch,
+  searchNameRoundTrips,
   groupedDraft,
   searchValue,
   statusFromName,
@@ -279,13 +279,7 @@ function namedOrIdClause(
   const neg = negate ? '-' : ''
   const fullPrefix = `${neg}${prefix}`
   const named = `${fullPrefix}${searchValue(name)}`
-  const [clause, ...rest] = parseSearch(named)
-  const roundTrips =
-    rest.length === 0 &&
-    clause?.field === field &&
-    clause.value === name &&
-    clause.negate === negate
-  return roundTrips
+  return searchNameRoundTrips(named, field, name)
     ? { clause: named, prefix: fullPrefix }
     : { clause: `${neg}${idPrefix}${id}`, prefix: `${neg}${idPrefix}` }
 }

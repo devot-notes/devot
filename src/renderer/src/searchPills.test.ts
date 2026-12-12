@@ -125,6 +125,15 @@ describe('searchSuggestions', () => {
     }
   })
 
+  it('uses the ID when a quote and closing parenthesis would break a group', () => {
+    const id = '01950000-0000-7000-8000-000000000002'
+    const draft = '(tag:a OR title:plan)'
+    const match = searchSuggestions(draft, 6, { tags: [tag(id, `a"')z`)] })
+    expect(applySearchSuggestion([], draft, match, match.items[0]!)).toBe(
+      `(tagId:${id} OR title:plan)`,
+    )
+  })
+
   it('never splits a filter inside an escaped quote', () => {
     const draft = String.raw`tag:"say \" hello" roadmap`
     expect(splitSearchPills(draft)).toEqual({ pills: [], draft })

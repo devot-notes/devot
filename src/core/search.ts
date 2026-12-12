@@ -276,7 +276,12 @@ export function searchValue(value: string, grouped = true): string {
   return value.includes('"') ? `'${value}'` : `"${value}"`
 }
 
-const parsesBack = (query: string, field: SearchField, name: string, grouped = true) => {
+export const searchNameRoundTrips = (
+  query: string,
+  field: SearchField,
+  name: string,
+  grouped = true,
+) => {
   const [clause, ...rest] = parseSearch(query)
   if (rest.length || clause?.field !== field || clause.value !== name) return false
   // A generated name must also survive insertion immediately before a closing group.
@@ -286,19 +291,19 @@ const parsesBack = (query: string, field: SearchField, name: string, grouped = t
 /** A query for this tag: by name, or by ID when no quoting holds the name (`Clients' "urgent"`). */
 export function tagQuery(tag: { id: string; name: string }): string {
   const named = `#${searchValue(tag.name)}`
-  return parsesBack(named, 'hashtag', tag.name) ? named : `tagId:${tag.id}`
+  return searchNameRoundTrips(named, 'hashtag', tag.name) ? named : `tagId:${tag.id}`
 }
 
 /** A clause for this tag that keeps meaning it when it is gone: `tag:Name`, or by ID when no quoting holds the name. */
 export function tagClause(tag: { id: string; name: string }, grouped = true): string {
   const named = `tag:${searchValue(tag.name, grouped)}`
-  return parsesBack(named, 'tag', tag.name, grouped) ? named : `tagId:${tag.id}`
+  return searchNameRoundTrips(named, 'tag', tag.name, grouped) ? named : `tagId:${tag.id}`
 }
 
 /** A query for this notebook: by name, or by ID when no quoting holds the name. */
 export function bookQuery(book: { id: string; name: string }): string {
   const named = `in:${searchValue(book.name)}`
-  return parsesBack(named, 'book', book.name) ? named : `bookId:${book.id}`
+  return searchNameRoundTrips(named, 'book', book.name) ? named : `bookId:${book.id}`
 }
 
 type SettledClause = SearchClause & { field: Exclude<SearchField, 'hashtag'> }

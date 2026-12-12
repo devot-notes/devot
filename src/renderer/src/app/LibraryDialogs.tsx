@@ -1,6 +1,8 @@
 import { lazy, Suspense } from 'react'
 import type { BookNode } from '../../../core/books'
 import type { Core } from '../core-client'
+import { t } from '../i18n'
+import { useModalDialog } from '../modalDialog'
 import { RestoreSyncChoice } from '../RestoreSyncChoice'
 import type { useSheets } from '../sheets'
 import type { Selection } from '../Sidebar'
@@ -13,6 +15,20 @@ const BackupsDialog = lazy(() =>
 const ImportDialog = lazy(() =>
   import('../ImportDialog').then((module) => ({ default: module.ImportDialog })),
 )
+
+function BackupsLoading({ onCancel }: { onCancel: () => void }) {
+  const dialog = useModalDialog({ onCancel, followClose: true })
+  return (
+    <dialog {...dialog} className="sheet backups" aria-label={t('backups.title')}>
+      <h2 className="sheet-title">{t('backups.title')}</h2>
+      <div className="confirm-actions">
+        <button type="button" className="button" onClick={onCancel}>
+          {t('dialog.cancel')}
+        </button>
+      </div>
+    </dialog>
+  )
+}
 
 /** Import, Backups, and the choice a restore leaves for sync: the sheets that act on the whole library. */
 export function LibraryDialogs({
@@ -48,7 +64,7 @@ export function LibraryDialogs({
         </Suspense>
       ) : null}
       {backupsOpen ? (
-        <Suspense fallback={null}>
+        <Suspense fallback={<BackupsLoading onCancel={closeBackups} />}>
           <BackupsDialog onRestore={restore} onClose={closeBackups} readOnly={!editing} />
         </Suspense>
       ) : null}
