@@ -136,9 +136,10 @@ export const SearchField = forwardRef<
     const nextValue = applySearchSuggestion(pills, draft, match, suggestion)
     const nextSplit = splitSearchPills(nextValue, { books, tags })
     setComposing(null)
-    setDismissedKey(null)
+    const unchanged = nextSplit.draft === draft && nextSplit.pills.length === pills.length
+    setDismissedKey(unchanged ? dismissKey : null)
     setActive(0)
-    pendingCaret.current = nextSplit.draft.length
+    pendingCaret.current = unchanged ? null : nextSplit.draft.length
     onChange(nextValue)
     inputRef.current?.focus()
   }

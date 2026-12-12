@@ -63,6 +63,15 @@ export interface AiStorage {
   tagsInBooks(bookIds: readonly string[]): Promise<{ id: string; name: string; notes: number }[]>
 }
 
+// Templates may carry the switch from a Devot that showed it as a plain
+// notebook; it never counts.
+const allowedOf = (all: readonly BookRecord[]): Map<string, BookRecord> =>
+  new Map(
+    all
+      .filter((b) => b.deletedAt === null && b.aiAccess === true && b.id !== TEMPLATES_BOOK_ID)
+      .map((b) => [b.id, b]),
+  )
+
 /**
  * AiStorage from the plain adapter's calls, for storage without its own
  * (the app's, whose Rust store has no AI queries): the same answers, from
@@ -82,18 +91,32 @@ export function aiStorageOver(storage: StorageAdapter): AiStorage {
       if (bookIds.length === 0) return []
       const asked = Math.max(0, Math.floor(limit) || 0)
       if (asked === 0) return []
+      const allowed = allowedOf(await storage.listBooks())
+      const idsAtStart = new Set(bookIds.filter((id) => allowed.has(id)))
+      if (!idsAtStart.size) return []
       const found = (
         await storage.searchNotes(
-          { ...query, sets: [...query.sets, { kind: 'book', ids: [...bookIds], negate: false }] },
+          {
+            ...query,
+            sets: [...query.sets, { kind: 'book', ids: [...idsAtStart], negate: false }],
+          },
           asked,
         )
       ).slice(0, asked)
       const bodies = new Map<string, string>()
       for (let at = 0; at < found.length; at += MAX_BODY_IDS) {
-        const ids = found.slice(at, at + MAX_BODY_IDS).map((n) => n.id)
+        const current = allowedOf(await storage.listBooks())
+        const ids = found
+          .slice(at, at + MAX_BODY_IDS)
+          .filter((n) => n.bookId !== null && idsAtStart.has(n.bookId) && current.has(n.bookId))
+          .map((n) => n.id)
+        if (!ids.length) continue
         for (const body of await storage.getBodies(ids)) bodies.set(body.id, body.bodyMd)
       }
+      if (!bodies.size) return []
+      const live = allowedOf(await storage.listBooks())
       return found.flatMap(({ excerpt: _excerpt, ...summary }) => {
+        if (summary.bookId === null || !live.has(summary.bookId)) return []
         const bodyMd = bodies.get(summary.id)
         return bodyMd === undefined ? [] : [{ ...summary, bodyMd }]
       })
@@ -317,12 +340,6 @@ export function createAiService(options: AiServiceOptions): AiService {
   const tagService = createTagService({ storage, clock, newId, now })
   const bookService = createBookService({ storage, clock, newId, now })
 
-  // Templates may carry the switch from a Devot that showed it as a plain
-  // notebook; it never counts.
-  const allowedOf = (all: readonly BookRecord[]): Map<string, BookRecord> =>
-    new Map(
-      all.filter((b) => b.aiAccess === true && b.id !== TEMPLATES_BOOK_ID).map((b) => [b.id, b]),
-    )
   const allowed = async (live?: readonly BookRecord[]) =>
     allowedOf(live ?? (await storage.listBooks()))
 
@@ -418,10 +435,23 @@ export function createAiService(options: AiServiceOptions): AiService {
       const pages = []
       for (const branch of branches) {
         const resolved = resolveSearch(branch, { books: all, tags, nameable: [...books.values()] })
-        if (resolved)
-          pages.push(await aiStorage.searchNotesInBooks(resolved, [...books.keys()], count))
+        if (!resolved) continue
+        const page = await aiStorage.searchNotesInBooks(resolved, [...books.keys()], count)
+        // A switch can change during a read. Only shrink this request's access,
+        // before starting the next branch and before returning any earlier hits.
+        const current = await allowed()
+        for (const id of books.keys()) {
+          const live = current.get(id)
+          if (live) books.set(id, live)
+          else books.delete(id)
+        }
+        if (!books.size) return []
+        pages.push(page)
       }
-      const found = mergeSearchHits(pages, count)
+      const found = mergeSearchHits(
+        pages.map((page) => page.filter((row) => row.bookId !== null && books.has(row.bookId))),
+        count,
+      )
       const hits: AiSearchHit[] = []
       for (const summary of found) {
         if (hits.length >= count) break

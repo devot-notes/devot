@@ -84,6 +84,29 @@ async function world(s: Setup) {
 }
 
 describe('what AI can see', () => {
+  it('drops earlier hits and stops querying a notebook revoked between alternatives', async () => {
+    const calls: string[][] = []
+    let revoke: () => Promise<void> = async () => {}
+    const s = setup((sqlite) => ({
+      ...sqlite,
+      async searchNotesInBooks(query, ids, limit) {
+        calls.push([...ids])
+        const result = await sqlite.searchNotesInBooks(query, ids, limit)
+        if (calls.length === 1) await revoke()
+        return result
+      },
+    }))
+    const revoked = await s.books.create('Revoked', null, { aiAccess: true })
+    const kept = await s.books.create('Kept', null, { aiAccess: true })
+    await note(s, 'First', 'kiwi', revoked)
+    const visible = await note(s, 'Second', 'plum', kept)
+    revoke = async () => {
+      await s.books.setAiAccess(revoked, false)
+    }
+    expect((await s.ai.search('kiwi OR plum')).map((hit) => hit.id)).toEqual([visible])
+    expect(calls[1]).toEqual([kept])
+  })
+
   it('lists only live notebooks with the switch on, without inheriting it', async () => {
     const s = setup()
     const { books } = await world(s)

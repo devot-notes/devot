@@ -58,6 +58,31 @@ it('answers every AI query as the SQL does', async () => {
   expect(await over.searchNotesInBooks(query, [], 10)).toEqual([])
 })
 
+it.each(['titles', 'bodies'])('drops hits when access is revoked during %s', async (stage) => {
+  const storage = tempSqliteAdapter('devot-ai-revoke-')
+  const { notes, books } = coreServices(storage)
+  const book = await books.create('Shared', null, { aiAccess: true })
+  await notes.create('kiwi', book)
+  await notes.flush()
+  const over = aiStorageOver({
+    ...storage,
+    async searchNotes(query, limit) {
+      const hits = await storage.searchNotes(query, limit)
+      expect(hits).toHaveLength(1)
+      if (stage === 'titles') await books.setAiAccess(book, false)
+      return hits
+    },
+    async getBodies(ids) {
+      expect(stage).toBe('bodies')
+      const bodies = await storage.getBodies(ids)
+      await books.setAiAccess(book, false)
+      return bodies
+    },
+  })
+  const query = resolveSearch(parseSearch('kiwi'), { books: await storage.listBooks(), tags: [] })!
+  expect(await over.searchNotesInBooks(query, [book], 1)).toEqual([])
+})
+
 it('cuts results to the limit even when the adapter ignores it', async () => {
   const storage = tempSqliteAdapter('devot-ai-storage-')
   const clock = createClock('mac1')
