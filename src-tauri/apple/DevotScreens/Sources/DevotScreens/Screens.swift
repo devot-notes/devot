@@ -32,6 +32,8 @@ final class Screens: SettingsBridge {
     /// they go once the install has returned.
     private var attaching = true
     private var held: [(UInt64, Data)] = []
+    private var heldRoutes: [LinkRoute] = []
+    let appLock: AppLock
     private var tabModel = TabModel()
     /// Whether the page shows a note in its editor host, so a list taking the web view back asks it to let go.
     private var editorShown = false
@@ -58,6 +60,7 @@ final class Screens: SettingsBridge {
         let root = ScreensRootController(webView: webView)
         self.root = root
         let appLock = AppLock(defaults: defaults)
+        self.appLock = appLock
         root.tabs.settings.store.appLock = appLock
         let haptics = Haptics(view: root.tabs.view)
         root.tabs.lists.haptics = haptics
@@ -116,9 +119,11 @@ final class Screens: SettingsBridge {
         }
         root.onActivate = { [weak self] in
             appLock.protect(self?.root.view.window)
+            appLock.activate()
             self?.defaults.set(true, forKey: Restoration.runningKey)
             self?.shareDrain.drain()
         }
+        appLock.onUnlock = { [weak self] in self?.followHeldRoutes() }
         shareDrain = ShareDrain(
             inbox: inbox, locked: { [gate] in gate.locked() },
             send: { [weak self] op, args, done in
@@ -226,7 +231,7 @@ final class Screens: SettingsBridge {
                 rust.log(.warn, "W_SCREENS_NOTICE_INVALID notice=route")
                 return
             }
-            follow(route)
+            receive(route)
             return
         }
         if kind == .syncChanged || kind == .syncPairing {
@@ -616,6 +621,21 @@ final class Screens: SettingsBridge {
     }
 
     // MARK: Routes and restoration
+
+    private func receive(_ route: LinkRoute) {
+        guard appLock.locked else { return follow(route) }
+        guard heldRoutes.count < 16 else {
+            rust.log(.warn, "W_DEEP_LINK_DROPPED")
+            return
+        }
+        heldRoutes.append(route)
+    }
+
+    private func followHeldRoutes() {
+        let routes = heldRoutes
+        heldRoutes.removeAll()
+        for route in routes { receive(route) }
+    }
 
     private func follow(_ route: LinkRoute) {
         switch route {

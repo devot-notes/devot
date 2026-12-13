@@ -9,18 +9,25 @@ import UIKit
 final class AppLock {
     static let key = "DevotAppLock"
     private let defaults: UserDefaults
+    private let sceneIsActive: @MainActor (UIWindow?) -> Bool
     private(set) var enabled: Bool
     private(set) var locked: Bool
     private(set) var failed = false
     private var pending: UUID?
+    private var deferred = false
     private var change: Bool?
     private var context: LAContext?
     private weak var content: UIWindow?
     private var cover: UIWindow?
+    var onUnlock: (() -> Void)?
     var busy: Bool { pending != nil }
 
-    init(defaults: UserDefaults) {
+    init(
+        defaults: UserDefaults,
+        sceneIsActive: @escaping @MainActor (UIWindow?) -> Bool = { $0?.windowScene?.activationState == .foregroundActive }
+    ) {
         self.defaults = defaults
+        self.sceneIsActive = sceneIsActive
         let stored = defaults.bool(forKey: Self.key)
         enabled = stored
         locked = stored
@@ -35,6 +42,7 @@ final class AppLock {
         // The system prompt can deactivate the scene. Only a real departure cancels that prompt.
         if background {
             pending = nil
+            deferred = false
             context?.invalidate()
             context = nil
         }
@@ -63,21 +71,35 @@ final class AppLock {
 
     func finish(_ attempt: UUID, success: Bool) {
         guard pending == attempt else { return }
-        pending = nil
         context = nil
         failed = !success
-        guard success else { return }
+        guard success else {
+            pending = nil
+            deferred = false
+            return
+        }
+        deferred = true
+        activate()
+    }
+
+    func activate() {
+        guard deferred, sceneIsActive(content) else { return }
+        deferred = false
+        pending = nil
+        let wasLocked = locked
         if let change {
             defaults.set(change, forKey: Self.key)
             enabled = change
         }
         locked = false
-        guard let cover else { return }
-        cover.isHidden = true
-        self.cover = nil
-        content?.accessibilityElementsHidden = false
-        content?.isUserInteractionEnabled = true
-        content?.makeKey()
+        if let cover {
+            cover.isHidden = true
+            self.cover = nil
+            content?.accessibilityElementsHidden = false
+            content?.isUserInteractionEnabled = true
+            content?.makeKey()
+        }
+        if wasLocked { onUnlock?() }
     }
 
     private func conceal() {
@@ -90,6 +112,7 @@ final class AppLock {
         content.accessibilityElementsHidden = true
         content.isUserInteractionEnabled = false
         let window = UIWindow(windowScene: scene)
+        window.overrideUserInterfaceStyle = content.overrideUserInterfaceStyle
         window.windowLevel = .alert + 1
         window.backgroundColor = Tokens.Color.phoneBackground
         window.rootViewController = UIHostingController(rootView: LockedScreen(lock: self))

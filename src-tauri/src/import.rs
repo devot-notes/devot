@@ -998,6 +998,9 @@ fn may_pick(licence: Option<&crate::licence::Licence>) -> Result<(), &'static st
 
 /// Asks for the files over the main window `target`, which hears the import's events.
 pub fn pick(app: &AppHandle, pick: Pick, destination: Option<String>, target: &str) {
+    let Ok(access) = crate::app_lock::Access::grant() else {
+        return;
+    };
     let licence = app.try_state::<Arc<crate::licence::Licence>>();
     if let Err(code) = may_pick(licence.as_deref().map(Arc::as_ref)) {
         fail(app, target, None, code);
@@ -1014,52 +1017,70 @@ pub fn pick(app: &AppHandle, pick: Pick, destination: Option<String>, target: &s
     if let Some(window) = app.get_webview_window(target) {
         dialog = dialog.set_parent(&window);
     }
-    let app = app.clone();
+    let handle = app.clone();
     let target = target.to_owned();
-    match pick {
-        #[cfg(mobile)]
-        Pick::MarkdownFolders => fail(&app, &target, None, "E_IMPORT_FOLDERS_UNSUPPORTED"),
-        #[cfg(desktop)]
-        Pick::MarkdownFolders => dialog.pick_folders(move |folders| {
-            let Some(folders) = folders else { return };
-            let paths: Result<Vec<PathBuf>, _> =
-                folders.into_iter().map(|f| f.into_path()).collect();
-            match paths {
-                Ok(paths) if !paths.is_empty() => {
-                    scan_in_background(app, paths, destination, target)
-                }
-                _ => fail(&app, &target, None, "E_IMPORT_ROOT_INVALID"),
-            }
-        }),
-        Pick::MarkdownFiles | Pick::HtmlFiles => {
-            let html = pick == Pick::HtmlFiles;
-            let filter = if html { HTML } else { MARKDOWN };
-            dialog.add_filter(title, filter).pick_files(move |files| {
-                let Some(files) = files else { return };
-                let paths: Result<Vec<PathBuf>, _> =
-                    files.into_iter().map(|f| f.into_path()).collect();
-                let Ok(paths) = paths else {
-                    fail(&app, &target, None, "E_IMPORT_ROOT_INVALID");
-                    return;
-                };
-                match pick_found(&paths, html) {
-                    Ok(found) => {
-                        let shown_in = crate::main_windows::live_or_front(&app, &target);
-                        let scan =
-                            app.state::<Imports>()
-                                .start_in(Some(&shown_in), found, destination);
-                        log::info!(
-                            "I_IMPORT_PICKED {} files={} skipped={}",
-                            scan.id,
-                            scan.files.len(),
-                            scan.skipped.len()
-                        );
-                        emit(&app, &target, READY_EVENT, scan);
+    if access
+        .panel(app, move || {
+            let app = handle;
+            match pick {
+                #[cfg(mobile)]
+                Pick::MarkdownFolders => fail(&app, &target, None, "E_IMPORT_FOLDERS_UNSUPPORTED"),
+                #[cfg(desktop)]
+                Pick::MarkdownFolders => dialog.pick_folders(move |folders| {
+                    let Some(folders) = access.panel_result(folders) else {
+                        return;
+                    };
+                    let paths: Result<Vec<PathBuf>, _> =
+                        folders.into_iter().map(|f| f.into_path()).collect();
+                    match paths {
+                        Ok(paths) if !paths.is_empty() => {
+                            scan_in_background(app, paths, destination, target)
+                        }
+                        _ => fail(&app, &target, None, "E_IMPORT_ROOT_INVALID"),
                     }
-                    Err(code) => fail(&app, &target, None, code),
+                }),
+                Pick::MarkdownFiles | Pick::HtmlFiles => {
+                    let html = pick == Pick::HtmlFiles;
+                    let filter = if html { HTML } else { MARKDOWN };
+                    dialog.add_filter(title, filter).pick_files(move |files| {
+                        let Some(files) = access.panel_result(files) else {
+                            return;
+                        };
+                        let paths: Result<Vec<PathBuf>, _> =
+                            files.into_iter().map(|f| f.into_path()).collect();
+                        let Ok(paths) = paths else {
+                            fail(&app, &target, None, "E_IMPORT_ROOT_INVALID");
+                            return;
+                        };
+                        let found = pick_found(&paths, html);
+                        if access.check().is_err() {
+                            return;
+                        }
+                        match found {
+                            Ok(found) => {
+                                let shown_in = crate::main_windows::live_or_front(&app, &target);
+                                let scan = app.state::<Imports>().start_in(
+                                    Some(&shown_in),
+                                    found,
+                                    destination,
+                                );
+                                log::info!(
+                                    "I_IMPORT_PICKED {} files={} skipped={}",
+                                    scan.id,
+                                    scan.files.len(),
+                                    scan.skipped.len()
+                                );
+                                emit(&app, &target, READY_EVENT, scan);
+                            }
+                            Err(code) => fail(&app, &target, None, code),
+                        }
+                    })
                 }
-            })
-        }
+            }
+        })
+        .is_err()
+    {
+        log::warn!("W_IMPORT_PICK_CANCELLED");
     }
 }
 

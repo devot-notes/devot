@@ -1,13 +1,14 @@
 //! Copy Image and Save Image As for attachments. The web view names an attachment by its ID only; Rust reads the bytes and, for saving, asks for the path with the system save panel. The page never names a path.
 
 use super::files::attachment;
+use crate::app_lock::Access;
 use crate::atomic_file::save_path;
 use crate::storage::Db;
 use crate::strings;
 use std::path::Path;
 #[cfg(test)]
 use std::path::PathBuf;
-use tauri::{State, WebviewWindow};
+use tauri::{Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 pub fn extension_for(mime: &str) -> Option<&'static str> {
@@ -52,8 +53,10 @@ pub fn save_name(name: &str, extension: &str) -> String {
 }
 
 /// Writes next to `path` first (never through a link, see `atomic_file`), then renames over it, so a failed write never leaves half an image.
-pub fn write_file(path: &Path, bytes: &[u8]) -> Result<(), &'static str> {
-    crate::atomic_file::write_replacing(path, bytes).map_err(|_| "E_IMAGE_SAVE_FAILED")
+pub fn write_file(access: Access, path: &Path, bytes: &[u8]) -> Result<(), &'static str> {
+    access
+        .replace(path, bytes)
+        .map_err(|_| access.check().err().unwrap_or("E_IMAGE_SAVE_FAILED"))
 }
 
 /// Most pixels Copy Image takes: the pasteboard gets the image decoded (TIFF, four bytes a pixel) and decoding takes a few copies more, so a few-MB file could ask for gigabytes. Save Image As takes any size.
@@ -104,6 +107,7 @@ pub async fn image_save(
     db: State<'_, Db>,
     id: String,
 ) -> Result<bool, String> {
+    let access = Access::grant()?;
     let file = attachment(&db, id).await?;
     let extension = extension_for(&file.mime).ok_or("E_FILE_TYPE_REFUSED")?;
     let (reply, answer) = tokio::sync::oneshot::channel();
@@ -121,16 +125,18 @@ pub async fn image_save(
         .add_filter(filter, &[extension]);
     #[cfg(desktop)]
     let dialog = dialog.set_parent(&window);
-    dialog.save_file(move |path| {
-        let _ = reply.send(path);
-    });
-    let Some(path) = answer.await.map_err(|_| "E_IMAGE_SAVE_FAILED")? else {
+    access.panel(window.app_handle(), move || {
+        dialog.save_file(move |path| {
+            let _ = reply.send(access.panel_result(path));
+        });
+    })?;
+    let Some(path) = access.panel_answer(answer, "E_IMAGE_SAVE_FAILED").await? else {
         return Ok(false);
     };
     let path = path.into_path().map_err(|_| "E_IMAGE_SAVE_PATH_INVALID")?;
     let path = save_path(&path)?;
     let id = file.id;
-    tauri::async_runtime::spawn_blocking(move || write_file(&path, &file.data))
+    tauri::async_runtime::spawn_blocking(move || write_file(access, &path, &file.data))
         .await
         .map_err(|_| "E_IMAGE_SAVE_FAILED")??;
     log::info!("I_IMAGE_SAVED {id}");
@@ -196,7 +202,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("a.png");
         std::fs::write(&path, b"old").unwrap();
-        assert_eq!(write_file(&path, b"\x89PNG new"), Ok(()));
+        assert_eq!(
+            write_file(Access::grant().unwrap(), &path, b"\x89PNG new"),
+            Ok(())
+        );
         assert_eq!(std::fs::read(&path).unwrap(), b"\x89PNG new");
         let names: Vec<_> = std::fs::read_dir(dir.path())
             .unwrap()
@@ -204,7 +213,10 @@ mod tests {
             .collect();
         assert_eq!(names, vec![std::ffi::OsString::from("a.png")]);
         let gone = dir.path().join("gone").join("a.png");
-        assert_eq!(write_file(&gone, b"x"), Err("E_IMAGE_SAVE_FAILED"));
+        assert_eq!(
+            write_file(Access::grant().unwrap(), &gone, b"x"),
+            Err("E_IMAGE_SAVE_FAILED")
+        );
     }
 
     #[cfg(unix)]
@@ -217,7 +229,10 @@ mod tests {
         // The name the bytes once went to first was easy to guess: a link planted there in a shared folder took the image wherever it pointed.
         std::os::unix::fs::symlink(&theirs, dir.path().join(".a.png.devot-tmp")).unwrap();
         let path = dir.path().join("a.png");
-        assert_eq!(write_file(&path, b"\x89PNG new"), Ok(()));
+        assert_eq!(
+            write_file(Access::grant().unwrap(), &path, b"\x89PNG new"),
+            Ok(())
+        );
         assert!(std::fs::symlink_metadata(&path).unwrap().is_file());
         assert_eq!(std::fs::read(&path).unwrap(), b"\x89PNG new");
         assert_eq!(std::fs::read(&theirs).unwrap(), b"theirs");
