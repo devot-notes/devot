@@ -1043,4 +1043,78 @@ describe('a note’s kept drawings', () => {
     expect(kept[0]).toBeUndefined()
     expect(reads).toEqual([])
   })
+
+  it('evicts stashed preview DOM when a linked note reloads so returning shows the fresh target', async () => {
+    const targetId = '0192a6f0-0000-7000-8000-00000000b002'
+    let title = 'Old Target'
+    const live = createLivePreviewRenderer({
+      renderPieces: createPieceRenderer(),
+      linkTargets: async (ids) =>
+        Object.fromEntries(
+          ids.map((id) => [
+            id,
+            {
+              title,
+              exists: true,
+              status: 'none' as const,
+              tasks: { done: 0, total: 0 },
+              tags: [],
+            },
+          ]),
+        ),
+      onTargetsFailed: () => undefined,
+    })
+    const renders: Promise<unknown>[] = []
+    const core = {
+      renderLivePreview: (
+        markdown: string,
+        options: Omit<PreviewOptions, 'noteLinks'>,
+        known: string[],
+        scope: string,
+      ) => {
+        const rendered = live(markdown, options, known, scope)
+        renders.push(rendered.catch(() => undefined))
+        return rendered
+      },
+      forgetShownPieces: async () => undefined,
+      noteDrawings: async () => [],
+    } as unknown as Core
+
+    const noteA = `See [](devot://note/${targetId}).`
+    const { open, type, body } = follow(core, noteA, '0192a6f0-0000-7000-8000-00000000a001')
+    await settle()
+    expect(body().textContent).toContain('Old Target')
+
+    // Switch to Note B (stashing Note A), rename B, dispatch NOTES_LOADED, and switch back to A.
+    open(targetId)
+    type('Target body')
+    await settle()
+    title = 'Renamed Target'
+    act(() => {
+      window.dispatchEvent(new CustomEvent('devot:notes-loaded', { detail: { ids: [targetId] } }))
+    })
+    open('0192a6f0-0000-7000-8000-00000000a001')
+    type(noteA)
+    await settle()
+    expect(body().textContent).toContain('Renamed Target')
+  })
+
+  it('re-renders a modified stashed long note cleanly without resetting pieces', async () => {
+    const { core, asked } = fakeCore()
+    const longA = note(40_000, 'alpha')
+    const { open, type, body } = follow(core, longA, 'n-long-a')
+    await settle()
+
+    open('n-short-b')
+    type('Short note B')
+    await settle()
+
+    const editedA = `${longA}\n\nTail edit`
+    const from = asked.length
+    open('n-long-a')
+    type(editedA)
+    await settle()
+    expect(asked[from]).toEqual([])
+    expect(body().textContent).toContain('Tail edit')
+  }, 60_000)
 })

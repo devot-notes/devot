@@ -423,7 +423,8 @@ export function createAiService(options: AiServiceOptions): AiService {
     async search(query, limit = AI_SEARCH_LIMIT) {
       const { branches, spans } = searchPlan(query)
       if (!branches.length) throw new Error('E_SEARCH_QUERY_EMPTY')
-      const [all, tags] = await Promise.all([storage.listBooks(), storage.listTags()])
+      const [initialBooks, tags] = await Promise.all([storage.listBooks(), storage.listTags()])
+      let all = initialBooks
       const books = allowedOf(all)
       if (books.size === 0) return []
       // `book:` names only notebooks AI may see.
@@ -439,7 +440,8 @@ export function createAiService(options: AiServiceOptions): AiService {
         const page = await aiStorage.searchNotesInBooks(resolved, [...books.keys()], count)
         // A switch can change during a read. Only shrink this request's access,
         // before starting the next branch and before returning any earlier hits.
-        const current = await allowed()
+        all = await storage.listBooks()
+        const current = allowedOf(all)
         for (const id of books.keys()) {
           const live = current.get(id)
           if (live) books.set(id, live)

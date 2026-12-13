@@ -137,7 +137,13 @@ function excludedRanges(text: string, searching: boolean): { from: number; to: n
       if (node.name === 'FencedCode') {
         if (!searching) {
           let parent = node.node.parent
-          while (parent && parent.name !== 'FootnoteDefinition') parent = parent.parent
+          while (
+            parent &&
+            parent.name !== 'FootnoteDefinition' &&
+            parent.name !== 'ListItem' &&
+            parent.name !== 'Blockquote'
+          )
+            parent = parent.parent
           if (!parent) return false
         }
       } else if (

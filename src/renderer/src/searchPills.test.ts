@@ -265,4 +265,35 @@ describe('searchSuggestions', () => {
       applySearchSuggestion([], "'tis in:we", apostrophePrefix, apostrophePrefix.items[0]!),
     ).toBe('in:"Weekly notes" \'tis')
   })
+
+  it('keeps trailing OR and range groups intact when completing an unclosed double quote', () => {
+    const withOr = searchSuggestions('in:"Weekly n OR tag:urgent', 12, { books: BOOKS, tags: TAGS })
+    expect(withOr.items[0]?.clause).toBe('in:"Weekly notes"')
+    expect(applySearchSuggestion([], 'in:"Weekly n OR tag:urgent', withOr, withOr.items[0]!)).toBe(
+      'in:"Weekly notes" OR tag:urgent',
+    )
+
+    const inParens = searchSuggestions('(in:"Weekly n OR tag:urgent)', 13, {
+      books: BOOKS,
+      tags: TAGS,
+    })
+    expect(inParens.items[0]?.clause).toBe('in:"Weekly notes"')
+    expect(
+      applySearchSuggestion([], '(in:"Weekly n OR tag:urgent)', inParens, inParens.items[0]!),
+    ).toBe('(in:"Weekly notes" OR tag:urgent)')
+
+    const withRange = searchSuggestions('in:"Weekly n line:(red blue)', 12, {
+      books: BOOKS,
+      tags: TAGS,
+    })
+    expect(withRange.items[0]?.clause).toBe('in:"Weekly notes"')
+    expect(
+      applySearchSuggestion([], 'in:"Weekly n line:(red blue)', withRange, withRange.items[0]!),
+    ).toBe('in:"Weekly notes" line:(red blue)')
+
+    // Inside a conjunctive task group without OR, filter completions stay off.
+    expect(
+      searchSuggestions('task-todo:(review book:W', 24, { books: BOOKS, tags: TAGS }).items,
+    ).toEqual([])
+  })
 })

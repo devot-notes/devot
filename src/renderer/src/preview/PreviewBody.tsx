@@ -479,6 +479,11 @@ export function Preview({
     [afterBuild, opening],
   )
   const selectAll = useCallback(() => {
+    if (pendingRestore.current) {
+      const restore = pendingRestore.current
+      pendingRestore.current = undefined
+      restore()
+    }
     const note = noteNow.current
     const source = shown.current
     const select = () => {
@@ -725,7 +730,7 @@ export function Preview({
             ofNote !== undefined && ofNote !== piecesOf.current
               ? stashed.current.get(ofNote)
               : undefined
-          const reusable = cached && cached.stamp === stamp ? cached : undefined
+          const reusable = !input.head && cached && cached.stamp === stamp ? cached : undefined
           const knownKeys =
             ofNote === piecesOf.current
               ? pieces.current.map((piece) => piece.key)
@@ -793,12 +798,12 @@ export function Preview({
             pieces.current = []
           }
           piecesOf.current = ofNote
-          setAside(false)
         } else if (pendingChunks.current.length > 0) {
           const rest = document.createDocumentFragment()
           rest.append(...pendingChunks.current.splice(0))
           host.current.appendChild(rest)
         }
+        setAside(false)
         try {
           if (!restoredDirectly) {
             pieces.current = patchPieces(host.current, pieces.current, next.pieces, { defer: true })
@@ -1005,6 +1010,12 @@ export function Preview({
   // Another window or process can change a note a chip shows.
   useEffect(() => {
     const changed = (event: Event) => {
+      for (const [id, entry] of stashed.current) {
+        if (loadedAny(event, entry.links)) {
+          stashed.current.delete(id)
+          stashedChars.current -= entry.chars
+        }
+      }
       if (!loadedAny(event, shownLinks.current)) return
       linksChanged.current += 1
       render.current?.(input.current)

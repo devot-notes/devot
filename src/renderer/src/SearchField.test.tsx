@@ -164,6 +164,26 @@ describe('SearchField filter pills and autocomplete', () => {
     expect(ui.input().selectionStart).toBe(12)
   })
 
+  it('closes grouped suggestions after accepting a changed match and keeps caret at the replacement', () => {
+    const onSubmit = vi.fn<() => boolean>().mockReturnValue(true)
+    const ui = mount('', { tags: TAGS, onSubmit })
+    ui.setValue('title:plan OR tag:urg', 21)
+    expect(ui.suggestions()).toHaveLength(1)
+    ui.press('Enter')
+    expect(ui.value()).toBe('title:plan OR tag:urgent')
+    expect(ui.suggestions()).toHaveLength(0)
+    expect(onSubmit).not.toHaveBeenCalled()
+    ui.press('Enter')
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+
+    ui.setValue('(tag:urg OR title:plan)', 8)
+    expect(ui.suggestions()).toHaveLength(1)
+    ui.press('Enter')
+    expect(ui.value()).toBe('(tag:urgent OR title:plan)')
+    expect(ui.suggestions()).toHaveLength(0)
+    expect(ui.input().selectionStart).toBe(11)
+  })
+
   it('compiles and works without optional books or tags props', () => {
     const ui = mount('')
     ui.setValue('is:')

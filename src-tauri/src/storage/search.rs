@@ -735,11 +735,11 @@ pub(super) fn timed_matches(
 ) -> Result<Vec<NoteSummary>> {
     let start = Instant::now();
     let _scope = ranges::Deadline::install(start + budget);
-    let result = read_matches(conn, sql);
-    if start.elapsed() >= budget {
-        return Err(StorageError::Refused("E_STORAGE_BUSY"));
+    match read_matches(conn, sql) {
+        Ok(rows) => Ok(rows),
+        Err(_) if start.elapsed() >= budget => Err(StorageError::Refused("E_STORAGE_BUSY")),
+        Err(err) => Err(err),
     }
-    result
 }
 
 fn read_matches(
