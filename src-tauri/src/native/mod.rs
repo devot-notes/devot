@@ -60,6 +60,7 @@ pub fn content_window_built(window: &tauri::WebviewWindow) {
     {
         macos::turn_off_peer_connections(window);
         macos::turn_off_resource_hints(window);
+        macos::app_lock::protect(window);
     }
     #[cfg(not(target_os = "macos"))]
     let _ = window;
@@ -113,6 +114,7 @@ pub fn configure_main_window(app: &tauri::App) {
     {
         use tauri::Emitter;
         macos::give_format_menu_keys_priority();
+        macos::app_lock::observe();
         let handle = app.handle().clone();
         macos::observe_accent_changes(move || {
             if handle.emit(ACCENT_EVENT, macos::system_accent()).is_err() {

@@ -228,6 +228,11 @@ export const messages = {
   'phone.transcribe.unsupported': 'Transcription in this language isn’t available on this iPhone.',
   'phone.transcribe.failed': 'Transcription stopped. The words heard so far are kept.',
   'phone.usage.camera': 'Devot uses the camera to scan documents into your notes.',
+  'phone.usage.faceID': 'Devot uses Face ID to unlock the app and confirm changes to App Lock.',
+  'phone.appLock.hint':
+    'Lock Devot when you leave or reopen it. Unlock with Face ID, Touch ID or your passcode. This does not encrypt notes.',
+  'phone.appLock.unlock': 'Unlock Devot',
+  'phone.appLock.change': 'Change App Lock in Devot',
   'phone.usage.microphone':
     'Devot uses the microphone to turn what you say into text in your notes, on this device.',
 } as const

@@ -57,6 +57,8 @@ final class Screens: SettingsBridge {
         self.defaults = defaults
         let root = ScreensRootController(webView: webView)
         self.root = root
+        let appLock = AppLock(defaults: defaults)
+        root.tabs.settings.store.appLock = appLock
         let haptics = Haptics(view: root.tabs.view)
         root.tabs.lists.haptics = haptics
         root.tabs.settings.store.haptics = haptics
@@ -80,7 +82,10 @@ final class Screens: SettingsBridge {
         root.tabs.onKey = { [weak self] key in self?.pressed(key) }
         root.tabs.settings.bridge = self
         // A root shown before the install returns would ask Rust while it still refuses calls.
-        root.onShown = { [weak self] in self?.afterInstall { [weak self] in self?.root.tabs.settings.start() } }
+        root.onShown = { [weak self] in
+            appLock.protect(self?.root.view.window)
+            self?.afterInstall { [weak self] in self?.root.tabs.settings.start() }
+        }
         gate.present = { [weak self] in self?.presentLock($0) }
         gate.dismiss = { [weak self] in Self.close(self?.lockSheet) }
         gate.refresh = { [weak licences] done in
@@ -104,11 +109,13 @@ final class Screens: SettingsBridge {
         lists.untouchedNewNotes = { [weak self] in self?.untouchedNewNotes() ?? [] }
         lists.bridge = self
         root.onLeave = { [weak self] entersBackground in
+            appLock.leave(background: entersBackground)
             guard let self else { return }
             save()
             if entersBackground { defaults.set(false, forKey: Restoration.runningKey) }
         }
         root.onActivate = { [weak self] in
+            appLock.protect(self?.root.view.window)
             self?.defaults.set(true, forKey: Restoration.runningKey)
             self?.shareDrain.drain()
         }
@@ -132,7 +139,7 @@ final class Screens: SettingsBridge {
         webView: AnyObject, root: AnyObject, rust: any RustSide, defaults: UserDefaults = .standard,
         inbox: ShareInbox? = ShareInbox.shared()
     ) -> Screens? {
-        if defaults.bool(forKey: killSwitch) {
+        if defaults.bool(forKey: killSwitch), !defaults.bool(forKey: AppLock.key) {
             rust.log(.info, "I_SCREENS_SWITCHED_OFF")
             return nil
         }

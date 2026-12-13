@@ -133,6 +133,8 @@ const SETTINGS: &[&str] = &[
     "keyboard_shortcuts_set",
     "app_language_get",
     "app_language_set",
+    "app_lock_get",
+    "app_lock_set",
 ];
 
 /// Quick capture, note windows, background running and the main windows.

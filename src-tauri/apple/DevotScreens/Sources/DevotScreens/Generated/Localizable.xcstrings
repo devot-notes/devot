@@ -13278,6 +13278,57 @@
         }
       }
     },
+    "generalSettings.appLock" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Lock"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "应用锁"
+          }
+        }
+      }
+    },
+    "generalSettings.appLockFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Authentication failed or was cancelled. Try again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "验证失败或已取消，请重试。"
+          }
+        }
+      }
+    },
+    "generalSettings.appLockHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lock Devot when you switch apps or reopen it. Unlock with Touch ID or your Mac password. This does not encrypt notes."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换到其他应用或重新打开 Devot 时自动锁定。使用触控 ID 或 Mac 密码解锁。此功能不会加密笔记。"
+          }
+        }
+      }
+    },
     "generalSettings.autoDownloadUpdates" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -27371,6 +27422,57 @@
         }
       }
     },
+    "phone.appLock.change" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change App Lock in Devot"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更改 Devot 的应用锁设置"
+          }
+        }
+      }
+    },
+    "phone.appLock.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lock Devot when you leave or reopen it. Unlock with Face ID, Touch ID or your passcode. This does not encrypt notes."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "离开或重新打开 Devot 时自动锁定。使用面容 ID、触控 ID 或设备密码解锁。此功能不会加密笔记。"
+          }
+        }
+      }
+    },
+    "phone.appLock.unlock" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlock Devot"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解锁 Devot"
+          }
+        }
+      }
+    },
     "phone.appearance.clear" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -30716,6 +30818,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Devot 使用相机将文稿扫描到你的笔记中。"
+          }
+        }
+      }
+    },
+    "phone.usage.faceID" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Devot uses Face ID to unlock the app and confirm changes to App Lock."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Devot 使用面容 ID 解锁应用并确认应用锁设置的更改。"
           }
         }
       }

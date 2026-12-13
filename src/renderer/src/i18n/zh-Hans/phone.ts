@@ -223,5 +223,10 @@ export const messages: Record<keyof typeof en, string> = {
   'phone.transcribe.unsupported': '这台 iPhone 不支持用这种语言转写。',
   'phone.transcribe.failed': '转写已停止，已识别的文字会保留。',
   'phone.usage.camera': 'Devot 使用相机将文稿扫描到你的笔记中。',
+  'phone.usage.faceID': 'Devot 使用面容 ID 解锁应用并确认应用锁设置的更改。',
+  'phone.appLock.hint':
+    '离开或重新打开 Devot 时自动锁定。使用面容 ID、触控 ID 或设备密码解锁。此功能不会加密笔记。',
+  'phone.appLock.unlock': '解锁 Devot',
+  'phone.appLock.change': '更改 Devot 的应用锁设置',
   'phone.usage.microphone': 'Devot 使用麦克风在本机把你说的话转成笔记中的文字。',
 }

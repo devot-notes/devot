@@ -40,6 +40,8 @@
 	<string>$(DEVOT_CLOUDKIT_CONTAINER)</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Devot uses the camera to scan documents into your notes.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Devot uses Face ID to unlock the app and confirm changes to App Lock.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Devot uses the microphone to turn what you say into text in your notes, on this device.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>

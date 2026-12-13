@@ -6,6 +6,7 @@ import { DAILY_TITLE_FORMATS, dailyTitle, type DailyTitleFormat } from '../../..
 import type { ListDatesStyle } from '../../../core/editorSettings'
 import { useEditorSetting } from '../editorSettings'
 import { setPrivacyMode } from '../privacyMode'
+import { invoke } from '../ipc'
 import { format, t, type MessageKey } from '../i18n'
 import {
   readNotebooks,
@@ -51,6 +52,41 @@ const CLI_TOOL_TEXT: Readonly<Record<CliToolState, MessageKey>> = {
   absent: 'generalSettings.commandLineAbsent',
   other: 'generalSettings.commandLineOther',
   unavailable: 'generalSettings.commandLineUnavailable',
+}
+
+function AppLockSetting() {
+  const [enabled, setEnabled] = useState<boolean | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let live = true
+    invoke<boolean | null>('app_lock_get').then(
+      (value) => {
+        if (live) setEnabled(value)
+      },
+      () => console.warn('W_APP_LOCK_UNAVAILABLE'),
+    )
+    return () => {
+      live = false
+    }
+  }, [])
+  if (typeof enabled !== 'boolean') return null
+  return (
+    <SettingToggle
+      label="generalSettings.appLock"
+      description="generalSettings.appLockHint"
+      note={failed ? 'generalSettings.appLockFailed' : undefined}
+      checked={enabled}
+      disabled={busy}
+      onChange={(on) => {
+        setBusy(true)
+        setFailed(false)
+        void invoke<boolean>('app_lock_set', { enabled: on })
+          .then(setEnabled, () => setFailed(true))
+          .finally(() => setBusy(false))
+      }}
+    />
+  )
 }
 
 export function GeneralSection() {
@@ -141,6 +177,7 @@ export function GeneralSection() {
           checked={privacyMode}
           onChange={(on) => run(() => setPrivacyMode(on), 'editorSettings.failed')}
         />
+        <AppLockSetting />
       </SettingsSection>
       <SettingsSection title="generalSettings.defaults">
         <Setting

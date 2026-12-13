@@ -6,6 +6,8 @@
 )]
 pub struct Native {
     pub menu_file: &'static str,
+    pub unlock_devot: &'static str,
+    pub change_app_lock: &'static str,
     pub new_window: &'static str,
     pub open_today: &'static str,
     pub menu_import: &'static str,
@@ -139,8 +141,10 @@ pub struct Native {
 
 impl Native {
     /// Each field's name, in the order of `texts()`.
-    pub const FIELDS: [&'static str; 130] = [
+    pub const FIELDS: [&'static str; 132] = [
         "menu_file",
+        "unlock_devot",
+        "change_app_lock",
         "new_window",
         "open_today",
         "menu_import",
@@ -273,9 +277,11 @@ impl Native {
     ];
 
     /// Every text, in field order, so one language's text finds its counterpart in another.
-    pub fn texts(&self) -> [&'static str; 130] {
+    pub fn texts(&self) -> [&'static str; 132] {
         [
             self.menu_file,
+            self.unlock_devot,
+            self.change_app_lock,
             self.new_window,
             self.open_today,
             self.menu_import,
@@ -411,6 +417,8 @@ impl Native {
 
 pub static EN: Native = Native {
     menu_file: "File",
+    unlock_devot: "Unlock Devot",
+    change_app_lock: "Change App Lock in Devot",
     new_window: "New Window",
     open_today: "Open Today\u{2019}s Note",
     menu_import: "Import",
@@ -544,6 +552,8 @@ pub static EN: Native = Native {
 
 pub static ZH_HANS: Native = Native {
     menu_file: "\u{6587}\u{4ef6}",
+    unlock_devot: "\u{89e3}\u{9501} Devot",
+    change_app_lock: "\u{66f4}\u{6539} Devot \u{7684}\u{5e94}\u{7528}\u{9501}\u{8bbe}\u{7f6e}",
     new_window: "\u{65b0}\u{5efa}\u{7a97}\u{53e3}",
     open_today: "\u{6253}\u{5f00}\u{4eca}\u{65e5}\u{7b14}\u{8bb0}",
     menu_import: "\u{5bfc}\u{5165}",

@@ -304,6 +304,8 @@ pub fn open_quick_capture<R: Runtime>(app: &AppHandle<R>) {
         .build();
     match built {
         Ok(window) => {
+            #[cfg(target_os = "macos")]
+            crate::native::macos::app_lock::protect(&window);
             if window.set_focus().is_err() {
                 log::warn!("W_QUICK_CAPTURE_FOCUS_FAILED");
             }

@@ -185,6 +185,8 @@ describe('Tauri command permissions', () => {
       'settings',
     ])
     expect(windowsWith('allow-editor-settings-set')).toEqual(['main', 'settings'])
+    expect(windowsWith('allow-app-lock-get')).toEqual(['settings'])
+    expect(windowsWith('allow-app-lock-set')).toEqual(['settings'])
     const settings = capabilities().filter((c) => c.windows.includes('settings'))
     // It hears changes made in the main window (Cmd+= and Cmd+-) as events.
     expect(settings.flatMap(permissionIds).sort()).toEqual([
@@ -200,6 +202,8 @@ describe('Tauri command permissions', () => {
       // Settings > General > App Language.
       'allow-app-language-get',
       'allow-app-language-set',
+      'allow-app-lock-get',
+      'allow-app-lock-set',
       'allow-background-quit',
       'allow-background-state',
       'allow-cli-tool-install',

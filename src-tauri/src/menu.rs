@@ -559,6 +559,11 @@ fn export_all_format(id: &str) -> Option<&'static str> {
 }
 
 fn on_menu_event(app: &AppHandle, event: MenuEvent) {
+    #[cfg(target_os = "macos")]
+    if crate::native::macos::app_lock::locked() && event.id() != QUIT_ID {
+        menu_bar::show_main(app);
+        return;
+    }
     if event.id() == QUIT_ID {
         exit::request_quit(app);
     } else if event.id() == NEW_WINDOW_ID {
