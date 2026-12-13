@@ -173,7 +173,10 @@ fn clipper_requires_approval_exact_origin_and_secret_and_cannot_read_notes() {
     ] {
         assert_eq!(send(port, list, bad, &secret, "").status, 403);
     }
-    assert_eq!(send(port, list, origin, &digest, "").status, 401);
+    // Rejected calls do not count towards the paired browser's burst.
+    for _ in 0..=Limits::DEFAULT.burst as usize {
+        assert_eq!(send(port, list, origin, &digest, "").status, 401);
+    }
     for path in [
         format!("GET /v1/notes/{NOTE}"),
         format!("DELETE /v1/notes/{NOTE}"),

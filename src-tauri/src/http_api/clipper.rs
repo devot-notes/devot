@@ -97,7 +97,7 @@ pub(super) fn exchange(
     endpoint: &str,
     nonce: &str,
     body: &[u8],
-    dispatch: &dyn Dispatch,
+    dispatch: impl FnOnce(&routes::Call) -> Result<Value, String>,
 ) -> Result<(u16, Value), Refusal> {
     let (challenge, digest) = {
         let mut lock = access.write().map_err(|_| INVALID)?;
@@ -162,7 +162,7 @@ pub(super) fn exchange(
         .unwrap_or_default();
     let mut call = routes::call(op, note, None, &args)?;
     call.clipper = Some(digest.clone());
-    let (status, result) = match dispatch.dispatch(&call) {
+    let (status, result) = match dispatch(&call) {
         Ok(value) => (if op.creates() { 201 } else { 200 }, json!({"value":value})),
         Err(code) => (200, json!({"error":code})),
     };

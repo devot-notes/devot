@@ -877,9 +877,6 @@ fn handle(
         if length > gate.limits.max_body {
             return Err(Refusal::new(413, "E_HTTP_BODY_TOO_LARGE"));
         }
-        if head.target == "/v1/clip/send" && gate.take_rate(Holder::HttpApi).is_err() {
-            return Err(Refusal::new(429, "E_HTTP_RATE_LIMITED"));
-        }
         read_until(stream, &mut body, deadline, |b| Ok(b.len() >= length))?;
         if body.len() != length {
             return Err(BAD_REQUEST);
@@ -890,7 +887,11 @@ fn handle(
             &head.target,
             head.one("x-clip-nonce")?.ok_or(BAD_REQUEST)?,
             &body,
-            dispatch,
+            |call| {
+                gate.take_rate(Holder::HttpApi)
+                    .map_err(|_| "E_HTTP_RATE_LIMITED".to_string())?;
+                dispatch.dispatch(call)
+            },
         )?;
         return Ok(Outcome {
             reply: Reply::ok(status, &value),
