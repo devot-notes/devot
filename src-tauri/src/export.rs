@@ -385,7 +385,7 @@ pub struct PdfPartial {
 }
 
 #[cfg_attr(
-    not(target_os = "macos"),
+    all(not(test), not(target_os = "macos")),
     expect(dead_code, reason = "only macOS uses all of it")
 )]
 impl PdfPartial {

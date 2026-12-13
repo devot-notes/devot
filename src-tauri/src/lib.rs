@@ -8,7 +8,6 @@
 
 mod ai;
 mod app_language;
-#[cfg(desktop)]
 mod app_lock;
 mod app_store;
 mod atomic_file;
