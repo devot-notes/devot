@@ -130,6 +130,36 @@ fn an_image_marks_its_note_to_be_read_and_other_files_do_not() {
 }
 
 #[test]
+fn attachments_received_before_their_notes_are_indexed_when_the_notes_arrive() {
+    let (_dir, mut store) = store();
+    for (id, mime, data) in [
+        ("a", "application/pdf", "wetland"),
+        ("b", "image/png", "boarding"),
+        ("c", "text/plain", "unrelated"),
+    ] {
+        store
+            .conn
+            .execute(
+                "INSERT INTO files (id, note_id, name, mime, size, data, created_at)
+                 VALUES ('file-' || ?1, ?1, ?1, ?2, length(?3), ?3, 1)",
+                rusqlite::params![id, mime, data.as_bytes()],
+            )
+            .unwrap();
+    }
+    assert!(store.stale_image_notes(10).unwrap().is_empty());
+    for id in ["a", "b", "c"] {
+        store.put_note(&note(id, id, "", 1), &[]).unwrap();
+    }
+    let stale = store.stale_image_notes(10).unwrap();
+    assert_eq!(stale, vec![rowid(&store, "a"), rowid(&store, "b")]);
+    for id in stale {
+        read_images(&mut store, id, as_text);
+    }
+    assert_eq!(search(&store, &words(&["wetland"])), vec!["a"]);
+    assert_eq!(search(&store, &words(&["boarding"])), vec!["b"]);
+}
+
+#[test]
 fn a_pdf_joins_search_after_indexing_and_leaves_with_the_file() {
     let (_dir, mut store) = store();
     store.put_note(&note("a", "A", "", 1), &[]).unwrap();

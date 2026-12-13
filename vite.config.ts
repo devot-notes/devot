@@ -2,6 +2,7 @@ import react from '@vitejs/plugin-react'
 import { fileURLToPath } from 'node:url'
 import { defaultClientConditions, defineConfig } from 'vite'
 import { mermaidFrame } from './scripts/vite/mermaid-frame.ts'
+import { pdfAssets } from './scripts/vite/pdf-assets.ts'
 
 /** Whether a chain of static imports leads from a matching entry to `id`, which is not an entry. */
 function loadsWithEntry(
@@ -46,7 +47,7 @@ const isExcludedFromAppStartup = (id: string) =>
 // The UI is served to Tauri's webview (see src-tauri/tauri.conf.json).
 export default defineConfig({
   root: 'src/renderer',
-  plugins: [react(), mermaidFrame()],
+  plugins: [react(), mermaidFrame(), pdfAssets()],
   clearScreen: false,
   // A phone reaches this Mac by its network address, which `tauri ios dev` passes here.
   server: { host: process.env.TAURI_DEV_HOST || false, port: 5173, strictPort: true },
