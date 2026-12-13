@@ -158,6 +158,7 @@
     "allow-cli-append-take",
     "allow-quick-capture-claim",
     "allow-quick-capture-done",
+    "allow-clipper-connect",
     "allow-http-api-done",
     "allow-http-api-listening",
     "allow-background-idle-answer",

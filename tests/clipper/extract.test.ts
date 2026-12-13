@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { extract } from '../../clipper/extract'
 
 const url = 'https://example.org/news/story'
@@ -37,6 +37,21 @@ it.each([
   document.head.innerHTML = `<title>${title}</title><meta property="og:title" content="${og}"><meta property="og:site_name" content="${site}">`
   document.body.innerHTML = `<article><h1>${title}</h1><p>${prose}</p></article>`
   expect(extract(document, url, 'article').title).toBe(expected)
+})
+
+it('clips in Firefox content scripts where search parameter keys are not iterable', () => {
+  document.head.innerHTML = ''
+  document.body.innerHTML = `<article><h1>Expedition</h1><p>${prose}</p></article>`
+  const keys = vi.spyOn(URLSearchParams.prototype, 'keys').mockImplementation(() => {
+    throw new TypeError('URLSearchParams keys are unavailable')
+  })
+  try {
+    const source = `${url}?utm_source=test&fbclid=test&page=2&page=3#section`
+    const { markdown } = extract(document, source, 'article')
+    expect(markdown.endsWith(`\n\n${url}?page=2&page=3#section\n`)).toBe(true)
+  } finally {
+    keys.mockRestore()
+  }
 })
 
 it('removes tracking parameters while preserving meaningful image and link parameters', () => {

@@ -22,6 +22,24 @@ export const messages = {
   'clipper.retry': 'Try Again',
   'clipper.openSettings': 'Open Settings',
   'clipper.setupTitle': 'Connect to Devot',
+  'clipper.pairIntro':
+    'Open Devot on this Mac and confirm the connection. No API token or AI access needed.',
+  'clipper.pairWaiting':
+    'Check that the code matches, then choose Connect in Devot. Keep this tab open until you’re connected.',
+  'clipper.pairFailed':
+    'Could not connect. Make sure the latest Devot is installed on this Mac and try again.',
+  'clipper.openAgain': 'Open Devot Again',
+  'clipper.reconnect': 'Reconnect',
+  'clipper.cancel': 'Cancel',
+  'clipper.manual': 'Manual setup with a local API token',
+  'clipper.unfiled': 'No Notebook',
+  'clipper.E_CLIP_UNVERIFIED':
+    'Could not verify Devot. Sending stopped. Open Devot and confirm the matching code to reconnect.',
+  'clipper.imagesUnverified':
+    'The note was saved, but Devot could not be verified again. Image transfer stopped.',
+  'clipper.E_CLIP_RECONNECT': 'Reconnect this browser in Clipper Settings.',
+  'clipper.E_CLIP_OFFLINE':
+    'Open Devot on this Mac and try again. If the connection was removed, reconnect in Clipper Settings.',
   'clipper.setupIntro':
     'The clipper saves through Devot’s local HTTP API on this Mac, so Devot needs to be open.',
   'clipper.step1':
@@ -56,13 +74,15 @@ export const messages = {
   'clipper.E_CLIP_COPY': 'Could not copy. Select the origin and copy it yourself.',
   'clipper.E_HTTP_ORIGIN_REFUSED':
     'Devot doesn’t know this extension yet. Add its origin in Devot under Settings > Integrations > Local HTTP API > Browser Extensions.',
+  'clipper.E_NOTE_TITLE_INVALID': 'Shorten the title and try saving again.',
+  'clipper.E_NOTE_LINKS_TOO_MANY': 'Too many note links. Select a smaller part of the page.',
   'clipper.E_NOTE_BODY_TOO_LARGE':
     'This page is longer than a note can hold (1 MB). Select part of it and clip the selection.',
   'clipper.E_CLIP_EMPTY': 'No article found on this page. Select the part you want and try again.',
   'clipper.E_CLIP_URL': 'This page can’t be clipped. Open a web page and try again.',
   'clipper.E_CLIP_CONNECTION':
     'Can’t reach Devot. Make sure Devot is open and “Allow Local HTTP API” is on, with the same port as here.',
-  'clipper.E_CLIP_SETTINGS': 'Paste the token from Devot and check the port.',
+  'clipper.E_CLIP_SETTINGS': 'Connect in Clipper Settings, or check your manual token and port.',
   'clipper.E_CLIP_NOTEBOOKS':
     'No notebook is open to clips yet. In Devot, turn on “Allow AI Access” for a notebook.',
   'clipper.E_CLIP_API': 'Clipping failed. Try again, or check the clipper settings.',

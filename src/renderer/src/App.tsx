@@ -228,7 +228,7 @@ export function App() {
   })
 
   useQuickCapture(core, refresh)
-  useHttpApi(core)
+  useHttpApi(core, applyToOpenNote)
 
   const shown = useShownWrites(core, agentWrites)
 

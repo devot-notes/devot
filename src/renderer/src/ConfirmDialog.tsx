@@ -20,6 +20,7 @@ export function ConfirmDialog(props: {
   /** In place of Cancel, for a choice between two ways on; Escape still takes it. */
   cancel?: string
   confirmFirst?: boolean
+  opaque?: boolean
   destructive?: boolean
   onConfirm: () => void
   onCancel: () => void
@@ -37,6 +38,7 @@ export function ConfirmDialog(props: {
   return (
     <dialog
       {...dialog}
+      data-opaque={props.opaque}
       className={props.destructive ? 'confirm confirm-destructive' : 'confirm'}
       aria-labelledby="confirm-message"
       aria-describedby="confirm-detail"

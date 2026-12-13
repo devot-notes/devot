@@ -22,7 +22,7 @@ const answer = (cmd: string) => (cmd === 'cli_append_take' ? [] : null)
 
 const hosts = () => {
   useQuickCapture(core, refresh)
-  useHttpApi(core)
+  useHttpApi(core, () => {})
   useCliAppend(
     core,
     refresh,

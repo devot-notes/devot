@@ -39,6 +39,7 @@ export async function storeImageLinks(
   markdown: string,
   upload: (url: string) => Promise<string>,
   progress: (done: number, total: number) => void = () => {},
+  paired = false,
 ): Promise<string> {
   const images = remoteImages(markdown)
   const stored = new Map<string, string>()
@@ -47,7 +48,13 @@ export async function storeImageLinks(
   for (const [index, url] of urls.entries()) {
     try {
       stored.set(url, await upload(url))
-    } catch {
+    } catch (error) {
+      if (
+        paired &&
+        error instanceof Error &&
+        ['E_CLIP_UNVERIFIED', 'E_CLIP_CONNECTION'].includes(error.message)
+      )
+        throw error
       /* A refused image stays remote. */
     }
     progress(index + 1, urls.length)

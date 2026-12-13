@@ -233,6 +233,8 @@ const AI: &[&str] = &[
     "ai_models",
     "ai_try",
     "ai_cli_refresh",
+    "clipper_connect",
+    "clipper_disconnect",
     "http_api_get",
     "http_api_set",
     "http_api_token_rotate",

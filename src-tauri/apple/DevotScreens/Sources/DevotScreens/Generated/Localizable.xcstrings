@@ -6580,6 +6580,108 @@
         }
       }
     },
+    "browserExtensions.clipper" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Web Clipper"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网页剪藏"
+          }
+        }
+      }
+    },
+    "browserExtensions.connect" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接"
+          }
+        }
+      }
+    },
+    "browserExtensions.connectFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not connect Web Clipper. Check that port 27485 is free and try again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法连接网页剪藏扩展。请确认端口 27485 未被占用，然后重试。"
+          }
+        }
+      }
+    },
+    "browserExtensions.connected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Web Clipper connected."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网页剪藏扩展已连接。"
+          }
+        }
+      }
+    },
+    "browserExtensions.connectionHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This connection works independently of the local HTTP API."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此连接独立于本地 HTTP API。"
+          }
+        }
+      }
+    },
+    "browserExtensions.disconnect" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disconnect"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "断开连接"
+          }
+        }
+      }
+    },
     "browserExtensions.empty" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6644,6 +6746,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "扩展来源地址"
+          }
+        }
+      }
+    },
+    "browserExtensions.pairDetail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only connect if the extension shows {pairingCode}. It can see notebook names and save new clips, but cannot read your notes. This replaces any previous clipper connection."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请确认扩展中显示的代码为 {pairingCode}。扩展可以查看笔记本名称和保存新剪藏，不能读取笔记内容。此连接会替换之前的剪藏连接。"
+          }
+        }
+      }
+    },
+    "browserExtensions.pairTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect Web Clipper?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接网页剪藏扩展？"
           }
         }
       }

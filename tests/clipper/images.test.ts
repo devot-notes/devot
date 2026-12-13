@@ -13,7 +13,7 @@ it('caps unique image uploads, visits them sequentially, and leaves failed image
     seen.push(url)
     await Promise.resolve()
     active = false
-    if (url.endsWith('/1.png')) throw new Error('E_DOWNLOAD')
+    if (url.endsWith('/1.png')) throw new Error('E_CLIP_CONNECTION')
     return `devot://file/${seen.length}`
   })
   expect(seen).toHaveLength(50)

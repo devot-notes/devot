@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type RefObject, type ReactNode } from 'react'
 import type { NoteSummary, TrashedNote } from '../../../core'
 import { isAttachment, isAttachmentType } from '../attachments'
 import { firstImported, openDestination } from '../cliOpen'
@@ -69,6 +69,8 @@ export function useAppDeepLinks({
   library?: Selection
 }) {
   const [linkNotice, setLinkNotice] = useState<DeepLinkProblem>()
+  const [clipper, setClipper] = useState<ReactNode>()
+  const pairingAttempt = useRef(0)
   const [dragging, setDragging] = useState(false)
   // Hand-offs that arrive close together run one after another, so the second finds the notebook the
   // first made instead of making another with the same name.
@@ -280,6 +282,20 @@ export function useAppDeepLinks({
       licenceLink.handle(link)
       return
     }
+    if (link.kind === 'clipper') {
+      return import('../ClipperLink').then(
+        ({ ClipperLink }) => {
+          setClipper(
+            <ClipperLink
+              key={++pairingAttempt.current}
+              id={link.id}
+              close={() => setClipper(null)}
+            />,
+          )
+        },
+        () => setLinkNotice('commandUnavailable'),
+      )
+    }
     if (link.kind === 'plugin') {
       void openPluginOffer(link.id).catch(() => setLinkNotice('commandUnavailable'))
       return
@@ -335,6 +351,7 @@ export function useAppDeepLinks({
           {t('import.dropHint')}
         </div>
       )}
+      {clipper}
       {linkNotice && (
         <DeepLinkNotice problem={linkNotice} onDismiss={() => setLinkNotice(undefined)} />
       )}
