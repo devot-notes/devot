@@ -3,6 +3,7 @@ import { toHex } from '../src/core/hex'
 import { sha256Hex } from '../src/core/sha256'
 import { sleep } from '../src/core/sleep'
 import { ApiClient, pairedSettings } from './client'
+import { ApprovalRequired } from './paired'
 import { check as checkManual, type Check, type CheckResult } from './setup'
 import { field, localize, message, show } from './ui'
 import { extension as chrome } from './platform'
@@ -68,7 +69,11 @@ async function pair() {
       await api.notebooks()
     } catch (error) {
       if (current !== attempt) return
-      if (error instanceof Error && error.message === 'E_CLIP_UNVERIFIED')
+      if (
+        error instanceof Error &&
+        !(error instanceof ApprovalRequired) &&
+        error.message === 'E_CLIP_UNVERIFIED'
+      )
         display('E_CLIP_UNVERIFIED', digest.slice(0, 8).toUpperCase())
       await sleep(1000)
       continue

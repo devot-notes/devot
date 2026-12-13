@@ -106,6 +106,22 @@ it('pairs with one confirmation, sending only a digest and this origin in the li
   expect($<HTMLInputElement>('#token').value).toBe('')
 })
 
+it.each([401, 403])(
+  'keeps the confirmation instructions while Devot has not approved the browser (%s)',
+  async (status) => {
+    const { fetch, stored } = await open()
+    fetch.mockResolvedValue(new Response(null, { status }))
+    $('#connect').click()
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2), { timeout: 2500 })
+    expect($('#pair-state').textContent).toBe('pairWaiting')
+    expect(stored).toEqual({})
+    expect(
+      fetch.mock.calls.every(([url, options]) => String(url).endsWith('/prove') && !options?.body),
+    ).toBe(true)
+    $('#cancel-pair').click()
+  },
+)
+
 it('warns instead of trusting a listener that only returns successful JSON', async () => {
   const { fetch, stored } = await open()
   fetch.mockResolvedValue(Response.json({ notebooks: [] }))

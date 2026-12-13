@@ -5,6 +5,8 @@ import { sha256Hex } from '../src/core/sha256'
 const encoder = new TextEncoder()
 const unverified = 'E_CLIP_UNVERIFIED'
 
+export class ApprovalRequired extends Error {}
+
 export async function pairedRequest(
   port: number,
   key: string,
@@ -26,6 +28,8 @@ export async function pairedRequest(
     }).catch(() => {
       throw new Error('E_CLIP_CONNECTION')
     })
+    if (endpoint === 'prove' && (response.status === 401 || response.status === 403))
+      throw new ApprovalRequired(unverified)
     if (!response.ok) throw new Error(unverified)
     return response.json()
   }
@@ -72,7 +76,11 @@ export async function pairedRequest(
     if (!result || (!('value' in result) && typeof result.error !== 'string'))
       throw new Error(unverified)
   } catch (error) {
-    if (error instanceof Error && error.message === 'E_CLIP_CONNECTION') throw error
+    if (
+      error instanceof ApprovalRequired ||
+      (error instanceof Error && error.message === 'E_CLIP_CONNECTION')
+    )
+      throw error
     throw new Error(unverified, { cause: error })
   }
   if (result.error) throw new Error(result.error)
