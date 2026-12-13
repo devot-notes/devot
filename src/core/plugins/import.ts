@@ -1,6 +1,6 @@
 import { fromBase64 } from '../base64'
 import { importMarkdown, imageLinks, type ImportOptions, type PreparedImport } from '../import'
-import { checkUpload, detectImage, fileUri, MAX_FILE_BYTES } from '../files'
+import { checkUpload, detectAttachment, pdfMarkdown, fileUri, MAX_FILE_BYTES } from '../files'
 import { htmlToMarkdown } from '../htmlImport'
 import { replaceRanges } from '../text'
 import { errorCode } from '../errors'
@@ -61,20 +61,27 @@ function prepare(note: Converted, options: PluginImportOptions): PreparedImport 
   const diagnostics: NonNullable<PreparedImport['diagnostics']> = (note.diagnostics ?? []).map(
     (code) => ({ code }),
   )
+  const pdfs = new Map<string, string>()
   const uris = new Map<number, string>()
   for (const [index, attachment] of (note.attachments ?? []).entries()) {
     try {
       if (attachment.data.length > Math.ceil(MAX_FILE_BYTES / 3) * 4)
         throw new Error('E_FILE_SIZE_INVALID')
       const data = fromBase64(attachment.data)
-      const mime = detectImage(data)
-      if (!mime || !attachment.mime.startsWith('image/'))
+      const mime = detectAttachment(data)
+      if (
+        !mime ||
+        (mime === 'application/pdf'
+          ? attachment.mime !== mime
+          : !attachment.mime.startsWith('image/'))
+      )
         throw new Error('E_IMPORT_ATTACHMENT_UNSUPPORTED')
       const id = options.newId()
       checkUpload({ id, noteId: id, name: attachment.name }, data)
       if (!options.files) throw new Error('E_IMPORT_ATTACHMENT_STORAGE')
       embedded.push({ id, mime, data, name: attachment.name })
       uris.set(index, fileUri(id))
+      if (mime === 'application/pdf') pdfs.set(fileUri(id), pdfMarkdown(attachment.name, id))
     } catch (error) {
       diagnostics.push({
         code: errorCode(error, 'E_IMPORT_ATTACHMENT_INVALID'),
@@ -128,13 +135,13 @@ function prepare(note: Converted, options: PluginImportOptions): PreparedImport 
   )
   const omitted: { start: number; end: number; text: string }[] = []
   const omit = (node: Nodes) => {
-    if (node.type === 'image' && missing.has(node.url) && node.position) {
+    if (node.type === 'image' && (missing.has(node.url) || pdfs.has(node.url)) && node.position) {
       const { start, end } = node.position
       if (start.offset !== undefined && end.offset !== undefined)
-        omitted.push({ start: start.offset, end: end.offset, text: '' })
+        omitted.push({ start: start.offset, end: end.offset, text: pdfs.get(node.url) ?? '' })
     } else if ('children' in node) node.children.forEach(omit)
   }
-  if (missing.size) omit(parseMarkdown(text))
+  if (missing.size || pdfs.size) omit(parseMarkdown(text))
   text = replaceRanges(text, omitted)
   const now = Date.now()
   const createdAt = note.createdAt ?? now

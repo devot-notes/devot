@@ -256,6 +256,11 @@ pub fn attachment_name(stored: &str, mime: &str) -> String {
         path.file_stem().and_then(|s| s.to_str()),
         path.extension().and_then(|e| e.to_str()),
     ) {
+        (_, ext)
+            if mime == "application/pdf" && !ext.is_some_and(|s| s.eq_ignore_ascii_case("pdf")) =>
+        {
+            (cleaned.clone(), "pdf".to_owned())
+        }
         (Some(stem), Some(ext)) if !stem.is_empty() && !ext.is_empty() => {
             (stem.to_owned(), ext.to_owned())
         }
@@ -1219,6 +1224,14 @@ mod tests {
 
     #[test]
     fn names_attachments_after_their_stored_names() {
+        assert_eq!(
+            attachment_name("report.exe", "application/pdf"),
+            "report.exe.pdf"
+        );
+        assert_eq!(
+            attachment_name("Report.PDF", "application/pdf"),
+            "Report.PDF"
+        );
         assert_eq!(attachment_name("board.png", "image/png"), "board.png");
         assert_eq!(attachment_name("my shot.JPG", "image/jpeg"), "my shot.JPG");
         assert_eq!(attachment_name("a/b:c.png", "image/png"), "a-b-c.png");

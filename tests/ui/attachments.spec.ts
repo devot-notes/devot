@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import { expect, reloadApp, test, pickNoteMore } from './fixtures'
 
@@ -85,6 +86,65 @@ test('pasting an image stores it and inserts a devot://file link', async ({ page
   )
 })
 
+test('a dropped PDF opens locally, turns pages and closes back to the note', async ({ page }) => {
+  await newNote(page)
+  const bytes = readFileSync('src-tauri/tests/fixtures/report.pdf')
+  await sendFiles(page, 'drop', [
+    { name: 'Field report.pdf', type: 'application/pdf', bytes: [...bytes] },
+  ])
+  await expect(body(page)).toContainText('[Field report.pdf](devot://file/')
+  expect((await stored(page))[0]).toMatchObject({
+    mime: 'application/pdf',
+    base64: bytes.toString('base64'),
+  })
+  await page
+    .getByRole('group', { name: 'View mode' })
+    .getByRole('button', { name: 'Split' })
+    .click()
+  const link = page.getByRole('link', { name: 'Field report.pdf' })
+  await link.click()
+  const dialog = page.getByRole('dialog', { name: 'PDF Preview' })
+  const canvas = dialog.locator('canvas')
+  await expect(canvas).toBeVisible()
+  const first = await canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL())
+  await expect(dialog.getByRole('button', { name: 'Previous Page' })).toBeDisabled()
+  await dialog.getByRole('button', { name: 'Next Page' }).click()
+  await expect(dialog).toContainText('2 / 2')
+  await expect(canvas).toBeVisible()
+  expect(await canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL())).not.toBe(first)
+  await expect(dialog.getByRole('button', { name: 'Next Page' })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(link).toBeVisible()
+})
+
+test('the PDF picker rejects a truncated file without inserting a link', async ({ page }) => {
+  await newNote(page)
+  await page.keyboard.type('/pdf')
+  const choice = page
+    .locator('.cm-tooltip-autocomplete')
+    .getByRole('option', { name: /Image File or PDF/ })
+  await expect(choice).toBeVisible()
+  const picker = page.waitForEvent('filechooser')
+  await choice.click()
+  await (
+    await picker
+  ).setFiles({ name: 'Broken.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') })
+  await expect(page.getByRole('alert')).toContainText('An attachment could not be added')
+  await expect(body(page)).not.toContainText('devot://file/')
+  expect(await stored(page)).toEqual([])
+})
+
+test('the editor can open and dismiss a missing PDF', async ({ page }) => {
+  await newNote(page)
+  await page.keyboard.insertText('[Lost.pdf](devot://file/0192a6f0-0000-7000-8000-00000000f001)')
+  await page.keyboard.press('ArrowLeft')
+  await page.locator('.cm-link-tip').getByRole('button', { name: 'PDF Preview' }).click()
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('PDF')
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
 test('dropping images inserts one link per image', async ({ page }) => {
   await newNote(page)
   await sendFiles(page, 'drop', [
@@ -135,13 +195,13 @@ test('images that could not be stored are reported in a notice, with the code', 
   await expect(body(page)).toContainText('devot://file/')
   const notice = page.getByRole('alert').filter({ hasText: 'could not be added' })
   await expect(notice).toHaveText(
-    /^An image could not be added\. Images can be PNG, JPEG, GIF, WebP, AVIF or HEIC\./,
+    /^An attachment could not be added\. Attachments can be PNG, JPEG, GIF, WebP, AVIF, HEIC or PDF\./,
   )
   await notice.getByRole('button', { name: 'Dismiss' }).click()
   await expect(notice).toHaveCount(0)
 
   await sendFiles(page, 'drop', [refused('a.png'), refused('b.png')])
-  await expect(notice).toHaveText(/^2 images could not be added\. Images can be .+/)
+  await expect(notice).toHaveText(/^2 attachments could not be added\. Attachments can be .+/)
   await notice.getByRole('button', { name: 'Dismiss' }).click()
 
   // The size is checked before the bytes are read.
@@ -149,7 +209,7 @@ test('images that could not be stored are reported in a notice, with the code', 
     { name: 'huge.png', type: 'image/png', bytes: PNG, size: 10 * 1024 * 1024 + 1 },
   ])
   await expect(notice).toHaveText(
-    /^An image could not be added\. An image can be at most 10 MB, and not empty\./,
+    /^An attachment could not be added\. An attachment can be at most 10 MB, and not empty\./,
   )
   await expect(body(page)).not.toContainText('huge')
 })

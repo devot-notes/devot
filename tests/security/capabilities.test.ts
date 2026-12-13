@@ -375,6 +375,7 @@ describe('Tauri command permissions', () => {
       'allow-clipboard-write-text',
       'allow-editor-menu-popup',
       'allow-editor-settings-get',
+      'allow-file-pdf',
       'allow-file-put',
       'allow-font-read',
       'allow-github-snippet',

@@ -1,4 +1,4 @@
-//! The text in the images notes hold (schema v30), read on this device by `image_text`'s worker.
+//! The text in images and PDFs (schema v30 and v33), read on this device by `image_text`'s worker.
 //! The worker hashes each image off the database thread and asks here only whether that hash was
 //! read before, so one image is read once in any number of notes.
 
@@ -27,7 +27,7 @@ impl Store {
             .conn
             .prepare_cached(
                 "SELECT f.id, f.data FROM notes n
-                   JOIN files f ON f.note_id = n.id AND f.mime LIKE 'image/%'
+                   JOIN files f ON f.note_id = n.id AND (f.mime LIKE 'image/%' OR f.mime = 'application/pdf')
                   WHERE n.rowid = ?1
                     AND NOT EXISTS (SELECT 1 FROM file_hashes h WHERE h.file_id = f.id)
                   ORDER BY f.created_at, f.id LIMIT 1",
@@ -73,7 +73,7 @@ impl Store {
         let text: String = tx.query_row(
             "SELECT coalesce(group_concat(t.text, char(10) ORDER BY f.created_at, f.id), '')
                FROM notes n
-               JOIN files f ON f.note_id = n.id AND f.mime LIKE 'image/%'
+               JOIN files f ON f.note_id = n.id AND (f.mime LIKE 'image/%' OR f.mime = 'application/pdf')
                JOIN file_hashes h ON h.file_id = f.id
                JOIN image_text t ON t.hash = h.hash
               WHERE n.rowid = ?1 AND n.purged_at IS NULL AND t.text <> ''",
@@ -103,7 +103,7 @@ impl Store {
         }
         let unread: bool = tx.query_row(
             "SELECT EXISTS (SELECT 1 FROM notes n
-               JOIN files f ON f.note_id = n.id AND f.mime LIKE 'image/%'
+               JOIN files f ON f.note_id = n.id AND (f.mime LIKE 'image/%' OR f.mime = 'application/pdf')
               WHERE n.rowid = ?1
                 AND NOT EXISTS (SELECT 1 FROM file_hashes h WHERE h.file_id = f.id))",
             [note],

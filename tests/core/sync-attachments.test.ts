@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 // Attachments sync as records: two devices on the
 // Node relay, each running the core's services and the sync engine on its own better-sqlite3
 // database, as the app does with Rust's storage and transport.
@@ -160,6 +161,21 @@ const usage = async (d: Device) => {
 const FILE_1 = '0192a6f0-0000-7000-8000-00000000f001'
 const FILE_2 = '0192a6f0-0000-7000-8000-00000000f002'
 const FILE_3 = '0192a6f0-0000-7000-8000-00000000f003'
+
+it('syncs the original PDF and its Markdown link to a second device', async () => {
+  const { a, b } = await pair()
+  const data = new Uint8Array(readFileSync('src-tauri/tests/fixtures/report.pdf'))
+  const noteId = await a.notes.create('Review')
+  await a.storage.putFile({ id: FILE_1, noteId, name: 'report.pdf' }, data)
+  const body = `[report.pdf](devot://file/${FILE_1})`
+  await a.notes.setBody(noteId, body)
+  await settle(a, b)
+  expect(await b.bytes(FILE_1)).toEqual(data)
+  expect(await b.file(FILE_1)).toMatchObject({
+    file: { name: 'report.pdf', mime: 'application/pdf', noteId },
+  })
+  expect((await b.storage.getNote(noteId))?.bodyMd).toBe(body)
+})
 
 describe('an image added on one device', () => {
   it('appears on another, byte for byte, and is sent before the note that shows it', async () => {

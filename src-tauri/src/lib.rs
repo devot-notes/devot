@@ -155,6 +155,7 @@ pub fn run() {
             commands::authorship::agent_writes_list,
             commands::authorship::agent_writes_authored,
             commands::authorship::agent_writes_seen,
+            commands::files::file_pdf,
             commands::files::file_put,
             commands::files::files_copy,
             commands::images::image_copy,

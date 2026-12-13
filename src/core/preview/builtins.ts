@@ -366,7 +366,7 @@ const images: PreviewRenderer = {
   },
 }
 
-const NOTE_URL = new RegExp(`^devot://note/${UUID_SOURCE}$`)
+const LINK_URL = new RegExp(`^devot://(?:note|file)/${UUID_SOURCE}$`)
 const FILE_URL = new RegExp(`^devot://file/${UUID_SOURCE}$`)
 
 const IFRAME_TAG = /<iframe/i
@@ -382,7 +382,7 @@ const links: PreviewRenderer = {
           delete node.properties[key]
         }
       }
-      if (node.tagName === 'a') check('href', NOTE_URL)
+      if (node.tagName === 'a') check('href', LINK_URL)
       if (node.tagName === 'img') check('src', FILE_URL)
       return undefined
     })

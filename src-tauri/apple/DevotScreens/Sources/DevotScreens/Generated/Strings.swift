@@ -2095,7 +2095,7 @@ public enum L10n {
   }
 
   public static func slashImageFile() -> String {
-    text("slash.imageFile", "Image File")
+    text("slash.imageFile", "Image File or PDF")
   }
 
   public static func slashOrderedList() -> String {
@@ -2675,23 +2675,23 @@ public enum L10n {
   }
 
   public static func imagesRefusedOne(reasons p0: String) -> String {
-    fill(text("images.refusedOne", "An image could not be added. {reasons}"), ["reasons": p0])
+    fill(text("images.refusedOne", "An attachment could not be added. {reasons}"), ["reasons": p0])
   }
 
   public static func imagesRefusedOther(count p0: String, reasons p1: String) -> String {
-    fill(text("images.refusedOther", "{count} images could not be added. {reasons}"), ["count": p0, "reasons": p1])
+    fill(text("images.refusedOther", "{count} attachments could not be added. {reasons}"), ["count": p0, "reasons": p1])
   }
 
   public static func imagesReasonSize(size p0: String) -> String {
-    fill(text("images.reason.size", "An image can be at most {size} MB, and not empty."), ["size": p0])
+    fill(text("images.reason.size", "An attachment can be at most {size} MB, and not empty."), ["size": p0])
   }
 
   public static func imagesReasonType() -> String {
-    text("images.reason.type", "Images can be PNG, JPEG, GIF, WebP, AVIF or HEIC.")
+    text("images.reason.type", "Attachments can be PNG, JPEG, GIF, WebP, AVIF, HEIC or PDF.")
   }
 
   public static func imagesReasonName() -> String {
-    text("images.reason.name", "An image’s file name cannot be used.")
+    text("images.reason.name", "An attachment’s file name cannot be used.")
   }
 
   public static func imagesReasonSvg() -> String {
@@ -3068,6 +3068,30 @@ public enum L10n {
 
   public static func imageFailedNamed(alt p0: String) -> String {
     fill(text("image.failedNamed", "{alt}: image could not be loaded"), ["alt": p0])
+  }
+
+  public static func pdfLabel() -> String {
+    text("pdf.label", "PDF Preview")
+  }
+
+  public static func pdfPrevious() -> String {
+    text("pdf.previous", "Previous Page")
+  }
+
+  public static func pdfNext() -> String {
+    text("pdf.next", "Next Page")
+  }
+
+  public static func pdfSave() -> String {
+    text("pdf.save", "Save PDF…")
+  }
+
+  public static func pdfFailed() -> String {
+    text("pdf.failed", "This PDF is unavailable, locked or unreadable.")
+  }
+
+  public static func pdfSaveFailed() -> String {
+    text("pdf.saveFailed", "The PDF could not be saved.")
   }
 
   public static func imageViewerLabel() -> String {
@@ -3843,7 +3867,7 @@ public enum L10n {
   }
 
   public static func importReasonType() -> String {
-    text("import.reason.type", "Not a supported image format")
+    text("import.reason.type", "Not a supported attachment format")
   }
 
   public static func importReasonSvg() -> String {

@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react'
 import type { NoteSummary, TrashedNote } from '../../../core'
+import { isAttachment, isAttachmentType } from '../attachments'
 import { firstImported, openDestination } from '../cliOpen'
 import type { CommandHandlers } from '../commands/registry'
 import type { Core } from '../core-client'
@@ -151,24 +152,24 @@ export function useAppDeepLinks({
   })
   const handleDrag = useEffectEvent((phase: 'over' | 'drop', event: DragEvent) => {
     const hasFiles = (drag: DragEvent) => drag.dataTransfer?.types.includes('Files')
-    const editorImages = (drag: DragEvent) => {
+    const editorAttachments = (drag: DragEvent) => {
       const editor = drag
         .composedPath()
         .some((target) => target instanceof Element && target.matches('.cm-editor'))
       const data = drag.dataTransfer
       if (!editor || !data) return false
       const files = Array.from(data.files)
-      if (files.length) return files.every((file) => file.type.startsWith('image/'))
+      if (files.length) return files.every(isAttachment)
       const items = Array.from(data.items).filter((item) => item.kind === 'file')
       return (
         drag.type === 'dragover' &&
         items.length > 0 &&
-        items.every((item) => item.type.startsWith('image/'))
+        items.every((item) => isAttachmentType(item.type))
       )
     }
     if (phase === 'over') {
       if (!hasFiles(event)) return
-      if (drops.dropsAllowed() && editorImages(event)) {
+      if (drops.dropsAllowed() && editorAttachments(event)) {
         setDragging(false)
         return
       }
@@ -179,7 +180,7 @@ export function useAppDeepLinks({
       return
     } else {
       setDragging(false)
-      if (!hasFiles(event) || (drops.dropsAllowed() && editorImages(event))) return
+      if (!hasFiles(event) || (drops.dropsAllowed() && editorAttachments(event))) return
       event.preventDefault()
       event.stopImmediatePropagation()
       setLinkNotice(undefined)

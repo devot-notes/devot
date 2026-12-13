@@ -35,6 +35,7 @@ export interface PageImage {
 
 export interface PageOptions {
   nonce: string
+  includeFiles?: boolean
   simple?: boolean
   island?: (kind: string, source: string) => string | null
   noteHref?: (noteId: string) => string | null
@@ -215,6 +216,14 @@ export function pageBody(tree: Root, options: PageOptions): PageBody {
       if (id) properties['src'] = placeholder(id)
     }
     if (node.tagName === 'a') {
+      const file = fileIdOf(String(node.properties['href'] ?? ''))
+      if (file) {
+        if (options.includeFiles) {
+          properties['href'] = placeholder(file)
+          const name = textOf(node).replace(/[/\\:]/g, '-')
+          properties['download'] = /\.pdf$/i.test(name) ? name : 'attachment.pdf'
+        } else delete properties['href']
+      }
       const id = noteIdOf(String(node.properties['href'] ?? ''))
       const href = id === undefined ? null : (options.noteHref?.(id) ?? null)
       if (href !== null) properties['href'] = href

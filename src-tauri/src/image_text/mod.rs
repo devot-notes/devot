@@ -1,4 +1,4 @@
-//! Reads the text in the images notes hold, on the device (the system's text recognition), so a
+//! Reads the text in note images and PDFs, on the device (the system's text recognition), so a
 //! search finds a note by it. No image or text leaves the
 //! device. A thread of its own works through the notes whose images changed, a few images a pass,
 //! only while saves are quiet and at utility priority; each image is hashed and read once, however
@@ -13,7 +13,7 @@ use tauri::async_runtime::block_on;
 use crate::storage::Db;
 
 /// Text kept from one image at most, so a poster of small print cannot swell the index.
-const MAX_CHARS: usize = 20_000;
+pub(crate) const MAX_CHARS: usize = 20_000;
 
 /// The system's text recognition.
 pub(crate) trait Reader {

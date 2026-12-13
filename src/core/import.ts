@@ -39,7 +39,7 @@ import { canvasMarkdown } from './importCanvas'
 import { folderOf, isHtmlFile } from './importTree'
 import { MAX_BOOK_NAME_CHARS, type BookDraft, type BookService } from './books'
 import { errorCode } from './errors'
-import { checkUpload, fileUri } from './files'
+import { checkUpload, fileUri, pdfMarkdown } from './files'
 import { splitImageSize, withImageSize } from './images'
 import { clipTitle, MAX_TITLE_CHARS } from './noteLimits'
 import type { NoteService } from './notes'
@@ -235,7 +235,10 @@ const LEVEL_ONE_LINE = /^ {0,3}(?:#(?:[ \t]|$)|=+[ \t]*$)/m
 const HTML_IMG = /<img/i
 
 export const mayShowImages = (markdown: string) =>
-  markdown.includes('![') || HTML_IMG.test(markdown)
+  markdown.includes('![') ||
+  markdown.includes('devot://file/') ||
+  /\.pdf\b/i.test(markdown) ||
+  HTML_IMG.test(markdown)
 
 export interface MarkdownFacts {
   links: ImageLink[]
@@ -592,18 +595,27 @@ function fileLinksOf(tree: Root, markdown: string): ImageLink[] {
   return found.sort((a, b) => a.start - b.start)
 }
 
+const attachmentLink = (url: string) => url.startsWith('devot://file/') || /\.pdf$/i.test(url)
+
 function imagesOf(tree: Root, markdown: string): FoundImages {
   const inline: ImageLink[] = []
+  const linked = new Set<string>()
   const unlocated: string[] = []
   const used = new Set<string>()
   const definitions: { identifier: string; url: string; start: number; end: number }[] = []
   const walk = (node: Nodes) => {
     const start = node.position?.start.offset
     const end = node.position?.end.offset
-    if (node.type === 'image' && start !== undefined && end !== undefined) {
+    if (
+      (node.type === 'image' || (node.type === 'link' && attachmentLink(node.url))) &&
+      start !== undefined &&
+      end !== undefined
+    ) {
       const link = inlineDest(markdown, start, end, node.url)
       if (link) inline.push(link)
       else unlocated.push(node.url)
+    } else if (node.type === 'linkReference') {
+      linked.add(node.identifier)
     } else if (node.type === 'imageReference') {
       used.add(node.identifier)
     } else if (node.type === 'definition' && start !== undefined && end !== undefined) {
@@ -617,7 +629,11 @@ function imagesOf(tree: Root, markdown: string): FoundImages {
   }
   walk(tree)
   for (const definition of definitions) {
-    if (!used.has(definition.identifier)) continue
+    if (
+      !used.has(definition.identifier) &&
+      !(linked.has(definition.identifier) && attachmentLink(definition.url))
+    )
+      continue
     const link = definitionDest(markdown, definition.start, definition.end, definition.url)
     if (link) inline.push(link)
     else unlocated.push(definition.url)
@@ -838,7 +854,9 @@ export async function importMarkdown(options: ImportOptions): Promise<ImportRepo
           edits.push({
             start: link.start,
             end: link.end,
-            text: embeddedImage(target, fileUri(fileId)),
+            text: /\.pdf$/i.test(image)
+              ? pdfMarkdown(image.split('/').pop()!, fileId)
+              : embeddedImage(target, fileUri(fileId)),
           })
           embeds += 1
         } else if (link.embed && LOOKS_LIKE_IMAGE.test(target.path)) {
@@ -975,7 +993,7 @@ export async function importMarkdown(options: ImportOptions): Promise<ImportRepo
   }
 }
 
-const LOOKS_LIKE_IMAGE = /\.(?:png|jpe?g|gif|webp|avif|hei[cf]|svg|bmp|tiff?)$/i
+const LOOKS_LIKE_IMAGE = /\.(?:png|jpe?g|gif|webp|avif|hei[cf]|svg|bmp|tiff?|pdf)$/i
 
 type PendingLink =
   | { start: number; end: number; target: WikiTarget }

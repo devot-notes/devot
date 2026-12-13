@@ -40,6 +40,7 @@
     "allow-agent-writes-seen",
     "allow-revision-get",
     "allow-revisions-delete",
+    "allow-file-pdf",
     "allow-file-put",
     "allow-image-copy",
     "allow-image-save",

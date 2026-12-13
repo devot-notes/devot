@@ -1,14 +1,12 @@
 //! A file record's plaintext:
 //! `format (1) || header length (u32, big-endian) || JSON header || bytes`. It is checked as a paste
-//! is (`commands::files::validate_upload`): the bytes must be a known raster image of at most
+//! is (`commands::files::validate_upload`): the bytes must be a supported attachment of at most
 //! 10 MiB whose type and size the header names. Rust checks every file record that arrives, before
 //! the web view sees it, and every one that leaves, before it is sealed.
 
 use serde::Deserialize;
 
-use crate::storage::{
-    MAX_FILE_BYTES, Upload, detect_image, valid_hlc, valid_note_id, validate_upload,
-};
+use crate::storage::{MAX_FILE_BYTES, Upload, valid_hlc, valid_note_id, validate_upload};
 
 const FORMAT: u8 = 1;
 const MAX_HEADER_BYTES: usize = 4096;
@@ -54,7 +52,7 @@ pub(crate) fn check_file(fields: &Fields<'_>, data: &[u8]) -> Result<(), &'stati
         },
         data,
     )?;
-    let named = detect_image(data) == Some(fields.mime) && mime == fields.mime;
+    let named = mime == fields.mime;
     let hlc_ok = fields.note_hlc.is_empty() || valid_hlc(fields.note_hlc);
     if !named || !hlc_ok || fields.size != data.len() as u64 || fields.created_at < 0 {
         return Err(INVALID);
@@ -131,6 +129,20 @@ mod tests {
         out.extend(head);
         out.extend(data);
         out
+    }
+
+    #[test]
+    fn checks_pdf_bytes_and_mime() {
+        let data = include_bytes!("../../tests/fixtures/report.pdf");
+        let mut h = header(data);
+        assert_eq!(check(FILE, &record(&h, data)), Err(INVALID));
+        h["mime"] = json!("application/pdf");
+        h["name"] = json!("report.pdf");
+        assert_eq!(check(FILE, &record(&h, data)), Ok(()));
+        assert_eq!(
+            check(FILE, &record(&h, b"%PDF-1.4")),
+            Err("E_FILE_TYPE_REFUSED")
+        );
     }
 
     #[test]

@@ -5,7 +5,8 @@ import { svgAsPng, svgReadError } from './svgImage'
 
 let nextId = -1
 export const importableName = (name: string) => /\.(md|markdown|html?|htm)$/i.test(name)
-export const imageName = (name: string) => /\.(png|jpe?g|gif|webp|avif|hei[cf]|svg)$/i.test(name)
+export const imageName = (name: string) =>
+  /\.(png|jpe?g|gif|webp|avif|hei[cf]|svg|pdf)$/i.test(name)
 
 export async function readDroppedText(file: File): Promise<string> {
   let bytes: ArrayBuffer

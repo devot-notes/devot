@@ -1,12 +1,26 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { lazy, Suspense, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { format, t } from './i18n'
 import { resizeFrom } from './resizeMotion'
 import { useSegmentSlide } from './segmentSlide'
 import { useModalDialog } from './modalDialog'
 
-export interface ViewedImage {
+const PdfViewer = lazy(() => import('./PdfViewer'))
+
+interface RasterImage {
   src: string
   alt: string
+}
+
+export type ViewedImage = RasterImage | { pdfId: string }
+
+export function ImageViewer({ image, onClose }: { image: ViewedImage; onClose: () => void }) {
+  if ('pdfId' in image)
+    return (
+      <Suspense fallback={null}>
+        <PdfViewer key={image.pdfId} id={image.pdfId} onClose={onClose} />
+      </Suspense>
+    )
+  return <RasterViewer image={image} onClose={onClose} />
 }
 
 /**
@@ -16,7 +30,7 @@ export interface ViewedImage {
  * returns to whatever had it before. Clicking the image also switches
  * between the two sizes.
  */
-export function ImageViewer({ image, onClose }: { image: ViewedImage; onClose: () => void }) {
+function RasterViewer({ image, onClose }: { image: RasterImage; onClose: () => void }) {
   const close = useRef<HTMLButtonElement>(null)
   const [actual, setActual] = useState(false)
   const zoomGroup = useRef<HTMLDivElement>(null)

@@ -80,8 +80,8 @@ export async function captureShare(
   const refused: string[] = []
   const images = share.images.flatMap((image) => {
     try {
-      checkUpload({ id: '', noteId: '', name: image.name }, image.data)
-      return [image]
+      const mime = checkUpload({ id: '', noteId: '', name: image.name }, image.data)
+      return [{ ...image, mime }]
     } catch (error) {
       refused.push(errorCode(error))
       return []
@@ -96,7 +96,7 @@ export async function captureShare(
     const meta = { id: newId(), noteId: id, name: image.name }
     try {
       await files.putFile(meta, image.data)
-      links.push(attachmentMarkdown(meta))
+      links.push(attachmentMarkdown(meta, image.mime))
     } catch (error) {
       refused.push(errorCode(error))
     }

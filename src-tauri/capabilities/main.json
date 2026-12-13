@@ -104,6 +104,7 @@
     "allow-note-backlinks",
     "allow-note-link-graph",
     "allow-note-graph-search",
+    "allow-file-pdf",
     "allow-file-put",
     "allow-files-copy",
     "allow-image-copy",

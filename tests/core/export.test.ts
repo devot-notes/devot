@@ -980,6 +980,34 @@ describe('images', () => {
     return { id, ids, text }
   }
 
+  it('round-trips linked PDFs once, preserving escaped names, references and bytes', async () => {
+    const lib = library()
+    const top = await lib.services.books.create('Top', null)
+    const noteId = await lib.services.notes.create('Report', top)
+    const id = lib.newId()
+    const data = readFileSync('src-tauri/tests/fixtures/report.pdf')
+    await lib.sqlite.putFile({ id, noteId, name: 'Field report.pdf' }, data)
+    const body = `[File](devot://file/${id}) and [copy][ref]\n\n[ref]: devot://file/${id}\n`
+    expect(attachmentIds(body)).toEqual([id])
+    await lib.services.notes.setBody(noteId, body)
+    await lib.services.notes.release(noteId)
+    const root = join(tempDir('devot-export-out-'), 'Top')
+    const report = await exportMarkdown({
+      ...lib.services,
+      target: { kind: 'notebook', bookId: top },
+      untitled: 'Untitled',
+      sink: folderSink(lib.sqlite, root).sink,
+    })
+    expect(report).toEqual({ notes: 1, attachments: 1, problems: [] })
+    expect(readFileSync(join(root, 'attachments/Field report.pdf'))).toEqual(data)
+    expect(readFileSync(join(root, 'Report.md'), 'utf8')).toContain(
+      '[File](attachments/Field%20report.pdf)',
+    )
+    const fresh = library()
+    expect((await importFolder(fresh, root, 'Top')).problems).toEqual([])
+    expect(await snapshot(fresh)).toEqual(await snapshot(lib))
+  })
+
   it('exports and imports back every image a note shows, whatever its name', async () => {
     const lib = library()
     const top = await lib.services.books.create('Top', null)
