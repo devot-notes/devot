@@ -26,6 +26,10 @@ it('leaves a backslash break at the end and respects escaped backslashes', () =>
   const dated = set(original, '2030-05-01', '09:30')
   expect(dated).toBe('- [ ] Send @due(2030-05-01 09:30)\\\n  Follow up')
   expect(set(dated, '')).toBe(original)
+  const alone = dated.split('\n')[0]!
+  expect(taskAtCaret(state(alone))).toMatchObject({ date: '2030-05-01', time: '09:30' })
+  expect(set(alone, '2030-05-02')).toBe('- [ ] Send @due(2030-05-02)\\')
+  expect(set(alone, '')).toBe('- [ ] Send\\')
   for (const tail of ['', '\n- [ ] Next', '  \n  Next']) {
     const path = '- [ ] Path\\'
     expect(set(path + tail, '2030-05-01')).toBe(path + ' @due(2030-05-01)' + tail)

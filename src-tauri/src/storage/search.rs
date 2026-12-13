@@ -114,32 +114,20 @@ fn matching_task<'a>(body: &'a str, term: &str, state: i32) -> Option<&'a str> {
     }) {
         return None;
     }
-    task_lines(body).find_map(|(done, line, _)| {
+    task_lines(body).find_map(|(done, line)| {
         ((state == -1 || i32::from(done) == state) && fold_text(line).contains(&needle))
             .then_some(line)
     })
 }
 
-fn task_lines(body: &str) -> impl Iterator<Item = (bool, &str, bool)> {
+fn task_lines(body: &str) -> impl Iterator<Item = (bool, &str)> {
     use pulldown_cmark::{Event, Options, Parser};
     let parser = Parser::new_ext(body, Options::ENABLE_TASKLISTS | Options::ENABLE_FOOTNOTES);
-    let mut events = parser.into_offset_iter().peekable();
-    std::iter::from_fn(move || {
-        let (done, start) = events.find_map(|(event, range)| match event {
-            Event::TaskListMarker(done) => Some((done, range.end)),
-            _ => None,
-        })?;
-        let line = body[start..].split(['\r', '\n']).next()?;
-        let mut hard_break = false;
-        if line.ends_with('\\') {
-            let end = start + line.len();
-            while let Some((event, range)) = events.next_if(|(_, range)| range.start < end) {
-                if event == Event::HardBreak && range.start + 1 == end {
-                    hard_break = true;
-                }
-            }
-        }
-        Some((done, line.trim(), hard_break))
+    parser.into_offset_iter().filter_map(|(event, range)| {
+        let Event::TaskListMarker(done) = event else {
+            return None;
+        };
+        Some((done, body[range.end..].split(['\r', '\n']).next()?.trim()))
     })
 }
 
@@ -147,15 +135,11 @@ fn task_lines(body: &str) -> impl Iterator<Item = (bool, &str, bool)> {
 pub(crate) fn timed_tasks(body: &str) -> Vec<(String, [isize; 5])> {
     use crate::time::{civil_from_days, days_from_civil};
     task_lines(&body[after_front_matter(body)..])
-        .filter_map(|(done, line, hard_break)| {
+        .filter_map(|(done, line)| {
             if done {
                 return None;
             }
-            let line = if hard_break {
-                line.strip_suffix('\\')?.trim_end()
-            } else {
-                line
-            };
+            let line = line.strip_suffix('\\').unwrap_or(line).trim_end();
             let (text, stamp) = line.strip_suffix(')')?.rsplit_once("@due(")?;
             if !text.is_empty() && !text.ends_with([' ', '\t']) {
                 return None;

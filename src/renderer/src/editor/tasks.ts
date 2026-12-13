@@ -6,8 +6,14 @@ import type { Tree } from '@lezer/common'
 export const DUE_SUFFIX = /[ \t]@due\((\d{4}-\d\d-\d\d)(?: (\d\d:\d\d))?\)$/
 
 export function beforeTaskBreak(line: Line, tree: Tree) {
-  const hard = line.text.endsWith('\\') && tree.resolve(line.to, -1).name === 'HardBreak'
-  return (hard ? line.text.slice(0, -1) : line.text).trimEnd()
+  const text = line.text.trimEnd()
+  if (!text.endsWith('\\')) return text
+  const before = text.slice(0, -1).trimEnd()
+  // A saved suffix survives deleting the continuation. Only insert before a real break.
+  return DUE_SUFFIX.test(before) ||
+    (tree.resolve(line.to, -1).name === 'HardBreak' && text === line.text)
+    ? before
+    : text
 }
 
 /**

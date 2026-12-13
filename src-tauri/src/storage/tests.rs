@@ -2161,7 +2161,8 @@ fn reminders_follow_live_tasks_before_and_after_indexing() {
         - [ ] Bad time @due(2035-01-01 24:00)\n\
         - [ ] Send @due(2035-01-01 17:00)\\\n  Follow up\n\
         - [ ] Path\\ @due(2035-01-01 17:00)\n\
-        - [ ] Literal @due(2035-01-01 17:00)\\\n\
+        - [ ] Send later @due(2035-01-01 18:00)\\\n\
+        [^1]: Footnote\n\
         ~~~\n- [ ] Code @due(2035-01-01 10:00)\n~~~"
         .into();
     store.put_note(&n, &[]).unwrap();
@@ -2184,7 +2185,12 @@ fn reminders_follow_live_tasks_before_and_after_indexing() {
         ("Call".to_string(), [2036, 2, 29, 9, 0]),
         ("Send".to_string(), [2035, 1, 1, 17, 0]),
         ("Path\\".to_string(), [2035, 1, 1, 17, 0]),
+        ("Send later".to_string(), [2035, 1, 1, 18, 0]),
     ];
+    assert_eq!(
+        timed_tasks("- [ ] Send @due(2035-01-01 17:00)\\"),
+        expected[1..2]
+    );
     assert_eq!(tasks(&store), expected);
     store.catch_up_search_index(None).unwrap();
     assert_eq!(tasks(&store), expected);
