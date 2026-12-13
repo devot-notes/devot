@@ -1,6 +1,6 @@
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState, TransactionSpec } from '@codemirror/state'
-import { Decoration, EditorView, WidgetType } from '@codemirror/view'
+import { Decoration, EditorView, keymap, WidgetType } from '@codemirror/view'
 import { t } from '../i18n'
 import { taskMarkOn } from './lineCommands'
 import { beforeTaskBreak, DUE_SUFFIX } from './tasks'
@@ -27,6 +27,16 @@ export function dueChange({ from, to }: TaskDue, date: string, time: string): Tr
   }
 }
 
+function showDue(view: EditorView) {
+  const { state } = view
+  const task = taskAtCaret(state)
+  if (!task) return false
+  void import('./TaskDueDialog').then(({ openTaskDue }) => {
+    if (view.dom.isConnected && view.state.doc === state.doc) openTaskDue(view, task)
+  })
+  return true
+}
+
 class DueButton extends WidgetType {
   constructor(private readonly editing: boolean) {
     super()
@@ -36,26 +46,25 @@ class DueButton extends WidgetType {
     const button = document.createElement('button')
     button.type = 'button'
     button.className = 'cm-task-due'
-    button.setAttribute('aria-label', this.editing ? t('editor.editDueDate') : t('editor.dueDate'))
+    const label = this.editing ? t('editor.editDueDate') : t('editor.dueDate')
+    button.setAttribute('aria-label', label)
+    button.setAttribute('aria-keyshortcuts', 'F2')
+    button.title = label + ' (F2)'
     button.setAttribute('aria-haspopup', 'dialog')
     button.onmousedown = (e) => e.preventDefault()
-    button.onclick = () => {
-      const { state } = view
-      const task = taskAtCaret(state)
-      if (task)
-        void import('./TaskDueDialog').then(({ openTaskDue }) => {
-          if (view.dom.isConnected && view.state.doc === state.doc) openTaskDue(view, task)
-        })
-    }
+    button.onclick = () => showDue(view)
     return button
   }
 }
 
 const add = Decoration.widget({ widget: new DueButton(false), side: 1 })
 const edit = Decoration.widget({ widget: new DueButton(true), side: 1 })
-export const taskDue = EditorView.decorations.of((view) => {
-  const task = taskAtCaret(view.state)
-  if (!task) return Decoration.none
-  const button = task.date ? edit : add
-  return Decoration.set(button.range(view.state.doc.lineAt(task.to).to))
-})
+export const taskDue = [
+  keymap.of([{ key: 'F2', run: showDue }]),
+  EditorView.decorations.of((view) => {
+    const task = taskAtCaret(view.state)
+    if (!task) return Decoration.none
+    const button = task.date ? edit : add
+    return Decoration.set(button.range(view.state.doc.lineAt(task.to).to))
+  }),
+]
