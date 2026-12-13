@@ -21,6 +21,14 @@ it('adds, reschedules and removes just the final date without eating a Markdown 
   expect(set(timed, '')).toBe(original)
 })
 
+it('leaves a backslash break at the end and respects escaped backslashes', () => {
+  const original = '- [ ] Send\\\n  Follow up'
+  const dated = set(original, '2030-05-01', '09:30')
+  expect(dated).toBe('- [ ] Send @due(2030-05-01 09:30)\\\n  Follow up')
+  expect(set(dated, '')).toBe(original)
+  expect(set('- [ ] Path\\\\', '2030-05-01')).toBe('- [ ] Path\\\\ @due(2030-05-01)')
+})
+
 it('does not offer reminders on read-only notes, completed tasks or examples', () => {
   expect(taskAtCaret(state('- [ ] task', true))).toBeNull()
   for (const doc of ['- [X] done', '    - [ ] example', 'Text [ ]', '- item']) {

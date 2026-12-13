@@ -2159,7 +2159,7 @@ fn reminders_follow_live_tasks_before_and_after_indexing() {
         - [ ] Date only @due(2035-01-01)\n\
         - [ ] Invalid @due(2035-02-29 17:00)\n\
         - [ ] Bad time @due(2035-01-01 24:00)\n\
-        - [ ] Send @due(2035-01-01 17:00)\n\
+        - [ ] Send @due(2035-01-01 17:00)\\\n  Follow up\n\
         ~~~\n- [ ] Code @due(2035-01-01 10:00)\n~~~"
         .into();
     store.put_note(&n, &[]).unwrap();

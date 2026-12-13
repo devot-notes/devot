@@ -2,14 +2,14 @@ import type { EditorState, TransactionSpec } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType } from '@codemirror/view'
 import { t } from '../i18n'
 import { taskMarkOn } from './lineCommands'
-import { DUE_SUFFIX } from './tasks'
+import { beforeTaskBreak, DUE_SUFFIX } from './tasks'
 
 export function taskAtCaret(state: EditorState) {
   if (state.readOnly || !state.selection.main.empty) return null
   const line = state.doc.lineAt(state.selection.main.head)
   const mark = taskMarkOn(state, line)
   if (mark === null || state.sliceDoc(mark, mark + 1) !== ' ') return null
-  const text = line.text.trimEnd()
+  const text = beforeTaskBreak(line.text)
   const due = DUE_SUFFIX.exec(text)
   const to = line.from + text.length
   return { from: to - (due?.[0].length ?? 0), to, date: due?.[1] ?? '', time: due?.[2] ?? '' }

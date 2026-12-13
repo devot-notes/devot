@@ -139,6 +139,7 @@ pub(crate) fn timed_tasks(body: &str) -> Vec<(String, [isize; 5])> {
             if done {
                 return None;
             }
+            let line = line.strip_suffix('\\').unwrap_or(line).trim_end();
             let (text, stamp) = line.strip_suffix(')')?.rsplit_once("@due(")?;
             if !text.is_empty() && !text.ends_with([' ', '\t']) {
                 return None;

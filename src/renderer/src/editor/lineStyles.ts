@@ -18,7 +18,7 @@ import type { SyntaxNode, Tree } from '@lezer/common'
 import { ALERT_KINDS, type AlertKind } from './blocks'
 import { markerField, scanMarkers, type MarkerScan } from './gutterMarkers'
 import { BOX_INSET, BOX_MARGIN, BOX_PAD } from './boxes'
-import { DUE_SUFFIX } from './tasks'
+import { beforeTaskBreak, DUE_SUFFIX } from './tasks'
 
 export interface LineStyle {
   from: number
@@ -76,7 +76,7 @@ export function lineStyles(
           if (!box) return
           if (!/x/i.test(text(box))) {
             const line = doc.lineAt(box.from)
-            const task = line.text.trimEnd()
+            const task = beforeTaskBreak(line.text)
             const due = DUE_SUFFIX.exec(task)
             if (due) mark(line.from + due.index + 1, line.from + task.length, 'cm-md-due')
             return

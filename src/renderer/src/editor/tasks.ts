@@ -4,6 +4,12 @@ import type { EditorState, TransactionSpec } from '@codemirror/state'
 
 export const DUE_SUFFIX = /[ \t]@due\((\d{4}-\d\d-\d\d)(?: (\d\d:\d\d))?\)$/
 
+export function beforeTaskBreak(line: string) {
+  const text = line.trimEnd()
+  const slashes = /\\+$/.exec(text)
+  return slashes && slashes[0].length % 2 ? text.slice(0, -1).trimEnd() : text
+}
+
 /**
  * The change that ticks or unticks the task whose mark is at `at`, or null
  * when the text there is no longer a task's box or the note is read-only.
