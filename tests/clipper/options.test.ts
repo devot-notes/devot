@@ -187,6 +187,16 @@ it('saves the settings, then lists each check up to the one that failed with its
   expect($('#status').textContent).toBe('E_HTTP_ORIGIN_REFUSED')
 })
 
+it('keeps a working pairing when manual verification fails', async () => {
+  const { stored, fetch } = await open({ stored: { pairedKey: 'a'.repeat(64) } })
+  await vi.waitFor(() => expect($<HTMLButtonElement>('#save').disabled).toBe(false))
+  fetch.mockRejectedValue(new Error('offline'))
+  $<HTMLInputElement>('#token').value = 'invalid'
+  $<HTMLFormElement>('#settings').requestSubmit()
+  await vi.waitFor(() => expect($('#status').textContent).toBe('E_CLIP_CONNECTION'))
+  expect(stored).toEqual({ pairedKey: 'a'.repeat(64) })
+})
+
 it('says all is set when every check passes', async () => {
   await open({
     stored: { token: 'dvt_secret', port: 27484 },

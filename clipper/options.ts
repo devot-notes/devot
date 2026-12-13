@@ -3,7 +3,7 @@ import { toHex } from '../src/core/hex'
 import { sha256Hex } from '../src/core/sha256'
 import { sleep } from '../src/core/sleep'
 import { ApiClient, pairedSettings } from './client'
-import type { Check, CheckResult } from './setup'
+import { check, type Check, type CheckResult } from './setup'
 import { field, localize, message, show } from './ui'
 import { extension as chrome } from './platform'
 
@@ -232,14 +232,21 @@ field<HTMLFormElement>('settings').addEventListener('submit', (event) => {
   attempt++
   connect.disabled = true
   save.textContent = message('checking')
-  void chrome.storage.local
-    .set({ port: number, token: token.value.trim(), ...(paired ? { pairedKey: null } : {}) })
-    .then(() => {
+  const settings = { port: number, token: token.value.trim() }
+  async function verify() {
+    if (!paired) {
+      await chrome.storage.local.set(settings)
+      return chrome.runtime.sendMessage({ kind: 'check' } satisfies Request)
+    }
+    const value = await check(new ApiClient(settings, origin))
+    if (!value.failed) {
+      await chrome.storage.local.set({ ...settings, pairedKey: null })
       paired = false
       display('pairIntro')
-      save.disabled = true
-      return chrome.runtime.sendMessage({ kind: 'check' } satisfies Request)
-    })
+    }
+    return { value }
+  }
+  void verify()
     .then((answer: { value?: CheckResult; error?: string } | undefined) => {
       if (!answer?.value) throw new Error(answer?.error ?? 'E_CLIP_API')
       showChecks(answer.value)
