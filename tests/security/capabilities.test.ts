@@ -425,7 +425,6 @@ describe('Tauri command permissions', () => {
       'allow-text-speak',
       'core:event:allow-listen',
       'core:event:allow-unlisten',
-      'core:window:allow-set-title',
     ])
     expect(windowsWith('allow-note-relay-send')).toEqual(['main', 'note-*'])
     expect(windowsWith('allow-note-window-open')).toEqual(['main', 'note-*'])

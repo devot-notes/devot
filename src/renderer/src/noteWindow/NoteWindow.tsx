@@ -104,14 +104,6 @@ function listenAsked(onClose: () => void, onQuit: (round: number) => void): () =
   }
 }
 
-function nameWindow(title: string) {
-  document.title = title
-  if (DEVOT_UI_TEST) return
-  void import('@tauri-apps/api/window')
-    .then(({ getCurrentWindow }) => getCurrentWindow().setTitle(title))
-    .catch(() => console.warn('W_NOTE_WINDOW_TITLE_FAILED'))
-}
-
 export function NoteWindow() {
   useKeymap()
   const [core, setCore] = useState<Core>()
@@ -277,7 +269,9 @@ export function NoteWindow() {
     }
   }, [onSaveProblems, takeIn, reloadMeta])
 
-  useEffect(() => nameWindow(title || t('note.untitled')), [title])
+  useEffect(() => {
+    document.title = title || t('note.untitled')
+  }, [title])
 
   useSaveOnHide(core)
 

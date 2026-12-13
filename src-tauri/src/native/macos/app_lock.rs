@@ -10,7 +10,7 @@ use objc2::runtime::Bool;
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSApplication, NSApplicationDidResignActiveNotification, NSAutoresizingMaskOptions as Mask,
-    NSButton, NSView, NSWorkspace, NSWorkspaceScreensDidSleepNotification,
+    NSButton, NSWorkspace, NSWorkspaceScreensDidSleepNotification,
     NSWorkspaceSessionDidResignActiveNotification, NSWorkspaceWillSleepNotification,
 };
 use objc2_foundation::{
@@ -18,6 +18,7 @@ use objc2_foundation::{
     NSOperationQueue, NSPoint, NSString, NSUserDefaults,
 };
 use objc2_local_authentication::{LAContext, LAPolicy};
+use objc2_web_kit::WKWebView;
 use tokio::sync::oneshot::Sender;
 
 use crate::app_lock::Gate;
@@ -165,15 +166,17 @@ define_class!(
 );
 
 struct Window {
-    web: Weak<NSView>,
+    web: Weak<WKWebView>,
+    note: bool,
     button: Retained<NSButton>,
     _target: Retained<UnlockTarget>,
 }
 
 pub(crate) fn protect<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
-    let installed = window.with_webview(|webview| {
-        // SAFETY: with_webview provides its live WKWebView (an NSView) on the main thread.
-        let web = unsafe { &*webview.inner().cast::<NSView>() };
+    let note = crate::note_window::note_of(window.label()).is_some();
+    let installed = window.with_webview(move |webview| {
+        // SAFETY: with_webview provides its live WKWebView on the main thread.
+        let web = unsafe { &*webview.inner().cast::<WKWebView>() };
         if locked() {
             web.setHidden(true);
         }
@@ -201,6 +204,7 @@ pub(crate) fn protect<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
         WINDOWS.with_borrow_mut(|windows| {
             windows.push(Window {
                 web: Weak::new(web),
+                note,
                 button,
                 _target: target,
             })
@@ -221,6 +225,18 @@ fn refresh() {
                 return false;
             };
             let button = &window.button;
+            if window.note
+                && let Some(host) = web.window()
+            {
+                // The document title can change by relay while the window is locked.
+                // SAFETY: the retained WKWebView is read on the main thread.
+                let title = unsafe { web.title() }
+                    .map(|s| s.to_string())
+                    .unwrap_or_default();
+                host.setTitle(&NSString::from_str(crate::note_window::window_title(
+                    &title, hide,
+                )));
+            }
             if hide {
                 web.setHidden(true);
                 // SAFETY: AppKit's view hierarchy is read on main, while web is retained.
