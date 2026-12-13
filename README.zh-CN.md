@@ -278,7 +278,8 @@ AI 工具需要 Devot 正在运行。
 - **浏览器剪藏扩展（Chrome 和 Firefox）：** 运行 `pnpm install` 和 `pnpm clipper:build`。
   在 Chrome 中，打开 `chrome://extensions` 并开启开发者模式，点按 **加载已解压的扩展程序**，选择 **clipper/dist/chrome**。
   在 Firefox 中，打开 `about:debugging#/runtime/this-firefox`，选择 **临时载入附加组件**，再选择 **clipper/dist/firefox/manifest.json**（临时安装在 Firefox 关闭前有效；长期安装需要签名）。
-  安装后会打开剪藏扩展的设置页，引导你开启 Devot 的本地 HTTP API 并设为读写权限、粘贴令牌、在 **浏览器扩展** 中添加该扩展的来源地址，并为目标笔记本开启 AI 访问；**保存并检查** 会逐项验证。
+  安装后，允许扩展打开 Devot（或在设置页点按 **在 Devot 中打开**）。核对两边的代码后，在 Devot 中点按 **连接**。连接成功前，请勿关闭设置页。
+  已连接的浏览器可以查看笔记本名称、保存新剪藏，没有笔记本也能保存。无需 API 令牌或 AI 访问权限。连接新浏览器会替换旧连接，可在 **设置 > 集成 > 网页剪藏** 中断开。仍可选择手动设置本地 API。
   在剪藏设置中开启 **允许下载图片**，即可把图片嵌入笔记（无法下载的图片保留为网页链接）。
   令牌只保存在当前浏览器配置文件中，不会同步。
 

@@ -37,7 +37,10 @@ const server = createServer(async (req, res) => {
   } else if (req.method === 'GET' && req.url === '/v1/notes/note') {
     if (failRead) res.writeHead(404).end(JSON.stringify({ error: 'E_NOTE_NOT_FOUND' }))
     else res.end(JSON.stringify({ markdown: noteMarkdown }))
-  } else if (req.method === 'GET') {
+  } else if (
+    req.method === 'GET' ||
+    (req.method === 'POST' && req.url === '/v1/clip/destinations')
+  ) {
     res.end(
       JSON.stringify({
         notebooks: empty ? [] : [{ id: 'book', name: 'Inbox', notes: 0 }],
@@ -53,6 +56,25 @@ const server = createServer(async (req, res) => {
     if (req.method === 'POST' && req.url === '/v1/notes') noteMarkdown = JSON.parse(body).markdown
     res.writeHead(201).end(JSON.stringify({ id: 'note' }))
   }
+})
+
+it('paired mode uses POST for discovery and finishes offline images without reading the note', async () => {
+  const start = requests.length
+  const client = new ApiClient({ port, token: 'secret', paired: true })
+  expect(await client.notebooks()).toHaveLength(1)
+  await client.save(
+    { title: 'test', notebook: 'unfiled', markdown: `![Photo](http://127.0.0.1:${port}/image)` },
+    page,
+  )
+  const calls = requests.slice(start)
+  expect(calls.map((c) => c.path)).toEqual([
+    '/v1/clip/destinations',
+    '/v1/notes',
+    '/image',
+    '/v1/notes/note/files',
+    '/v1/notes/note',
+  ])
+  expect(JSON.parse(calls.at(-1)!.body)).toEqual({ markdown: '![Photo](devot://file/file)' })
 })
 
 it('creates the note, downloads and uploads images, then patches local image links', async () => {

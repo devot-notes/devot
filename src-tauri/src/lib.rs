@@ -328,6 +328,10 @@ pub fn run() {
             #[cfg(desktop)]
             capture_link::quick_capture_prefill_take,
             #[cfg(desktop)]
+            http_api::clipper_connect,
+            #[cfg(desktop)]
+            http_api::clipper_disconnect,
+            #[cfg(desktop)]
             http_api::http_api_get,
             #[cfg(desktop)]
             http_api::http_api_set,
@@ -709,7 +713,10 @@ fn start_http_api(app: &mut tauri::App, data_dir: &Path) {
     api.stop_bridge();
     if std::thread::Builder::new()
         .name("http-api-start".into())
-        .spawn(move || api.apply())
+        .spawn(move || {
+            api.restore_clipper();
+            api.apply();
+        })
         .is_err()
     {
         log::warn!("W_HTTP_API_START_FAILED E_HTTP_API_THREAD_FAILED");

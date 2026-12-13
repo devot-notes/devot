@@ -1,4 +1,4 @@
-import { ApiClient, type Note, type Saved, type Settings } from './client'
+import { ApiClient, pairedSettings, type Note, type Saved, type Settings } from './client'
 import { check } from './setup'
 import { extension as chrome } from './platform'
 
@@ -16,13 +16,20 @@ export type SaveUpdate =
 
 const code = (error: unknown) => (error instanceof Error ? error.message : 'E_CLIP_API')
 
-async function client(): Promise<ApiClient> {
-  const stored = await chrome.storage.local.get(['port', 'token'])
-  const settings: Settings = {
-    port: Number(stored['port'] ?? 27484),
-    token: String(stored['token'] ?? ''),
+async function client() {
+  const stored = await chrome.storage.local.get(['port', 'token', 'pairedKey'])
+  const key = stored['pairedKey']
+  const settings: Settings =
+    typeof key === 'string' && key
+      ? pairedSettings(key)
+      : {
+          port: Number(stored['port'] ?? 27484),
+          token: String(stored['token'] ?? ''),
+        }
+  return {
+    api: new ApiClient(settings, chrome.runtime.getURL('').replace(/\/$/, '')),
+    paired: settings.paired,
   }
-  return new ApiClient(settings, chrome.runtime.getURL('').replace(/\/$/, ''))
 }
 
 const fromExtensionPage = (sender: chrome.runtime.MessageSender) =>
@@ -31,8 +38,17 @@ const fromExtensionPage = (sender: chrome.runtime.MessageSender) =>
 chrome.runtime.onMessage.addListener((request: Request, sender, respond) => {
   if (!fromExtensionPage(sender)) return false
   void (async () => {
-    const api = await client()
-    return request.kind === 'notebooks' ? api.notebooks() : check(api)
+    const { api, paired } = await client()
+    if (request.kind === 'check') return check(api)
+    if (!paired) return api.notebooks()
+    try {
+      const books = await api.notebooks()
+      return [{ id: 'unfiled', name: chrome.i18n.getMessage('unfiled') }, ...books]
+    } catch (error) {
+      throw new Error(code(error) === 'E_CLIP_CONNECTION' ? 'E_CLIP_OFFLINE' : 'E_CLIP_RECONNECT', {
+        cause: error,
+      })
+    }
   })().then(
     (value) => respond({ value }),
     (error: unknown) => respond({ error: code(error) }),
@@ -51,10 +67,17 @@ chrome.runtime.onConnect.addListener((port) => {
   }
   port.onMessage.addListener((request: SaveRequest) => {
     void (async () => {
-      const api = await client()
-      return api.save(request.note, request.images ? request.source : undefined, (done, total) =>
-        post({ kind: 'images', done, total }),
-      )
+      const { api, paired } = await client()
+      return api
+        .save(request.note, request.images ? request.source : undefined, (done, total) =>
+          post({ kind: 'images', done, total }),
+        )
+        .catch((error: unknown) => {
+          if (paired && code(error) === 'E_CLIP_CONNECTION') throw new Error('E_CLIP_OFFLINE')
+          if (paired && ['E_HTTP_ORIGIN_REFUSED', 'E_HTTP_TOKEN_INVALID'].includes(code(error)))
+            throw new Error('E_CLIP_RECONNECT')
+          throw error
+        })
     })().then(
       (saved) => post({ kind: 'saved', saved }),
       (error: unknown) => post({ kind: 'failed', code: code(error) }),
@@ -63,5 +86,6 @@ chrome.runtime.onConnect.addListener((port) => {
 })
 
 chrome.runtime.onInstalled?.addListener(({ reason }) => {
-  if (reason === 'install') void chrome.runtime.openOptionsPage()
+  if (reason === 'install')
+    void chrome.tabs.create({ url: chrome.runtime.getURL('options.html#connect') })
 })

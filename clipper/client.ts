@@ -45,9 +45,12 @@ async function downloadImage(url: string): Promise<{ name: string; type: string;
 }
 
 export interface Settings {
+  paired?: boolean
   port: number
   token: string
 }
+
+export const pairedSettings = (key: string): Settings => ({ paired: true, port: 27485, token: key })
 export interface Note {
   title: string
   markdown: string
@@ -60,7 +63,7 @@ export interface Saved {
 export interface Notebook {
   id: string
   name: string
-  notes: number
+  notes?: number
 }
 export const MAX_MARKDOWN_BYTES = 1024 * 1024
 
@@ -94,6 +97,7 @@ export class ApiClient {
         },
         ...(body ? { body: JSON.stringify(body) } : {}),
         signal: AbortSignal.timeout(20000),
+        credentials: 'omit',
         redirect: 'error',
       })
     } catch {
@@ -105,6 +109,13 @@ export class ApiClient {
   }
 
   async notebooks(): Promise<Notebook[]> {
+    if (this.settings.paired) {
+      const result = (await this.request('clip/destinations', undefined, 'POST')) as {
+        notebooks: Notebook[]
+      }
+      if (!Array.isArray(result.notebooks)) throw new Error('E_CLIP_API')
+      return result.notebooks
+    }
     return ((await this.request('notebooks')) as { notebooks: Notebook[] }).notebooks
   }
 
@@ -154,8 +165,10 @@ export class ApiClient {
       if (markdown !== note.markdown) {
         checkMarkdown(markdown)
         const path = `notes/${encodeURIComponent(made.id)}`
-        const current = (await this.request(path)) as { markdown: string }
-        if (current.markdown !== note.markdown) return { id: made.id, imagesKept: true }
+        if (!this.settings.paired) {
+          const current = (await this.request(path)) as { markdown: string }
+          if (current.markdown !== note.markdown) return { id: made.id, imagesKept: true }
+        }
         await this.request(path, { markdown }, 'PATCH')
       }
       return { id: made.id, imagesKept: hasRemoteImages(markdown) }

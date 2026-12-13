@@ -21,6 +21,18 @@ export const messages: Record<keyof typeof en, string> = {
   'clipper.retry': '重试',
   'clipper.openSettings': '打开设置',
   'clipper.setupTitle': '连接 Devot',
+  'clipper.pairIntro':
+    '在这台 Mac 上打开 Devot 并确认连接即可。无需 API 令牌，也不用开启 AI 访问。',
+  'clipper.pairWaiting': '核对代码后，在 Devot 中点按“连接”。请保留此标签页，直到连接成功。',
+  'clipper.pairFailed': '未能连接。请确认这台 Mac 已安装最新版 Devot，然后重试。',
+  'clipper.openAgain': '再次打开 Devot',
+  'clipper.reconnect': '重新连接',
+  'clipper.cancel': '取消',
+  'clipper.manual': '用本地 API 令牌手动设置',
+  'clipper.unfiled': '无笔记本',
+  'clipper.E_CLIP_RECONNECT': '请在剪藏设置中重新连接此浏览器。',
+  'clipper.E_CLIP_OFFLINE':
+    '请在这台 Mac 上打开 Devot 后重试。如果已断开连接，请在剪藏设置中重新连接。',
   'clipper.setupIntro': '剪藏通过这台 Mac 上 Devot 的本地 HTTP API 保存，所以需要先打开 Devot。',
   'clipper.step1':
     '在 Devot 中打开“设置 > 集成 > 本地 HTTP API”，开启“允许本地 HTTP API”，并把“令牌权限”设为“读写”。',
@@ -60,7 +72,7 @@ export const messages: Record<keyof typeof en, string> = {
   'clipper.E_CLIP_URL': '这个页面无法剪藏。请打开一个网页后重试。',
   'clipper.E_CLIP_CONNECTION':
     '无法连接 Devot。请确认 Devot 已打开、“允许本地 HTTP API”已开启，并且端口与这里一致。',
-  'clipper.E_CLIP_SETTINGS': '请粘贴 Devot 中的令牌，并检查端口。',
+  'clipper.E_CLIP_SETTINGS': '请在剪藏设置中连接 Devot，或检查手动设置的令牌和端口。',
   'clipper.E_CLIP_NOTEBOOKS': '还没有可剪藏的笔记本。请在 Devot 中为笔记本开启“允许 AI 访问”。',
   'clipper.E_CLIP_API': '剪藏失败。请重试，或检查剪藏设置。',
   'clipper.E_HTTP_TOKEN_MISSING': '请粘贴 Devot 中的令牌，并检查端口。',

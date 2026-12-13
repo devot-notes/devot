@@ -6,6 +6,7 @@ import { messages as browserExtensions } from '../i18n/en/browserExtensions'
 import { Select, Setting, SettingsSection, SettingToggle } from './controls'
 import {
   curlExample,
+  disconnectClipper,
   HTTP_API_MAX_PORT,
   HTTP_API_MIN_PORT,
   loadHttpApi,
@@ -320,6 +321,26 @@ export function HttpApiSection() {
       </p>
       {view ? (
         <>
+          {view.clipperOrigin ? (
+            <Setting
+              label="browserExtensions.clipper"
+              description={t('browserExtensions.connectionHint')}
+              stacked
+            >
+              <ul className="http-api-origins">
+                <li>
+                  <code>{view.clipperOrigin}</code>
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={() => void settle(disconnectClipper(), 'httpApi.saveFailed')}
+                  >
+                    {t('browserExtensions.disconnect')}
+                  </button>
+                </li>
+              </ul>
+            </Setting>
+          ) : null}
           <SettingToggle
             label="httpApi.enabled"
             description="httpApi.enabledHint"

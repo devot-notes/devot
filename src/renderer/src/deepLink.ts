@@ -40,6 +40,7 @@ export const URL_COMMANDS = [
 export type UrlCommand = (typeof URL_COMMANDS)[number]
 
 export type DeepLink =
+  | { readonly kind: 'clipper'; readonly id: string }
   | { readonly kind: 'note'; readonly id: string }
   | { readonly kind: 'command'; readonly id: UrlCommand }
   | { readonly kind: 'today' }
@@ -119,6 +120,14 @@ export function readDeepLink(value: unknown): DeepLink | undefined {
   if (kind === 'note' && typeof id === 'string' && UUID_V7.test(id)) return { kind, id }
   if (kind === 'command' && isUrlCommand(id)) return { kind, id }
   if (kind === 'today' && id === undefined) return { kind }
+  if (
+    kind === 'clipper' &&
+    typeof id === 'string' &&
+    /^[a-f0-9]{64}\/(?:chrome-extension:\/\/[a-p]{32}|moz-extension:\/\/[\da-fA-F]{8}(?:-[\da-fA-F]{4}){3}-[\da-fA-F]{12})$/.test(
+      id,
+    )
+  )
+    return { kind, id }
   if (kind === 'plugin' && isPluginId(id)) return { kind, id }
   if (kind === 'licence') return readLicenceLink(value as Record<string, unknown>)
   if (kind === 'import') {

@@ -276,6 +276,10 @@ const coreApi = {
     const notes = required()
     const parts = coreParts
     if (!parts) throw new Error('E_CORE_NOT_READY')
+    if (call.clipper) {
+      const { runClipperCall } = await import('../../core/clipper')
+      return runClipperCall(call, notes, requiredBooks(), parts)
+    }
     const [{ createAiService }, { runHttpApiCall, writerOfCall }] = await loadHttpApi()
     httpApi ??= createAiService({
       ...parts,

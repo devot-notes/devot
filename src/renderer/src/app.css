@@ -5209,6 +5209,10 @@ button.note-info-row:focus-visible {
   color: var(--color-text-primary);
 }
 
+.confirm[data-opaque='true'] {
+  background: var(--color-surface-window);
+}
+
 .confirm-message {
   margin: 0 0 var(--space-2);
   overflow-wrap: anywhere;

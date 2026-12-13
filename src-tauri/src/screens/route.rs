@@ -57,6 +57,8 @@ pub fn route(link: &Link) -> Option<Route> {
                 note_id: id.clone(),
             }],
         }),
+        #[cfg(desktop)]
+        Link::Clipper { .. } => None,
         Link::Grok { .. }
         | Link::Note { .. }
         | Link::Import { .. }

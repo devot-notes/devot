@@ -8,6 +8,7 @@
 //! a Unix socket of its own, with a token of its own (`mcp_access`); turning it on does not
 //! turn this API on.
 
+pub(crate) mod clipper;
 pub mod mcp_access;
 pub mod routes;
 pub mod server;
@@ -71,6 +72,7 @@ impl Answers {
     fn ask(&self, call: &Call, timeout: Duration, emit: impl FnOnce(Request) -> bool) -> Answer {
         let (id, answer) = self.0.wait().map_err(|_| "E_HTTP_API_FAILED")?;
         let request = Request {
+            clipper: call.clipper.clone(),
             id,
             op: call.op.as_str(),
             note: call.note.clone(),
@@ -95,6 +97,8 @@ impl Answers {
 /// What the main window gets (`readHttpApiRequest` in `src/core/httpApi.ts`).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Request {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clipper: Option<String>,
     pub id: u64,
     pub op: &'static str,
     pub note: Option<String>,
@@ -161,6 +165,7 @@ pub enum TokenState {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct View {
+    pub clipper_origin: Option<String>,
     pub enabled: bool,
     pub port: u16,
     pub scope: Scope,
@@ -207,6 +212,7 @@ pub fn bridge_socket(identifier: &str) -> Option<PathBuf> {
 }
 
 pub struct HttpApi {
+    clipper: clipper::Service,
     settings: Arc<SettingsStore>,
     tokens: Arc<dyn TokenStore>,
     mcp: Option<McpParts>,
@@ -231,8 +237,10 @@ impl HttpApi {
         limits: Limits,
     ) -> Self {
         let settings = Arc::new(settings);
+        let clipper = clipper::Service::new(&settings.clipper_file(), clipper::PORT);
         let gate = Arc::new(Gate::new(limits).with_settings(Arc::clone(&settings)));
         Self {
+            clipper,
             settings,
             tokens,
             mcp: None,
@@ -296,6 +304,7 @@ impl HttpApi {
             })
             .unwrap_or((None, Some("E_HTTP_API_FAILED")));
         View {
+            clipper_origin: self.clipper.origin(),
             enabled: settings.enabled,
             port: settings.port,
             scope: settings.scope,
@@ -340,6 +349,12 @@ impl HttpApi {
                 log::info!("I_MCP_TOKEN_CREATED");
                 Ok(token)
             }
+        }
+    }
+
+    pub fn restore_clipper(&self) {
+        if let Err(code) = self.clipper.restore(self.dispatch.clone()) {
+            log::warn!("W_CLIP_START_FAILED {code}");
         }
     }
 
@@ -601,6 +616,36 @@ pub async fn http_api_listening(
     blocking(&api, |api| {
         api.window_listening();
         Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn clipper_connect(
+    window: WebviewWindow,
+    api: State<'_, Arc<HttpApi>>,
+    id: String,
+) -> Result<(), String> {
+    if !crate::main_windows::is_main(window.label()) {
+        return Err("E_HTTP_API_WINDOW".into());
+    }
+    blocking(&api, move |api| {
+        api.clipper.connect(&id, api.dispatch.clone()).map(|_| ())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn clipper_disconnect(
+    window: WebviewWindow,
+    api: State<'_, Arc<HttpApi>>,
+) -> Result<View, String> {
+    if window.label() != crate::settings::LABEL {
+        return Err("E_HTTP_API_WINDOW".into());
+    }
+    blocking(&api, |api| {
+        api.clipper.disconnect()?;
+        Ok(api.view())
     })
     .await
 }

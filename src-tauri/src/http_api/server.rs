@@ -108,6 +108,7 @@ pub enum Holder {
 /// one for each so a busy script cannot lock an AI tool out. A new token takes effect at once,
 /// without a restart.
 pub struct Gate {
+    clipper: Option<super::clipper::Access>,
     settings: Option<Arc<super::settings::SettingsStore>>,
     access: RwLock<Option<Access>>,
     mcp_access: RwLock<Option<Access>>,
@@ -121,6 +122,7 @@ pub struct Gate {
 impl Gate {
     pub fn new(limits: Limits) -> Self {
         Self {
+            clipper: None,
             settings: None,
             access: RwLock::new(None),
             mcp_access: RwLock::new(None),
@@ -136,6 +138,11 @@ impl Gate {
         if let Ok(mut access) = self.access.write() {
             *access = Some(Access { token, scope });
         }
+    }
+
+    pub(super) fn with_clipper(mut self, access: super::clipper::Access) -> Self {
+        self.clipper = Some(access);
+        self
     }
 
     pub fn with_settings(mut self, settings: Arc<super::settings::SettingsStore>) -> Self {
@@ -856,25 +863,35 @@ fn handle(
     if !host_ok {
         return Err(Refusal::new(403, "E_HTTP_HOST_REFUSED"));
     }
-    let extension = head.one("origin")?.is_some_and(|origin| {
-        extension_origin(origin)
-            && gate.settings.as_ref().is_some_and(|settings| {
-                settings
-                    .get()
-                    .extension_origins
-                    .iter()
-                    .any(|registered| registered == origin)
-            })
-    });
-    if head.has("origin") && !extension {
-        return Err(Refusal::new(403, "E_HTTP_ORIGIN_REFUSED"));
-    }
-    // Browsers always send these and no page script can set them; Node's fetch sends only
-    // Sec-Fetch-Mode, so that one alone is no sign of a browser.
-    if !extension && (head.has("sec-fetch-site") || head.has("sec-fetch-dest")) {
-        return Err(Refusal::new(403, "E_HTTP_BROWSER_REFUSED"));
-    }
-    let (holder, scope) = gate.admit(head.one("authorization")?)?;
+    let (holder, scope, clipper) = if let Some(access) = &gate.clipper {
+        let grant = access.read().map_err(|_| BAD_REQUEST)?;
+        let digest = grant
+            .as_ref()
+            .ok_or(Refusal::new(403, "E_HTTP_ORIGIN_REFUSED"))?
+            .admit(head.one("origin")?, head.one("authorization")?)?;
+        (Holder::HttpApi, Scope::ReadWrite, Some(digest))
+    } else {
+        let extension = head.one("origin")?.is_some_and(|origin| {
+            extension_origin(origin)
+                && gate.settings.as_ref().is_some_and(|settings| {
+                    settings
+                        .get()
+                        .extension_origins
+                        .iter()
+                        .any(|registered| registered == origin)
+                })
+        });
+        if head.has("origin") && !extension {
+            return Err(Refusal::new(403, "E_HTTP_ORIGIN_REFUSED"));
+        }
+        // Browsers always send these and no page script can set them; Node's fetch sends only
+        // Sec-Fetch-Mode, so that one alone is no sign of a browser.
+        if !extension && (head.has("sec-fetch-site") || head.has("sec-fetch-dest")) {
+            return Err(Refusal::new(403, "E_HTTP_BROWSER_REFUSED"));
+        }
+        let (holder, scope) = gate.admit(head.one("authorization")?)?;
+        (holder, scope, None)
+    };
     // The bridge's token never travels over TCP, so one that does was not sent by it.
     match (via, holder) {
         (Via::Tcp(_), Holder::HttpApi) => {}
@@ -891,7 +908,22 @@ fn handle(
         Some((path, query)) => (path, Some(query)),
         None => (head.target.as_str(), None),
     };
-    let (op, note) = routes::route(&head.method, path)?;
+    // POST even for discovery: browsers may omit Origin on a GET.
+    let (op, note) =
+        if clipper.is_some() && head.method == "POST" && path == "/v1/clip/destinations" {
+            (Op::NotebooksList, None)
+        } else {
+            let route = routes::route(&head.method, path)?;
+            if clipper.is_some()
+                && !matches!(
+                    route.0,
+                    Op::NotesCreate | Op::NotesFilesCreate | Op::NotesUpdate
+                )
+            {
+                return Err(Refusal::new(403, "E_HTTP_CLIP_REFUSED"));
+            }
+            route
+        };
     let fail = |refusal: Refusal, note: &Option<String>| Outcome {
         reply: Reply::refused(refusal),
         op: Some(op),
@@ -942,6 +974,7 @@ fn handle(
         Ok(call) => call,
         Err(refusal) => return Ok(fail(refusal, &note)),
     };
+    call.clipper = clipper;
     if holder == Holder::McpBridge {
         match routes::client(head.one("x-devot-client")?, head.one("x-devot-session")?) {
             Ok(client) => call.client = Some(client),

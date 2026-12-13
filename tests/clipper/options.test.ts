@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { CheckResult } from '../../clipper/setup'
+import { sha256Hex } from '../../src/core/sha256'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -27,10 +28,14 @@ async function open(
   const sendMessage = vi.fn<(request: unknown) => Promise<unknown>>(
     async () => options.check ?? { error: 'E_CLIP_CONNECTION' },
   )
+  const update = vi.fn<(change: { url: string }) => Promise<void>>(async () => {})
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ notebooks: [] }))
+  vi.stubGlobal('fetch', fetch)
   vi.stubGlobal('navigator', {
     clipboard: { writeText: options.writeText ?? (async () => {}) },
   })
   vi.stubGlobal('chrome', {
+    tabs: { update },
     i18n: { getMessage: (key: string) => key, getUILanguage: () => 'en' },
     storage: {
       local: {
@@ -45,7 +50,7 @@ async function open(
     runtime: { getURL: () => `${ORIGIN}/`, sendMessage },
   })
   await import('../../clipper/options')
-  return { stored, sendMessage }
+  return { stored, sendMessage, update, fetch }
 }
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!
@@ -66,6 +71,45 @@ it.each([true, false])(
     expect($('#images').hidden).toBe(granted)
   },
 )
+
+it('starts pairing on install but does not launch Devot again on reload', async () => {
+  location.hash = '#connect'
+  const { update } = await open()
+  await vi.waitFor(() => expect($('#pair-state').textContent).toBe('connected'))
+  expect(update).toHaveBeenCalledTimes(1)
+  expect(location.hash).toBe('')
+  const reopened = await open()
+  await vi.waitFor(() => expect($<HTMLButtonElement>('#connect').disabled).toBe(false))
+  expect(reopened.update).not.toHaveBeenCalled()
+})
+
+it('pairs with one confirmation, sending only a digest and this origin in the link', async () => {
+  const { stored, update, fetch } = await open()
+  await vi.waitFor(() => expect($<HTMLButtonElement>('#connect').disabled).toBe(false))
+  expect($<HTMLDetailsElement>('#manual').open).toBe(false)
+  $('#connect').click()
+  await vi.waitFor(() => expect($('#pair-state').textContent).toBe('connected'))
+  const key = String(stored['pairedKey'])
+  expect(key).toMatch(/^[a-f0-9]{64}$/)
+  const digest = sha256Hex(key)
+  expect(update).toHaveBeenCalledWith({ url: `devot://clipper/${digest}/${ORIGIN}` })
+  expect(fetch).toHaveBeenCalledWith(
+    'http://127.0.0.1:27485/v1/clip/destinations',
+    expect.objectContaining({ method: 'POST', redirect: 'error' }),
+  )
+  expect($<HTMLInputElement>('#token').value).toBe('')
+})
+
+it('leaves a manual setup alone while waiting for approval and lets the user cancel', async () => {
+  const { stored, fetch } = await open({ stored: { token: 'existing', port: 40000 } })
+  fetch.mockRejectedValue(new Error('offline'))
+  $('#connect').click()
+  await vi.waitFor(() => expect($('#cancel-pair').hidden).toBe(false))
+  expect($('#pair-code').textContent).toMatch(/^[A-F0-9]{8}$/)
+  $('#cancel-pair').click()
+  expect(stored).toEqual({ token: 'existing', port: 40000 })
+  expect($('#pair-state').textContent).toBe('pairIntro')
+})
 
 it('shows image downloads as on when already allowed', async () => {
   await open({ granted: true })

@@ -271,7 +271,8 @@ Logs carry error codes and IDs only, never note text.
 - **Browser clipper (Chrome and Firefox):** Run `pnpm install` and `pnpm clipper:build`.
   In Chrome, enable Developer mode at `chrome://extensions` and click **Load unpacked** on **clipper/dist/chrome**.
   In Firefox, open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and select **clipper/dist/firefox/manifest.json** (temporary installs last until Firefox closes; persistent installs require signing).
-  The clipper's settings page opens on install and guides you through enabling Devot's local HTTP API with Read and Write access, pasting the token, adding the extension's origin under **Browser Extensions** and enabling AI access on a destination notebook; **Save and Check** verifies each step.
+  On install, let the extension open Devot (or choose **Open in Devot** on the setup page). Check that the codes match and choose **Connect** in Devot. Keep the setup tab open until connected.
+  The paired browser can list notebook names and save new clips, even without a notebook. No API token or AI access is needed. Pairing replaces the previous browser; disconnect under **Settings > Integrations > Web Clipper**. Manual API setup remains available.
   Enable **Allow Image Downloads** in clipper settings to embed images into notes (images that cannot be downloaded stay web links).
   The token stays local to the browser profile and is not synced.
 

@@ -6,6 +6,8 @@ import { extension as chrome } from './platform'
 
 const IMAGE_ORIGINS = ['http://*/*', 'https://*/*']
 const SETUP_CODES = new Set([
+  'E_CLIP_OFFLINE',
+  'E_CLIP_RECONNECT',
   'E_CLIP_SETTINGS',
   'E_CLIP_CONNECTION',
   'E_CLIP_NOTEBOOKS',
@@ -105,10 +107,10 @@ function render(next: View): void {
         title: message('setupTitle'),
         text: message(next.code),
         primary:
-          next.code === 'E_CLIP_CONNECTION'
+          next.code === 'E_CLIP_CONNECTION' || next.code === 'E_CLIP_OFFLINE'
             ? [message('retry'), () => void load()]
             : [message('openSettings'), openSettings],
-        ...(next.code === 'E_CLIP_CONNECTION'
+        ...(next.code === 'E_CLIP_CONNECTION' || next.code === 'E_CLIP_OFFLINE'
           ? {
               secondary: [message('openSettings'), openSettings] as [string, () => void],
             }

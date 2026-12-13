@@ -209,6 +209,7 @@ describe('Tauri command permissions', () => {
       'allow-clipboard-write-secret',
       // Settings > Integrations copies the MCP client configs.
       'allow-clipboard-write-text',
+      'allow-clipper-disconnect',
       'allow-editor-settings-get',
       'allow-editor-settings-set',
       'allow-font-import',
@@ -524,6 +525,11 @@ describe('Tauri command permissions', () => {
     expect(windowsWith('allow-quick-capture-done')).toEqual(['main'])
     expect(windowsWith('allow-quick-capture-claim')).toEqual(['main'])
     expect(windowsWith('allow-quick-capture-prefill-take')).toEqual(['quick-capture'])
+  })
+
+  it('only the main window can approve a clipper and only Settings can disconnect it', () => {
+    expect(windowsWith('allow-clipper-connect')).toEqual(['main'])
+    expect(windowsWith('allow-clipper-disconnect')).toEqual(['settings'])
   })
 
   it('lets only Settings see or replace the HTTP API token, and only the main window answer its calls', () => {

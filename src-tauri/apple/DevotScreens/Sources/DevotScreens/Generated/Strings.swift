@@ -966,6 +966,38 @@ public enum L10n {
     fill(text("change.bookNameInvalid", "A notebook name is one line of at most {max} characters."), ["max": p0])
   }
 
+  public static func browserExtensionsClipper() -> String {
+    text("browserExtensions.clipper", "Web Clipper")
+  }
+
+  public static func browserExtensionsConnectionHint() -> String {
+    text("browserExtensions.connectionHint", "This connection works independently of the local HTTP API.")
+  }
+
+  public static func browserExtensionsDisconnect() -> String {
+    text("browserExtensions.disconnect", "Disconnect")
+  }
+
+  public static func browserExtensionsPairTitle() -> String {
+    text("browserExtensions.pairTitle", "Connect Web Clipper?")
+  }
+
+  public static func browserExtensionsPairDetail(pairingCode p0: String) -> String {
+    fill(text("browserExtensions.pairDetail", "Only connect if the extension shows {pairingCode}. It can see notebook names and save new clips, but cannot read your notes. This replaces any previous clipper connection."), ["pairingCode": p0])
+  }
+
+  public static func browserExtensionsConnect() -> String {
+    text("browserExtensions.connect", "Connect")
+  }
+
+  public static func browserExtensionsConnected() -> String {
+    text("browserExtensions.connected", "Web Clipper connected.")
+  }
+
+  public static func browserExtensionsConnectFailed() -> String {
+    text("browserExtensions.connectFailed", "Could not connect Web Clipper. Check that port 27485 is free and try again.")
+  }
+
   public static func browserExtensionsTitle() -> String {
     text("browserExtensions.title", "Browser Extensions")
   }

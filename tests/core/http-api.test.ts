@@ -23,6 +23,7 @@ import {
 } from '../../src/core'
 
 import { type SqliteAdapter, tempSqliteAdapter } from '../support/sqlite-adapter'
+import { runClipperCall } from '../../src/core/clipper'
 
 const HTTP_WRITER = newWriter('http', '', 'mac1api')
 
@@ -75,8 +76,61 @@ async function world() {
     writer: () => HTTP_WRITER,
   })
   const run = (call: HttpApiCall) => runHttpApiCall(api, call, { storage: adapter, newId })
-  return { adapter, notes, shared, priv, note, hidden, run }
+  return { adapter, notes, books, newId, shared, priv, note, hidden, run }
 }
+
+it('a paired clipper can save without AI access, never read notes, and only finish its own unchanged clips', async () => {
+  const w = await world()
+  await w.books.setAiAccess(w.shared, false)
+  const clipper = 'a'.repeat(64)
+  const run = (
+    op: HttpApiCall['op'],
+    note: string | null = null,
+    args: HttpApiCall['args'] = {},
+    owner = clipper,
+  ) => {
+    const request = readHttpApiRequest({ id: 1, op, note, args, clipper: owner })!
+    return runClipperCall(request.call, w.notes, w.books, { storage: w.adapter, newId: w.newId })
+  }
+  expect(await run('notebooks.list')).toEqual({
+    notebooks: expect.arrayContaining([{ id: w.priv, name: 'Private' }]),
+  })
+  expect(await w.run({ op: 'notebooks.list', args: {}, note: null })).toEqual({ notebooks: [] })
+  const image = { name: 'photo.png', type: 'image/png', data: 'iVBORw0KGgo=' }
+  await expect(run('notes.read', w.hidden)).rejects.toThrow('E_HTTP_CLIP_REFUSED')
+  await expect(run('notes.files.create', w.hidden, image)).rejects.toThrow('E_HTTP_CLIP_REFUSED')
+  await expect(run('notes.update', w.hidden, { markdown: 'no' })).rejects.toThrow(
+    'E_HTTP_CLIP_REFUSED',
+  )
+  const create = async (notebook: string) => {
+    const made = (await run('notes.create', null, {
+      notebook,
+      title: 'Page',
+      markdown: 'Article',
+    })) as { id: string }
+    expect(made).toEqual({ id: expect.any(String) })
+    return made.id
+  }
+  const id = await create('unfiled')
+  expect(await w.notes.read(id)).toMatchObject({ bookId: null, bodyMd: 'Article' })
+  await expect(run('notes.files.create', id, image, 'b'.repeat(64))).rejects.toThrow(
+    'E_HTTP_CLIP_REFUSED',
+  )
+  await expect(run('notes.files.create', id, image)).resolves.toMatchObject({
+    url: expect.stringMatching(/^devot:/),
+  })
+  await run('notes.update', id, { markdown: 'Offline' })
+  await expect(run('notes.update', id, { markdown: 'again' })).rejects.toThrow(
+    'E_HTTP_CLIP_REFUSED',
+  )
+  const other = await create(w.priv)
+  await w.notes.setBody(other, 'Edited')
+  await expect(run('notes.update', other, { markdown: 'lost' })).rejects.toThrow(
+    'E_HTTP_CLIP_REFUSED',
+  )
+  expect(await w.notes.read(other)).toMatchObject({ bookId: w.priv, bodyMd: 'Edited' })
+  expect(await w.run({ op: 'notebooks.list', args: {}, note: null })).toEqual({ notebooks: [] })
+})
 
 const withNote = (call: HttpApiCall, id: string): HttpApiCall => ({
   ...call,
