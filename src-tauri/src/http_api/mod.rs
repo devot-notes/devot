@@ -22,7 +22,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::Value;
-use tauri::{AppHandle, State, WebviewWindow};
+use tauri::{AppHandle, Emitter, State, WebviewWindow};
 
 use mcp_access::{McpAccess, McpAccessStore};
 use routes::{Call, Client};
@@ -139,6 +139,15 @@ impl<D: Dispatch> Dispatch for Licensed<D> {
     }
 }
 
+fn dispatch_window(paired: bool, front: impl FnOnce() -> Option<String>) -> Option<String> {
+    // Only the worker that created a clip can finish its offline images.
+    if paired {
+        Some(crate::MAIN_WINDOW.into())
+    } else {
+        front()
+    }
+}
+
 impl Dispatch for WindowDispatch {
     /// A quit has begun: a call let in now could be cut off, so it is refused before anything runs
     /// and the bridge may safely ask again once Devot is gone.
@@ -147,7 +156,10 @@ impl Dispatch for WindowDispatch {
             return Err("E_APP_QUITTING".into());
         }
         self.answers.ask(call, ANSWER_TIMEOUT, |request| {
-            crate::main_windows::emit_front(&self.app, EVENT, request).is_ok()
+            dispatch_window(call.clipper.is_some(), || {
+                crate::main_windows::front_label(&self.app)
+            })
+            .is_some_and(|label| self.app.emit_to(label, EVENT, request).is_ok())
         })
     }
 }

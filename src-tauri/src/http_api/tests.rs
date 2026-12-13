@@ -82,6 +82,20 @@ fn start(scope: Scope) -> Api {
 }
 
 #[test]
+fn paired_calls_use_the_same_worker_when_focus_moves() {
+    for front in ["main", "main-2"] {
+        assert_eq!(
+            dispatch_window(true, || Some(front.into())).as_deref(),
+            Some("main")
+        );
+        assert_eq!(
+            dispatch_window(false, || Some(front.into())).as_deref(),
+            Some(front)
+        );
+    }
+}
+
+#[test]
 fn clipper_requires_approval_exact_origin_and_secret_and_cannot_read_notes() {
     let dir = tempfile::tempdir().unwrap();
     let (api, tokens, core) = api(&dir);
