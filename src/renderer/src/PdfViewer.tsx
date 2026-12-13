@@ -85,7 +85,6 @@ export default function PdfViewer({ id, onClose }: { id: string; onClose: () => 
       loading = getDocument({
         data,
         worker,
-        isEvalSupported: false,
         useWasm: false,
         verbosity: 0,
         maxImageSize: 32_000_000,
