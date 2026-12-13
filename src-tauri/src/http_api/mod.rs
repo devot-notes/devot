@@ -249,7 +249,7 @@ impl HttpApi {
         limits: Limits,
     ) -> Self {
         let settings = Arc::new(settings);
-        let clipper = clipper::Service::new(&settings.clipper_file(), clipper::PORT);
+        let clipper = clipper::Service::new(settings.clone(), clipper::PORT);
         let gate = Arc::new(Gate::new(limits).with_settings(Arc::clone(&settings)));
         Self {
             clipper,
@@ -543,7 +543,7 @@ impl HttpApi {
         extension_origins: Vec<String>,
     ) -> Result<View, &'static str> {
         let stored = self.settings.get();
-        self.settings.set(HttpApiSettings {
+        self.clipper.set_http(HttpApiSettings {
             enabled,
             port: check_port(port)?,
             scope: stored.scope,

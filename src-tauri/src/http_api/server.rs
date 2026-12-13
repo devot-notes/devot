@@ -874,7 +874,9 @@ fn handle(
             .unwrap_or("0")
             .parse::<usize>()
             .map_err(|_| BAD_REQUEST)?;
-        if length > gate.limits.max_body {
+        // The paired packet also carries the key, method, path, JSON envelope and GCM tag.
+        const PACKET_OVERHEAD: usize = 256;
+        if length > gate.limits.max_body.saturating_add(PACKET_OVERHEAD) {
             return Err(Refusal::new(413, "E_HTTP_BODY_TOO_LARGE"));
         }
         read_until(stream, &mut body, deadline, |b| Ok(b.len() >= length))?;

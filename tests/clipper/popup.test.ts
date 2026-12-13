@@ -234,6 +234,22 @@ it('says when images stayed remote, and how to keep them', async () => {
   await vi.waitFor(() => expect(text('message-note')).toBe('imagesFailed'))
 })
 
+it.each([en, zh])(
+  'keeps the title editable after an authenticated validation error',
+  async (catalog) => {
+    await open({
+      getMessage: (key) => (catalog as Catalog)[`clipper.${key}`] ?? '',
+      saveUpdates: [{ kind: 'failed', code: 'E_NOTE_TITLE_INVALID' }],
+    })
+    await vi.waitFor(() => expect(visible('clip')).toBe(true))
+    document.querySelector<HTMLFormElement>('#clip')!.requestSubmit()
+    await vi.waitFor(() =>
+      expect(text('problem-text')).toBe(catalog['clipper.E_NOTE_TITLE_INVALID']),
+    )
+    expect(visible('clip')).toBe(true)
+  },
+)
+
 it('keeps the form with the problem when the page has nothing to clip', async () => {
   await open({ extracted: { error: 'E_CLIP_EMPTY' } })
   await vi.waitFor(() => expect(visible('clip')).toBe(true))

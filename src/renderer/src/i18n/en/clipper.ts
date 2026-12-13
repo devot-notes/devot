@@ -74,6 +74,8 @@ export const messages = {
   'clipper.E_CLIP_COPY': 'Could not copy. Select the origin and copy it yourself.',
   'clipper.E_HTTP_ORIGIN_REFUSED':
     'Devot doesn’t know this extension yet. Add its origin in Devot under Settings > Integrations > Local HTTP API > Browser Extensions.',
+  'clipper.E_NOTE_TITLE_INVALID': 'Shorten the title and try saving again.',
+  'clipper.E_NOTE_LINKS_TOO_MANY': 'Too many note links. Select a smaller part of the page.',
   'clipper.E_NOTE_BODY_TOO_LARGE':
     'This page is longer than a note can hold (1 MB). Select part of it and clip the selection.',
   'clipper.E_CLIP_EMPTY': 'No article found on this page. Select the part you want and try again.',

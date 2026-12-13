@@ -69,6 +69,8 @@ export const messages: Record<keyof typeof en, string> = {
   'clipper.E_CLIP_COPY': '无法拷贝。请选中来源地址后手动拷贝。',
   'clipper.E_HTTP_ORIGIN_REFUSED':
     'Devot 还不认识这个扩展。请在 Devot 的“设置 > 集成 > 本地 HTTP API > 浏览器扩展”中添加它的来源地址。',
+  'clipper.E_NOTE_TITLE_INVALID': '请缩短标题后重新保存。',
+  'clipper.E_NOTE_LINKS_TOO_MANY': '笔记链接过多，请选择较小的范围后再剪藏。',
   'clipper.E_NOTE_BODY_TOO_LARGE':
     '这个网页超出了一条笔记的容量（1 MB）。请选中其中一部分，剪藏所选内容。',
   'clipper.E_CLIP_EMPTY': '这个网页上没有找到文章。请选中想要的部分后重试。',

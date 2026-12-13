@@ -3,13 +3,13 @@
 use super::Refusal;
 use super::routes::{self, Op};
 use super::server::{Dispatch, Gate, Limits, Server, extension_origin};
+use super::settings::{HttpApiSettings, SettingsStore};
 use crate::settings_file::{Codes, SettingsFile};
 use aes_gcm::{Aes256Gcm, KeyInit, Nonce, aead::Aead};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use hmac::{Hmac, Mac};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
-use std::path::Path;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 use subtle::ConstantTimeEq;
@@ -160,9 +160,13 @@ pub(super) fn exchange(
         .transpose()
         .map_err(|_| DENIED)?
         .unwrap_or_default();
-    let mut call = routes::call(op, note, None, &args)?;
-    call.clipper = Some(digest.clone());
-    let (status, result) = match dispatch(&call) {
+    let response = routes::call(op, note, None, &args)
+        .map_err(|refusal| refusal.code.to_string())
+        .and_then(|mut call| {
+            call.clipper = Some(digest.clone());
+            dispatch(&call)
+        });
+    let (status, result) = match response {
         Ok(value) => (if op.creates() { 201 } else { 200 }, json!({"value":value})),
         Err(code) => (200, json!({"error":code})),
     };
@@ -175,6 +179,7 @@ pub(super) fn exchange(
 pub(super) type Access = Arc<RwLock<Option<Grant>>>;
 
 pub(super) struct Service {
+    settings: Arc<SettingsStore>,
     file: SettingsFile,
     port: u16,
     access: Access,
@@ -182,13 +187,23 @@ pub(super) struct Service {
 }
 
 impl Service {
-    pub(super) fn new(path: &Path, port: u16) -> Self {
+    pub(super) fn new(settings: Arc<SettingsStore>, port: u16) -> Self {
         Self {
-            file: SettingsFile::new(path, &CODES),
+            file: SettingsFile::new(&settings.clipper_file(), &CODES),
+            settings,
             port,
             access: Access::default(),
             server: Mutex::default(),
         }
+    }
+
+    // Serialize competing port choices with connect and restore, not keychain access.
+    pub(super) fn set_http(&self, settings: HttpApiSettings) -> Result<(), &'static str> {
+        let server = self.server.lock().map_err(|_| FAILED)?;
+        if settings.enabled && settings.port == self.port && server.is_some() {
+            return Err("E_HTTP_API_PORT_IN_USE");
+        }
+        self.settings.set(settings).map(|_| ())
     }
 
     pub(super) fn origin(&self) -> Option<String> {
@@ -205,8 +220,9 @@ impl Service {
         else {
             return Ok(None);
         };
+        let port = self.listen(&mut server, dispatch)?;
         *self.access.write().map_err(|_| FAILED)? = Some(grant);
-        self.listen(&mut server, dispatch).map(Some)
+        Ok(Some(port))
     }
 
     fn listen(
@@ -216,6 +232,10 @@ impl Service {
     ) -> Result<u16, &'static str> {
         if let Some(s) = server {
             return Ok(s.port());
+        }
+        let manual = self.settings.get();
+        if manual.enabled && manual.port == self.port {
+            return Err("E_HTTP_API_PORT_IN_USE");
         }
         let gate = Gate::new(Limits::DEFAULT).with_clipper(self.access.clone());
         let started = Server::start(self.port, Arc::new(gate), dispatch)?;

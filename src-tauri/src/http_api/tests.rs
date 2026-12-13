@@ -96,6 +96,38 @@ fn paired_calls_use_the_same_worker_when_focus_moves() {
 }
 
 #[test]
+fn clipper_respects_manual_ports_and_only_reports_a_live_listener() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut api, _, _) = api(&dir);
+    let taken = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = taken.local_addr().unwrap().port();
+    let origin = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
+    let grant = format!("{}/{origin}", "a".repeat(64));
+    std::fs::write(api.settings.clipper_file(), json!({"id":grant}).to_string()).unwrap();
+    api.clipper = clipper::Service::new(api.settings.clone(), port);
+    api.restore_clipper();
+    assert_eq!(api.view().clipper_origin, None);
+    api.settings
+        .set(HttpApiSettings {
+            enabled: true,
+            port,
+            ..Default::default()
+        })
+        .unwrap();
+    drop(taken);
+    api.restore_clipper();
+    assert_eq!(api.view().clipper_origin, None);
+    assert!(api.clipper.connect(&grant, api.dispatch.clone()).is_err());
+    api.apply();
+    assert_eq!(api.view().listening, Some(port));
+    api.set(false, port, vec![]).unwrap();
+    api.restore_clipper();
+    assert_eq!(api.view().clipper_origin.as_deref(), Some(origin));
+    assert_eq!(api.set(true, port, vec![]), Err("E_HTTP_API_PORT_IN_USE"));
+    assert!(!api.view().enabled);
+}
+
+#[test]
 fn clipper_requires_approval_exact_origin_and_secret_and_cannot_read_notes() {
     let dir = tempfile::tempdir().unwrap();
     let (api, tokens, core) = api(&dir);
@@ -104,7 +136,7 @@ fn clipper_requires_approval_exact_origin_and_secret_and_cannot_read_notes() {
     let digest = crate::hash::sha256_hex(secret.as_bytes());
     let grant = format!("{digest}/{origin}");
     let file = dir.path().join("clipper.json");
-    let service = clipper::Service::new(&file, 0);
+    let service = clipper::Service::new(api.settings.clone(), 0);
     assert_eq!(service.origin(), None);
     let port = service.connect(&grant, api.dispatch.clone()).unwrap();
     assert_eq!(service.origin().as_deref(), Some(origin));
@@ -146,7 +178,7 @@ fn clipper_requires_approval_exact_origin_and_secret_and_cannot_read_notes() {
         let request = cipher("request")
             .encrypt(&nonce, call.to_string().as_bytes())
             .unwrap();
-        let reply = post("send", id, &request);
+        let mut reply = post("send", id, &request);
         if reply.status < 300 {
             let bytes = STANDARD
                 .decode(reply.body["sealed"].as_str().unwrap())
@@ -154,12 +186,8 @@ fn clipper_requires_approval_exact_origin_and_secret_and_cannot_read_notes() {
             let plain = cipher("response")
                 .decrypt(&nonce, bytes.as_slice())
                 .unwrap();
-            assert!(
-                serde_json::from_slice::<Value>(&plain)
-                    .unwrap()
-                    .get("value")
-                    .is_some()
-            );
+            reply.body = serde_json::from_slice(&plain).unwrap();
+            assert!(reply.body.get("value").is_some() || reply.body.get("error").is_some());
             assert_eq!(post("send", id, &request).status, 401);
         }
         reply
@@ -186,6 +214,17 @@ fn clipper_requires_approval_exact_origin_and_secret_and_cannot_read_notes() {
         assert_eq!(send(port, &path, origin, &secret, "").status, 403);
     }
     assert_eq!(core.reached(), 0);
+    let invalid = json!({"title":"x".repeat(4001),"markdown":"test","notebook":"unfiled"});
+    let reply = send(
+        port,
+        "POST /v1/notes",
+        origin,
+        &secret,
+        &invalid.to_string(),
+    );
+    assert_eq!(reply.status, 200);
+    assert_eq!(reply.code(), "E_NOTE_TITLE_INVALID");
+    assert_eq!(core.reached(), 0);
     assert_eq!(send(port, list, origin, &secret, "").status, 200);
     assert_eq!(
         send(
@@ -202,8 +241,13 @@ fn clipper_requires_approval_exact_origin_and_secret_and_cannot_read_notes() {
         core.calls.lock().unwrap()[1].clipper.as_ref(),
         Some(&digest)
     );
+    let large = json!({"title":"X","markdown":"\\".repeat(1_048_520),"notebook":"unfiled"});
+    assert_eq!(
+        send(port, "POST /v1/notes", origin, &secret, &large.to_string()).status,
+        201
+    );
     drop(service);
-    let restored = clipper::Service::new(&file, 0);
+    let restored = clipper::Service::new(api.settings.clone(), 0);
     let port = restored.restore(api.dispatch.clone()).unwrap().unwrap();
     assert_eq!(send(port, list, origin, &secret, "").status, 200);
     restored.disconnect().unwrap();
