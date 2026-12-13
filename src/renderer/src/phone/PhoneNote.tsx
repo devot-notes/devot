@@ -402,6 +402,7 @@ export function PhoneNote(props: {
       return true
     },
     leave: () => {
+      setViewing(null)
       setSheet(null)
       setFinding(false)
       const focused = document.activeElement

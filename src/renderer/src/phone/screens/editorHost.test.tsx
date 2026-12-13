@@ -47,6 +47,7 @@ interface EditorProps {
   hidden?: boolean
   onLoaded?: (text: string) => void
   onOpenNote?: (id: string) => void
+  onOpenImage?: (image: { pdfId: string }) => void
   takePreopened?: (core: Core, noteId: string) => Uint8Array | undefined
   handleRef?: { current: EditorHandle | null }
   onFind?: (target: FindTarget | null) => void
@@ -90,6 +91,7 @@ vi.mock('../../NoteEditor', () => ({
     return <div className="cm-editor" hidden={props.hidden} />
   },
 }))
+vi.mock('../../ImageViewer', () => ({ ImageViewer: () => <dialog open /> }))
 const previews = vi.hoisted(() => [] as { frontMatterInInfo?: boolean }[])
 vi.mock('../../preview/Preview', async (actual) => ({
   previewNote: (await actual<typeof import('../../preview/Preview')>()).previewNote,
@@ -242,6 +244,25 @@ describe('the editor host under the native screens', () => {
     await swift('editor.show', { noteId: second })
     expect(noteScreen()?.getAttribute('aria-label')).toBe('Second')
     expect(editors.shown).toStrictEqual([first, second])
+    expect(editors.mounts).toBe(1)
+  })
+
+  it('dismisses the PDF when Swift leaves or switches notes in the same editor', async () => {
+    const first = await shell.notes.create('First', null)
+    const second = await shell.notes.create('Second', null)
+    await start()
+    await swift('editor.show', { noteId: first })
+    const open = async () => {
+      await act(async () => editors.latest!.onOpenImage!({ pdfId: first }))
+      await vi.waitFor(() => expect(editorHost().querySelector('dialog')).not.toBeNull())
+    }
+    await open()
+    await swift('editor.hide')
+    expect(editorHost().querySelector('dialog')).toBeNull()
+    await swift('editor.show', { noteId: first })
+    await open()
+    await swift('editor.show', { noteId: second })
+    expect(editorHost().querySelector('dialog')).toBeNull()
     expect(editors.mounts).toBe(1)
   })
 

@@ -89,6 +89,7 @@ export function EditorHost(props: {
     props.editor,
     (): NativeEditor => ({
       show: (noteId, focusBody) => {
+        if (shownNote.current && shownNote.current !== noteId) commands.current?.leave()
         typedIn.current = focusBody ? noteId : null
         focusing.current?.settle(false)
         // A screen took the page, so the one a held write was asked on has gone.
