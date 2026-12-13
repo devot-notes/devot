@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { sleep } from '../../src/core/sleep'
 import { EditorState } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
@@ -451,6 +452,23 @@ describe('Markdown folder import', () => {
     expect(report.problems).toEqual([
       { path: 'page.html', image: 'data:image/png', code: 'E_IMPORT_HTML_CONTENT_DROPPED' },
     ])
+  })
+
+  it('imports PDF embeds and links with page fragments as ordinary attachment links', async () => {
+    const { sqlite, services } = await setup()
+    const files = {
+      'Report.md':
+        '![A](file.pdf) ![B][id] [C](file.pdf#page=2) [D][id] ![](file.pdf)\n\n[id]: file.pdf?download=1\n',
+    }
+    const { source, attached } = sourceFor(sqlite, files, {
+      'file.pdf': readFileSync('src-tauri/tests/fixtures/report.pdf'),
+    })
+    const report = await importMarkdown({ ...services, scan: scanOf(files), source })
+    expect(report).toMatchObject({ attachments: 1, problems: [] })
+    const uri = `devot://file/${attached[0]!.id}`
+    expect((await noteByTitle(sqlite, 'Report')).record.bodyMd).toBe(
+      `[A](${uri}) [B][id] [C](${uri}) [D][id] [PDF](${uri})\n\n[id]: ${uri}\n`,
+    )
   })
 
   it('reads a backslash in an image link as part of a file name', async () => {

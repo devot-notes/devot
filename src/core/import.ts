@@ -295,6 +295,7 @@ export interface ImageLink {
   end: number
   url: string
   html?: boolean
+  pdfEmbeds?: number[]
 }
 
 const TITLE = String.raw`(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^()\\]|\\.)*\))`
@@ -595,13 +596,14 @@ function fileLinksOf(tree: Root, markdown: string): ImageLink[] {
   return found.sort((a, b) => a.start - b.start)
 }
 
-const attachmentLink = (url: string) => url.startsWith('devot://file/') || /\.pdf$/i.test(url)
+const pdfPath = (url: string) => /\.pdf$/i.test(url.split(/[?#]/, 1)[0]!)
+const attachmentLink = (url: string) => url.startsWith('devot://file/') || pdfPath(url)
 
 function imagesOf(tree: Root, markdown: string): FoundImages {
   const inline: ImageLink[] = []
   const linked = new Set<string>()
   const unlocated: string[] = []
-  const used = new Set<string>()
+  const used = new Map<string, number[]>()
   const definitions: { identifier: string; url: string; start: number; end: number }[] = []
   const walk = (node: Nodes) => {
     const start = node.position?.start.offset
@@ -612,12 +614,15 @@ function imagesOf(tree: Root, markdown: string): FoundImages {
       end !== undefined
     ) {
       const link = inlineDest(markdown, start, end, node.url)
+      if (link && node.type === 'image' && pdfPath(node.url)) link.pdfEmbeds = [start]
       if (link) inline.push(link)
       else unlocated.push(node.url)
     } else if (node.type === 'linkReference') {
       linked.add(node.identifier)
-    } else if (node.type === 'imageReference') {
-      used.add(node.identifier)
+    } else if (node.type === 'imageReference' && start !== undefined) {
+      const starts = used.get(node.identifier) ?? []
+      starts.push(start)
+      used.set(node.identifier, starts)
     } else if (node.type === 'definition' && start !== undefined && end !== undefined) {
       definitions.push({ identifier: node.identifier, url: node.url, start, end })
     } else if (node.type === 'html' && start !== undefined && end !== undefined) {
@@ -635,6 +640,8 @@ function imagesOf(tree: Root, markdown: string): FoundImages {
     )
       continue
     const link = definitionDest(markdown, definition.start, definition.end, definition.url)
+    const embeds = used.get(definition.identifier)
+    if (link && embeds && pdfPath(definition.url)) link.pdfEmbeds = embeds
     if (link) inline.push(link)
     else unlocated.push(definition.url)
   }
@@ -837,8 +844,13 @@ export async function importMarkdown(options: ImportOptions): Promise<ImportRepo
           vaultOf(scan, path) ? (findImage(path, link.url) ?? target.path) : target.path,
         )
         if (fileId) {
-          // A size preset (`#half`) stays on the attachment's link.
-          const dest = withImageSize(fileUri(fileId), splitImageSize(link.url).size)
+          for (const start of link.pdfEmbeds ?? []) {
+            const empty = text.startsWith('![]', start)
+            edits.push({ start, end: start + (empty ? 3 : 1), text: empty ? '[PDF]' : '' })
+          }
+          const dest = pdfPath(link.url)
+            ? fileUri(fileId)
+            : withImageSize(fileUri(fileId), splitImageSize(link.url).size)
           edits.push({ start: link.start, end: link.end, text: dest })
         }
       }
