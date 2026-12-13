@@ -26,7 +26,7 @@ import { t } from '../i18n'
 import { useImageMenu, type SetImageSize } from '../imageMenu'
 import { ImageActionNotice } from '../ImageNotice'
 import { ImageViewer, type ViewedImage } from '../ImageViewer'
-import { isImeKey } from '../ime'
+import { NoteTitle } from '../NoteTitle'
 import { invoke } from '../ipc'
 import { startLicence, useEditing } from '../licence'
 import { MAX_LINK_NOTES } from '../linkCompletion'
@@ -453,23 +453,14 @@ export function NoteWindow() {
         </div>
         {core && noteId ? (
           <>
-            <input
-              className="title"
-              aria-label={t('note.titleLabel')}
+            <NoteTitle
+              ariaLabel={t('note.titleLabel')}
               placeholder={displayTitle('', headline)}
               value={title}
               readOnly={readOnly}
-              onChange={(e) => rename(e.target.value)}
-              onKeyDown={(e) => {
-                // Return goes on to the tags (or body when locked/template); Down Arrow goes to the body.
-                if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
-                if (isImeKey(e.nativeEvent)) return
-                if (e.key === 'ArrowDown') {
-                  e.preventDefault()
-                  return void editorRef.current?.focusStart()
-                }
-                if (e.key !== 'Enter') return
-                e.preventDefault()
+              onChange={rename}
+              onArrowDown={() => void editorRef.current?.focusStart()}
+              onEnter={() => {
                 if (!readOnly && !isTemplate && tagInputRef.current) {
                   return tagInputRef.current.focus()
                 }

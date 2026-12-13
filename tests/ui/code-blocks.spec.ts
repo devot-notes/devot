@@ -117,6 +117,32 @@ test('a code block or quote under a done task is not struck through', async ({ p
   await expect(preview(page).locator('li > blockquote')).toHaveCount(1)
 })
 
+test('indented note lines under a done task are not struck through in editor or preview', async ({
+  page,
+}) => {
+  await openNote(
+    page,
+    '- [x] finish task\n  first note line\n  second note line\n\n- [ ] next task',
+  )
+  // Editor: only the task line carries cm-md-task-done; indented lines below stay clean.
+  await expect(page.locator('.cm-md-task-done')).toHaveText(['finish task'])
+  const noteLineStrike = await page
+    .locator('.cm-line', { hasText: 'first note line' })
+    .evaluate((e) => getComputedStyle(e).textDecorationLine)
+  expect(noteLineStrike).toBe('none')
+
+  // Preview (loose list here, since there is a blank line before the next item):
+  const label = preview(page).locator('li > p:has(> input:checked) > .task-label')
+  await expect(label).toHaveText(/^\s*finish task\s*$/)
+  await expect
+    .poll(() => label.evaluate((e) => getComputedStyle(e).textDecorationLine))
+    .toBe('line-through')
+  const paragraphStrike = await preview(page)
+    .locator('li > p:has(> input:checked)')
+    .evaluate((e) => getComputedStyle(e).textDecorationLine)
+  expect(paragraphStrike).toBe('none')
+})
+
 // A whole-line selection reaches the code box's outer edges, the same on both sides, so the tint
 // wraps the box. The active line's tint goes on the box, which stops at its rounded edges, and a
 // selection takes the fill instead.

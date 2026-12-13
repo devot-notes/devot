@@ -74,7 +74,7 @@ export function areaTargets(
       one('[data-devot-part="graph-view"] .graph-a11y-list button[tabindex="0"]') ??
       one('[data-devot-part="graph-view"] .graph-canvas') ??
       one('main [data-devot-part="preview"]') ??
-      one('main input.title') ??
+      one('main .title') ??
       one(
         'main > :not([data-devot-part="toolbar"]) button:not(:disabled):not([aria-disabled="true"])',
       ) ??

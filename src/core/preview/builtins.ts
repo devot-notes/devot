@@ -189,12 +189,9 @@ const tasks: PreviewRenderer = {
       const offset = li.position?.start.offset
       const match = offset === undefined ? null : TASK.exec(source.slice(offset, offset + 40))
       const lead = li.children.find((c): c is Element => c.type === 'element')
+      const holder = lead?.tagName === 'input' ? li : lead?.tagName === 'p' ? lead : undefined
       const box =
-        lead?.tagName === 'input'
-          ? lead
-          : lead?.tagName === 'p'
-            ? lead.children.find((c): c is Element => c.type === 'element')
-            : undefined
+        holder === li ? lead : holder?.children.find((c): c is Element => c.type === 'element')
       if (
         match &&
         offset !== undefined &&
@@ -204,28 +201,31 @@ const tasks: PreviewRenderer = {
         box.properties['dataTaskAt'] = offset + match[0].length - 2
         delete box.properties['disabled']
       }
-      if (lead === box && box?.properties['type'] === 'checkbox') labelTask(li, box)
+      if (holder && box?.tagName === 'input' && box.properties['type'] === 'checkbox') {
+        const at = holder.children.indexOf(box)
+        if (at >= 0 && holder.children.slice(0, at).every(isBlank)) labelTask(holder, box)
+      }
       return undefined
     })
   },
 }
 
-/** A block in a tight task, which the task's label stops before. */
-const TASK_BLOCK = /^(?:ul|ol|pre|blockquote|div|table|p|h[1-6]|hr|details|dl|figure)$/
+/** A line break or block in a task, which the task's label stops before. */
+const TASK_LABEL_STOP = /^(?:br|ul|ol|pre|blockquote|div|table|p|h[1-6]|hr|details|dl|figure)$/
 
-/** Moves a tight task's text after its box into `.task-label`, so a done task is struck through without its subtasks, code blocks or quotes. */
-function labelTask(li: Element, box: Element) {
-  const start = li.children.indexOf(box) + 1
+/** Moves a task's first line after its box into `.task-label`, so a done task is struck through without indented notes, subtasks, code blocks or quotes. */
+function labelTask(holder: Element, box: Element) {
+  const start = holder.children.indexOf(box) + 1
   let end = start
-  while (end < li.children.length) {
-    const child = li.children[end]!
-    if (child.type === 'element' && TASK_BLOCK.test(child.tagName)) break
+  while (end < holder.children.length) {
+    const child = holder.children[end]!
+    if (child.type === 'element' && TASK_LABEL_STOP.test(child.tagName)) break
     end += 1
   }
-  while (end > start && isBlank(li.children[end - 1]!)) end -= 1
+  while (end > start && isBlank(holder.children[end - 1]!)) end -= 1
   if (end === start) return
-  const own = li.children.slice(start, end)
-  li.children.splice(start, end - start, el('span', { className: ['task-label'] }, own))
+  const own = holder.children.slice(start, end)
+  holder.children.splice(start, end - start, el('span', { className: ['task-label'] }, own))
 }
 
 /** The patcher leaves an island's children alone; the UI's island registry fills it from `data-island-source`. */

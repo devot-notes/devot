@@ -120,3 +120,38 @@ test('the palette and the [[ popup name untitled notes by their first line', asy
   await popup.getByRole('option', { name: 'Beta idea' }).click()
   await expect(body(page)).toContainText('[Beta idea](devot://note/')
 })
+
+test('a long title wraps onto multiple lines without horizontal scrolling and navigates with Down Arrow', async ({
+  page,
+}) => {
+  await untitledNote(page, 'first line\nsecond line')
+  const field = titleField(page)
+  await field.fill('Short')
+  const oneLine = (await field.boundingBox())!.height
+
+  const longTitle =
+    'A long note title that wraps comfortably onto multiple lines so the whole heading stays visible without dragging horizontally'
+  await field.fill(longTitle)
+  await expect.poll(async () => (await field.boundingBox())!.height).toBeGreaterThan(oneLine * 1.5)
+  const overflowsHorizontally = await field.evaluate((el) => el.scrollWidth > el.clientWidth)
+  expect(overflowsHorizontally).toBe(false)
+
+  // Down Arrow on the first wrapped line stays in the title; on the last line it enters the body.
+  await field.evaluate((el: HTMLTextAreaElement) => {
+    el.focus()
+    el.setSelectionRange(0, 0)
+  })
+  await field.press('ArrowDown')
+  await expect(field).toBeFocused()
+  await field.evaluate((el: HTMLTextAreaElement) => {
+    el.setSelectionRange(el.value.length, el.value.length)
+  })
+  await field.press('ArrowDown')
+  await expect(body(page)).toBeFocused()
+
+  // Shortening the title back shrinks the field to one line again.
+  await field.fill('Short')
+  await expect
+    .poll(async () => Math.abs((await field.boundingBox())!.height - oneLine))
+    .toBeLessThan(2)
+})
