@@ -121,12 +121,36 @@ fn an_image_marks_its_note_to_be_read_and_other_files_do_not() {
         .put_file(&file("f1", "a", "image/png", b"one"))
         .unwrap();
     store
-        .put_file(&file("f2", "b", "application/pdf", b"two"))
+        .put_file(&file("f2", "b", "text/plain", b"two"))
         .unwrap();
     assert_eq!(
         store.stale_image_notes(10).unwrap(),
         vec![rowid(&store, "a")]
     );
+}
+
+#[test]
+fn a_pdf_joins_search_after_indexing_and_leaves_with_the_file() {
+    let (_dir, mut store) = store();
+    store.put_note(&note("a", "A", "", 1), &[]).unwrap();
+    let id = rowid(&store, "a");
+    store
+        .put_file(&file(
+            "report",
+            "a",
+            "application/pdf",
+            include_bytes!("../../tests/fixtures/report.pdf"),
+        ))
+        .unwrap();
+    assert_eq!(store.stale_image_notes(10).unwrap(), vec![id]);
+    read_images(&mut store, id, |_| "wetland restoration".into());
+    assert_eq!(search(&store, &words(&["wetland"])), vec!["a"]);
+    store
+        .conn
+        .execute("DELETE FROM files WHERE id = 'report'", [])
+        .unwrap();
+    read_images(&mut store, id, as_text);
+    assert!(search(&store, &words(&["wetland"])).is_empty());
 }
 
 #[test]

@@ -52,6 +52,7 @@ fn library(pace: Pace) -> Library {
         db.clone(),
         Box::new(move || Some(Box::new(made) as Box<dyn Reader>)),
         pace,
+        || {},
     );
     Library {
         _dir: dir,
@@ -135,6 +136,34 @@ fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
 }
 
 #[test]
+fn pdf_index_notification_arrives_after_the_text_is_searchable() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::spawn(&dir.path().join("devot.sqlite")).unwrap();
+    block_on(db.write(Write::Content, |store| {
+        store.put_note(&record(A), &[])?;
+        store.put_file(&FileRecord {
+            id: "f1".into(),
+            note_id: A.into(),
+            name: "receipt.pdf".into(),
+            mime: "application/pdf".into(),
+            data: b"%PDF-1.7\ninvoice 4471\n%%EOF".to_vec(),
+            created_at: 1,
+        })
+    }))
+    .unwrap();
+    assert!(found(&db, "4471").is_empty());
+    let (send, changed) = mpsc::channel();
+    let _worker = ImageText::start(
+        db.clone(),
+        Box::new(|| Some(Box::new(Fake::default()))),
+        fast(),
+        move || send.send(()).unwrap(),
+    );
+    changed.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!(found(&db, "4471"), vec![A.to_owned()]);
+}
+
+#[test]
 fn an_image_is_read_once_saves_are_quiet_and_its_note_is_found_by_its_text() {
     let library = library(fast());
     put_image(&library.db, A, "f1", b"invoice 4471");
@@ -191,7 +220,7 @@ fn an_unreadable_image_is_not_read_again() {
 fn without_a_reader_nothing_happens() {
     let dir = tempfile::tempdir().unwrap();
     let db = Db::spawn(&dir.path().join("devot.sqlite")).unwrap();
-    let _worker = ImageText::start(db.clone(), Box::new(|| None), fast());
+    let _worker = ImageText::start(db.clone(), Box::new(|| None), fast(), || {});
     put_image(&db, A, "f1", b"invoice 4471");
     std::thread::sleep(Duration::from_millis(200));
     assert_eq!(stale(&db), 1);

@@ -262,6 +262,11 @@ objc2-pdf-kit = { version = "0.3", default-features = false, features = [
 ] }
 
 [target.'cfg(target_os = "ios")'.dependencies]
+objc2-pdf-kit = { version = "0.3", default-features = false, features = [
+  "std",
+  "PDFDocument",
+  "PDFPage",
+] }
 # SF Symbols drawn through UIKit (`native::ios`); `exception` as on macOS.
 objc2 = { version = "0.6", features = ["exception"] }
 block2 = "0.6"

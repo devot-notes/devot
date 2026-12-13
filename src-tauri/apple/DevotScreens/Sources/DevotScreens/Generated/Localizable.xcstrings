@@ -16820,13 +16820,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "An image’s file name cannot be used."
+            "value" : "An attachment’s file name cannot be used."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "图片的文件名无法使用。"
+            "value" : "附件的文件名无法使用。"
           }
         }
       }
@@ -16854,13 +16854,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "An image can be at most {size} MB, and not empty."
+            "value" : "An attachment can be at most {size} MB, and not empty."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "图片不能为空，最大 {size} MB。"
+            "value" : "附件不能为空，最大 {size} MB。"
           }
         }
       }
@@ -16888,13 +16888,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Images can be PNG, JPEG, GIF, WebP, AVIF or HEIC."
+            "value" : "Attachments can be PNG, JPEG, GIF, WebP, AVIF, HEIC or PDF."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "图片须为 PNG、JPEG、GIF、WebP、AVIF 或 HEIC 格式。"
+            "value" : "附件须为 PNG、JPEG、GIF、WebP、AVIF、HEIC 或 PDF 格式。"
           }
         }
       }
@@ -16905,13 +16905,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "An image could not be added. {reasons}"
+            "value" : "An attachment could not be added. {reasons}"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "有一张图片无法添加。{reasons}"
+            "value" : "有一个附件无法添加。{reasons}"
           }
         }
       }
@@ -16922,13 +16922,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "{count} images could not be added. {reasons}"
+            "value" : "{count} attachments could not be added. {reasons}"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "有 {count} 张图片无法添加。{reasons}"
+            "value" : "有 {count} 个附件无法添加。{reasons}"
           }
         }
       }
@@ -18010,13 +18010,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not a supported image format"
+            "value" : "Not a supported attachment format"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "不是支持的图片格式"
+            "value" : "不是支持的附件格式"
           }
         }
       }
@@ -26976,6 +26976,108 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "文件太大。"
+          }
+        }
+      }
+    },
+    "pdf.failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This PDF is unavailable, locked or unreadable."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 PDF 不可用、已加密或无法读取。"
+          }
+        }
+      }
+    },
+    "pdf.label" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDF Preview"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDF 预览"
+          }
+        }
+      }
+    },
+    "pdf.next" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next Page"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一页"
+          }
+        }
+      }
+    },
+    "pdf.previous" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous Page"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一页"
+          }
+        }
+      }
+    },
+    "pdf.save" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save PDF…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "存储 PDF…"
+          }
+        }
+      }
+    },
+    "pdf.saveFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The PDF could not be saved."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法存储 PDF。"
           }
         }
       }
@@ -36744,13 +36846,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Image File"
+            "value" : "Image File or PDF"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "图片文件"
+            "value" : "图片文件或 PDF"
           }
         }
       }

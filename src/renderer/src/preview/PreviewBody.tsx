@@ -17,6 +17,7 @@ import { PreviewFrameContent } from './PreviewFrame'
 import { loadedAny, NOTES_LOADED } from '../externalChanges'
 import { sameItems } from '../../../core/arrays'
 import { fragmentId } from '../../../core/preview/headingIds'
+import { fileIdOf } from '../../../core/files'
 import { attachmentId, parseImageMarkdown } from '../../../core/images'
 import { useContextMenu, type MenuPoint } from '../contextMenu'
 import { copyText } from '../noteMenu'
@@ -1070,7 +1071,9 @@ export function Preview({
       return
     }
     const note = NOTE_LINK.exec(href)
-    if (note?.[1]) onOpenNote(note[1])
+    const pdfId = fileIdOf(href)
+    if (pdfId) onOpenImage?.({ pdfId })
+    else if (note?.[1]) onOpenNote(note[1])
     else if (/^https:\/\//i.test(href)) {
       invoke('open_external', { url: href }).catch(() => console.warn('W_OPEN_EXTERNAL_FAILED'))
     } else if (href !== '') {

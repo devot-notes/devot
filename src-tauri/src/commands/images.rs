@@ -1,7 +1,8 @@
 //! Copy Image and Save Image As for attachments. The web view names an attachment by its ID only; Rust reads the bytes and, for saving, asks for the path with the system save panel. The page never names a path.
 
+use super::files::attachment;
 use crate::atomic_file::save_path;
-use crate::storage::{Db, FileRecord, valid_note_id};
+use crate::storage::Db;
 use crate::strings;
 use std::path::Path;
 #[cfg(test)]
@@ -11,6 +12,7 @@ use tauri_plugin_dialog::DialogExt;
 
 pub fn extension_for(mime: &str) -> Option<&'static str> {
     Some(match mime {
+        "application/pdf" => "pdf",
         "image/png" => "png",
         "image/jpeg" => "jpg",
         "image/gif" => "gif",
@@ -21,8 +23,8 @@ pub fn extension_for(mime: &str) -> Option<&'static str> {
     })
 }
 
-const IMAGE_EXTENSIONS: &[&str] = &[
-    "png", "jpg", "jpeg", "gif", "webp", "avif", "heic", "heif", "tif", "tiff", "bmp",
+const ATTACHMENT_EXTENSIONS: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "webp", "avif", "heic", "heif", "tif", "tiff", "bmp", "pdf",
 ];
 
 pub fn save_name(name: &str, extension: &str) -> String {
@@ -35,11 +37,11 @@ pub fn save_name(name: &str, extension: &str) -> String {
         })
         .collect();
     let cleaned = cleaned.trim().trim_start_matches('.');
-    // Only an image extension goes: "v1.2 notes" keeps its dot.
+    // Only an attachment extension goes: "v1.2 notes" keeps its dot.
     let stem = match cleaned.rsplit_once('.') {
         Some((stem, ext))
             if !stem.is_empty()
-                && IMAGE_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()) =>
+                && ATTACHMENT_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()) =>
         {
             stem
         }
@@ -54,16 +56,6 @@ pub fn write_file(path: &Path, bytes: &[u8]) -> Result<(), &'static str> {
     crate::atomic_file::write_replacing(path, bytes).map_err(|_| "E_IMAGE_SAVE_FAILED")
 }
 
-async fn attachment(db: &Db, id: String) -> Result<FileRecord, String> {
-    if !valid_note_id(&id) {
-        return Err("E_FILE_ID_INVALID".into());
-    }
-    db.call(move |store| store.get_file(&id))
-        .await
-        .map_err(|e| e.to_string())?
-        .ok_or_else(|| "E_FILE_NOT_FOUND".into())
-}
-
 /// Most pixels Copy Image takes: the pasteboard gets the image decoded (TIFF, four bytes a pixel) and decoding takes a few copies more, so a few-MB file could ask for gigabytes. Save Image As takes any size.
 #[cfg(target_os = "macos")]
 pub const MAX_COPY_PIXELS: u64 = 100_000_000;
@@ -75,6 +67,9 @@ pub async fn image_copy(
     id: String,
 ) -> Result<(), String> {
     let file = attachment(&db, id).await?;
+    if !file.mime.starts_with("image/") {
+        return Err("E_FILE_TYPE_REFUSED".into());
+    }
     #[cfg(target_os = "macos")]
     {
         use crate::native::macos;
@@ -112,12 +107,18 @@ pub async fn image_save(
     let file = attachment(&db, id).await?;
     let extension = extension_for(&file.mime).ok_or("E_FILE_TYPE_REFUSED")?;
     let (reply, answer) = tokio::sync::oneshot::channel();
+    let strings = strings::native();
+    let (title, filter) = if extension == "pdf" {
+        (strings.export_pdf_title, strings.export_pdf_filter)
+    } else {
+        (strings.save_image_title, strings.save_image_filter)
+    };
     let dialog = window
         .dialog()
         .file()
-        .set_title(strings::native().save_image_title)
+        .set_title(title)
         .set_file_name(save_name(&file.name, extension))
-        .add_filter(strings::native().save_image_filter, &[extension]);
+        .add_filter(filter, &[extension]);
     #[cfg(desktop)]
     let dialog = dialog.set_parent(&window);
     dialog.save_file(move |path| {
@@ -143,6 +144,7 @@ mod tests {
     #[test]
     fn names_an_extension_for_every_stored_type() {
         for (mime, ext) in [
+            ("application/pdf", "pdf"),
             ("image/png", "png"),
             ("image/jpeg", "jpg"),
             ("image/gif", "gif"),
@@ -158,6 +160,7 @@ mod tests {
 
     #[test]
     fn suggests_the_attachment_name_with_its_type_extension() {
+        assert_eq!(save_name("report.PDF", "pdf"), "report.pdf");
         assert_eq!(save_name("Screen Shot.png", "png"), "Screen Shot.png");
         assert_eq!(save_name("photo.PNG", "jpg"), "photo.jpg");
         assert_eq!(save_name("image", "png"), "image.png");

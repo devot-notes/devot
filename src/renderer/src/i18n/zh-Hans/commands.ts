@@ -274,7 +274,7 @@ export const messages: Record<keyof typeof en, string> = {
   'slash.groupPlugins': '插件',
   'slash.blockquote': '引用',
   'slash.codeblock': '代码块',
-  'slash.imageFile': '图片文件',
+  'slash.imageFile': '图片文件或 PDF',
   'slash.orderedList': '有序列表',
   'slash.remoteImage': '网络图片',
   'slash.unorderedList': '无序列表',

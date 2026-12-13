@@ -7,7 +7,7 @@ import * as Y from 'yjs'
 import { readWrites, type AgentWrite } from '../../core/authorship'
 import { BODY } from '../../core/notes'
 import { undoneWrites } from './editor/authorshipUndo'
-import { imageFiles, storeImages } from './attachments'
+import { isAttachment, storeAttachments } from './attachments'
 import { asBlockAt, type AttachContent } from './editor/attachContent'
 import { DRAG_BOOK, DRAG_NOTE } from './dragData'
 import { errorCode } from '../../core/errors'
@@ -99,7 +99,7 @@ const RESTORE = 'restore'
 export type ApplyRestore = (update: Uint8Array) => void
 
 /**
- * Stores pasted or dropped images and inserts their links at a position that follows edits made meanwhile; if the editor closed by then the link still goes into the note (editor/anchoredInsert.ts). Images that could not be stored go to `refused` with their codes.
+ * Stores pasted or dropped attachments and inserts their links at a position that follows edits made meanwhile; if the editor closed by then the link still goes into the note (editor/anchoredInsert.ts). Images that could not be stored go to `refused` with their codes.
  */
 function attachImages(
   core: Core,
@@ -113,7 +113,7 @@ function attachImages(
 } {
   const insert = (view: EditorView, pos: number, files: File[]) => {
     const anchor = anchorAt(text, Math.min(pos, view.state.doc.length))
-    void storeImages(noteId, files).then(async (stored) => {
+    void storeAttachments(noteId, files).then(async (stored) => {
       if (stored.refused.length > 0) refused(stored.refused)
       if (!stored.links) return
       await insertAtAnchor(core, noteId, anchor, stored.links).catch((e: unknown) => {
@@ -125,12 +125,12 @@ function attachImages(
   const choose = (view: EditorView) => {
     const input = document.createElement('input')
     input.type = 'file'
-    input.accept = 'image/*'
+    input.accept = 'image/*,application/pdf,.pdf'
     input.multiple = true
     input.hidden = true
     const pos = view.state.selection.main.head
     input.addEventListener('change', () => {
-      const files = [...(input.files ?? [])].filter((f) => f.type.startsWith('image/'))
+      const files = [...(input.files ?? [])].filter(isAttachment)
       input.remove()
       if (files.length > 0) insert(view, pos, files)
     })
@@ -141,7 +141,7 @@ function attachImages(
   const attach: AttachContent = async (view, { images, text: typed }) => {
     const pos = Math.min(view.state.selection.main.head, view.state.doc.length)
     const anchor = anchorAt(text, pos)
-    const stored = images.length > 0 ? await storeImages(noteId, images) : null
+    const stored = images.length > 0 ? await storeAttachments(noteId, images) : null
     const links = stored?.links ? asBlockAt(view.state.doc, pos, stored.links) : ''
     const markdown = links + typed
     if (markdown) await insertAtAnchor(core, noteId, anchor, markdown)
@@ -149,7 +149,7 @@ function attachImages(
   }
   const extension = EditorView.domEventHandlers({
     paste(event, view) {
-      const files = imageFiles(event.clipboardData)
+      const files = Array.from(event.clipboardData?.files ?? []).filter(isAttachment)
       if (files.length === 0) return false
       event.preventDefault()
       insert(view, view.state.selection.main.head, files)
@@ -177,7 +177,7 @@ function attachImages(
         event.preventDefault()
         return true
       }
-      const files = imageFiles(event.dataTransfer)
+      const files = Array.from(event.dataTransfer?.files ?? []).filter(isAttachment)
       if (files.length === 0) return false
       event.preventDefault()
       const pos = view.posAtCoords({ x: event.clientX, y: event.clientY })

@@ -1,5 +1,4 @@
-// Attachments: images pasted or dropped into a note. The format is read from the bytes (the same rules as the Rust store, commands/files.rs); SVG and anything that
-// is not a known raster image are refused.
+// Attachments use the same byte signatures and size limit as Rust's storage/files.rs.
 
 import { UUID_V7_SOURCE } from './ids'
 
@@ -76,6 +75,18 @@ export function detectImage(bytes: Uint8Array): string | null {
   return null
 }
 
+export function detectAttachment(bytes: Uint8Array): string | null {
+  if (ascii(bytes, 0, '%PDF-')) {
+    const version = String.fromCharCode(...bytes.subarray(5, 8))
+    if (!/^(?:1\.[0-7]|2\.0)$/.test(version)) return null
+    // Readers look for the final end marker in the last 1024 bytes.
+    return String.fromCharCode(...bytes.subarray(-1024)).includes('%%EOF')
+      ? 'application/pdf'
+      : null
+  }
+  return detectImage(bytes)
+}
+
 /** Returns the MIME type or throws an error code. */
 export function checkUpload(meta: FileMeta, data: Uint8Array): string {
   const name = meta.name
@@ -83,12 +94,21 @@ export function checkUpload(meta: FileMeta, data: Uint8Array): string {
     throw new Error('E_FILE_NAME_INVALID')
   }
   if (data.length === 0 || data.length > MAX_FILE_BYTES) throw new Error('E_FILE_SIZE_INVALID')
-  const mime = detectImage(data)
+  const mime = detectAttachment(data)
   if (!mime) throw new Error('E_FILE_TYPE_REFUSED')
   return mime
 }
 
-export function attachmentMarkdown(meta: FileMeta): string {
+export function pdfLabel(name: string): string {
+  return name.replace(/[[\]\\|*_~`<>&$]/g, (symbol) => '\\' + symbol) || 'PDF'
+}
+
+export function pdfMarkdown(name: string, id: string): string {
+  return `[${pdfLabel(name)}](${fileUri(id)})`
+}
+
+export function attachmentMarkdown(meta: FileMeta, mime?: string): string {
+  if (mime === 'application/pdf') return pdfMarkdown(meta.name, meta.id)
   const alt = meta.name.replace(/\.[^.]+$/, '').replace(/[[\]\\]/g, '')
   return `![${alt}](${fileUri(meta.id)})`
 }

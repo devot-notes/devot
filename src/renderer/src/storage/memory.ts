@@ -30,7 +30,7 @@ import type {
   StorageAdapter,
   TagRecord,
 } from '../../../core'
-import { toBase64 } from '../../../core/base64'
+import { fromBase64, toBase64 } from '../../../core/base64'
 import { MAX_HEAD_CHARS } from '../../../core/storage'
 import { checkUpload, fileUri, type FileMeta } from '../../../core/files'
 import { noteLinks } from '../../../core/links'
@@ -73,6 +73,12 @@ function failWith(key: string) {
 }
 
 type StoredFile = FileMeta & { mime: string; base64: string }
+
+export function pdfBytes(id: string) {
+  const file = read<StoredFile>(FILES).find((f) => f.id === id && f.mime === 'application/pdf')
+  if (!file) throw new Error('E_FILE_NOT_FOUND')
+  return fromBase64(file.base64)
+}
 
 type Stored = Omit<NoteRecord, 'ydoc' | 'bodyVersion'> & {
   ydoc: number[]

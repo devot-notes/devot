@@ -1,0 +1,24 @@
+.pdf-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pdf-viewer .image-viewer-stage {
+  background: var(--color-fill-row-selected-unemphasized);
+  justify-content: center;
+  align-items: center;
+}
+.pdf-viewer canvas {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  box-shadow: 0 0 0 1px var(--color-line-hairline);
+}
+.phone-screen .pdf-viewer .image-viewer-bar {
+  padding: var(--phone-safe-top) var(--space-6) 0;
+}
+.phone-screen .pdf-save {
+  display: none;
+}

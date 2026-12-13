@@ -1,4 +1,4 @@
-//! The text in the images notes hold (schema v30), read on this device by `image_text`'s worker.
+//! The text in images and PDFs (schema v30 and v33), read on this device by `image_text`'s worker.
 //! The worker hashes each image off the database thread and asks here only whether that hash was
 //! read before, so one image is read once in any number of notes.
 
@@ -27,7 +27,7 @@ impl Store {
             .conn
             .prepare_cached(
                 "SELECT f.id, f.data FROM notes n
-                   JOIN files f ON f.note_id = n.id AND f.mime LIKE 'image/%'
+                   JOIN files f ON f.note_id = n.id AND (f.mime LIKE 'image/%' OR f.mime = 'application/pdf')
                   WHERE n.rowid = ?1
                     AND NOT EXISTS (SELECT 1 FROM file_hashes h WHERE h.file_id = f.id)
                   ORDER BY f.created_at, f.id LIMIT 1",
@@ -68,12 +68,12 @@ impl Store {
 
     /// Writes the note's row from the text of its hashed images and takes it off the stale list.
     /// An image not read yet keeps the note stale, so its text joins on a later pass.
-    pub fn refresh_image_text(&mut self, note: i64) -> Result<()> {
+    pub fn refresh_image_text(&mut self, note: i64) -> Result<bool> {
         let tx = self.conn.transaction()?;
         let text: String = tx.query_row(
             "SELECT coalesce(group_concat(t.text, char(10) ORDER BY f.created_at, f.id), '')
                FROM notes n
-               JOIN files f ON f.note_id = n.id AND f.mime LIKE 'image/%'
+               JOIN files f ON f.note_id = n.id AND (f.mime LIKE 'image/%' OR f.mime = 'application/pdf')
                JOIN file_hashes h ON h.file_id = f.id
                JOIN image_text t ON t.hash = h.hash
               WHERE n.rowid = ?1 AND n.purged_at IS NULL AND t.text <> ''",
@@ -87,7 +87,8 @@ impl Store {
                 |row| row.get(0),
             )
             .optional()?;
-        if held.as_deref() != Some(text.as_str()).filter(|t| !t.is_empty()) {
+        let changed = held.as_deref() != Some(text.as_str()).filter(|t| !t.is_empty());
+        if changed {
             tx.execute("DELETE FROM note_image_text WHERE rowid = ?1", [note])?;
             if !text.is_empty() {
                 let version: i64 = tx.query_row(
@@ -103,7 +104,7 @@ impl Store {
         }
         let unread: bool = tx.query_row(
             "SELECT EXISTS (SELECT 1 FROM notes n
-               JOIN files f ON f.note_id = n.id AND f.mime LIKE 'image/%'
+               JOIN files f ON f.note_id = n.id AND (f.mime LIKE 'image/%' OR f.mime = 'application/pdf')
               WHERE n.rowid = ?1
                 AND NOT EXISTS (SELECT 1 FROM file_hashes h WHERE h.file_id = f.id))",
             [note],
@@ -113,7 +114,7 @@ impl Store {
             tx.execute("DELETE FROM image_text_stale WHERE rowid = ?1", [note])?;
         }
         tx.commit()?;
-        Ok(())
+        Ok(changed)
     }
 
     /// The version of each live note's image text, for the notes whose images hold some.
