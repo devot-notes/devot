@@ -21,7 +21,7 @@ const STATUS_ID: &str = "devot.background.status";
 const IDLE_ID: &str = "devot.background.idle";
 const OPEN_ID: &str = "devot.background.open";
 const SETTINGS_ID: &str = "devot.background.settings";
-const QUIT_ID: &str = "devot.background.quit";
+pub(crate) const QUIT_ID: &str = "devot.background.quit";
 
 pub const IDLE_LIMIT: Duration = Duration::from_secs(10 * 60);
 /// Records waiting to sync are safe on disk: they delay a quit this much, in case the relay is away.

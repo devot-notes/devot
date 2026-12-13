@@ -9,6 +9,7 @@
 
 mod accent;
 mod alert;
+pub(crate) mod app_lock;
 mod editor_menu;
 mod format_keys;
 mod icloud;

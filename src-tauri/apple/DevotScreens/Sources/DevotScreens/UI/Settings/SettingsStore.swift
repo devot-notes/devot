@@ -82,6 +82,7 @@ struct AiView: Equatable {
 @Observable
 @MainActor
 final class SettingsStore {
+    var appLock: AppLock?
     @ObservationIgnored weak var bridge: (any SettingsBridge)? {
         didSet { licences.bridge = bridge }
     }

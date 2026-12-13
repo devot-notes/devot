@@ -23,6 +23,7 @@ export const INFO_PLIST_XCSTRINGS = 'src-tauri/gen/apple/devot_iOS/InfoPlist.xcs
 /** The system's permission prompts, by their Info.plist key; Info.plist holds the English too. */
 export const INFO_PLIST_KEYS = {
   NSCameraUsageDescription: 'phone.usage.camera',
+  NSFaceIDUsageDescription: 'phone.usage.faceID',
   NSMicrophoneUsageDescription: 'phone.usage.microphone',
 } as const
 /** The Mac's native menus, which Rust reads (scripts/i18n/rust.ts); the iPhone has none of them. */

@@ -114,6 +114,10 @@ export const messages = {
   'quickCapture.stillSaving':
     'Devot is still saving this note. It will appear in your notes; check there before saving it again.',
   'generalSettings.privacy': 'Privacy',
+  'generalSettings.appLock': 'App Lock',
+  'generalSettings.appLockHint':
+    'Lock Devot when you switch apps or reopen it. Unlock with Touch ID or your Mac password. This does not encrypt notes.',
+  'generalSettings.appLockFailed': 'Authentication failed or was canceled. Try again.',
   'generalSettings.privacyMode': 'Privacy Mode',
   'generalSettings.privacyModeHint':
     'Turns off and locks remote images, remote video embeds, automatic update downloads, and iCloud auto-join. Turning it off restores your previous settings.',

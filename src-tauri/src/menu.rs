@@ -558,7 +558,17 @@ fn export_all_format(id: &str) -> Option<&'static str> {
     }
 }
 
+#[cfg(any(target_os = "macos", test))]
+fn is_quit(id: &str) -> bool {
+    matches!(id, QUIT_ID | menu_bar::QUIT_ID | crate::background::QUIT_ID)
+}
+
 fn on_menu_event(app: &AppHandle, event: MenuEvent) {
+    #[cfg(target_os = "macos")]
+    if crate::native::macos::app_lock::locked() && !is_quit(event.id().as_ref()) {
+        menu_bar::show_main(app);
+        return;
+    }
     if event.id() == QUIT_ID {
         exit::request_quit(app);
     } else if event.id() == NEW_WINDOW_ID {
@@ -809,6 +819,15 @@ fn is_newer(revision: u64, shown: u64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn app_lock_allows_quitting_from_every_menu() {
+        for id in [QUIT_ID, menu_bar::QUIT_ID, crate::background::QUIT_ID] {
+            assert!(is_quit(id));
+        }
+        assert!(!is_quit(SETTINGS_ID));
+        assert!(!is_quit(NEW_WINDOW_ID));
+    }
 
     #[test]
     fn labels_the_history_bar_item_by_what_it_does() {

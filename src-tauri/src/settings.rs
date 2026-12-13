@@ -109,6 +109,7 @@ fn open_at(app: &AppHandle, pane: Option<&'static str>) {
             #[cfg(target_os = "macos")]
             {
                 crate::native::macos::round_window_corner(&_window);
+                crate::native::macos::app_lock::protect(&_window);
                 crate::native::macos::keep_traffic_lights(
                     &_window,
                     TRAFFIC_LIGHTS.x,

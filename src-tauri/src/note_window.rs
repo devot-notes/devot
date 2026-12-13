@@ -41,6 +41,15 @@ const CASCADE: f64 = 32.0;
 /// How much of a window must be on a screen to open there: enough of its title bar to drag it.
 const ON_SCREEN: f64 = 80.0;
 
+#[cfg(any(desktop, test))]
+pub(crate) fn window_title(title: &str, locked: bool) -> &str {
+    if locked || title.is_empty() {
+        crate::strings::native().note_window_title
+    } else {
+        title
+    }
+}
+
 pub fn label_for(id: &str) -> String {
     format!("{PREFIX}{id}")
 }
@@ -327,6 +336,15 @@ pub fn open(app: &AppHandle, id: &str) -> Result<(), &'static str> {
     };
     let window = builder
         .title(crate::strings::native().note_window_title)
+        .on_document_title_changed(|window, title| {
+            #[cfg(target_os = "macos")]
+            let locked = crate::native::macos::app_lock::locked();
+            #[cfg(not(target_os = "macos"))]
+            let locked = false;
+            if window.set_title(window_title(&title, locked)).is_err() {
+                log::warn!("W_NOTE_WINDOW_TITLE_FAILED");
+            }
+        })
         .theme(theme)
         .min_inner_size(MIN_WIDTH, MIN_HEIGHT)
         .on_new_window(crate::external::on_new_window)
@@ -469,6 +487,16 @@ mod tests {
             width: 700.0,
             height: 600.0,
         }
+    }
+
+    #[test]
+    fn a_title_change_while_locked_keeps_the_generic_title() {
+        assert_eq!(
+            window_title("Draft", true),
+            crate::strings::native().note_window_title
+        );
+        assert_eq!(window_title("Revised", true), window_title("Draft", true));
+        assert_eq!(window_title("Revised", false), "Revised");
     }
 
     #[test]

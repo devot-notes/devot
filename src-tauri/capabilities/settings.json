@@ -29,6 +29,8 @@
     "allow-settings-show-backups",
     "allow-app-language-get",
     "allow-app-language-set",
+    "allow-app-lock-get",
+    "allow-app-lock-set",
     "allow-update-status",
     "allow-update-check",
     "allow-settings-mcp-setup",

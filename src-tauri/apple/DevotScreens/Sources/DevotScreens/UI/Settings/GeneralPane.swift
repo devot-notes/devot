@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// General: App Language and Default Notebook.
+/// General: App Language, App Lock and Default Notebook.
 struct GeneralPane: View {
     let store: SettingsStore
     let router: SettingsRouter
@@ -26,6 +26,18 @@ struct GeneralPane: View {
                 }
             } header: {
                 Header(L10n.generalSettingsLanguageGroup())
+            }
+            if let lock = store.appLock {
+                Section {
+                    ToggleRow(
+                        title: L10n.generalSettingsAppLock(),
+                        detail: lock.failed ? L10n.generalSettingsAppLockFailed() : L10n.phoneAppLockHint(),
+                        isOn: lock.enabled, set: { lock.authenticate(change: $0) }
+                    )
+                    .disabled(lock.busy)
+                } header: {
+                    Header(L10n.generalSettingsPrivacy())
+                }
             }
             Section {
                 NavigationRow(

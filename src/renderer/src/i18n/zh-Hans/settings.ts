@@ -101,6 +101,10 @@ export const messages: Record<keyof typeof en, string> = {
   'quickCapture.stillSaving':
     'Devot 仍在保存这篇笔记。它会出现在你的笔记中；再次保存之前请先去那里看看。',
   'generalSettings.privacy': '隐私',
+  'generalSettings.appLock': '应用锁',
+  'generalSettings.appLockHint':
+    '切换到其他应用或重新打开 Devot 时自动锁定。使用触控 ID 或 Mac 密码解锁。此功能不会加密笔记。',
+  'generalSettings.appLockFailed': '验证失败或已取消，请重试。',
   'generalSettings.privacyMode': '隐私模式',
   'generalSettings.privacyModeHint':
     '关闭并锁定网络图片、远程视频嵌入、自动下载更新与 iCloud 自动加入。关闭后恢复之前的设置。',

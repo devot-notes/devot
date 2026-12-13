@@ -7,7 +7,6 @@
     "allow-plugin-themes",
     "core:event:allow-listen",
     "core:event:allow-unlisten",
-    "core:window:allow-set-title",
     "allow-symbol-png",
     "allow-system-accent",
     "allow-clipboard-write-text",

@@ -7894,6 +7894,22 @@ public enum L10n {
     text("phone.usage.camera", "Devot uses the camera to scan documents into your notes.")
   }
 
+  public static func phoneUsageFaceID() -> String {
+    text("phone.usage.faceID", "Devot uses Face ID to unlock the app and confirm changes to App Lock.")
+  }
+
+  public static func phoneAppLockHint() -> String {
+    text("phone.appLock.hint", "Lock Devot when you leave or reopen it. Unlock with Face ID, Touch ID or your passcode. This does not encrypt notes.")
+  }
+
+  public static func phoneAppLockUnlock() -> String {
+    text("phone.appLock.unlock", "Unlock Devot")
+  }
+
+  public static func phoneAppLockChange() -> String {
+    text("phone.appLock.change", "Change App Lock in Devot")
+  }
+
   public static func phoneUsageMicrophone() -> String {
     text("phone.usage.microphone", "Devot uses the microphone to turn what you say into text in your notes, on this device.")
   }
@@ -8256,6 +8272,18 @@ public enum L10n {
 
   public static func generalSettingsPrivacy() -> String {
     text("generalSettings.privacy", "Privacy")
+  }
+
+  public static func generalSettingsAppLock() -> String {
+    text("generalSettings.appLock", "App Lock")
+  }
+
+  public static func generalSettingsAppLockHint() -> String {
+    text("generalSettings.appLockHint", "Lock Devot when you switch apps or reopen it. Unlock with Touch ID or your Mac password. This does not encrypt notes.")
+  }
+
+  public static func generalSettingsAppLockFailed() -> String {
+    text("generalSettings.appLockFailed", "Authentication failed or was canceled. Try again.")
   }
 
   public static func generalSettingsPrivacyMode() -> String {
