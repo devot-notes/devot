@@ -17,7 +17,7 @@ test('App Lock reflects only confirmed changes on this Mac', async ({ page }, te
   const toggle = page.getByRole('switch', { name: 'App Lock' })
   await expect(toggle).not.toBeChecked()
   await toggle.click()
-  await expect(page.getByText('Authentication failed or was cancelled. Try again.')).toBeVisible()
+  await expect(page.getByText('Authentication failed or was canceled. Try again.')).toBeVisible()
   await expect(toggle).not.toBeChecked()
   await toggle.click()
   await expect(toggle).toBeChecked()

@@ -13301,7 +13301,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Authentication failed or was cancelled. Try again."
+            "value" : "Authentication failed or was canceled. Try again."
           }
         },
         "zh-Hans" : {

@@ -8227,7 +8227,7 @@ public enum L10n {
   }
 
   public static func generalSettingsAppLockFailed() -> String {
-    text("generalSettings.appLockFailed", "Authentication failed or was cancelled. Try again.")
+    text("generalSettings.appLockFailed", "Authentication failed or was canceled. Try again.")
   }
 
   public static func generalSettingsPrivacyMode() -> String {
