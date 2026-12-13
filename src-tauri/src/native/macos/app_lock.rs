@@ -16,14 +16,15 @@ use objc2_app_kit::{
     NSWorkspaceSessionDidResignActiveNotification, NSWorkspaceWillSleepNotification,
 };
 use objc2_foundation::{
-    NSError, NSNotification, NSNotificationCenter, NSNotificationName, NSObject, NSObjectProtocol,
+    NSDistributedNotificationCenter, NSError, NSNotification, NSNotificationCenter,
+    NSNotificationName, NSNotificationSuspensionBehavior, NSObject, NSObjectProtocol,
     NSOperationQueue, NSPoint, NSString, NSUserDefaults,
 };
 use objc2_local_authentication::{LAContext, LAPolicy};
 use objc2_web_kit::WKWebView;
 use tokio::sync::oneshot::Sender;
 
-use crate::app_lock::Gate;
+use crate::app_lock::{Gate, access_state};
 use crate::strings;
 
 const KEY: &str = "DevotAppLock";
@@ -36,6 +37,7 @@ thread_local! {
     static GATE: RefCell<Gate> = RefCell::new(Gate::new(enabled()));
     static WINDOWS: RefCell<Vec<Window>> = const { RefCell::new(Vec::new()) };
     static PROMPT: RefCell<Option<Prompt>> = const { RefCell::new(None) };
+    static APP: RefCell<Option<tauri::AppHandle>> = const { RefCell::new(None) };
 }
 
 struct Prompt {
@@ -45,6 +47,14 @@ struct Prompt {
 
 pub(crate) fn locked() -> bool {
     GATE.with_borrow(|gate| gate.locked)
+}
+
+fn publish_lock() {
+    let locked = locked();
+    access_state().set_locked(locked);
+    if let Some(app) = APP.with_borrow(Clone::clone) {
+        crate::deep_link::app_lock_changed(&app, locked);
+    }
 }
 
 pub(crate) fn change(enabled: bool, answer: Sender<bool>) {
@@ -87,9 +97,25 @@ fn complete(id: u64, change: Option<bool>, success: bool) {
     let Some(mtm) = MainThreadMarker::new() else {
         return;
     };
-    let active = NSApplication::sharedApplication(mtm).isActive();
-    let Some(accepted) = GATE.with_borrow_mut(|gate| gate.reply(id, change, success, active))
+    let app = NSApplication::sharedApplication(mtm);
+    let Some(accepted) =
+        GATE.with_borrow_mut(|gate| gate.reply(id, change, success, app.isActive()))
     else {
+        if GATE.with_borrow(|gate| {
+            gate.should_reactivate(
+                id,
+                app.activationPolicy() == NSApplicationActivationPolicy::Accessory,
+            )
+        }) {
+            if another_regular_app_is_front() {
+                leave();
+                return;
+            }
+            // AppKit normally restores a Regular app after the password prompt. An Accessory
+            // app has to request activation itself, while this authenticated attempt is current.
+            #[allow(deprecated)]
+            app.activateIgnoringOtherApps(true);
+        }
         return;
     };
     let Some(prompt) = PROMPT.take() else { return };
@@ -98,6 +124,7 @@ fn complete(id: u64, change: Option<bool>, success: bool) {
             NSUserDefaults::standardUserDefaults().setBool_forKey(value, &NSString::from_str(KEY));
         }
         refresh();
+        publish_lock();
     }
     if let Some(answer) = prompt.answer {
         let _ = answer.send(accepted);
@@ -114,6 +141,7 @@ fn activate() {
 fn resign() {
     // The system password panel takes focus too. Conceal now, but keep its LAContext alive.
     GATE.with_borrow_mut(Gate::resign);
+    publish_lock();
     conceal();
 }
 
@@ -121,21 +149,40 @@ fn conceal() {
     if locked() {
         refresh();
         super::print::cancel_preview();
+        super::text::stop_synthesizer();
+        let views: Vec<_> = WINDOWS.with_borrow(|windows| {
+            windows
+                .iter()
+                .filter_map(|window| window.web.load())
+                .collect()
+        });
+        for web in views {
+            super::text::stop_web_view_speech(&web);
+            if let Some(window) = web.window() {
+                super::print::cancel_sheets(&window);
+            }
+        }
     }
 }
 
 fn switched_app() {
-    if PROMPT.with_borrow(Option::is_some)
-        && let Some(front) = NSWorkspace::sharedWorkspace().frontmostApplication()
-        && front.activationPolicy() == NSApplicationActivationPolicy::Regular
-        && front != NSRunningApplication::currentApplication()
-    {
+    if PROMPT.with_borrow(Option::is_some) && another_regular_app_is_front() {
         leave();
     }
 }
 
+fn another_regular_app_is_front() -> bool {
+    NSWorkspace::sharedWorkspace()
+        .frontmostApplication()
+        .is_some_and(|front| {
+            front.activationPolicy() == NSApplicationActivationPolicy::Regular
+                && front != NSRunningApplication::currentApplication()
+        })
+}
+
 fn leave() {
     GATE.with_borrow_mut(Gate::leave);
+    publish_lock();
     if let Some(prompt) = PROMPT.take() {
         // SAFETY: our retained context; a queued reply cannot complete a later attempt.
         unsafe { prompt.context.invalidate() };
@@ -143,9 +190,26 @@ fn leave() {
     conceal();
 }
 
-pub(crate) fn observe() {
+pub(crate) fn observe(handle: &tauri::AppHandle) {
+    APP.replace(Some(handle.clone()));
+    publish_lock();
     let workspace = NSWorkspace::sharedWorkspace().notificationCenter();
     let app = NSNotificationCenter::defaultCenter();
+    if let Some(mtm) = MainThreadMarker::new() {
+        // SAFETY: the selector takes one notification and stays registered for the process.
+        unsafe {
+            let observer: Retained<UnlockTarget> = msg_send![mtm.alloc(), init];
+            NSDistributedNotificationCenter::defaultCenter()
+                .addObserver_selector_name_object_suspensionBehavior(
+                    &observer,
+                    sel!(screenLocked:),
+                    Some(&NSString::from_str("com.apple.screenIsLocked")),
+                    None,
+                    NSNotificationSuspensionBehavior::DeliverImmediately,
+                );
+            std::mem::forget(observer);
+        }
+    }
     // SAFETY: these names are static AppKit constants.
     unsafe {
         watch(&app, NSApplicationDidResignActiveNotification, resign);
@@ -194,6 +258,11 @@ define_class!(
         #[unsafe(method(unlock:))]
         fn unlock(&self, _sender: &NSButton) {
             authenticate(None, None);
+        }
+
+        #[unsafe(method(screenLocked:))]
+        fn screen_locked(&self, _notification: &NSNotification) {
+            leave();
         }
     }
 );

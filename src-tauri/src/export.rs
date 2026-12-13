@@ -17,6 +17,7 @@
 //! Printing goes through `native::macos`, which lays the page out under its own print policy
 //! (nothing from the web) and reports how the job ended.
 
+use crate::app_lock::Access;
 use crate::atomic_file::{self, Folder, Place, TempDir};
 use crate::editor_settings::EditorSettingsStore;
 use crate::page_setup::{PageLayout, PageLook};
@@ -338,16 +339,17 @@ fn numbered(name: &str, n: u32) -> String {
 }
 
 pub fn write_file(
+    access: Access,
     folder: &Folder,
     name: &str,
-    data: &[u8],
+    mut data: &[u8],
     place: Place,
 ) -> Result<(), &'static str> {
-    folder.write(name, data, place).map_err(|e| {
+    access.write(folder, name, &mut data, place).map_err(|e| {
         if e.kind() == std::io::ErrorKind::AlreadyExists {
             "E_EXPORT_EXISTS"
         } else {
-            "E_EXPORT_WRITE_FAILED"
+            access.check().err().unwrap_or("E_EXPORT_WRITE_FAILED")
         }
     })
 }
@@ -403,10 +405,10 @@ impl PdfPartial {
     }
 
     /// The panel asked before replacing a file there.
-    pub fn persist(&self, folder: &Folder, name: &str) -> Result<(), &'static str> {
-        self.dir
-            .copy_to(PDF_NAME, folder, name, Place::Replace)
-            .map_err(|_| "E_EXPORT_WRITE_FAILED")
+    pub fn persist(&self, access: Access, folder: &Folder, name: &str) -> Result<(), &'static str> {
+        access
+            .write(folder, name, &mut self.read()?, Place::Replace)
+            .map_err(|_| access.check().err().unwrap_or("E_EXPORT_WRITE_FAILED"))
     }
 
     pub fn read(&self) -> Result<std::fs::File, &'static str> {
@@ -501,6 +503,7 @@ fn read_all(folder: &Folder, name: &str) -> std::io::Result<Vec<u8>> {
 }
 
 struct Session {
+    access: Access,
     root: Folder,
     kind: Kind,
     format: Format,
@@ -526,6 +529,7 @@ pub struct Attachment {
 impl Exports {
     pub fn start(
         &self,
+        access: Access,
         root: Folder,
         kind: Kind,
         format: Format,
@@ -535,6 +539,7 @@ impl Exports {
         crate::locks::lock(&self.sessions).insert(
             id,
             Session {
+                access,
                 root,
                 kind,
                 format,
@@ -546,16 +551,17 @@ impl Exports {
         id
     }
 
-    pub fn target(&self, id: u64, path: &str) -> Result<(Folder, bool), &'static str> {
+    fn target(&self, id: u64, path: &str) -> Result<(Folder, bool, Access), &'static str> {
         let sessions = self.sessions.lock().map_err(|_| "E_EXPORT_SESSION")?;
         let session = sessions.get(&id).ok_or("E_EXPORT_SESSION")?;
+        session.access.check()?;
         // A note writes only the file the user named (checked by
         // `chosen_file`; it may hold characters a generated name may not).
         if session.kind == Kind::Note
             && !path.is_empty()
             && session.file_name.as_deref() == Some(path)
         {
-            return Ok((session.root.clone(), true));
+            return Ok((session.root.clone(), true, session.access));
         }
         if !valid_rel_path(path, session.format.extension()) {
             return Err("E_EXPORT_PATH_INVALID");
@@ -563,18 +569,18 @@ impl Exports {
         match session.kind {
             // The save panel asked before replacing it.
             Kind::Note if session.file_name.as_deref() == Some(path) => {
-                Ok((session.root.clone(), true))
+                Ok((session.root.clone(), true, session.access))
             }
             Kind::Note => Err("E_EXPORT_PATH_INVALID"),
             Kind::Notebook if path.split('/').next() == Some(ATTACHMENTS) => {
                 Err("E_EXPORT_PATH_INVALID")
             }
-            Kind::Notebook => Ok((session.root.clone(), false)),
+            Kind::Notebook => Ok((session.root.clone(), false, session.access)),
         }
     }
 
     pub fn write(&self, id: u64, path: &str, data: &[u8]) -> Result<(), &'static str> {
-        let (root, replace) = self.target(id, path)?;
+        let (root, replace, access) = self.target(id, path)?;
         // A note's file is one name, whatever it holds (a `/` it never has).
         let (folder, name) = if replace {
             (root, path)
@@ -586,12 +592,14 @@ impl Exports {
         }
         atomic_file::checked();
         let place = if replace { Place::Replace } else { Place::New };
-        write_file(&folder, name, data, place)
+        write_file(access, &folder, name, data, place)
     }
 
     pub fn attached(&self, id: u64, file_id: &str) -> Option<String> {
         let sessions = crate::locks::lock(&self.sessions);
-        sessions.get(&id)?.attachments.get(file_id).cloned()
+        let session = sessions.get(&id)?;
+        session.access.check().ok()?;
+        session.attachments.get(file_id).cloned()
     }
 
     /// The file keeps its name; a different file of that name already there keeps its own, and this
@@ -607,6 +615,7 @@ impl Exports {
         }
         let mut sessions = self.sessions.lock().map_err(|_| "E_EXPORT_SESSION")?;
         let session = sessions.get_mut(&id).ok_or("E_EXPORT_SESSION")?;
+        session.access.check()?;
         if let Some(path) = session.attachments.get(file_id) {
             return Ok(path.clone());
         }
@@ -632,7 +641,7 @@ impl Exports {
             };
             // Never over a file that appeared meanwhile: its name is taken.
             if !same {
-                match write_file(&folder, &name, &file.data, Place::New) {
+                match write_file(session.access, &folder, &name, &file.data, Place::New) {
                     Ok(()) => {}
                     Err("E_EXPORT_EXISTS") => continue,
                     Err(code) => return Err(code),
@@ -715,46 +724,61 @@ fn dialog(app: &AppHandle, title: &str) -> tauri_plugin_dialog::FileDialogBuilde
 /// None when the user cancelled.
 async fn ask_save(
     app: &AppHandle,
+    access: Access,
     title: &str,
     file_name: String,
     filter: &str,
     extension: &'static str,
 ) -> Result<Option<PathBuf>, String> {
     let (reply, answer) = tokio::sync::oneshot::channel();
-    dialog(app, title)
+    let panel = dialog(app, title)
         .set_file_name(file_name)
         .add_filter(filter, &[extension])
-        .set_can_create_directories(true)
-        .save_file(move |path| {
-            let _ = reply.send(path.map(|p| p.into_path()));
+        .set_can_create_directories(true);
+    access.panel(app, move || {
+        panel.save_file(move |path| {
+            let _ = reply.send(access.panel_result(path));
         });
-    match answer.await {
-        Ok(None) => Ok(None),
-        Ok(Some(Ok(path))) => Ok(Some(path)),
-        _ => Err("E_EXPORT_PATH_INVALID".into()),
-    }
+    })?;
+    selected_path(access, answer).await
+}
+
+async fn selected_path(
+    access: Access,
+    answer: tokio::sync::oneshot::Receiver<Option<tauri_plugin_dialog::FilePath>>,
+) -> Result<Option<PathBuf>, String> {
+    access
+        .panel_answer(answer, "E_EXPORT_PATH_INVALID")
+        .await?
+        .map(|path| path.into_path().map_err(|_| "E_EXPORT_PATH_INVALID".into()))
+        .transpose()
 }
 
 /// None when the user cancelled.
 #[cfg(mobile)]
-async fn ask_folder(_app: &AppHandle, _title: &str) -> Result<Option<PathBuf>, String> {
+async fn ask_folder(
+    _app: &AppHandle,
+    _access: Access,
+    _title: &str,
+) -> Result<Option<PathBuf>, String> {
     Err("E_EXPORT_FOLDER_UNSUPPORTED".into())
 }
 
 /// None when the user cancelled.
 #[cfg(desktop)]
-async fn ask_folder(app: &AppHandle, title: &str) -> Result<Option<PathBuf>, String> {
+async fn ask_folder(
+    app: &AppHandle,
+    access: Access,
+    title: &str,
+) -> Result<Option<PathBuf>, String> {
     let (reply, answer) = tokio::sync::oneshot::channel();
-    dialog(app, title)
-        .set_can_create_directories(true)
-        .pick_folder(move |path| {
-            let _ = reply.send(path.map(|p| p.into_path()));
+    let panel = dialog(app, title).set_can_create_directories(true);
+    access.panel(app, move || {
+        panel.pick_folder(move |path| {
+            let _ = reply.send(access.panel_result(path));
         });
-    match answer.await {
-        Ok(None) => Ok(None),
-        Ok(Some(Ok(path))) => Ok(Some(path)),
-        _ => Err("E_EXPORT_PATH_INVALID".into()),
-    }
+    })?;
+    selected_path(access, answer).await
 }
 
 /// None when the user cancelled.
@@ -766,6 +790,7 @@ pub async fn export_begin(
     format: Format,
     name: String,
 ) -> Result<Option<Begun>, String> {
+    let access = Access::grant()?;
     if !valid_stem(&name) {
         return Err("E_EXPORT_NAME_INVALID".into());
     }
@@ -784,6 +809,7 @@ pub async fn export_begin(
         Kind::Note => {
             let Some(path) = ask_save(
                 &app,
+                access,
                 title,
                 format!("{name}.{extension}"),
                 filter,
@@ -793,26 +819,28 @@ pub async fn export_begin(
             else {
                 return Ok(None);
             };
+            access.check()?;
             let (root, file_name) = chosen_file(&path, extension)?;
-            let id = exports.start(root, kind, format, Some(file_name.clone()));
+            let id = exports.start(access, root, kind, format, Some(file_name.clone()));
             Begun {
                 id,
                 file_name: Some(file_name),
             }
         }
         Kind::Notebook => {
-            let Some(parent) = ask_folder(&app, title).await? else {
+            let Some(parent) = ask_folder(&app, access, title).await? else {
                 return Ok(None);
             };
             // The folder picked is opened once, here; the notebook's own is
             // made in it and opened from it, never through a link.
             let (root, _) = crate::task::blocking("E_EXPORT_FAILED", move || {
                 let parent = Folder::open(&parent).map_err(|_| "E_EXPORT_FOLDER_FAILED")?;
+                access.check()?;
                 new_folder(&parent, &name)
             })
             .await?;
             Begun {
-                id: exports.start(root, kind, format, None),
+                id: exports.start(access, root, kind, format, None),
                 file_name: None,
             }
         }
@@ -828,6 +856,7 @@ pub async fn export_attach(
     id: u64,
     file_id: String,
 ) -> Result<String, String> {
+    let access = Access::grant()?;
     if !valid_note_id(&file_id) {
         return Err("E_FILE_ID_INVALID".into());
     }
@@ -836,6 +865,7 @@ pub async fn export_attach(
     }
     let file = load_attachment(&db, file_id.clone()).await;
     crate::task::blocking("E_EXPORT_FAILED", move || {
+        access.check()?;
         app.state::<Exports>().attach(id, &file_id, || file)
     })
     .await
@@ -850,6 +880,7 @@ pub async fn export_write(
     text: String,
     images: Vec<PageImage>,
 ) -> Result<(), String> {
+    let access = Access::grant()?;
     if text.len() > MAX_TEXT_BYTES {
         return Err("E_EXPORT_TOO_LARGE".into());
     }
@@ -863,6 +894,7 @@ pub async fn export_write(
         page_with_images(&db, text, images).await?
     };
     crate::task::blocking("E_EXPORT_FAILED", move || {
+        access.check()?;
         app.state::<Exports>().write(id, &path, text.as_bytes())
     })
     .await
@@ -881,6 +913,8 @@ pub async fn clipboard_write_html(
     html: String,
     images: Vec<PageImage>,
 ) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    let access = Access::grant()?;
     if !valid_clipboard_html(&html) {
         return Err("E_CLIPBOARD_TEXT_INVALID".into());
     }
@@ -889,11 +923,16 @@ pub async fn clipboard_write_html(
     {
         let (reply, answer) = tokio::sync::oneshot::channel();
         app.run_on_main_thread(move || {
-            let _ = reply.send(crate::native::macos::write_clipboard_text(&html));
+            let _ = reply.send(
+                access
+                    .check()
+                    .map(|()| crate::native::macos::write_clipboard_text(&html)),
+            );
         })
         .map_err(|_| String::from("E_NATIVE_MAIN_THREAD_UNAVAILABLE"))?;
         match answer.await {
-            Ok(true) => Ok(()),
+            Ok(Ok(true)) => Ok(()),
+            Ok(Err(code)) => Err(code.into()),
             _ => Err(String::from("E_CLIPBOARD_WRITE_FAILED")),
         }
     }
@@ -935,6 +974,7 @@ pub(crate) async fn print_page(
 #[cfg(target_os = "macos")]
 async fn print_note_page(
     app: &AppHandle,
+    access: Access,
     page: String,
     layout: PageLayout,
     target: crate::native::macos::PrintTarget,
@@ -943,6 +983,10 @@ async fn print_note_page(
     let handle = app.clone();
     let front = crate::main_windows::front_label(app).unwrap_or_else(|| crate::MAIN_WINDOW.into());
     on_main_thread(app, move |done| {
+        if let Err(code) = access.check() {
+            done(Err(code));
+            return;
+        }
         crate::native::macos::print_note_in_window(
             &handle, &front, &page, layout, target, &work, done,
         )
@@ -987,13 +1031,16 @@ pub async fn note_print(
     images: Vec<PageImage>,
     look: PageLook,
 ) -> Result<bool, String> {
+    let access = Access::grant()?;
     let layout = page_layout(&app, job_title(&title), look)?;
     let page = page_with_images(&db, html, images).await?;
+    access.check()?;
     #[cfg(target_os = "macos")]
     {
         let work = print_folder(&app)?;
         let printed = print_note_page(
             &app,
+            access,
             page,
             layout,
             crate::native::macos::PrintTarget::Printer,
@@ -1021,6 +1068,7 @@ pub async fn export_pdf(
     images: Vec<PageImage>,
     look: PageLook,
 ) -> Result<bool, String> {
+    let access = Access::grant()?;
     if !valid_stem(&name) {
         return Err("E_EXPORT_NAME_INVALID".into());
     }
@@ -1028,6 +1076,7 @@ pub async fn export_pdf(
     let page = page_with_images(&db, html, images).await?;
     let Some(path) = ask_save(
         &app,
+        access,
         strings::native().export_pdf_title,
         format!("{name}.pdf"),
         strings::native().export_pdf_filter,
@@ -1037,12 +1086,14 @@ pub async fn export_pdf(
     else {
         return Ok(false);
     };
+    access.check()?;
     let (folder, name) = chosen_file(&path, "pdf")?;
     #[cfg(target_os = "macos")]
     {
         let partial = print_folder(&app)?;
         let printed = print_note_page(
             &app,
+            access,
             page,
             layout,
             crate::native::macos::PrintTarget::Pdf(partial.file()),
@@ -1050,10 +1101,13 @@ pub async fn export_pdf(
         )
         .await;
         let saved = match printed {
-            Ok(true) => partial
-                .persist(&folder, &name)
-                .map(|()| true)
-                .map_err(String::from),
+            Ok(true) => {
+                access.check()?;
+                partial
+                    .persist(access, &folder, &name)
+                    .map(|()| true)
+                    .map_err(String::from)
+            }
             // A PDF has no panel to cancel: one not written failed (the job
             // reports that as this error itself).
             Ok(false) => Err(String::from("E_EXPORT_PDF_FAILED")),
@@ -1313,21 +1367,47 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let folder = open(dir.path());
         let path = dir.path().join("note.md");
-        write_file(&folder, "note.md", b"one", Place::Replace).unwrap();
-        write_file(&folder, "note.md", b"two", Place::Replace).unwrap();
+        write_file(
+            Access::grant().unwrap(),
+            &folder,
+            "note.md",
+            b"one",
+            Place::Replace,
+        )
+        .unwrap();
+        write_file(
+            Access::grant().unwrap(),
+            &folder,
+            "note.md",
+            b"two",
+            Place::Replace,
+        )
+        .unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"two");
         let left: Vec<_> = fs::read_dir(dir.path()).unwrap().flatten().collect();
         assert_eq!(left.len(), 1, "no temporary file is left behind");
         // A new file never goes over one.
         assert_eq!(
-            write_file(&folder, "note.md", b"three", Place::New),
+            write_file(
+                Access::grant().unwrap(),
+                &folder,
+                "note.md",
+                b"three",
+                Place::New
+            ),
             Err("E_EXPORT_EXISTS")
         );
         assert_eq!(fs::read(&path).unwrap(), b"two");
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
         // A name, never a path, which the system would follow a link on.
         assert_eq!(
-            write_file(&folder, "missing/note.md", b"x", Place::Replace),
+            write_file(
+                Access::grant().unwrap(),
+                &folder,
+                "missing/note.md",
+                b"x",
+                Place::Replace
+            ),
             Err("E_EXPORT_WRITE_FAILED")
         );
     }
@@ -1356,6 +1436,7 @@ mod tests {
         plant_links_at_old_temporary_names(dir.path(), &theirs);
         let exports = Exports::default();
         let id = exports.start(
+            Access::grant().unwrap(),
             open(dir.path()),
             Kind::Note,
             Format::Markdown,
@@ -1402,7 +1483,9 @@ mod tests {
         assert!(partial.file().starts_with(&pdfs));
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), before);
         fs::write(partial.file(), b"%PDF-1.7").unwrap();
-        partial.persist(&open(dir.path()), "Plan.pdf").unwrap();
+        partial
+            .persist(Access::grant().unwrap(), &open(dir.path()), "Plan.pdf")
+            .unwrap();
         assert!(fs::symlink_metadata(&path).unwrap().is_file());
         assert_eq!(fs::read(&path).unwrap(), b"%PDF-1.7");
         assert_eq!(fs::read(&theirs).unwrap(), b"theirs");
@@ -1411,7 +1494,7 @@ mod tests {
         assert_eq!(fs::read_dir(&pdfs).unwrap().count(), 0);
         let failed = PdfPartial::new_in(&pdfs).unwrap();
         assert_eq!(
-            failed.persist(&open(dir.path()), "Plan.pdf"),
+            failed.persist(Access::grant().unwrap(), &open(dir.path()), "Plan.pdf"),
             Err("E_EXPORT_WRITE_FAILED")
         );
         drop(failed);
@@ -1501,6 +1584,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let exports = Exports::default();
         let id = exports.start(
+            Access::grant().unwrap(),
             open(dir.path()),
             Kind::Note,
             Format::Markdown,
@@ -1521,6 +1605,7 @@ mod tests {
         assert_eq!(exports.write(id, "Plan.md", b"x"), Err("E_EXPORT_SESSION"));
         // The name the user typed may hold a colon (a slash in Finder) or a backslash.
         let named = exports.start(
+            Access::grant().unwrap(),
             open(dir.path()),
             Kind::Note,
             Format::Html,
@@ -1537,7 +1622,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (root, folder) = notebook(dir.path(), "Work");
         let exports = Exports::default();
-        let id = exports.start(folder, Kind::Notebook, Format::Html, None);
+        let id = exports.start(
+            Access::grant().unwrap(),
+            folder,
+            Kind::Notebook,
+            Format::Html,
+            None,
+        );
         exports
             .write(id, "Plans/Deep/Spec.html", b"<p>x</p>")
             .unwrap();
@@ -1562,7 +1653,13 @@ mod tests {
         let outside = tempfile::tempdir().unwrap();
         let (root, folder) = notebook(dir.path(), "Work");
         let exports = Exports::default();
-        let id = exports.start(folder, Kind::Notebook, Format::Markdown, None);
+        let id = exports.start(
+            Access::grant().unwrap(),
+            folder,
+            Kind::Notebook,
+            Format::Markdown,
+            None,
+        );
         std::os::unix::fs::symlink(outside.path(), root.join("Plans")).unwrap();
         std::os::unix::fs::symlink(outside.path().join("new"), root.join("Gone")).unwrap();
         fs::create_dir(root.join("Real")).unwrap();
@@ -1600,7 +1697,13 @@ mod tests {
         let outside = tempfile::tempdir().unwrap();
         let (root, folder) = notebook(dir.path(), "Work");
         let exports = Exports::default();
-        let id = exports.start(folder, Kind::Notebook, Format::Markdown, None);
+        let id = exports.start(
+            Access::grant().unwrap(),
+            folder,
+            Kind::Notebook,
+            Format::Markdown,
+            None,
+        );
         race::swap_at_check(
             &root.join("Plans"),
             &root.join("Plans (moved)"),
@@ -1646,9 +1749,21 @@ mod tests {
         let chosen = dir.path().join("Chosen");
         fs::create_dir(&chosen).unwrap();
         let (folder, file_name) = chosen_file(&chosen.join("Plan.md"), "md").unwrap();
-        let note = exports.start(folder, Kind::Note, Format::Markdown, Some(file_name));
+        let note = exports.start(
+            Access::grant().unwrap(),
+            folder,
+            Kind::Note,
+            Format::Markdown,
+            Some(file_name),
+        );
         let (root, folder) = notebook(dir.path(), "Work");
-        let book = exports.start(folder, Kind::Notebook, Format::Html, None);
+        let book = exports.start(
+            Access::grant().unwrap(),
+            folder,
+            Kind::Notebook,
+            Format::Html,
+            None,
+        );
         let chosen_moved = swap_for_link(&chosen, outside.path());
         let root_moved = swap_for_link(&root, outside.path());
         assert_eq!(exports.write(note, "Plan.md", b"# Plan\n"), Ok(()));
@@ -1681,7 +1796,9 @@ mod tests {
         let partial = PdfPartial::new_in(&data.path().join(PDF_DIR)).unwrap();
         fs::write(partial.file(), b"%PDF-1.7").unwrap();
         let moved = swap_for_link(&chosen, outside.path());
-        partial.persist(&folder, &name).unwrap();
+        partial
+            .persist(Access::grant().unwrap(), &folder, &name)
+            .unwrap();
         assert_eq!(fs::read_dir(outside.path()).unwrap().count(), 0);
         assert_eq!(fs::read(moved.join("Plan.pdf")).unwrap(), b"%PDF-1.7");
     }
@@ -1691,6 +1808,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let exports = Exports::default();
         let id = exports.start(
+            Access::grant().unwrap(),
             open(dir.path()),
             Kind::Note,
             Format::Markdown,
@@ -1734,6 +1852,7 @@ mod tests {
             let linked = tempfile::tempdir().unwrap();
             std::os::unix::fs::symlink(other.path(), linked.path().join(ATTACHMENTS)).unwrap();
             let id = exports.start(
+                Access::grant().unwrap(),
                 open(linked.path()),
                 Kind::Note,
                 Format::Markdown,

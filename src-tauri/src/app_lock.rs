@@ -1,6 +1,134 @@
 //! One gate for every Mac window. Only the native Unlock button can ask to open it.
 
 #[cfg(any(target_os = "macos", test))]
+use std::sync::atomic::{AtomicU64, Ordering};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Access(#[cfg(any(target_os = "macos", test))] u64);
+
+#[cfg(any(target_os = "macos", test))]
+pub(crate) struct AccessState(AtomicU64);
+
+#[cfg(any(target_os = "macos", test))]
+impl AccessState {
+    pub(crate) fn new(locked: bool) -> Self {
+        Self(AtomicU64::new(u64::from(locked)))
+    }
+
+    // Only the main thread publishes transitions. Workers can validate their grant at any time.
+    pub(crate) fn set_locked(&self, locked: bool) {
+        let value = self.0.load(Ordering::Acquire);
+        if (value & 1) != u64::from(locked) {
+            self.0.store(value.wrapping_add(1), Ordering::Release);
+        }
+    }
+
+    fn grant(&self) -> Option<Access> {
+        let value = self.0.load(Ordering::Acquire);
+        value.is_multiple_of(2).then_some(Access(value))
+    }
+
+    fn allows(&self, access: Access) -> bool {
+        self.grant() == Some(access)
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn access_state() -> &'static AccessState {
+    static STATE: std::sync::OnceLock<AccessState> = std::sync::OnceLock::new();
+    STATE.get_or_init(|| AccessState::new(crate::native::macos::app_lock::enabled()))
+}
+
+impl Access {
+    pub(crate) fn grant() -> Result<Self, &'static str> {
+        #[cfg(target_os = "macos")]
+        return access_state().grant().ok_or("E_APP_LOCKED");
+        #[cfg(all(not(target_os = "macos"), test))]
+        return Ok(Self(0));
+        #[cfg(all(not(target_os = "macos"), not(test)))]
+        Ok(Self())
+    }
+
+    pub(crate) fn check(self) -> Result<(), &'static str> {
+        #[cfg(target_os = "macos")]
+        if !access_state().allows(self) {
+            return Err("E_APP_LOCKED");
+        }
+        Ok(())
+    }
+
+    pub(crate) fn panel<R: tauri::Runtime>(
+        self,
+        app: &tauri::AppHandle<R>,
+        open: impl FnOnce() + Send + 'static,
+    ) -> Result<(), &'static str> {
+        self.check()?;
+        #[cfg(target_os = "macos")]
+        return app
+            .run_on_main_thread(move || {
+                if self.check().is_ok() {
+                    open();
+                }
+            })
+            .map_err(|_| "E_NATIVE_MAIN_THREAD_UNAVAILABLE");
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = app;
+            open();
+            Ok(())
+        }
+    }
+
+    pub(crate) fn panel_result<T>(self, value: Option<T>) -> Option<T> {
+        value.filter(|_| self.check().is_ok())
+    }
+
+    pub(crate) async fn panel_answer<T>(
+        self,
+        answer: tokio::sync::oneshot::Receiver<Option<T>>,
+        error: &'static str,
+    ) -> Result<Option<T>, &'static str> {
+        let result = answer.await;
+        if self.check().is_err() {
+            return Ok(None);
+        }
+        result.map_err(|_| error)
+    }
+
+    pub(crate) fn write(
+        self,
+        folder: &crate::atomic_file::Folder,
+        name: impl AsRef<std::ffi::OsStr>,
+        from: &mut dyn std::io::Read,
+        place: crate::atomic_file::Place,
+    ) -> std::io::Result<()> {
+        struct Reader<'a>(Access, &'a mut dyn std::io::Read);
+
+        impl std::io::Read for Reader<'_> {
+            fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+                self.0.check().map_err(std::io::Error::other)?;
+                self.1.read(buffer)
+            }
+        }
+
+        let check = || self.check().map_err(std::io::Error::other);
+        check()?;
+        let mut temp = folder.temporary_file(crate::atomic_file::temporary_name())?;
+        temp.write_from(&mut Reader(self, from))?;
+        temp.place_if(folder, name, place, check)
+    }
+
+    pub(crate) fn replace(self, path: &std::path::Path, mut bytes: &[u8]) -> std::io::Result<()> {
+        use crate::atomic_file::{Folder, Place};
+        let (parent, name) = path
+            .parent()
+            .zip(path.file_name())
+            .ok_or(std::io::ErrorKind::InvalidInput)?;
+        self.write(&Folder::open(parent)?, name, &mut bytes, Place::Replace)
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
 pub(crate) struct Gate {
     pub enabled: bool,
     pub locked: bool,
@@ -63,6 +191,10 @@ impl Gate {
         }
         Some(success)
     }
+
+    pub fn should_reactivate(&self, id: u64, accessory: bool) -> bool {
+        accessory && self.deferred.is_some_and(|(attempt, _)| attempt == id)
+    }
 }
 
 #[tauri::command]
@@ -92,6 +224,40 @@ pub async fn app_lock_set(app: tauri::AppHandle, enabled: bool) -> Result<bool, 
 #[cfg(test)]
 mod tests {
     use super::Gate;
+
+    #[test]
+    fn accessory_auth_can_request_focus_only_for_a_current_deferred_success() {
+        let mut gate = Gate::new(true);
+        let attempt = gate.begin(None).unwrap();
+        assert!(!gate.should_reactivate(attempt, true));
+        assert_eq!(gate.reply(attempt, None, true, false), None);
+        assert!(gate.should_reactivate(attempt, true));
+        assert!(!gate.should_reactivate(attempt, false));
+        assert!(gate.locked);
+        gate.leave();
+        assert!(!gate.should_reactivate(attempt, true));
+        assert_eq!(gate.reply(attempt, None, true, true), None);
+        let retry = gate.begin(None).unwrap();
+        assert_eq!(gate.reply(retry, None, true, false), None);
+        assert!(gate.should_reactivate(retry, true));
+        assert_eq!(gate.reply(retry, None, true, true), Some(true));
+        assert!(!gate.locked);
+    }
+
+    #[test]
+    fn a_lock_cycle_invalidates_in_flight_panel_and_export_access() {
+        use super::AccessState;
+
+        let state = AccessState::new(false);
+        let access = state.grant().unwrap();
+        assert!(state.allows(access));
+        state.set_locked(true);
+        assert!(state.grant().is_none());
+        assert!(!state.allows(access));
+        state.set_locked(false);
+        assert!(!state.allows(access));
+        assert!(state.allows(state.grant().unwrap()));
+    }
 
     #[test]
     fn password_prompt_can_take_focus_before_opt_in_unlock_or_opt_out() {

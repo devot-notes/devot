@@ -114,7 +114,7 @@ pub fn configure_main_window(app: &tauri::App) {
     {
         use tauri::Emitter;
         macos::give_format_menu_keys_priority();
-        macos::app_lock::observe();
+        macos::app_lock::observe(app.handle());
         let handle = app.handle().clone();
         macos::observe_accent_changes(move || {
             if handle.emit(ACCENT_EVENT, macos::system_accent()).is_err() {

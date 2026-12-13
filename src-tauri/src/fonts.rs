@@ -228,6 +228,7 @@ pub async fn font_import(
     app: AppHandle,
     window: WebviewWindow,
 ) -> Result<Option<FontFile>, String> {
+    let access = crate::app_lock::Access::grant()?;
     let (reply, answer) = tokio::sync::oneshot::channel();
     let dialog = app
         .dialog()
@@ -237,18 +238,23 @@ pub async fn font_import(
     let dialog = dialog.set_parent(&window);
     #[cfg(mobile)]
     drop(window);
-    dialog
-        .add_filter(crate::strings::native().font_filter, &EXTENSIONS)
-        .pick_file(move |path| {
-            let _ = reply.send(path.map(|p| p.into_path()));
-        });
-    let picked = match answer.await {
-        Ok(None) => return Ok(None),
-        Ok(Some(Ok(path))) => path,
-        _ => return Err(INVALID.into()),
+    access.panel(&app, move || {
+        dialog
+            .add_filter(crate::strings::native().font_filter, &EXTENSIONS)
+            .pick_file(move |path| {
+                let _ = reply.send(access.panel_result(path));
+            });
+    })?;
+    let Some(picked) = access.panel_answer(answer, INVALID).await? else {
+        return Ok(None);
     };
+    let picked = picked.into_path().map_err(|_| INVALID)?;
     let dir = app.path().app_data_dir().map_err(|_| FAILED.to_string())?;
-    crate::task::blocking(FAILED, move || Fonts::new(&dir).import(&picked).map(Some)).await
+    crate::task::blocking(FAILED, move || {
+        access.check()?;
+        Fonts::new(&dir).import(&picked).map(Some)
+    })
+    .await
 }
 
 /// AppKit is read on the main thread.
