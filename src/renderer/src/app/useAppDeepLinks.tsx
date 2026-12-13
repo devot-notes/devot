@@ -69,6 +69,7 @@ export function useAppDeepLinks({
 }) {
   const [linkNotice, setLinkNotice] = useState<DeepLinkProblem>()
   const [clipper, setClipper] = useState<ReactNode>()
+  const pairingAttempt = useRef(0)
   const [dragging, setDragging] = useState(false)
   // Hand-offs that arrive close together run one after another, so the second finds the notebook the
   // first made instead of making another with the same name.
@@ -283,7 +284,13 @@ export function useAppDeepLinks({
     if (link.kind === 'clipper') {
       return import('../ClipperLink').then(
         ({ ClipperLink }) => {
-          setClipper(<ClipperLink key={link.id} id={link.id} close={() => setClipper(null)} />)
+          setClipper(
+            <ClipperLink
+              key={++pairingAttempt.current}
+              id={link.id}
+              close={() => setClipper(null)}
+            />,
+          )
         },
         () => setLinkNotice('commandUnavailable'),
       )

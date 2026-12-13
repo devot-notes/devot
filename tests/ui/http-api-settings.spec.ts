@@ -95,6 +95,47 @@ const calls = (page: Page, cmd: string) =>
 
 const section = (page: Page) => page.getByRole('region', { name: 'Local HTTP API' })
 
+test('focus picks up a new pairing and a late API save cannot undo disconnect', async ({
+  page,
+}) => {
+  await fakeRust(page)
+  await openSettings(page, 'Integrations')
+  const api = section(page)
+  const toggle = api.getByRole('switch', { name: 'Allow Local HTTP API' })
+  await expect(toggle).toBeEnabled()
+  const disconnect = api.getByRole('button', { name: 'Disconnect' })
+  await expect(disconnect).toHaveCount(0)
+  await page.evaluate(() => {
+    const paired = {
+      enabled: false,
+      port: 27484,
+      scope: 'read',
+      extensionOrigins: [],
+      listening: null,
+      problem: null,
+      token: 'unset',
+      clipperOrigin: 'chrome-extension://abcdefghijklmnopabcdefghijklmnop',
+    }
+    window.devotIpcMocks = {
+      http_api_get: () => paired,
+      clipper_disconnect: () => ({ ...paired, clipperOrigin: null }),
+      http_api_set: () =>
+        new Promise((resolve) => {
+          window.devotReleaseHttpApi = () => resolve({ ...paired, enabled: true, listening: 27484 })
+        }),
+    }
+    window.dispatchEvent(new Event('focus'))
+  })
+  await expect(disconnect).toBeVisible()
+  await toggle.click()
+  await expect.poll(async () => (await calls(page, 'http_api_set')).length).toBe(1)
+  await disconnect.click()
+  await expect(disconnect).toHaveCount(0)
+  await page.evaluate(() => window.devotReleaseHttpApi?.())
+  await expect(api).toContainText('Listening on 127.0.0.1:27484.')
+  await expect(disconnect).toHaveCount(0)
+})
+
 test('is off by default and turns on at the port shown, making a token', async ({ page }) => {
   await fakeRust(page)
   await openSettings(page, 'Integrations')
