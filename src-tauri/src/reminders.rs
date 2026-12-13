@@ -47,18 +47,22 @@ pub(crate) fn plan(
     (stale.into_iter().collect(), queue, refill)
 }
 
+async fn wait_for_access(wake: &tokio::sync::Notify, authorized: fn() -> bool) {
+    while !tauri::async_runtime::spawn_blocking(authorized)
+        .await
+        .unwrap_or(false)
+    {
+        wake.notified().await;
+    }
+}
+
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 pub(crate) fn start(db: crate::storage::Db) {
     use crate::native::ios::notifications;
     use std::time::Duration;
     notifications::install();
     tauri::async_runtime::spawn(async move {
-        if !tauri::async_runtime::spawn_blocking(notifications::authorized)
-            .await
-            .unwrap_or(false)
-        {
-            notifications::ALLOWED.notified().await;
-        }
+        wait_for_access(&notifications::CHECK_ACCESS, notifications::authorized).await;
         let mut last = None;
         let mut refill = None;
         loop {
@@ -97,6 +101,18 @@ pub(crate) fn start(db: crate::storage::Db) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn returning_from_settings_rechecks_permission_before_scheduling() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static CHECKS: AtomicUsize = AtomicUsize::new(0);
+        let wake = tokio::sync::Notify::new();
+        wake.notify_one();
+        tauri::async_runtime::block_on(wait_for_access(&wake, || {
+            CHECKS.fetch_add(1, Ordering::Relaxed) > 0
+        }));
+        assert_eq!(CHECKS.load(Ordering::Relaxed), 2);
+    }
 
     #[test]
     fn changes_replace_requests_and_completion_or_deletion_cancels_them() {

@@ -442,6 +442,15 @@ pub fn run() {
             cli_append::on_window_event(window, event);
             import::on_window_event(window, event);
             sync::on_window_event(window, event);
+            // Notification access may have changed in system Settings.
+            #[cfg(target_os = "macos")]
+            if matches!(event, tauri::WindowEvent::Focused(true)) {
+                native::ios::notifications::CHECK_ACCESS.notify_one();
+            }
+            #[cfg(target_os = "ios")]
+            if matches!(event, tauri::WindowEvent::Resumed) {
+                native::ios::notifications::CHECK_ACCESS.notify_one();
+            }
             #[cfg(desktop)]
             updates::on_window_event(window, event);
             #[cfg(target_os = "macos")]

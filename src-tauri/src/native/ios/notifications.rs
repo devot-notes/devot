@@ -21,7 +21,7 @@ use objc2_user_notifications::{
     UNUserNotificationCenterDelegate,
 };
 
-pub(crate) static ALLOWED: tokio::sync::Notify = tokio::sync::Notify::const_new();
+pub(crate) static CHECK_ACCESS: tokio::sync::Notify = tokio::sync::Notify::const_new();
 const WAIT: Duration = Duration::from_secs(10);
 
 define_class!(
@@ -104,7 +104,7 @@ pub(crate) fn request() -> bool {
     })
     .unwrap_or(false);
     if allowed {
-        ALLOWED.notify_one();
+        CHECK_ACCESS.notify_one();
     }
     allowed
 }
