@@ -312,10 +312,13 @@ function cachedSvgCopy(markup: string): {
   const { rootId } = entry
   if (rootId === undefined || (activeRootIds.get(rootId) ?? 0) === 0) {
     if (rootId !== undefined) activeRootIds.set(rootId, 1)
+    let released = false
     return {
       svg: entry.template.cloneNode(true) as SVGSVGElement,
       css: entry.css,
       releaseId: () => {
+        if (released) return
+        released = true
         if (rootId !== undefined) {
           const left = (activeRootIds.get(rootId) ?? 1) - 1
           if (left <= 0) activeRootIds.delete(rootId)
@@ -453,20 +456,23 @@ function contentFromAnswer(
     logFailure(answer.reason)
     return errorContent(answer.reason)
   }
+  let releaseId: (() => void) | undefined
   try {
-    const { svg, css, releaseId } = cachedSvgCopy(answer.svg)
-    labelDiagram(svg, diagramLabel(source))
-    const unadopt = adopt(css, styleRoot)
+    const copy = cachedSvgCopy(answer.svg)
+    releaseId = copy.releaseId
+    labelDiagram(copy.svg, diagramLabel(source))
+    const unadopt = adopt(copy.css, styleRoot)
     const release = holdFrame()
     return {
-      node: svg,
+      node: copy.svg,
       dispose: () => {
         unadopt()
-        releaseId()
+        copy.releaseId()
         release()
       },
     }
   } catch {
+    releaseId?.()
     logFailure('svg')
     return errorContent('svg')
   }

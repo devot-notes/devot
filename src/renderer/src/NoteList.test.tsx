@@ -86,3 +86,62 @@ describe('a press on a row', () => {
     expect(onSelect).not.toHaveBeenCalled()
   })
 })
+
+describe('windowed row height estimation', () => {
+  it('keeps all uniform rows from the initial ResizeObserver batch when a section header is also measured', async () => {
+    let observerCb: ResizeObserverCallback | undefined
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: ResizeObserverCallback) {
+          observerCb = cb
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    )
+    const box = document.createElement('div')
+    document.body.append(box)
+    const freshRoot = createRoot(box)
+    const many = Array.from({ length: 80 }, (_, i) => note(`n${i}`))
+    try {
+      await act(async () =>
+        freshRoot.render(
+          <NoteList
+            view="all"
+            title="All Notes"
+            pinned={[note('p0', true)]}
+            notes={many}
+            tags={new Map()}
+            selected="p0"
+            onSelect={onSelect}
+            onCreate={undefined}
+          />,
+        ),
+      )
+      const items = Array.from(box.querySelectorAll<HTMLElement>('[data-note-id], [data-section]'))
+      expect(items.length).toBeGreaterThan(5)
+      const entries = items.map((target) => {
+        const isSection = target.dataset['section'] !== undefined
+        Object.defineProperty(target, 'getBoundingClientRect', {
+          configurable: true,
+          value: () => ({ height: isSection ? 28 : 60 }),
+        })
+        return { target } as unknown as ResizeObserverEntry
+      })
+      await act(async () => {
+        observerCb?.(entries, {} as ResizeObserver)
+      })
+      // Unmeasured trailing rows should use an estimate close to 60px (not ~44px from dropping uniform rows).
+      const unmeasuredCount = 81 - items.length
+      const spacer = box.querySelector<HTMLElement>('.rows-spacer')
+      const spacerHeight = parseFloat(spacer?.style.height ?? '0')
+      expect(spacerHeight).toBeGreaterThan(unmeasuredCount * 54)
+    } finally {
+      await act(async () => freshRoot.unmount())
+      box.remove()
+      vi.unstubAllGlobals()
+    }
+  })
+})

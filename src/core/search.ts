@@ -135,13 +135,14 @@ export interface SearchSpan {
 export const parseSearch = (query: string): SearchClause[] => scanSearch(query).map((s) => s.clause)
 
 /** Keep operator boundaries for completion even before the closing parenthesis is typed. */
-export function groupedDraft(query: string) {
+export function groupedDraft(query: string, completing = false) {
   if (!query.includes('OR') && !query.includes(':(')) return null
   const tokens: SearchToken[] = []
-  const spans = tokenize(query, tokens)
-  return tokens.includes('OR') || spans.some((s) => s.clause.group !== undefined)
-    ? { tokens, spans }
-    : null
+  let scoped = false
+  const spans = tokenize(query, tokens, completing, () => {
+    scoped = true
+  })
+  return tokens.includes('OR') || scoped ? { tokens, spans } : null
 }
 
 /** Spans stay in source order for highlights, tag renames and Titles scope. */
@@ -162,12 +163,17 @@ function scanSearch(query: string): SearchSpan[] {
 
 /** Completion accepts unfinished quoted filter names and incomplete groups. */
 export function completionSpans(query: string) {
-  // Preserve every operator recognized by the running search. A pending single
-  // quote must not extend a replacement over an existing alternative.
-  return tokenize(query, groupedDraft(query) ? [] : undefined, true)
+  // Preserve every operator recognized by the running search. A pending quote
+  // must not extend a replacement over an existing alternative or scoped group.
+  return tokenize(query, groupedDraft(query, true) ? [] : undefined, true)
 }
 
-function tokenize(query: string, tokens?: SearchToken[], completing = false): SearchSpan[] {
+function tokenize(
+  query: string,
+  tokens?: SearchToken[],
+  completing = false,
+  onScoped?: () => void,
+): SearchSpan[] {
   const text = wellFormed(query)
   const clauses: SearchSpan[] = []
   let at = 0
@@ -203,7 +209,11 @@ function tokenize(query: string, tokens?: SearchToken[], completing = false): Se
     const single = text[at] === "'"
     const close = single ? closeSingle(at) : literalName ? text.indexOf('"', at + 1) : closeDouble()
     const boundary =
-      close < 0 && tokens && completing ? text.slice(at + 1).search(/\)|\s+OR(?=[\s)]|$)/) : -1
+      close < 0 && tokens && completing
+        ? text
+            .slice(at + 1)
+            .search(/\)|\s+(?:OR(?=[\s)]|$)|(?:task(?:-todo|-done)?|line|block|section):\()/i)
+        : -1
     const end = close >= 0 ? close : boundary >= 0 ? at + 1 + boundary : text.length
     const raw = text.slice(at + 1, end)
     const value =
@@ -263,6 +273,7 @@ function tokenize(query: string, tokens?: SearchToken[], completing = false): Se
           (field.startsWith('task') || isRangeField(field)) &&
           text[at] === '('
         ) {
+          onScoped?.()
           scopes.push(isRangeField(field) ? { field, group: at } : { field })
           tokens.push('(')
           at += 1
@@ -379,9 +390,15 @@ function rewriteTags(
   spell: (clause: SearchClause, grouped: boolean) => string | undefined,
 ) {
   const { branches, spans } = searchPlan(query)
-  const grouped = branches.length > 1 || spans.some((s) => s.clause.group !== undefined)
+  const group = groupedDraft(query)
+  const grouped =
+    branches.length > 1 ||
+    (group !== null &&
+      group.tokens.length <= MAX_SEARCH_TOKENS &&
+      group.spans.length <= MAX_SEARCH_TERMS &&
+      expandGroups(group.tokens) !== null)
   // An unfinished group still needs literal parentheses protected when spelling names.
-  const protect = grouped || query.includes('OR')
+  const protect = grouped || query.includes('OR') || query.includes(':(')
   let text = wellFormed(query)
   for (const { clause, start, end } of spans.reverse()) {
     if (clause.field !== 'tag' && clause.field !== 'hashtag') continue

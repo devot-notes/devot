@@ -24,6 +24,7 @@ import {
   type SearchScope,
   type TagRecord,
 } from '../../src/core'
+import { pinTagNames } from '../../src/core/search'
 import { expectWithinBudget } from '../support/budget'
 import { coreServices } from '../support/core-services'
 import { tempSqliteAdapter } from '../support/sqlite-adapter'
@@ -1009,5 +1010,22 @@ describe('the phone search syntax on SQLite', () => {
     expect(await titles(notes, bookQuery({ id: book, name }))).toEqual(['In the book'])
     expect(await titles(notes, `${tagQuery(tag)} plain`)).toEqual(['Tagged'])
     expect(await titles(notes, `${bookQuery({ id: book, name })} plain`)).toEqual(['In the book'])
+  })
+
+  it('parses conjunctive task groups without OR and protects ) before unfinished range groups', () => {
+    expect(searchPlan('task-todo:(alpha beta)').branches).toEqual([
+      [
+        { field: 'task-todo', value: 'alpha', negate: false },
+        { field: 'task-todo', value: 'beta', negate: false },
+      ],
+    ])
+    expect(searchPlan('task:(alpha -beta)').branches).toEqual([
+      [
+        { field: 'task', value: 'alpha', negate: false },
+        { field: 'task', value: 'beta', negate: true },
+      ],
+    ])
+    const pinned = pinTagNames('#"foo)" line:(a', [{ id: '1', name: 'foo)' }])
+    expect(pinned).toBe('tag:"foo)" line:(a')
   })
 })

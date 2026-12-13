@@ -372,7 +372,7 @@ export function applySearchSuggestion(
   match: SearchSuggestionMatch,
   suggestion: SearchSuggestion,
 ): string {
-  if (groupedDraft(draft)) {
+  if (groupedDraft(draft, true)) {
     return composeSearchValue(
       pills,
       replaceFilter(

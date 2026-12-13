@@ -374,9 +374,11 @@ export const NoteList = memo(function NoteList(props: Props) {
             continue
           }
           if (prev === height) continue
+          const firstException = activeExceptions.size === 0
           exceptions ??= new Map(known.exceptions)
-          if (known.exceptions.size === 0 && !baseKeys) {
-            baseKeys = new Set(uniformKeys)
+          if (firstException) {
+            baseKeys = new Set(baseKeys ?? known.baseKeys)
+            for (const uniform of uniformKeys) baseKeys.add(uniform)
           }
           if (baseKeys ? baseKeys.has(key) : known.baseKeys.has(key)) {
             baseKeys ??= new Set(known.baseKeys)

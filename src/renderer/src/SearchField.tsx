@@ -9,6 +9,7 @@ import {
   type RefObject,
   type Ref,
 } from 'react'
+import { groupedDraft, replaceFilter, searchPlan } from '../../core/search'
 import type { BookRecord, TagRecord } from '../../core/storage'
 import type { MenuPoint } from './contextMenu'
 import { closingRef } from './closing'
@@ -133,13 +134,31 @@ export const SearchField = forwardRef<
   const optionId = (i: number) => `${listId}-${i}`
 
   const acceptSuggestion = (suggestion: SearchSuggestion) => {
+    const grouped = Boolean(groupedDraft(draft, true))
     const nextValue = applySearchSuggestion(pills, draft, match, suggestion)
     const nextSplit = splitSearchPills(nextValue, { books, tags })
     setComposing(null)
     const unchanged = nextSplit.draft === draft && nextSplit.pills.length === pills.length
-    setDismissedKey(unchanged ? dismissKey : null)
+    let nextCaret = nextSplit.draft.length
+    if (unchanged) {
+      nextCaret = effectiveCaret
+    } else if (grouped) {
+      const replaced = replaceFilter(
+        draft,
+        match.start,
+        match.end,
+        suggestion.clause,
+        searchPlan(draft).branches.length > 1,
+      )
+      const prefix =
+        nextSplit.pills.length === 0 && pills.length > 0
+          ? Math.max(0, nextSplit.draft.length - replaced.length)
+          : 0
+      nextCaret = Math.min(prefix + match.start + suggestion.clause.length, nextSplit.draft.length)
+    }
+    setDismissedKey(unchanged || grouped ? `${nextSplit.draft}\0${nextCaret}` : null)
     setActive(0)
-    pendingCaret.current = unchanged ? null : nextSplit.draft.length
+    pendingCaret.current = unchanged ? null : nextCaret
     onChange(nextValue)
     inputRef.current?.focus()
   }
