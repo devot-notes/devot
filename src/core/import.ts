@@ -49,7 +49,7 @@ import { charCount, lineFeeds, replaceRanges, type TextEdit } from './text'
 import { calloutsAsAlerts } from './importCallouts'
 import { bodyTags, noteTags } from './importTags'
 import { MAX_TAG_NAME_CHARS } from './tagNames'
-import { noteLink, noteUri } from './links'
+import { linkText, noteLink, noteUri } from './links'
 import {
   embeddedImage,
   parseWikiTarget,
@@ -290,12 +290,19 @@ function titleOf(tree: Root, path: string): string {
   return clip(oneLine(baseName(path)), MAX_TITLE_CHARS)
 }
 
+interface PdfEmbed {
+  start: number
+  end: number
+  alt: string
+  after: number | undefined
+}
+
 export interface ImageLink {
   start: number
   end: number
   url: string
   html?: boolean
-  pdfEmbeds?: number[]
+  pdfEmbeds?: PdfEmbed[]
 }
 
 const TITLE = String.raw`(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^()\\]|\\.)*\))`
@@ -603,9 +610,9 @@ function imagesOf(tree: Root, markdown: string): FoundImages {
   const inline: ImageLink[] = []
   const linked = new Set<string>()
   const unlocated: string[] = []
-  const used = new Map<string, number[]>()
+  const used = new Map<string, PdfEmbed[]>()
   const definitions: { identifier: string; url: string; start: number; end: number }[] = []
-  const walk = (node: Nodes) => {
+  const walk = (node: Nodes, after?: number) => {
     const start = node.position?.start.offset
     const end = node.position?.end.offset
     if (
@@ -614,15 +621,17 @@ function imagesOf(tree: Root, markdown: string): FoundImages {
       end !== undefined
     ) {
       const link = inlineDest(markdown, start, end, node.url)
-      if (link && node.type === 'image' && pdfPath(node.url)) link.pdfEmbeds = [start]
+      if (link && node.type === 'image' && pdfPath(node.url)) {
+        link.pdfEmbeds = [{ start, end, alt: node.alt || 'PDF', after }]
+      }
       if (link) inline.push(link)
       else unlocated.push(node.url)
     } else if (node.type === 'linkReference') {
       linked.add(node.identifier)
-    } else if (node.type === 'imageReference' && start !== undefined) {
-      const starts = used.get(node.identifier) ?? []
-      starts.push(start)
-      used.set(node.identifier, starts)
+    } else if (node.type === 'imageReference' && start !== undefined && end !== undefined) {
+      const embeds = used.get(node.identifier) ?? []
+      embeds.push({ start, end, alt: node.alt || 'PDF', after })
+      used.set(node.identifier, embeds)
     } else if (node.type === 'definition' && start !== undefined && end !== undefined) {
       definitions.push({ identifier: node.identifier, url: node.url, start, end })
     } else if (node.type === 'html' && start !== undefined && end !== undefined) {
@@ -630,7 +639,10 @@ function imagesOf(tree: Root, markdown: string): FoundImages {
       inline.push(...found.links)
       unlocated.push(...found.unlocated)
     }
-    if ('children' in node) for (const child of node.children) walk(child as Nodes)
+    if ('children' in node) {
+      const outerEnd = node.type === 'link' || node.type === 'linkReference' ? end : after
+      for (const child of node.children) walk(child as Nodes, outerEnd)
+    }
   }
   walk(tree)
   for (const definition of definitions) {
@@ -844,10 +856,19 @@ export async function importMarkdown(options: ImportOptions): Promise<ImportRepo
           vaultOf(scan, path) ? (findImage(path, link.url) ?? target.path) : target.path,
         )
         if (fileId) {
-          for (const start of link.pdfEmbeds ?? []) {
-            const empty = text.startsWith('![]', start)
-            edits.push({ start, end: start + (empty ? 3 : 1), text: empty ? '[PDF]' : '' })
+          let replacedInline = false
+          for (const { start, end, alt, after } of link.pdfEmbeds ?? []) {
+            if (after !== undefined) {
+              // Markdown links cannot nest. Keep the label and put the PDF beside the outer link.
+              edits.push({ start, end, text: linkText(alt) })
+              edits.push({ start: after, end: after, text: ' ' + pdfMarkdown('PDF', fileId) })
+              if (start <= link.start && link.end <= end) replacedInline = true
+            } else {
+              const empty = text.startsWith('![]', start)
+              edits.push({ start, end: start + (empty ? 3 : 1), text: empty ? '[PDF]' : '' })
+            }
           }
+          if (replacedInline) continue
           const dest = pdfPath(link.url)
             ? fileUri(fileId)
             : withImageSize(fileUri(fileId), splitImageSize(link.url).size)

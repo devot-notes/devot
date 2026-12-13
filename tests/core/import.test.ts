@@ -471,6 +471,23 @@ describe('Markdown folder import', () => {
     )
   })
 
+  it('keeps the surrounding hyperlink when its label embeds a PDF', async () => {
+    const { sqlite, services } = await setup()
+    const files = {
+      'Report.md':
+        '[![A](file.pdf)](https://example.org) [See *![B][id]*][site]\n\n[id]: file.pdf\n[site]: https://example.org\n',
+    }
+    const { source, attached } = sourceFor(sqlite, files, {
+      'file.pdf': readFileSync('src-tauri/tests/fixtures/report.pdf'),
+    })
+    const report = await importMarkdown({ ...services, scan: scanOf(files), source })
+    expect(report).toMatchObject({ attachments: 1, problems: [] })
+    const uri = `devot://file/${attached[0]!.id}`
+    expect((await noteByTitle(sqlite, 'Report')).record.bodyMd).toBe(
+      `[A](https://example.org) [PDF](${uri}) [See *B*][site] [PDF](${uri})\n\n[id]: ${uri}\n[site]: https://example.org\n`,
+    )
+  })
+
   it('reads a backslash in an image link as part of a file name', async () => {
     const { sqlite, services } = await setup()
     const files = { 'C\\C++ notes.md': '# C\n\n![a](shots\\one.png) ![b](shots\\two.png)\n' }
