@@ -1292,6 +1292,8 @@ fn hashes_a_text_sent_without_its_hash_and_returns_that_hash() {
 
 #[test]
 fn rewrites_a_file_it_wrote_without_reading_it_and_still_sees_an_outside_edit() {
+    use std::os::unix::fs::MetadataExt;
+
     let dir = tempfile::tempdir().unwrap();
     let root = open(dir.path()).remembering(Seen::default());
     let mut manifest = Manifest::default();
@@ -1305,7 +1307,23 @@ fn rewrites_a_file_it_wrote_without_reading_it_and_still_sees_an_outside_edit() 
     assert_eq!(hashed_files(), hashed);
     assert_eq!(read(dir.path(), "Plan.md"), "six");
     let path = dir.path().join("Plan.md");
-    let modified = fs::metadata(&path).unwrap().modified().unwrap();
+    let before = fs::metadata(&path).unwrap();
+    let modified = before.modified().unwrap();
+    let ctime = |m: &fs::Metadata| (m.ctime(), m.ctime_nsec());
+    // Linux can give two writes in one tick the same subsecond ctime. Wait for the
+    // filesystem clock on a sibling, without touching the note or its cached stamp.
+    #[cfg(target_os = "linux")]
+    {
+        use std::time::{Duration, Instant};
+
+        let probe = tempfile::tempfile_in(dir.path()).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while ctime(&probe.metadata().unwrap()) == ctime(&before) {
+            assert!(Instant::now() < deadline, "ctime did not advance");
+            std::thread::sleep(Duration::from_millis(1));
+            probe.set_modified(modified).unwrap();
+        }
+    }
     fs::write(&path, "xis").unwrap();
     fs::File::options()
         .write(true)
@@ -1313,7 +1331,11 @@ fn rewrites_a_file_it_wrote_without_reading_it_and_still_sees_an_outside_edit() 
         .unwrap()
         .set_modified(modified)
         .unwrap();
-    assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), modified);
+    let after = fs::metadata(&path).unwrap();
+    assert_eq!(after.ino(), before.ino());
+    assert_eq!(after.len(), before.len());
+    assert_eq!(after.modified().unwrap(), modified);
+    assert_ne!(ctime(&after), ctime(&before));
     let result = write(&mut manifest, Some("Plan.md"), "ten");
     assert_eq!(result.code, Some("E_MIRROR_CHANGED"));
     assert_eq!(result.state, Some(Some(sha256_hex(b"xis"))));

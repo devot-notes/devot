@@ -376,8 +376,9 @@ pub struct Entry {
     stamp: Stamp,
 }
 
-/// What a file's status says of its contents: any write to it, or a rename over it, gives another
-/// one, also when its size and modification time are kept, since the change time moves too.
+/// A rename over a file changes its identity. For an in-place edit that keeps size and
+/// modification time, only the change time distinguishes it, and writes within one
+/// filesystem clock tick can share even a subsecond change time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Stamp {
     id: (u64, u64),
