@@ -29,7 +29,16 @@ const isMainHtml = (id: string) =>
   id.endsWith('/src/renderer/index.html') || id.endsWith('/src/renderer/src/main.tsx')
 const isExportHtml = (id: string) =>
   id.endsWith('/src/renderer/export.html') || id.endsWith('/src/renderer/src/export.ts')
+const isOtherHtml = (id: string) =>
+  !isMainHtml(id) &&
+  (id.endsWith('.html') ||
+    id.endsWith('/src/renderer/src/settings.tsx') ||
+    id.endsWith('/src/renderer/src/quickCapture.tsx') ||
+    id.endsWith('/src/renderer/src/note.tsx') ||
+    id.endsWith('/src/renderer/src/export.ts'))
 const isExcludedFromAppStartup = (id: string) =>
+  isMainHtml(id) ||
+  isOtherHtml(id) ||
   id.includes('/src/renderer/src/i18n/') ||
   id.includes('/src/renderer/src/settings/') ||
   id.includes('/lucide-react/dist/esm/icons/')
@@ -135,10 +144,22 @@ export default defineConfig({
               priority: 20,
             },
             {
+              debugName: 'app-shared',
+              name: (id, ctx) =>
+                !isExcludedFromAppStartup(id) &&
+                loadsWithEntry(id, (other) => ctx.getModuleInfo(other), isMainHtml) &&
+                loadsWithEntry(id, (other) => ctx.getModuleInfo(other), isOtherHtml) &&
+                !loadsWithEntry(id, (other) => ctx.getModuleInfo(other), isExportHtml)
+                  ? 'app-shared'
+                  : null,
+              priority: 15,
+            },
+            {
               debugName: 'app-startup',
               name: (id, ctx) =>
                 !isExcludedFromAppStartup(id) &&
                 loadsWithEntry(id, (other) => ctx.getModuleInfo(other), isMainHtml) &&
+                !loadsWithEntry(id, (other) => ctx.getModuleInfo(other), isOtherHtml) &&
                 !loadsWithEntry(id, (other) => ctx.getModuleInfo(other), isExportHtml)
                   ? 'app-startup'
                   : null,
