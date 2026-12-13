@@ -9,8 +9,10 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::Bool;
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSApplication, NSApplicationDidResignActiveNotification, NSAutoresizingMaskOptions as Mask,
-    NSButton, NSWorkspace, NSWorkspaceScreensDidSleepNotification,
+    NSApplication, NSApplicationActivationPolicy, NSApplicationDidBecomeActiveNotification,
+    NSApplicationDidHideNotification, NSApplicationDidResignActiveNotification,
+    NSAutoresizingMaskOptions as Mask, NSButton, NSRunningApplication, NSWorkspace,
+    NSWorkspaceDidActivateApplicationNotification, NSWorkspaceScreensDidSleepNotification,
     NSWorkspaceSessionDidResignActiveNotification, NSWorkspaceWillSleepNotification,
 };
 use objc2_foundation::{
@@ -37,7 +39,6 @@ thread_local! {
 }
 
 struct Prompt {
-    id: u64,
     context: Retained<LAContext>,
     answer: Option<Sender<bool>>,
 }
@@ -68,7 +69,6 @@ fn authenticate(change: Option<bool>, answer: Option<Sender<bool>>) {
     // SAFETY: fresh LAContext for this attempt only, retained until the reply or departure.
     let context = unsafe { LAContext::new() };
     PROMPT.replace(Some(Prompt {
-        id,
         context: context.clone(),
         answer,
     }));
@@ -87,24 +87,50 @@ fn complete(id: u64, change: Option<bool>, success: bool) {
     let Some(mtm) = MainThreadMarker::new() else {
         return;
     };
-    let prompt = PROMPT.with_borrow_mut(|slot| slot.take_if(|prompt| prompt.id == id));
-    let Some(prompt) = prompt else { return };
-    let accepted = GATE.with_borrow_mut(|gate| {
-        gate.finish(
-            id,
-            change,
-            success && NSApplication::sharedApplication(mtm).isActive(),
-        )
-    });
+    let active = NSApplication::sharedApplication(mtm).isActive();
+    let Some(accepted) = GATE.with_borrow_mut(|gate| gate.reply(id, change, success, active))
+    else {
+        return;
+    };
+    let Some(prompt) = PROMPT.take() else { return };
     if accepted {
         if let Some(value) = change {
             NSUserDefaults::standardUserDefaults().setBool_forKey(value, &NSString::from_str(KEY));
-        } else {
-            refresh();
         }
+        refresh();
     }
     if let Some(answer) = prompt.answer {
         let _ = answer.send(accepted);
+    }
+}
+
+fn activate() {
+    let deferred = GATE.with_borrow(|gate| gate.deferred);
+    if let Some((id, change)) = deferred {
+        complete(id, change, true);
+    }
+}
+
+fn resign() {
+    // The system password panel takes focus too. Conceal now, but keep its LAContext alive.
+    GATE.with_borrow_mut(Gate::resign);
+    conceal();
+}
+
+fn conceal() {
+    if locked() {
+        refresh();
+        super::print::cancel_preview();
+    }
+}
+
+fn switched_app() {
+    if PROMPT.with_borrow(Option::is_some)
+        && let Some(front) = NSWorkspace::sharedWorkspace().frontmostApplication()
+        && front.activationPolicy() == NSApplicationActivationPolicy::Regular
+        && front != NSRunningApplication::currentApplication()
+    {
+        leave();
     }
 }
 
@@ -114,28 +140,34 @@ fn leave() {
         // SAFETY: our retained context; a queued reply cannot complete a later attempt.
         unsafe { prompt.context.invalidate() };
     }
-    if locked() {
-        refresh();
-        super::print::cancel_preview();
-    }
+    conceal();
 }
 
 pub(crate) fn observe() {
     let workspace = NSWorkspace::sharedWorkspace().notificationCenter();
+    let app = NSNotificationCenter::defaultCenter();
     // SAFETY: these names are static AppKit constants.
     unsafe {
+        watch(&app, NSApplicationDidResignActiveNotification, resign);
+        watch(&app, NSApplicationDidBecomeActiveNotification, activate);
+        watch(&app, NSApplicationDidHideNotification, leave);
         watch(
-            &NSNotificationCenter::defaultCenter(),
-            NSApplicationDidResignActiveNotification,
+            &workspace,
+            NSWorkspaceDidActivateApplicationNotification,
+            switched_app,
         );
-        watch(&workspace, NSWorkspaceScreensDidSleepNotification);
-        watch(&workspace, NSWorkspaceSessionDidResignActiveNotification);
-        watch(&workspace, NSWorkspaceWillSleepNotification);
+        watch(&workspace, NSWorkspaceScreensDidSleepNotification, leave);
+        watch(
+            &workspace,
+            NSWorkspaceSessionDidResignActiveNotification,
+            leave,
+        );
+        watch(&workspace, NSWorkspaceWillSleepNotification, leave);
     }
 }
 
-fn watch(center: &NSNotificationCenter, name: &NSNotificationName) {
-    let block = RcBlock::new(|_: NonNull<NSNotification>| leave());
+fn watch(center: &NSNotificationCenter, name: &NSNotificationName, action: fn()) {
+    let block = RcBlock::new(move |_: NonNull<NSNotification>| action());
     // SAFETY: the center copies the block and calls it on the main queue for the process lifetime.
     let token = unsafe {
         center.addObserverForName_object_queue_usingBlock(

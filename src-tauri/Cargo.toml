@@ -207,6 +207,7 @@ objc2-app-kit = { version = "0.3", features = [
   "NSPasteboard",
   "NSApplication",
   "NSWorkspace",
+  "NSRunningApplication",
   "NSEvent",
   "NSGraphicsContext",
   "NSMenu",
