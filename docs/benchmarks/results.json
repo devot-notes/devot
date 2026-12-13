@@ -1,65 +1,60 @@
 {
-  "generatedAt": "2026-10-19T06:15:29.300Z",
-  "commit": "b0bfee5+dirty",
+  "generatedAt": "2026-12-12T17:31:56.549Z",
+  "commit": "6ef34ffe+dirty",
   "quick": false,
   "machine": {
     "model": "MacBookPro18,3",
     "cpu": "Apple M1 Pro",
     "cores": 8,
     "memoryGB": 16,
-    "os": "macOS 27.2 (Darwin 27.2.0, arm64)",
-    "node": "v26.12.0",
+    "os": "macOS 27.3 (Darwin 27.3.0, arm64)",
+    "node": "v26.14.0",
     "webkit": "27.2",
-    "loadAverageAtStart": 8.42
+    "loadAverageAtStart": 7.79
   },
   "bundle": {
     "startupMain": {
-      "files": 8,
-      "bytes": 2237762,
-      "gzip": 700141,
-      "js": 2116074,
-      "css": 121688,
+      "files": 6,
+      "bytes": 2697670,
+      "gzip": 805054,
+      "js": 2357247,
+      "css": 340423,
       "other": 0
     },
     "startupWorker": {
-      "files": 3,
-      "bytes": 766749,
-      "gzip": 246285
+      "files": 2,
+      "bytes": 894426,
+      "gzip": 287699
     },
     "lazy": {
-      "files": 481,
-      "bytes": 8777404,
-      "gzip": 2717583,
+      "files": 470,
+      "bytes": 15214120,
+      "gzip": 4624180,
       "largest": [
         {
-          "file": "assets/elk-IJKZMXRS-S3Lumbxu.js",
-          "bytes": 1462469,
-          "gzip": 448985
+          "file": "mermaid-frame-mermaid.js",
+          "bytes": 5158279,
+          "gzip": 1433938
         },
         {
-          "file": "assets/chunk-NGNAAXSQ-C2Wy9Xmz.js",
-          "bytes": 629049,
-          "gzip": 125827
+          "file": "mermaid-frame-plantuml.js",
+          "bytes": 3363146,
+          "gzip": 1058432
         },
         {
-          "file": "assets/cytoscape.esm-CHBj4VkZ.js",
-          "bytes": 434616,
-          "gzip": 136262
+          "file": "mermaid-frame-markmap.js",
+          "bytes": 672373,
+          "gzip": 228328
         },
         {
-          "file": "assets/prod-B0dMY-86.js",
-          "bytes": 419329,
-          "gzip": 139246
+          "file": "assets/core-shared-DR_u8Neb.js",
+          "bytes": 559619,
+          "gzip": 169201
         },
         {
-          "file": "assets/katex-B_JcIwqj.js",
-          "bytes": 258806,
-          "gzip": 76585
-        },
-        {
-          "file": "assets/chunk-VPRB5NB3-ovQkojJ9.js",
-          "bytes": 240352,
-          "gzip": 37237
+          "file": "assets/kubaiGlyphs-OQHD_3Ks.js",
+          "bytes": 436997,
+          "gzip": 58896
         },
         {
           "file": "assets/temml-DDM8yfCv.js",
@@ -70,105 +65,156 @@
           "file": "assets/temml-Cewk2nrq.js",
           "bytes": 203560,
           "gzip": 59242
+        },
+        {
+          "file": "assets/gemoji-AmYhx40n.js",
+          "bytes": 187698,
+          "gzip": 30521
         }
       ]
     },
     "total": {
-      "files": 492,
-      "bytes": 11781915,
-      "gzip": 3664009
+      "files": 478,
+      "bytes": 18806216,
+      "gzip": 5716933
     }
   },
   "startup": {
     "1000Notes": {
       "readyMs": {
         "n": 9,
-        "median": 160,
-        "p90": 173,
-        "min": 145,
-        "max": 173
+        "median": 180,
+        "p90": 223,
+        "min": 174,
+        "max": 223
       },
-      "firstReadyMs": 156,
+      "firstReadyMs": 174,
       "loaded": {
-        "at": 150,
-        "files": 9,
-        "bytes": 2313608
+        "at": 184,
+        "files": 8,
+        "bytes": 2909564
       }
     },
     "10000Notes": {
       "readyMs": {
         "n": 9,
-        "median": 325,
-        "p90": 398,
-        "min": 286,
-        "max": 398
+        "median": 214,
+        "p90": 218,
+        "min": 206,
+        "max": 218
       },
-      "firstReadyMs": 288,
+      "firstReadyMs": 218,
       "loaded": {
-        "at": 377,
-        "files": 9,
-        "bytes": 2313608
+        "at": 214,
+        "files": 8,
+        "bytes": 2909564
       }
     }
   },
   "open": {
     "20KB": {
       "first": {
-        "editor": 88,
-        "preview": 343,
-        "mermaid": 778
+        "editor": 59,
+        "firstHeading": 207,
+        "firstDiagram": 560,
+        "preview": 207,
+        "mermaid": 207
+      },
+      "unseen": {
+        "editor": 39,
+        "firstHeading": 152,
+        "firstDiagram": 152,
+        "preview": 152,
+        "mermaid": 152
       },
       "warm": {
         "editorMs": {
           "n": 14,
-          "median": 18,
-          "p90": 43,
-          "min": 15,
-          "max": 44
+          "median": 39,
+          "p90": 46,
+          "min": 27,
+          "max": 55
+        },
+        "firstHeadingMs": {
+          "n": 14,
+          "median": 122,
+          "p90": 127,
+          "min": 118,
+          "max": 137
+        },
+        "firstDiagramMs": {
+          "n": 14,
+          "median": 122,
+          "p90": 127,
+          "min": 118,
+          "max": 137
         },
         "previewMs": {
           "n": 14,
-          "median": 124,
-          "p90": 205,
-          "min": 112,
-          "max": 209
+          "median": 122,
+          "p90": 127,
+          "min": 118,
+          "max": 137
         },
         "mermaidMs": {
           "n": 14,
-          "median": 240,
-          "p90": 318,
-          "min": 221,
-          "max": 347
+          "median": 122,
+          "p90": 127,
+          "min": 118,
+          "max": 137
         }
       }
     },
     "100KB": {
       "first": {
-        "editor": 1090,
-        "preview": 1826,
-        "mermaid": 2944
+        "editor": 65,
+        "firstHeading": 151,
+        "firstDiagram": 1122,
+        "preview": 529,
+        "mermaid": 529
+      },
+      "unseen": {
+        "editor": 43,
+        "firstHeading": 101,
+        "firstDiagram": 101,
+        "preview": 437,
+        "mermaid": 437
       },
       "warm": {
         "editorMs": {
           "n": 14,
-          "median": 26,
-          "p90": 35,
-          "min": 19,
-          "max": 44
+          "median": 44,
+          "p90": 49,
+          "min": 41,
+          "max": 50
+        },
+        "firstHeadingMs": {
+          "n": 14,
+          "median": 94,
+          "p90": 97,
+          "min": 82,
+          "max": 99
+        },
+        "firstDiagramMs": {
+          "n": 14,
+          "median": 94,
+          "p90": 97,
+          "min": 82,
+          "max": 99
         },
         "previewMs": {
           "n": 14,
-          "median": 453,
-          "p90": 631,
-          "min": 434,
-          "max": 664
+          "median": 278,
+          "p90": 283,
+          "min": 242,
+          "max": 287
         },
         "mermaidMs": {
           "n": 14,
-          "median": 1147,
-          "p90": 1306,
-          "min": 1106,
-          "max": 1331
+          "median": 278,
+          "p90": 283,
+          "min": 242,
+          "max": 287
         }
       }
     }
@@ -178,34 +224,34 @@
       "keys": 30,
       "editorMs": {
         "n": 30,
-        "median": 10,
-        "p90": 13,
-        "min": 8,
-        "max": 27
+        "median": 16,
+        "p90": 17,
+        "min": 12,
+        "max": 21
       },
       "previewMs": {
         "n": 30,
-        "median": 46,
-        "p90": 54,
-        "min": 41,
-        "max": 68
+        "median": 24,
+        "p90": 27,
+        "min": 18,
+        "max": 28
       }
     },
     "100KB": {
       "keys": 30,
       "editorMs": {
         "n": 30,
-        "median": 23,
-        "p90": 26,
-        "min": 20,
-        "max": 32
+        "median": 20,
+        "p90": 22,
+        "min": 12,
+        "max": 26
       },
       "previewMs": {
         "n": 30,
-        "median": 203,
-        "p90": 211,
-        "min": 190,
-        "max": 227
+        "median": 25,
+        "p90": 29,
+        "min": 16,
+        "max": 32
       }
     }
   },
@@ -216,36 +262,36 @@
       "switchMs": {
         "toAllNotes": {
           "n": 16,
-          "median": 6,
-          "p90": 15,
-          "min": 5,
-          "max": 16
+          "median": 15,
+          "p90": 17,
+          "min": 10,
+          "max": 17
         },
         "toBigNotebook": {
           "n": 8,
-          "median": 8,
-          "p90": 15,
-          "min": 7,
-          "max": 15
+          "median": 18,
+          "p90": 25,
+          "min": 16,
+          "max": 25
         },
         "toSmallNotebook": {
           "n": 8,
-          "median": 44,
-          "p90": 64,
-          "min": 39,
-          "max": 64
+          "median": 23,
+          "p90": 24,
+          "min": 20,
+          "max": 24
         }
       },
       "scroll": {
         "frameMs": {
           "n": 1200,
           "median": 17,
-          "p90": 18,
-          "min": 1,
-          "max": 89
+          "p90": 17,
+          "min": 11,
+          "max": 20
         },
-        "framesOver20ms": 5,
-        "rowsRendered": 25
+        "framesOver20ms": 0,
+        "rowsRendered": 23
       }
     },
     "10000Notes": {
@@ -254,36 +300,36 @@
       "switchMs": {
         "toAllNotes": {
           "n": 16,
-          "median": 9,
-          "p90": 718,
-          "min": 8,
-          "max": 799
+          "median": 14,
+          "p90": 18,
+          "min": 10,
+          "max": 20
         },
         "toBigNotebook": {
           "n": 8,
-          "median": 11,
-          "p90": 420,
-          "min": 10,
-          "max": 420
+          "median": 17,
+          "p90": 22,
+          "min": 16,
+          "max": 22
         },
         "toSmallNotebook": {
           "n": 8,
-          "median": 897,
-          "p90": 957,
-          "min": 13,
-          "max": 957
+          "median": 20,
+          "p90": 23,
+          "min": 11,
+          "max": 23
         }
       },
       "scroll": {
         "frameMs": {
           "n": 1200,
           "median": 17,
-          "p90": 22,
-          "min": 2,
-          "max": 55
+          "p90": 18,
+          "min": 12,
+          "max": 21
         },
-        "framesOver20ms": 14.8,
-        "rowsRendered": 25
+        "framesOver20ms": 0.1,
+        "rowsRendered": 22
       }
     }
   }

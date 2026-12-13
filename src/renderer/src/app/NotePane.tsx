@@ -6,12 +6,15 @@ import { requestGraph } from '../graph/command'
 const LocalGraphPanel = lazy(() =>
   import('../graph/LocalGraphPanel').then((m) => ({ default: m.LocalGraphPanel })),
 )
+const HtmlPage = lazy(() => import('../htmlPage/HtmlPage').then((m) => ({ default: m.HtmlPage })))
+const BuiltInTemplate = lazy(() =>
+  import('../BuiltInTemplates').then((m) => ({ default: m.BuiltInTemplate })),
+)
 import type { Dispatch, ReactNode, RefObject, SetStateAction } from 'react'
 import type { TagRecord } from '../../../core'
 import { findBookNode } from '../../../core/workspace'
 import type { Suggester } from '../../../core/aiSuggest'
 import { BookPicker } from '../BookPicker'
-import { BuiltInTemplate } from '../BuiltInTemplates'
 import { shortcutLabel } from '../commands/keys'
 import { commandKeys } from '../commands/registry'
 import { titleWithKey } from '../commands/titles'
@@ -36,7 +39,6 @@ import { NoteEditor, type ApplyRestore } from '../NoteEditor'
 import type { NoteAiAccess } from '../noteInfo/NoteInfoCard'
 import { LiveNoteInfoSummary } from '../noteInfo/NoteInfoSummary'
 import { LivePreview } from '../preview/Preview'
-import { HtmlPage } from '../htmlPage/HtmlPage'
 import { useHtmlDocument } from '../htmlPage/useHtmlDocument'
 import { useNoteReadingWidth } from '../readingWidth'
 import { tagChanges, type FrontMatterChange } from '../preview/frontMatterApply'
@@ -487,12 +489,14 @@ export function NotePane({
               readOnly={!editing}
             />
             {editorOnly(shown) ? null : htmlDocument ? (
-              <HtmlPage
-                key={selected}
-                text={openText}
-                noteId={selected ?? ''}
-                title={selectedNote?.title ?? ''}
-              />
+              <Suspense fallback={null}>
+                <HtmlPage
+                  key={selected}
+                  text={openText}
+                  noteId={selected ?? ''}
+                  title={selectedNote?.title ?? ''}
+                />
+              </Suspense>
             ) : (
               <LivePreview
                 core={core}
@@ -583,12 +587,14 @@ export function NotePane({
           {historyBar.bar}
         </>
       ) : shownBuiltIn ? (
-        <BuiltInTemplate
-          id={shownBuiltIn}
-          readOnly={!editing}
-          onUse={(id) => void pickBuiltIn(id)}
-          onEditCopy={(id) => void editBuiltInCopy(id)}
-        />
+        <Suspense fallback={null}>
+          <BuiltInTemplate
+            id={shownBuiltIn}
+            readOnly={!editing}
+            onUse={(id) => void pickBuiltIn(id)}
+            onEditCopy={(id) => void editBuiltInCopy(id)}
+          />
+        </Suspense>
       ) : core && !selected && !inTrash && !multiIds ? (
         <EmptyNotePane
           editing={editing}

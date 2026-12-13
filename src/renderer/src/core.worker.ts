@@ -119,6 +119,7 @@ let drawingPlugins: ReadonlySet<string> = new Set()
 let pluginRender: RenderPluginBlock | undefined
 const noteSplitter = shareSplitter(createBlockSplitter(PIECE_LENGTH))
 const pieces = createPieceRenderer({
+  capacity: 300_000,
   split: noteSplitter(),
   registry: {
     register: (renderer) => previewRegistry.register(renderer),

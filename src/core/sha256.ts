@@ -15,68 +15,97 @@ const K = new Uint32Array([
   0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ])
 
-const rotr = (x: number, n: number) => (x >>> n) | (x << (32 - n))
+const W = new Uint32Array(64)
+const TAIL = new Uint8Array(128)
 
 export function sha256(bytes: Uint8Array): Uint8Array {
-  // The message, a 1 bit, zeros, and its length in bits (64-bit big-endian).
-  const blocks = Math.ceil((bytes.length + 9) / 64)
-  const padded = new Uint8Array(blocks * 64)
-  padded.set(bytes)
-  padded[bytes.length] = 0x80
-  const view = new DataView(padded.buffer)
-  const bits = bytes.length * 8
-  view.setUint32(padded.length - 8, Math.floor(bits / 0x1_0000_0000))
-  view.setUint32(padded.length - 4, bits >>> 0)
+  let h0 = 0x6a09e667
+  let h1 = 0xbb67ae85
+  let h2 = 0x3c6ef372
+  let h3 = 0xa54ff53a
+  let h4 = 0x510e527f
+  let h5 = 0x9b05688c
+  let h6 = 0x1f83d9ab
+  let h7 = 0x5be0cd19
 
-  const h = new Uint32Array([
-    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
-  ])
-  const w = new Uint32Array(64)
-  for (let offset = 0; offset < padded.length; offset += 64) {
-    for (let i = 0; i < 16; i += 1) w[i] = view.getUint32(offset + i * 4)
-    for (let i = 16; i < 64; i += 1) {
-      const a = w[i - 15]!
-      const b = w[i - 2]!
-      const s0 = rotr(a, 7) ^ rotr(a, 18) ^ (a >>> 3)
-      const s1 = rotr(b, 17) ^ rotr(b, 19) ^ (b >>> 10)
-      w[i] = (w[i - 16]! + s0 + w[i - 7]! + s1) >>> 0
+  const compress = (src: Uint8Array, start: number, end: number) => {
+    for (let offset = start; offset < end; offset += 64) {
+      for (let i = 0, p = offset; i < 16; i += 1, p += 4) {
+        W[i] = ((src[p]! << 24) | (src[p + 1]! << 16) | (src[p + 2]! << 8) | src[p + 3]!) >>> 0
+      }
+      for (let i = 16; i < 64; i += 1) {
+        const x = W[i - 15]!
+        const y = W[i - 2]!
+        const s0 = ((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3)
+        const s1 = ((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10)
+        W[i] = (W[i - 16]! + s0 + W[i - 7]! + s1) | 0
+      }
+      let a = h0
+      let b = h1
+      let c = h2
+      let d = h3
+      let e = h4
+      let f = h5
+      let g = h6
+      let k = h7
+      for (let i = 0; i < 64; i += 1) {
+        const s1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7))
+        const ch = (e & f) ^ (~e & g)
+        const t1 = (k + s1 + ch + K[i]! + W[i]!) | 0
+        const s0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10))
+        const maj = (a & b) ^ (a & c) ^ (b & c)
+        const t2 = (s0 + maj) | 0
+        k = g
+        g = f
+        f = e
+        e = (d + t1) | 0
+        d = c
+        c = b
+        b = a
+        a = (t1 + t2) | 0
+      }
+      h0 = (h0 + a) | 0
+      h1 = (h1 + b) | 0
+      h2 = (h2 + c) | 0
+      h3 = (h3 + d) | 0
+      h4 = (h4 + e) | 0
+      h5 = (h5 + f) | 0
+      h6 = (h6 + g) | 0
+      h7 = (h7 + k) | 0
     }
-    let a = h[0]!
-    let b = h[1]!
-    let c = h[2]!
-    let d = h[3]!
-    let e = h[4]!
-    let f = h[5]!
-    let g = h[6]!
-    let k = h[7]!
-    for (let i = 0; i < 64; i += 1) {
-      const s1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)
-      const ch = (e & f) ^ (~e & g)
-      const t1 = (k + s1 + ch + K[i]! + w[i]!) >>> 0
-      const s0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)
-      const maj = (a & b) ^ (a & c) ^ (b & c)
-      const t2 = (s0 + maj) >>> 0
-      k = g
-      g = f
-      f = e
-      e = (d + t1) >>> 0
-      d = c
-      c = b
-      b = a
-      a = (t1 + t2) >>> 0
-    }
-    h[0] = (h[0]! + a) >>> 0
-    h[1] = (h[1]! + b) >>> 0
-    h[2] = (h[2]! + c) >>> 0
-    h[3] = (h[3]! + d) >>> 0
-    h[4] = (h[4]! + e) >>> 0
-    h[5] = (h[5]! + f) >>> 0
-    h[6] = (h[6]! + g) >>> 0
-    h[7] = (h[7]! + k) >>> 0
   }
+
+  // Process full 64-byte blocks in place without copying the input, then pad only the final 1-2 blocks.
+  const full = bytes.length & ~63
+  if (full > 0) compress(bytes, 0, full)
+  const rem = bytes.length - full
+  const tailLen = rem + 9 <= 64 ? 64 : 128
+  TAIL.fill(0, rem, tailLen)
+  if (rem > 0) TAIL.set(bytes.subarray(full), 0)
+  TAIL[rem] = 0x80
+  const bits = bytes.length * 8
+  const hi = Math.floor(bits / 0x1_0000_0000)
+  const lo = bits >>> 0
+  TAIL[tailLen - 8] = hi >>> 24
+  TAIL[tailLen - 7] = (hi >>> 16) & 0xff
+  TAIL[tailLen - 6] = (hi >>> 8) & 0xff
+  TAIL[tailLen - 5] = hi & 0xff
+  TAIL[tailLen - 4] = lo >>> 24
+  TAIL[tailLen - 3] = (lo >>> 16) & 0xff
+  TAIL[tailLen - 2] = (lo >>> 8) & 0xff
+  TAIL[tailLen - 1] = lo & 0xff
+  compress(TAIL, 0, tailLen)
+
   const out = new Uint8Array(32)
   const outView = new DataView(out.buffer)
-  h.forEach((word, i) => outView.setUint32(i * 4, word))
+  outView.setUint32(0, h0 >>> 0)
+  outView.setUint32(4, h1 >>> 0)
+  outView.setUint32(8, h2 >>> 0)
+  outView.setUint32(12, h3 >>> 0)
+  outView.setUint32(16, h4 >>> 0)
+  outView.setUint32(20, h5 >>> 0)
+  outView.setUint32(24, h6 >>> 0)
+  outView.setUint32(28, h7 >>> 0)
   return out
 }
 

@@ -109,6 +109,53 @@ const pluginSchema: Schema = {
   protocols: { ...schema.protocols, href: ['devot'], src: ['data', 'blob', 'devot'] },
 }
 
+function hasRawNode(node: HastRoot | RootContent): boolean {
+  if ((node as { type: string }).type === 'raw') return true
+  if ('children' in node) {
+    for (const child of node.children) {
+      if (hasRawNode(child)) return true
+    }
+  }
+  return false
+}
+
+function normalizeWithoutRaw(node: HastRoot | Element): void {
+  if ('data' in node) delete node.data
+  if (node.type === 'element' && node.properties) {
+    for (const key of Object.keys(node.properties)) {
+      const value = node.properties[key]
+      if (value === false) delete node.properties[key]
+      else if (value === true && key.startsWith('data')) node.properties[key] = ''
+    }
+  }
+  const children = node.children
+  let write = 0
+  for (let read = 0; read < children.length; read += 1) {
+    const child = children[read]!
+    if (child.type === 'text' && write > 0 && children[write - 1]!.type === 'text') {
+      ;(children[write - 1] as { value: string }).value += child.value
+      continue
+    }
+    if (child.type === 'element') normalizeWithoutRaw(child)
+    children[write] = child
+    write += 1
+  }
+  if (write < children.length) children.length = write
+}
+
+const rawTransform = rehypeRaw()
+
+/** Runs `rehype-raw` only when the tree actually holds raw HTML nodes, skipping HTML serialisation and `parse5` re-parsing for plain Markdown pieces. */
+function rehypeRawIfNeeded() {
+  return (tree: HastRoot, file: unknown) => {
+    if (hasRawNode(tree)) {
+      return (rawTransform as (t: HastRoot, f: unknown) => HastRoot)(tree, file)
+    }
+    normalizeWithoutRaw(tree)
+    return tree
+  }
+}
+
 const remark = (sanitize: Schema = schema) =>
   unified()
     .use(remarkParse)
@@ -125,7 +172,7 @@ const remark = (sanitize: Schema = schema) =>
       clobberPrefix: '',
       handlers: { yaml: () => undefined },
     })
-    .use(rehypeRaw)
+    .use(rehypeRawIfNeeded)
     .use(rehypeSanitize, sanitize)
 
 /** For the pieces after a note's first: front matter only opens a note. */
@@ -652,14 +699,35 @@ export function createPieceRenderer({
       return entry
     })
     // New pieces are parsed knowing the labels the others define; a guess is parsed again below.
+    // During a `head()` render, skip parsing tail blocks whose likely definitions cannot affect any
+    // head block, avoiding a full-note Markdown parse before the first screen paints.
+    const isHeadRender = Number.isFinite(headCharacters)
+    let headCount = blocks.length
+    if (isHeadRender) {
+      headCount = 0
+      while (headCount < blocks.length && blocks[headCount]!.offset < headCharacters) headCount += 1
+    }
     const assumed = new Set<Label>()
     for (const entry of found) {
       if (!entry) continue
       for (const label of entry.defines.links.keys()) assumed.add(label)
       for (const label of entry.defines.notes.keys()) assumed.add(label)
     }
-    for (const [i, block] of blocks.entries()) {
-      if (!found[i]) for (const label of likelyDefined(block.text)) assumed.add(label)
+    const likelyByBlock: (Label[] | undefined)[] = blocks.map((block, i) => {
+      if (found[i]) return undefined
+      const defs = likelyDefined(block.text)
+      for (const label of defs) assumed.add(label)
+      return defs
+    })
+    const headLabels = new Set<Label>()
+    const precomputedLabels: (Label[] | undefined)[] = new Array(blocks.length)
+    if (isHeadRender) {
+      for (let i = 0; i < headCount; i += 1) {
+        const entry = found[i]
+        const labels = entry ? entry.labels : labelsIn(blocks[i]!.text)
+        precomputedLabels[i] = labels
+        for (const label of labels) headLabels.add(label)
+      }
     }
     const parse = (i: number, labels: Label[], seeded: Label[]): Parsed => {
       const text = blocks[i]!.text
@@ -670,7 +738,18 @@ export function createPieceRenderer({
       if (found[i]) return undefined
       if (sameOptions && before?.blocks === blocks && before.prepared?.[i])
         return before.prepared[i]
-      const labels = labelsIn(block.text)
+      if (isHeadRender && i >= headCount) {
+        const defs = likelyByBlock[i]
+        const hasMultilineDef =
+          block.text.includes(']:') && /\[\^?[^\]]*\r?\n[^\]]*\]:/.test(block.text)
+        if (
+          !hasMultilineDef &&
+          (!defs || defs.length === 0 || !defs.some((label) => headLabels.has(label)))
+        ) {
+          return undefined
+        }
+      }
+      const labels = precomputedLabels[i] ?? labelsIn(block.text)
       return parse(
         i,
         labels,
@@ -684,7 +763,9 @@ export function createPieceRenderer({
     const links = new Map<Label, LinkDefinition>()
     const notes = new Map<Label, NoteDefinition>()
     for (const i of blocks.keys()) {
-      const { defines } = summary(i)
+      const item = found[i] ?? parsed[i]
+      if (!item) continue
+      const { defines } = item
       for (const [label, node] of defines.links) {
         if (owner.has(label)) continue
         owner.set(label, i)

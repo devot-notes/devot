@@ -95,9 +95,17 @@ function read<T>(key: string): T[] {
 // Rows read their notes one at a time (excerpts, headlines), and parsing every
 // note for each would make a large library's list cost what the app's indexed
 // lookup does not. Keyed by the stored text, so any write (a test's too) is seen.
-let noteIndex: { raw: string | null; byId: Map<string, Stored> } | undefined
+interface CachedNotes {
+  raw: string | null
+  all: Stored[]
+  byId: Map<string, Stored>
+  /** Lazily populated lowercased title/body per note for fast repeated searches. */
+  lower: Map<string, { title: string; body: string }>
+}
 
-function storedNote(id: string): Stored | undefined {
+let noteIndex: CachedNotes | undefined
+
+function cachedNotes(): CachedNotes {
   const raw = localStorage.getItem(NOTES)
   if (noteIndex?.raw !== raw) {
     const byId = new Map<string, Stored>()
@@ -106,9 +114,76 @@ function storedNote(id: string): Stored | undefined {
       all = JSON.parse(raw ?? '[]') as Stored[]
     } catch {}
     for (const n of all) if (!byId.has(n.id)) byId.set(n.id, n)
-    noteIndex = { raw, byId }
+    noteIndex = { raw, all, byId, lower: new Map() }
   }
-  return noteIndex.byId.get(id)
+  return noteIndex
+}
+
+let cachedLive:
+  | {
+      notesRaw: string | null
+      tagsRaw: string | null
+      noteTagsRaw: string | null
+      list: NoteSummary[]
+    }
+  | undefined
+
+function liveSummaries(): NoteSummary[] {
+  const notesRaw = localStorage.getItem(NOTES)
+  const tagsRaw = localStorage.getItem(TAGS)
+  const noteTagsRaw = localStorage.getItem(NOTE_TAGS)
+  if (
+    cachedLive &&
+    cachedLive.notesRaw === notesRaw &&
+    cachedLive.tagsRaw === tagsRaw &&
+    cachedLive.noteTagsRaw === noteTagsRaw
+  ) {
+    return cachedLive.list
+  }
+  const tagsByNote = buildNoteTagMap()
+  const { all } = cachedNotes()
+  const live: Stored[] = []
+  for (const n of all) {
+    if (n.deletedAt === null) live.push(n)
+  }
+  live.sort((a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? 1 : -1))
+  const list = live.map(
+    ({ id, title, createdAt, updatedAt, bookId, status, pinned, bodyVersion }) => ({
+      id,
+      title,
+      createdAt,
+      updatedAt,
+      bookId,
+      status,
+      pinned,
+      tagIds: tagsByNote.get(id) ?? [],
+      bodyVersion: bodyVersion ?? 0,
+    }),
+  )
+  cachedLive = { notesRaw, tagsRaw, noteTagsRaw, list }
+  return list
+}
+
+function storedNote(id: string): Stored | undefined {
+  return cachedNotes().byId.get(id)
+}
+
+function buildNoteTagMap(): Map<string, string[]> {
+  const liveTags = new Set<string>()
+  for (const t of read<TagRecord>(TAGS)) {
+    if (t.deletedAt === null) liveTags.add(t.id)
+  }
+  const byNote = new Map<string, string[]>()
+  for (const l of read<NoteTagRecord>(NOTE_TAGS)) {
+    if (!l.present || !liveTags.has(l.tagId)) continue
+    let list = byNote.get(l.noteId)
+    if (!list) {
+      list = []
+      byNote.set(l.noteId, list)
+    }
+    list.push(l.tagId)
+  }
+  return byNote
 }
 
 function newer<T>(current: T, next: T, field: keyof T, hlc: keyof T): Partial<T> {
@@ -222,29 +297,10 @@ const MAX_GRAPH_RAW_NOTES = 10_000
 export const memoryStorage: StorageAdapter = {
   async listNotes(page) {
     failWith(FAIL_LIST)
-    const liveTags = new Set(
-      read<TagRecord>(TAGS)
-        .filter((t) => t.deletedAt === null)
-        .map((t) => t.id),
-    )
-    const links = read<NoteTagRecord>(NOTE_TAGS).filter((l) => l.present && liveTags.has(l.tagId))
-    return read<Stored>(NOTES)
-      .filter(
-        (n) => n.deletedAt === null && (!page?.excludeBookId || n.bookId !== page.excludeBookId),
-      )
-      .sort((a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? 1 : -1))
-      .slice(0, page?.limit)
-      .map(({ id, title, createdAt, updatedAt, bookId, status, pinned, bodyVersion }) => ({
-        id,
-        title,
-        createdAt,
-        updatedAt,
-        bookId,
-        status,
-        pinned,
-        tagIds: links.filter((l) => l.noteId === id).map((l) => l.tagId),
-        bodyVersion: bodyVersion ?? 0,
-      }))
+    const all = liveSummaries()
+    const excludeBookId = page?.excludeBookId
+    const filtered = excludeBookId ? all.filter((n) => n.bookId !== excludeBookId) : all
+    return page?.limit !== undefined ? filtered.slice(0, page.limit) : filtered
   },
   async getSummaries(ids) {
     const wanted = new Set(ids)
@@ -277,34 +333,71 @@ export const memoryStorage: StorageAdapter = {
     })
   },
   async searchNotes(query, limit) {
+    const cache = cachedNotes()
     const live = await memoryStorage.listNotes()
-    const stored = new Map(read<Stored>(NOTES).map((n) => [n.id, n]))
-    const has = (text: string, value: string) => text.toLowerCase().includes(value.toLowerCase())
-    const found: NoteSummary[] = []
+    const terms = excerptTerms(query)
     const groups = rangeGroups(query)
+    const textChecks = query.text
+      .filter((t) => !isRangeField(t.field))
+      .map((t) => ({
+        field: t.field,
+        value: t.value,
+        lower: t.value.toLowerCase(),
+        negate: t.negate,
+      }))
+    const found: NoteSummary[] = []
     for (const note of live) {
-      const { title = '', bodyMd = '' } = stored.get(note.id) ?? {}
-      const text = { any: `${title}\n${bodyMd}`, title, body: bodyMd }
-      const meets =
-        groups.every((g) => (matchingRange(bodyMd, g) !== undefined) !== g.exclude) &&
-        query.text.every(
-          (t) =>
-            isRangeField(t.field) ||
-            (t.field === 'any' || t.field === 'body' || t.field === 'title'
-              ? has(text[t.field], t.value)
-              : matchingTask(bodyMd, t.value, t.field) !== undefined) !== t.negate,
-        ) &&
-        query.sets.every((set) => {
-          const values =
-            set.kind === 'book' ? [note.bookId] : set.kind === 'tag' ? note.tagIds : [note.status]
-          return values.some((v) => v !== null && set.ids.includes(v)) !== set.negate
-        }) &&
-        ((query.pinned ?? null) === null || query.pinned === note.pinned)
-      if (!meets) continue
+      if ((query.pinned ?? null) !== null && query.pinned !== note.pinned) continue
+      let setsOk = true
+      for (const set of query.sets) {
+        const matched =
+          set.kind === 'book'
+            ? note.bookId !== null && set.ids.includes(note.bookId)
+            : set.kind === 'tag'
+              ? note.tagIds.some((v) => set.ids.includes(v))
+              : set.ids.includes(note.status)
+        if (matched === set.negate) {
+          setsOk = false
+          break
+        }
+      }
+      if (!setsOk) continue
+      const row = cache.byId.get(note.id)
+      const title = row?.title ?? ''
+      const bodyMd = row?.bodyMd ?? ''
+      if (
+        groups.length > 0 &&
+        !groups.every((g) => (matchingRange(bodyMd, g) !== undefined) !== g.exclude)
+      ) {
+        continue
+      }
+      let textOk = true
+      if (textChecks.length > 0) {
+        let lower = cache.lower.get(note.id)
+        if (!lower) {
+          lower = { title: title.toLowerCase(), body: bodyMd.toLowerCase() }
+          cache.lower.set(note.id, lower)
+        }
+        for (const t of textChecks) {
+          const hit =
+            t.field === 'title'
+              ? lower.title.includes(t.lower)
+              : t.field === 'body'
+                ? lower.body.includes(t.lower)
+                : t.field === 'any'
+                  ? lower.title.includes(t.lower) ||
+                    lower.body.includes(t.lower) ||
+                    (t.lower.includes('\n') && `${lower.title}\n${lower.body}`.includes(t.lower))
+                  : matchingTask(bodyMd, t.value, t.field) !== undefined
+          if (hit === t.negate) {
+            textOk = false
+            break
+          }
+        }
+      }
+      if (!textOk) continue
       const excerpt =
-        taskExcerpt(bodyMd, query) ??
-        rangeExcerpt(bodyMd, groups) ??
-        bodyExcerpt(bodyMd, excerptTerms(query))
+        taskExcerpt(bodyMd, query) ?? rangeExcerpt(bodyMd, groups) ?? bodyExcerpt(bodyMd, terms)
       found.push(excerpt === undefined ? note : { ...note, excerpt })
       if (found.length === limit) break
     }

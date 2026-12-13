@@ -39,24 +39,30 @@ type Rewrite = (el: Element, parent: Parent) => ElementContent | ElementContent[
 
 /** A replacement takes the replaced element's place in the source, so the preview still knows which line it comes from. */
 function rewrite(node: Parent, fn: Rewrite): void {
-  const out: RootContent[] = []
-  for (const child of node.children) {
+  const children = node.children
+  let out: RootContent[] | undefined
+  for (let i = 0; i < children.length; i += 1) {
+    const child = children[i]!
     if (child.type !== 'element') {
-      out.push(child)
+      out?.push(child)
       continue
     }
     const next = fn(child, node)
     if (next === undefined) {
       rewrite(child, fn)
-      out.push(child)
-    } else if (next !== null) {
-      const list = Array.isArray(next) ? next : [next]
-      const lead = list[0]
-      if (lead && lead !== child && !lead.position && child.position) lead.position = child.position
-      out.push(...list)
+      out?.push(child)
+    } else {
+      if (!out) out = children.slice(0, i)
+      if (next !== null) {
+        const list = Array.isArray(next) ? next : [next]
+        const lead = list[0]
+        if (lead && lead !== child && !lead.position && child.position)
+          lead.position = child.position
+        out.push(...list)
+      }
     }
   }
-  node.children = out as typeof node.children
+  if (out) node.children = out as typeof node.children
 }
 
 const el = (tagName: string, properties: Properties, children: ElementContent[] = []): Element => ({
@@ -143,7 +149,8 @@ const ALERT = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(?:\r?\n|$)/i
 const alerts: PreviewRenderer = {
   id: 'devot.alerts',
   apiVersion: PREVIEW_API_VERSION,
-  transform(tree, { labels }) {
+  transform(tree, { labels, source }) {
+    if (!source.includes('[!') && !source.includes('&')) return
     rewrite(tree, (quote) => {
       if (quote.tagName !== 'blockquote') return undefined
       const first = quote.children.find((c): c is Element => c.type === 'element')
@@ -176,6 +183,7 @@ const tasks: PreviewRenderer = {
   id: 'devot.tasks',
   apiVersion: PREVIEW_API_VERSION,
   transform(tree, { source }) {
+    if (!source.includes('[') && !source.includes('<')) return
     rewrite(tree, (li) => {
       if (li.tagName !== 'li') return undefined
       const offset = li.position?.start.offset
@@ -233,7 +241,8 @@ function diagramRenderer(kind: string, languages = [kind]): PreviewRenderer {
   return {
     id: `devot.${kind}`,
     apiVersion: PREVIEW_API_VERSION,
-    transform(tree) {
+    transform(tree, { source }) {
+      if (!source.includes('&') && !languages.some((language) => source.includes(language))) return
       rewrite(tree, (node) => {
         if (node.tagName !== 'pre') return undefined
         const code = node.children.find((c): c is Element => c.type === 'element')
@@ -279,7 +288,8 @@ const COLOR =
 const swatches: PreviewRenderer = {
   id: 'devot.swatches',
   apiVersion: PREVIEW_API_VERSION,
-  transform(tree) {
+  transform(tree, { source }) {
+    if (!source.includes('`') && !source.includes('<')) return
     rewrite(tree, (node) => {
       if (node.tagName === 'pre') return node // code blocks: leave alone
       if (node.tagName !== 'code') return undefined
@@ -311,6 +321,7 @@ const images: PreviewRenderer = {
   id: 'devot.images',
   apiVersion: PREVIEW_API_VERSION,
   transform(tree, { source, remoteImages }) {
+    if (!source.includes('!') && !source.includes('<')) return
     rewrite(tree, (node, parent) => {
       if (node.tagName !== 'img') return undefined
       const src = node.properties['src']
@@ -357,6 +368,8 @@ const images: PreviewRenderer = {
 
 const NOTE_URL = new RegExp(`^devot://note/${UUID_SOURCE}$`)
 const FILE_URL = new RegExp(`^devot://file/${UUID_SOURCE}$`)
+
+const IFRAME_TAG = /<iframe/i
 
 const links: PreviewRenderer = {
   id: 'devot.links',
@@ -432,7 +445,8 @@ const videoEmbeds: PreviewRenderer = {
 const iframes: PreviewRenderer = {
   id: 'devot.iframes',
   apiVersion: PREVIEW_API_VERSION,
-  transform(tree, { labels, loadedEmbeds, loadRemoteEmbeds }) {
+  transform(tree, { labels, loadedEmbeds, loadRemoteEmbeds, source }) {
+    if (!IFRAME_TAG.test(source)) return
     rewrite(tree, (node) => {
       if (node.tagName !== 'iframe') return undefined
       const url = parseHttps(node.properties['src'])

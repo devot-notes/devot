@@ -67,7 +67,16 @@ export function sortNotes<T extends SortableNote>(
   sort: NoteSort,
   locales: string | readonly string[],
 ): T[] {
-  return [...notes].sort(noteOrder(sort, locales))
+  const compare = noteOrder<T>(sort, locales)
+  let sorted = true
+  for (let i = 1; i < notes.length; i += 1) {
+    if (compare(notes[i - 1]!, notes[i]!) > 0) {
+      sorted = false
+      break
+    }
+  }
+  const copy = [...notes]
+  return sorted ? copy : copy.sort(compare)
 }
 
 /** The order of `sortNotes`: total, as no two notes share an ID, so a note put in place by a binary search lands where a sort puts it. */

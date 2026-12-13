@@ -46,7 +46,13 @@ const TOKEN_HEADER = 'x-devot-token'
 
 function durableSql(storage: DurableObjectStorage): Sql {
   const bind = (params: SqlValue[]) =>
-    params.map((p) => (p instanceof Uint8Array ? p.slice().buffer : p))
+    params.map((p) =>
+      p instanceof Uint8Array
+        ? p.byteOffset === 0 && p.byteLength === p.buffer.byteLength
+          ? p.buffer
+          : p.slice().buffer
+        : p,
+    )
   return {
     all(query, ...params) {
       return storage.sql

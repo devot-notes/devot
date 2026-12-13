@@ -225,5 +225,11 @@ export function tagCounts(notes: readonly NoteSummary[]): Map<string, number> {
 }
 
 export function noteGroups<T extends Pick<NoteSummary, 'pinned'>>(notes: readonly T[]) {
-  return { pinned: notes.filter((n) => n.pinned), others: notes.filter((n) => !n.pinned) }
+  const pinned: T[] = []
+  const others: T[] = []
+  for (const n of notes) {
+    if (n.pinned) pinned.push(n)
+    else others.push(n)
+  }
+  return { pinned, others }
 }

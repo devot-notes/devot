@@ -65,16 +65,22 @@ pnpm build    # 构建 src-tauri/target/release/bundle/macos/Devot.app
 
 ## 性能
 
-以下是 Apple M1 Pro（16 GB，macOS 27.2，WebKit 27.2）上测得的中位数，完整方法、原始 JSON 结果和 `pnpm bench` 测试工具见 [`docs/benchmarks/README.md`](docs/benchmarks/README.md)。
-渲染层基线是在负载均值 8.4 的情况下测得的，绝对数值偏高；Mac 应用的数据来自 0.9.3-beta1 正式构建的 5 次热启动。
+以下是 Apple M1 Pro（16 GB，macOS 27.3，WebKit 27.2）上测得的中位数，完整方法、原始 JSON 结果、`pnpm bench` 与 `pnpm bench:large` 测试工具见 [`docs/benchmarks/README.md`](docs/benchmarks/README.md) 和 [`docs/benchmarks/large-notes.md`](docs/benchmarks/large-notes.md)。
+渲染层测试在负载均值 7.8 下测得（搜索测试负载均值 3.6）；Mac 应用热启动与内存数据来自 `0.9.3-beta1` 正式构建的 5 次热启动。
 
-| 测量项                             | 中位数 |
-| ---------------------------------- | -----: |
-| 按键到编辑器绘制完成（20 KB 笔记） |  10 ms |
-| 打开 20 KB 笔记到编辑器显示内容    |  18 ms |
-| 10,000 篇笔记时窗口就绪            | 325 ms |
-| Mac 应用热启动到首帧               | 579 ms |
-| 空闲时内存占用                     | 163 MB |
+| 测量项                                                     |          中位数 |
+| ---------------------------------------------------------- | --------------: |
+| 10,000 篇笔记切换笔记本（全部笔记 / 大笔记本 / 小笔记本）  | 14 / 17 / 20 ms |
+| 10,000 篇笔记列表滚动帧时间（60 Hz，超过 20 ms 占比 0.1%） |           17 ms |
+| 按键到编辑器绘制完成（20 KB / 100 KB 分栏模式）            |      16 / 20 ms |
+| 按键到实时预览更新完成（20 KB / 100 KB 分栏模式）          |      24 / 25 ms |
+| 10,000 篇笔记全文搜索按键到结果渲染（Worker RPC P95 4 ms） |           50 ms |
+| 打开 20 KB / 100 KB 笔记到编辑器显示内容                   |      39 / 44 ms |
+| 打开 100 KB 笔记到首标题与首张 Mermaid 图表渲染            |           94 ms |
+| 1,000 / 10,000 篇笔记时窗口就绪（6 个启动块，8 个文件）    |    180 / 214 ms |
+| 5 MB 笔记 SQLite 冷打开 / 热搜索                           |  3.67 / 2.32 ms |
+| Mac 应用热启动到首帧                                       |          579 ms |
+| 空闲时内存占用                                             |          163 MB |
 
 ## 功能
 

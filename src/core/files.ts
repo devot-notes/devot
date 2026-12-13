@@ -32,6 +32,7 @@ export function fileIdOf(url: string): string | undefined {
 
 /** An ID that appears twice is listed twice. Anything after the ID, such as a size preset (`#half`), is not part of it. */
 export function fileLinkSpans(markdown: string): { id: string; index: number }[] {
+  if (!markdown.includes('devot://file/')) return []
   return Array.from(markdown.matchAll(FILE_LINK), (m) => {
     const id = m[1] as string
     return { id, index: m.index + m[0].length - id.length }
@@ -48,6 +49,7 @@ export function newFileCopies(markdown: string, newId: () => string): FileCopy[]
 }
 
 export function replaceFileLinks(markdown: string, copies: readonly FileCopy[]): string {
+  if (copies.length === 0 || !markdown.includes('devot://file/')) return markdown
   const ids = new Map(copies.map((c) => [c.from, c.to]))
   return markdown.replace(FILE_LINK, (uri, id: string) => {
     const to = ids.get(id)
