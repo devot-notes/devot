@@ -174,12 +174,18 @@ pub fn manifest_bytes(manifest: &Manifest) -> Vec<u8> {
 pub struct Root {
     path: PathBuf,
     folder: Folder,
-    seen: Option<Seen>,
+    seen: Option<(Seen, atomic_file::StampClock)>,
 }
 
-/// The SHA-256 of each file Devot wrote or read, by path, with the stamp it had then: while the
-/// file keeps that stamp it is not read again. Only in memory, so a relaunch reads every file once.
-pub type Seen = Arc<Mutex<HashMap<String, (Stamp, String)>>>;
+/// The SHA-256 of each file with a trustworthy stamp, by path. Only in memory, so a relaunch
+/// reads every file once.
+pub type Seen = Arc<Mutex<Cache>>;
+
+#[derive(Debug, Default)]
+pub struct Cache {
+    files: HashMap<String, (Stamp, String)>,
+    clock: Option<atomic_file::StampClock>,
+}
 
 impl Root {
     /// Opens the folder at `path`, which was resolved when the user chose it
@@ -194,8 +200,18 @@ impl Root {
     }
 
     pub fn remembering(self, seen: Seen) -> Self {
+        let Ok(mut clock) = self.folder.stamp_clock() else {
+            return self;
+        };
+        {
+            let mut cache = crate::locks::lock(&seen);
+            if let Some(previous) = cache.clock {
+                clock.observe(previous.latest);
+            }
+            cache.clock = Some(clock);
+        }
         Self {
-            seen: Some(seen),
+            seen: Some((seen, clock)),
             ..self
         }
     }
@@ -205,29 +221,40 @@ impl Root {
     }
 
     fn recall(&self, rel: &str, stamp: &Stamp) -> Option<String> {
-        let seen = crate::locks::lock(self.seen.as_ref()?);
-        let (known, sha256) = seen.get(rel)?;
+        let (seen, clock) = self.seen.as_ref()?;
+        if !clock.can_remember(stamp) {
+            return None;
+        }
+        let seen = crate::locks::lock(seen);
+        let (known, sha256) = seen.files.get(rel)?;
         (known == stamp).then(|| sha256.clone())
     }
 
     fn remember(&self, rel: &str, stamp: Option<Stamp>, sha256: &str) {
-        let Some(seen) = &self.seen else {
+        let Some((seen, clock)) = &self.seen else {
             return;
         };
         let mut seen = crate::locks::lock(seen);
-        match stamp.filter(Stamp::is_precise) {
+        // Nested notes can change without touching the root. Advance the clock for
+        // future batches only: this batch's reads may predate that tick. In a quiet
+        // folder files on the newest tick still need hashing on every scan.
+        if let (Some(next), Some(stamp)) = (&mut seen.clock, stamp) {
+            next.observe(stamp);
+        }
+        match stamp.filter(|stamp| clock.can_remember(stamp)) {
             Some(stamp) => {
-                seen.insert(rel.to_owned(), (stamp, sha256.to_owned()));
+                seen.files
+                    .insert(rel.to_owned(), (stamp, sha256.to_owned()));
             }
             None => {
-                seen.remove(rel);
+                seen.files.remove(rel);
             }
         }
     }
 
     fn forget(&self, rel: &str) {
-        if let Some(seen) = &self.seen {
-            crate::locks::lock(seen).remove(rel);
+        if let Some((seen, _)) = &self.seen {
+            crate::locks::lock(seen).files.remove(rel);
         }
     }
 }

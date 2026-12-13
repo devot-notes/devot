@@ -1290,10 +1290,42 @@ fn hashes_a_text_sent_without_its_hash_and_returns_that_hash() {
     assert_eq!(read(dir.path(), "Plan.md"), "one");
 }
 
-#[test]
-fn rewrites_a_file_it_wrote_without_reading_it_and_still_sees_an_outside_edit() {
+fn edit_keeping_size_and_mtime(path: &Path) {
     use std::os::unix::fs::MetadataExt;
 
+    let before = fs::metadata(path).unwrap();
+    let modified = before.modified().unwrap();
+    fs::write(path, "xis").unwrap();
+    fs::File::options()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
+    let after = fs::metadata(path).unwrap();
+    assert_eq!(after.ino(), before.ino());
+    assert_eq!(after.len(), before.len());
+    assert_eq!(after.modified().unwrap(), modified);
+}
+
+#[test]
+fn rewrites_a_file_it_wrote_without_reading_it_and_still_sees_an_outside_edit() {
+    let clock = atomic_file::race::clock(true, 123);
+    assert_eq!(rewrite_then_edit(|| clock.set(124)), 0);
+}
+
+#[test]
+fn sees_an_immediate_outside_edit_on_the_host_filesystem() {
+    rewrite_then_edit(|| {});
+}
+
+#[test]
+fn rechecks_each_rewrite_while_the_stamp_can_still_collide() {
+    let _clock = atomic_file::race::clock(false, 123);
+    assert_eq!(rewrite_then_edit(|| {}), 2);
+}
+
+fn rewrite_then_edit(after_edit: impl FnOnce()) -> usize {
     let dir = tempfile::tempdir().unwrap();
     let root = open(dir.path()).remembering(Seen::default());
     let mut manifest = Manifest::default();
@@ -1304,42 +1336,85 @@ fn rewrites_a_file_it_wrote_without_reading_it_and_still_sees_an_outside_edit() 
     let hashed = hashed_files();
     assert_eq!(write(&mut manifest, Some("Plan.md"), "two").code, None);
     assert_eq!(write(&mut manifest, Some("Plan.md"), "six").code, None);
-    assert_eq!(hashed_files(), hashed);
+    let reads = hashed_files() - hashed;
     assert_eq!(read(dir.path(), "Plan.md"), "six");
-    let path = dir.path().join("Plan.md");
-    let before = fs::metadata(&path).unwrap();
-    let modified = before.modified().unwrap();
-    let ctime = |m: &fs::Metadata| (m.ctime(), m.ctime_nsec());
-    // Linux can give two writes in one tick the same subsecond ctime. Wait for the
-    // filesystem clock on a sibling, without touching the note or its cached stamp.
-    #[cfg(target_os = "linux")]
-    {
-        use std::time::{Duration, Instant};
-
-        let probe = tempfile::tempfile_in(dir.path()).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(2);
-        while ctime(&probe.metadata().unwrap()) == ctime(&before) {
-            assert!(Instant::now() < deadline, "ctime did not advance");
-            std::thread::sleep(Duration::from_millis(1));
-            probe.set_modified(modified).unwrap();
-        }
-    }
-    fs::write(&path, "xis").unwrap();
-    fs::File::options()
-        .write(true)
-        .open(&path)
-        .unwrap()
-        .set_modified(modified)
-        .unwrap();
-    let after = fs::metadata(&path).unwrap();
-    assert_eq!(after.ino(), before.ino());
-    assert_eq!(after.len(), before.len());
-    assert_eq!(after.modified().unwrap(), modified);
-    assert_ne!(ctime(&after), ctime(&before));
+    edit_keeping_size_and_mtime(&dir.path().join("Plan.md"));
+    after_edit();
     let result = write(&mut manifest, Some("Plan.md"), "ten");
     assert_eq!(result.code, Some("E_MIRROR_CHANGED"));
     assert_eq!(result.state, Some(Some(sha256_hex(b"xis"))));
     assert_eq!(read(dir.path(), "Plan.md"), "xis");
+    reads
+}
+
+#[test]
+fn a_quiet_root_rehashes_only_the_newest_tick_after_warmup() {
+    let dir = tempfile::tempdir().unwrap();
+    let seen = Seen::default();
+    let clock = atomic_file::race::clock(false, 100);
+    let scan = || {
+        clock.set(100);
+        let root = open(dir.path()).remembering(seen.clone());
+        let hashed = hashed_files();
+        for (path, tick) in [("Work/Plan.md", 101), ("Work/Last.md", 102)] {
+            clock.set(tick);
+            assert_eq!(disk_state(&root, path), Some(sha256_hex(b"six")));
+        }
+        hashed_files() - hashed
+    };
+    write_text(dir.path(), "Work/Plan.md", "six");
+    write_text(dir.path(), "Work/Last.md", "six");
+    assert_eq!(scan(), 2);
+    assert_eq!(
+        scan(),
+        2,
+        "the first read of Plan was still in its own tick"
+    );
+    assert_eq!(scan(), 1);
+    edit_keeping_size_and_mtime(&dir.path().join("Work/Last.md"));
+    clock.set(100);
+    let root = open(dir.path()).remembering(seen);
+    clock.set(102);
+    assert_eq!(disk_state(&root, "Work/Last.md"), Some(sha256_hex(b"xis")));
+}
+
+#[test]
+fn a_same_tick_edit_survives_a_rewrite_or_removal_even_after_a_readback() {
+    let clock = atomic_file::race::clock(false, 123);
+    for op in [
+        unhashed("Plan.md", Some("Plan.md"), Some("ten")),
+        Op::Remove {
+            entry: EntryKind::Note,
+            id: NOTE.into(),
+            path: "Plan.md".into(),
+            sha256: sha256_hex(b"six"),
+        },
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let seen = Seen::default();
+        let root = open(dir.path()).remembering(seen.clone());
+        let mut manifest = Manifest::default();
+        let create = unhashed("Plan.md", None, Some("six"));
+        assert_eq!(apply_in(&root, &mut manifest, &create).code, None);
+        let stamp = || root.folder.entry("Plan.md").unwrap().stamp();
+        let before = stamp();
+        assert_eq!(disk_state(&root, "Plan.md"), Some(sha256_hex(b"six")));
+        assert_eq!(read_note(&root, "Plan.md").unwrap().0, "six");
+        edit_keeping_size_and_mtime(&dir.path().join("Plan.md"));
+        assert_eq!(stamp(), before);
+        // Even a later batch must rehash the file once before it can trust this stamp.
+        clock.set(124);
+        let later = open(dir.path()).remembering(seen);
+        clock.set(123);
+        let hashed = hashed_files();
+        let result = apply_in(&later, &mut manifest, &op);
+        assert_eq!(result.code, Some("E_MIRROR_CHANGED"));
+        assert_eq!(result.state, Some(Some(sha256_hex(b"xis"))));
+        assert_eq!(read(dir.path(), "Plan.md"), "xis");
+        assert_eq!(manifest.notes[NOTE].sha256, sha256_hex(b"six"));
+        assert_eq!(disk_state(&later, "Plan.md"), Some(sha256_hex(b"xis")));
+        assert_eq!(hashed_files(), hashed + 1);
+    }
 }
 
 #[test]

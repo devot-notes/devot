@@ -718,6 +718,8 @@ fn never_writes_its_manifest_or_setting_through_a_link_or_a_dangling_one() {
 
 #[test]
 fn checks_the_disk_at_paths_or_every_manifest_file() {
+    #[cfg(target_os = "linux")]
+    let _clock = crate::atomic_file::race::clock(true, 123);
     let f = Fixture::new();
     let folder = f.folder("Notes");
     f.choose(&folder);
