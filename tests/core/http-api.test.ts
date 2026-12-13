@@ -24,6 +24,7 @@ import {
 
 import { type SqliteAdapter, tempSqliteAdapter } from '../support/sqlite-adapter'
 import { runClipperCall } from '../../src/core/clipper'
+import { MAX_NOTE_LINKS } from '../../src/core/links'
 
 const HTTP_WRITER = newWriter('http', '', 'mac1api')
 
@@ -111,6 +112,17 @@ it('a paired clipper can save without AI access, never read notes, and only fini
     expect(made).toEqual({ id: expect.any(String) })
     return made.id
   }
+  const before = await w.notes.list()
+  await expect(
+    run('notes.create', null, {
+      title: 'Page',
+      notebook: 'unfiled',
+      markdown: Array.from({ length: MAX_NOTE_LINKS + 1 }, () => 'devot://note/' + w.newId()).join(
+        ' ',
+      ),
+    }),
+  ).rejects.toThrow('E_NOTE_LINKS_TOO_MANY')
+  expect(await w.notes.list()).toEqual(before)
   const id = await create('unfiled')
   expect(await w.notes.read(id)).toMatchObject({ bookId: null, bodyMd: 'Article' })
   await expect(run('notes.files.create', id, image, 'b'.repeat(64))).rejects.toThrow(
@@ -119,12 +131,13 @@ it('a paired clipper can save without AI access, never read notes, and only fini
   await expect(run('notes.files.create', id, image)).resolves.toMatchObject({
     url: expect.stringMatching(/^devot:/),
   })
-  await run('notes.update', id, { markdown: 'Offline' })
+  expect(await run('notes.update', id, { markdown: 'Offline' })).toBeInstanceOf(Uint8Array)
   await expect(run('notes.update', id, { markdown: 'again' })).rejects.toThrow(
     'E_HTTP_CLIP_REFUSED',
   )
   const other = await create(w.priv)
   await w.notes.setBody(other, 'Edited')
+  await expect(run('notes.files.create', other, image)).rejects.toThrow('E_HTTP_CLIP_REFUSED')
   await expect(run('notes.update', other, { markdown: 'lost' })).rejects.toThrow(
     'E_HTTP_CLIP_REFUSED',
   )
