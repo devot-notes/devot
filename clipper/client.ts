@@ -164,6 +164,7 @@ export class ApiClient {
           return file.url
         },
         progress,
+        this.settings.paired,
       )
       if (markdown !== note.markdown) {
         checkMarkdown(markdown)

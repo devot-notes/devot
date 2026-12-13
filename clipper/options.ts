@@ -247,7 +247,8 @@ field<HTMLFormElement>('settings').addEventListener('submit', (event) => {
   save.textContent = message('checking')
   const settings = { port: number, token: token.value.trim() }
   async function verify() {
-    if (!paired) {
+    const key = (await chrome.storage.local.get('pairedKey'))['pairedKey']
+    if (!key) {
       await chrome.storage.local.set(settings)
       return chrome.runtime.sendMessage({ kind: 'check' } satisfies Request)
     }

@@ -220,6 +220,19 @@ it('saves the settings, then lists each check up to the one that failed with its
   expect($('#status').textContent).toBe('E_HTTP_ORIGIN_REFUSED')
 })
 
+it('checks manual settings even if a different tab paired after opening', async () => {
+  const { stored, sendMessage, fetch } = await open()
+  await vi.waitFor(() => expect($<HTMLButtonElement>('#save').disabled).toBe(false))
+  stored['pairedKey'] = 'a'.repeat(64)
+  fetch.mockResolvedValueOnce(Response.json({ notebooks: [{ id: '1' }] }))
+  fetch.mockResolvedValueOnce(Response.json({ error: 'E_HTTP_BODY_INVALID' }, { status: 400 }))
+  $<HTMLInputElement>('#token').value = 'manual'
+  $<HTMLFormElement>('#settings').requestSubmit()
+  await vi.waitFor(() => expect(stored['pairedKey']).toBeNull())
+  expect(stored['token']).toBe('manual')
+  expect(sendMessage).not.toHaveBeenCalled()
+})
+
 it('keeps a working pairing when manual verification fails', async () => {
   const { stored, fetch } = await open({ stored: { pairedKey: 'a'.repeat(64) } })
   await vi.waitFor(() => expect($<HTMLButtonElement>('#save').disabled).toBe(false))
