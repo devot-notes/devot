@@ -82,10 +82,14 @@ export default function PdfViewer({ id, onClose }: { id: string; onClose: () => 
         if (!cancelled) setFailed(true)
       }
       worker = PDFWorker.create({ port })
+      const assets = new URL(`${import.meta.env.BASE_URL}pdfjs/`, document.baseURI)
       loading = getDocument({
         data,
         worker,
         useWasm: false,
+        wasmUrl: new URL('wasm/', assets).href,
+        cMapUrl: new URL('cmaps/', assets).href,
+        cMapPacked: true,
         verbosity: 0,
         maxImageSize: 32_000_000,
       })

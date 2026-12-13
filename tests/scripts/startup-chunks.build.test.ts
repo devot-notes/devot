@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { build, type Plugin } from 'vite'
 import { beforeAll, expect, it, vi } from 'vitest'
@@ -38,6 +39,7 @@ interface Chunk {
 const root = join(import.meta.dirname, '../..')
 const main = new Map<string, Chunk>()
 const worker = new Map<string, Chunk>()
+const outDir = tempDir('devot-startup-build-')
 
 function record(into: Map<string, Chunk>): Plugin {
   return {
@@ -97,10 +99,23 @@ beforeAll(async () => {
     logLevel: 'silent',
     plugins: [record(main)],
     worker: { plugins: () => [record(worker)] },
-    build: { outDir: tempDir('devot-startup-build-'), emptyOutDir: true },
+    build: { outDir, emptyOutDir: true },
   })
   vi.unstubAllEnvs()
 }, 180_000)
+
+it('ships the PDF JavaScript decoders and packed CMaps without loading them at startup', () => {
+  for (const asset of [
+    'wasm/jbig2_nowasm_fallback.js',
+    'wasm/openjpeg_nowasm_fallback.js',
+    'cmaps/Adobe-Japan1-UCS2.bcmap',
+  ]) {
+    expect(readFileSync(join(outDir, 'pdfjs', asset))).toEqual(
+      readFileSync(join(root, 'node_modules/pdfjs-dist', asset)),
+    )
+  }
+  expect(eager(main, 'main').some((chunk) => chunk.code.includes('pdfjs/wasm/'))).toBe(false)
+})
 
 it('the main window loads no Markdown parsing or server rendering before its first paint', () => {
   const chunks = eager(main, 'main')

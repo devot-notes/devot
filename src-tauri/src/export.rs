@@ -166,12 +166,12 @@ pub fn validate_images(images: &[PageImage]) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// A placeholder of a missing attachment becomes empty; text that is not a listed placeholder stays
-/// as it is.
+/// Images get data sources and attachment links get download attributes. Missing attachments
+/// leave the image alt text or the link label.
 pub fn inline_images(
     page: &str,
     images: &[PageImage],
-    mut load: impl FnMut(&str) -> Option<(String, Vec<u8>)>,
+    mut load: impl FnMut(&str) -> Option<Attachment>,
 ) -> Result<String, &'static str> {
     // How often each listed placeholder occurs: an image shown twice is
     // put in twice, and counts twice against the limit.
@@ -182,40 +182,67 @@ pub fn inline_images(
             *uses.entry(token).or_default() += 1;
         }
     });
-    let mut uris: HashMap<&str, String> = HashMap::with_capacity(uses.len());
+    let mut uris = HashMap::with_capacity(uses.len());
     let mut size = page.len();
     for image in images {
         let Some(&count) = uses.get(image.placeholder.as_str()) else {
             continue;
         };
         let uri = match load(&image.file_id) {
-            Some((mime, data)) => {
+            Some(Attachment { name, mime, data }) => {
+                let download = if mime == "application/pdf" {
+                    attachment_name(&name, &mime)
+                        .replace('&', "&amp;")
+                        .replace('"', "&quot;")
+                        .replace('<', "&lt;")
+                } else {
+                    String::new()
+                };
                 let encoded = 4 * data.len().div_ceil(3);
-                let grows = (mime.len() + 13 + encoded).saturating_mul(count);
+                let grows = (mime.len() + 25 + encoded + download.len()).saturating_mul(count);
                 size = size.saturating_add(grows);
                 if size > MAX_PAGE_BYTES {
                     return Err("E_EXPORT_TOO_LARGE");
                 }
-                format!(
+                let data_uri = format!(
                     "data:{mime};base64,{}",
                     base64::engine::general_purpose::STANDARD.encode(data)
-                )
+                );
+                Some((data_uri, download))
             }
-            None => String::new(),
+            None => None,
         };
         uris.insert(image.placeholder.as_str(), uri);
     }
     let mut out = String::with_capacity(size);
     let mut rest = page;
     while let Some(at) = rest.find(PLACEHOLDER_PREFIX) {
-        out.push_str(&rest[..at]);
+        let before = &rest[..at];
         let tail = &rest[at..];
         match placeholder_len(tail).and_then(|len| Some((len, uris.get(&tail[..len])?))) {
-            Some((len, uri)) => {
-                out.push_str(uri);
+            Some((len, attachment)) => {
                 rest = &tail[len..];
+                if let Some(before_href) = before.strip_suffix(" href=\"")
+                    && let Some(after_href) = rest.strip_prefix('"')
+                {
+                    out.push_str(before_href);
+                    if let Some((uri, download)) = attachment {
+                        out.push_str(" href=\"");
+                        out.push_str(uri);
+                        out.push_str("\" download=\"");
+                        out.push_str(download);
+                        out.push('"');
+                    }
+                    rest = after_href;
+                } else {
+                    out.push_str(before);
+                    if let Some((uri, _)) = attachment {
+                        out.push_str(uri);
+                    }
+                }
             }
             None => {
+                out.push_str(before);
                 out.push_str(PLACEHOLDER_PREFIX);
                 rest = &tail[PLACEHOLDER_PREFIX.len()..];
             }
@@ -489,6 +516,7 @@ pub struct Exports {
     sessions: Mutex<HashMap<u64, Session>>,
 }
 
+#[derive(Clone)]
 pub struct Attachment {
     pub name: String,
     pub mime: String,
@@ -649,7 +677,7 @@ pub(crate) async fn page_with_images(
         if !files.contains_key(&image.file_id)
             && let Some(file) = load_attachment(db, image.file_id.clone()).await
         {
-            files.insert(image.file_id.clone(), (file.mime, file.data));
+            files.insert(image.file_id.clone(), file);
         }
     }
     crate::task::blocking("E_EXPORT_FAILED", move || {
@@ -1063,11 +1091,17 @@ mod tests {
     }
 
     fn png(name: &str) -> Option<Attachment> {
-        Some(Attachment {
-            name: name.into(),
+        let mut file = png_attachment(PNG.to_vec());
+        file.name = name.into();
+        Some(file)
+    }
+
+    fn png_attachment(data: Vec<u8>) -> Attachment {
+        Attachment {
+            name: "board.png".into(),
             mime: "image/png".into(),
-            data: PNG.to_vec(),
-        })
+            data,
+        }
     }
 
     fn open(path: &Path) -> Folder {
@@ -1176,7 +1210,7 @@ mod tests {
             token(0)
         );
         let out = inline_images(&page, &[image(0, FILE), image(1, OTHER)], |id| {
-            (id == FILE).then(|| ("image/png".to_string(), PNG.to_vec()))
+            (id == FILE).then(|| png_attachment(PNG.to_vec()))
         })
         .unwrap();
         let uri = format!(
@@ -1198,12 +1232,37 @@ mod tests {
     }
 
     #[test]
+    fn downloads_available_attachments_and_leaves_missing_links_inert() {
+        let page = format!(
+            "<a href=\"{}\">Report</a> <a href=\"{}\" title=\"Scan\">Photo</a> <a href=\"{}\">Missing</a>",
+            token(0),
+            token(1),
+            token(2),
+        );
+        let images = [image(0, FILE), image(1, OTHER), image(2, "missing")];
+        let out = inline_images(&page, &images, |id| match id {
+            FILE => Some(Attachment {
+                name: "Field & \"Lab\".pdf".into(),
+                mime: "application/pdf".into(),
+                data: b"%PDF-".to_vec(),
+            }),
+            OTHER => Some(png_attachment(PNG.to_vec())),
+            _ => None,
+        })
+        .unwrap();
+        assert!(out.contains(
+            "<a href=\"data:application/pdf;base64,JVBERi0=\" download=\"Field &amp; &quot;Lab&quot;.pdf\">Report</a>"
+        ));
+        assert!(out.contains("download=\"\" title=\"Scan\">Photo</a>"));
+        assert!(out.contains("<a href=\"data:image/png;base64,"));
+        assert!(out.ends_with("<a>Missing</a>"));
+    }
+
+    #[test]
     fn refuses_a_page_that_grows_past_the_limit() {
         let big = vec![0u8; MAX_PAGE_BYTES / 4 * 3 + 1];
         let images = [image(0, FILE)];
-        let out = inline_images(&token(0), &images, |_| {
-            Some(("image/png".to_string(), big.clone()))
-        });
+        let out = inline_images(&token(0), &images, |_| Some(png_attachment(big.clone())));
         assert_eq!(out, Err("E_EXPORT_TOO_LARGE"));
     }
 
@@ -1212,11 +1271,11 @@ mod tests {
         let data = vec![0u8; MAX_PAGE_BYTES / 4];
         let page = token(0).repeat(3);
         let out = inline_images(&page, &[image(0, FILE)], |_| {
-            Some(("image/png".to_string(), data.clone()))
+            Some(png_attachment(data.clone()))
         });
         assert_eq!(out, Err("E_EXPORT_TOO_LARGE"));
         let out = inline_images(&token(0).repeat(2), &[image(0, FILE)], |_| {
-            Some(("image/png".to_string(), data.clone()))
+            Some(png_attachment(data.clone()))
         })
         .unwrap();
         assert!(out.len() <= MAX_PAGE_BYTES);

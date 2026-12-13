@@ -120,7 +120,7 @@ describe('HTML pages', () => {
     })
     const exported = pageBody(tree, { nonce: NONCE, includeFiles: true })
     expect(exported.images).toEqual([{ placeholder: `devot-image-${NONCE}-0`, fileId: ID1 }])
-    expect(exported.html).toContain(`href="devot-image-${NONCE}-0" download="Field report.pdf"`)
+    expect(exported.html).toContain(`<a href="devot-image-${NONCE}-0">Field report.pdf</a>`)
     expect(pageBody(tree, { nonce: NONCE }).images).toEqual([])
   })
 

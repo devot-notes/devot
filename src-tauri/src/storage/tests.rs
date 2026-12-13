@@ -5058,6 +5058,38 @@ fn open_at_schema(path: &Path, version: usize) -> Connection {
     conn
 }
 
+#[test]
+fn attachment_text_migration_requeues_unhashed_files_even_on_partially_indexed_notes() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("before.sqlite");
+    let conn = open_at_schema(&path, 33);
+    conn.execute_batch(
+        "INSERT INTO files (id, note_id, name, mime, size, data, created_at) VALUES
+           ('pdf', 'partial', 'report.pdf', 'application/pdf', 0, x'', 1),
+           ('image', 'partial', 'photo.png', 'image/png', 0, x'', 1),
+           ('indexed', 'complete', 'other.png', 'image/png', 0, x'', 1);
+         INSERT INTO notes (id, title, title_hlc, body_md, ydoc, created_at, updated_at) VALUES
+           ('partial', 'Partial', '', '', x'', 1, 1),
+           ('complete', 'Complete', '', '', x'', 1, 1);
+         INSERT INTO file_hashes (file_id, hash) VALUES ('image', x'01'), ('indexed', x'02');
+         INSERT INTO note_image_text (rowid, text, version)
+           SELECT rowid, 'already indexed', 1 FROM notes;",
+    )
+    .unwrap();
+    let partial: i64 = conn
+        .query_row("SELECT rowid FROM notes WHERE id = 'partial'", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    drop(conn);
+    let store = Store::open(&path).unwrap();
+    assert_eq!(store.stale_image_notes(10).unwrap(), vec![partial]);
+    assert_eq!(
+        store.unhashed_image(partial).unwrap().unwrap().file_id,
+        "pdf"
+    );
+}
+
 const BEFORE_CATCH_UP: usize = 28;
 
 #[test]

@@ -218,11 +218,8 @@ export function pageBody(tree: Root, options: PageOptions): PageBody {
     if (node.tagName === 'a') {
       const file = fileIdOf(String(node.properties['href'] ?? ''))
       if (file) {
-        if (options.includeFiles) {
-          properties['href'] = placeholder(file)
-          const name = textOf(node).replace(/[/\\:]/g, '-')
-          properties['download'] = /\.pdf$/i.test(name) ? name : 'attachment.pdf'
-        } else delete properties['href']
+        if (options.includeFiles) properties['href'] = placeholder(file)
+        else delete properties['href']
       }
       const id = noteIdOf(String(node.properties['href'] ?? ''))
       const href = id === undefined ? null : (options.noteHref?.(id) ?? null)
