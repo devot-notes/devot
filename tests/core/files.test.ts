@@ -49,12 +49,12 @@ describe('uploads', () => {
   const meta = { id: FILE_ID, noteId: 'n', name: 'photo.png' }
 
   it('keeps PDFs distinct from images and uses the filename as a link', () => {
-    const file = { ...meta, name: 'Report [1].PDF' }
+    const file = { ...meta, name: 'Report [$1].PDF' }
     const data = bytes('%PDF-1.7\n%content\n%%EOF\n')
     expect(detectImage(data)).toBeNull()
     const mime = checkUpload(file, data)
     expect(mime).toBe('application/pdf')
-    expect(attachmentMarkdown(file, mime)).toBe(`[Report \\[1\\].PDF](devot://file/${FILE_ID})`)
+    expect(attachmentMarkdown(file, mime)).toBe(`[Report \\[\\$1\\].PDF](devot://file/${FILE_ID})`)
     for (const bad of ['%PDF-', '%PDF-1.4\ntruncated', '<html>%%EOF'])
       expect(() => checkUpload(file, bytes(bad))).toThrow('E_FILE_TYPE_REFUSED')
   })

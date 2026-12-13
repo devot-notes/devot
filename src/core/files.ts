@@ -99,9 +99,12 @@ export function checkUpload(meta: FileMeta, data: Uint8Array): string {
   return mime
 }
 
+export function pdfLabel(name: string): string {
+  return name.replace(/[[\]\\|*_~`<>&$]/g, (symbol) => '\\' + symbol) || 'PDF'
+}
+
 export function pdfMarkdown(name: string, id: string): string {
-  const label = name.replace(/[[\]\\|*_~`<>&]/g, (symbol) => '\\' + symbol)
-  return `[${label || 'PDF'}](${fileUri(id)})`
+  return `[${pdfLabel(name)}](${fileUri(id)})`
 }
 
 export function attachmentMarkdown(meta: FileMeta, mime?: string): string {

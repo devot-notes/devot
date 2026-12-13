@@ -39,7 +39,7 @@ import { canvasMarkdown } from './importCanvas'
 import { folderOf, isHtmlFile } from './importTree'
 import { MAX_BOOK_NAME_CHARS, type BookDraft, type BookService } from './books'
 import { errorCode } from './errors'
-import { checkUpload, fileUri, pdfMarkdown } from './files'
+import { checkUpload, fileUri, pdfLabel, pdfMarkdown } from './files'
 import { splitImageSize, withImageSize } from './images'
 import { clipTitle, MAX_TITLE_CHARS } from './noteLimits'
 import type { NoteService } from './notes'
@@ -49,7 +49,7 @@ import { charCount, lineFeeds, replaceRanges, type TextEdit } from './text'
 import { calloutsAsAlerts } from './importCallouts'
 import { bodyTags, noteTags } from './importTags'
 import { MAX_TAG_NAME_CHARS } from './tagNames'
-import { linkText, noteLink, noteUri } from './links'
+import { noteLink, noteUri } from './links'
 import {
   embeddedImage,
   parseWikiTarget,
@@ -860,7 +860,7 @@ export async function importMarkdown(options: ImportOptions): Promise<ImportRepo
           for (const { start, end, alt, after } of link.pdfEmbeds ?? []) {
             if (after !== undefined) {
               // Markdown links cannot nest. Keep the label and put the PDF beside the outer link.
-              edits.push({ start, end, text: linkText(alt) })
+              edits.push({ start, end, text: pdfLabel(alt) })
               edits.push({ start: after, end: after, text: ' ' + pdfMarkdown('PDF', fileId) })
               if (start <= link.start && link.end <= end) replacedInline = true
             } else {
