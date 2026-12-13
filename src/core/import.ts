@@ -837,6 +837,7 @@ export async function importMarkdown(options: ImportOptions): Promise<ImportRepo
         return files.get(target) ?? null
       }
       const edits: TextEdit[] = []
+      const linkedPdfs = new Map<number, { start: number; id: string }[]>()
       for (const url of images.unlocated) {
         const target = resolve(path, url)
         if (target.kind === 'outside') {
@@ -861,7 +862,9 @@ export async function importMarkdown(options: ImportOptions): Promise<ImportRepo
             if (after !== undefined) {
               // Markdown links cannot nest. Keep the label and put the PDF beside the outer link.
               edits.push({ start, end, text: pdfLabel(alt) })
-              edits.push({ start: after, end: after, text: ' ' + pdfMarkdown('PDF', fileId) })
+              const group = linkedPdfs.get(after) ?? []
+              group.push({ start, id: fileId })
+              linkedPdfs.set(after, group)
               if (start <= link.start && link.end <= end) replacedInline = true
             } else {
               const empty = text.startsWith('![]', start)
@@ -903,6 +906,13 @@ export async function importMarkdown(options: ImportOptions): Promise<ImportRepo
         if (target.kind === 'path' && importing.has(target.path)) {
           pending.push({ start: link.start, end: link.end, file: target.path })
         }
+      }
+      // Insert after replacements at the same offset, in label order (not definition order).
+      for (const [after, group] of linkedPdfs) {
+        const links = group
+          .sort((a, b) => a.start - b.start)
+          .map((file) => pdfMarkdown('PDF', file.id))
+        edits.push({ start: after, end: after, text: ' ' + links.join(' ') })
       }
       const body = replaceRanges(text, edits)
       await notes.setBody(noteId, body)

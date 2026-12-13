@@ -488,6 +488,28 @@ describe('Markdown folder import', () => {
     )
   })
 
+  it('keeps linked PDFs in label order before an adjacent wiki attachment', async () => {
+    const { sqlite, services } = await setup()
+    const files = {
+      'Report.md':
+        '[![A][ref] ![B](b.pdf) ![C](c.pdf)](https://example.org)![[p.png]]\n\n[ref]: a.pdf\n',
+    }
+    const pdf = readFileSync('src-tauri/tests/fixtures/report.pdf')
+    const { source, attached } = sourceFor(sqlite, files, {
+      'a.pdf': pdf,
+      'b.pdf': pdf,
+      'c.pdf': pdf,
+      'p.png': PNG,
+    })
+    const scan = scanOf(files, { images: items(['a.pdf', 'b.pdf', 'c.pdf', 'p.png']) })
+    const report = await importMarkdown({ ...services, scan, source })
+    expect(report).toMatchObject({ attachments: 4, problems: [] })
+    const uri = (path: string) => `devot://file/${attached.find((file) => file.path === path)!.id}`
+    expect((await noteByTitle(sqlite, 'Report')).record.bodyMd).toBe(
+      `[A B C](https://example.org) [PDF](${uri('a.pdf')}) [PDF](${uri('b.pdf')}) [PDF](${uri('c.pdf')})![](${uri('p.png')})\n\n[ref]: ${uri('a.pdf')}\n`,
+    )
+  })
+
   it('reads a backslash in an image link as part of a file name', async () => {
     const { sqlite, services } = await setup()
     const files = { 'C\\C++ notes.md': '# C\n\n![a](shots\\one.png) ![b](shots\\two.png)\n' }
