@@ -37,6 +37,12 @@ it('leaves a backslash break at the end and respects escaped backslashes', () =>
   expect(set('- [ ] Path\\\\', '2030-05-01')).toBe('- [ ] Path\\\\ @due(2030-05-01)')
 })
 
+it('keeps math separate from code on a continuation line', () => {
+  const dated = '- [ ] Demo $a`b$ @due(2035-01-01 17:00)\n  Run `show`'
+  expect(taskAtCaret(state(dated))).toMatchObject({ date: '2035-01-01', time: '17:00' })
+  expect(taskAtCaret(state('- [ ] Demo $a @due(2035-01-01 17:00)\n  b$'))).toBeNull()
+})
+
 it('never edits or appends inside a multiline code sample', () => {
   const sample = '- [ ] Demo `show @due(2035-01-01 17:00)'
   for (const end of ['', '\\']) {

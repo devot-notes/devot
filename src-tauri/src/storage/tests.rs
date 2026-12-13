@@ -2150,6 +2150,16 @@ fn task_search_agrees_with_shared_markdown_cases() {
 }
 
 #[test]
+fn reminders_keep_backticks_inside_math_separate_from_code() {
+    let body = "- [ ] Demo $a`b$ @due(2035-01-01 17:00)\n  Run `show`\n\
+                - [ ] Demo $a @due(2035-01-01 17:00)\n  b$";
+    assert_eq!(
+        timed_tasks(body),
+        [("Demo $a`b$".into(), [2035, 1, 1, 17, 0])]
+    );
+}
+
+#[test]
 fn reminders_ignore_due_examples_in_multiline_code() {
     let body = "- [ ] Demo `show @due(2035-01-01 17:00)\\\n  here`\n\
                 - [ ] Demo ``a ` b @due(2035-01-01 17:00)\n  here``\n\

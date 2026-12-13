@@ -122,7 +122,10 @@ fn matching_task<'a>(body: &'a str, term: &str, state: i32) -> Option<&'a str> {
 
 fn task_lines(body: &str) -> impl Iterator<Item = (bool, &str, bool)> {
     use pulldown_cmark::{Event, Options, Parser};
-    let parser = Parser::new_ext(body, Options::ENABLE_TASKLISTS | Options::ENABLE_FOOTNOTES);
+    let parser = Parser::new_ext(
+        body,
+        Options::ENABLE_TASKLISTS | Options::ENABLE_FOOTNOTES | Options::ENABLE_MATH,
+    );
     let mut events = parser.into_offset_iter().peekable();
     std::iter::from_fn(move || {
         let (done, start) = events.find_map(|(event, range)| match event {
@@ -131,16 +134,20 @@ fn task_lines(body: &str) -> impl Iterator<Item = (bool, &str, bool)> {
         })?;
         let line = body[start..].split(['\r', '\n']).next()?;
         let end = start + line.len();
-        let mut ends_in_code = false;
-        if line.contains('`') {
+        let mut ends_in_span = false;
+        if line.contains(['`', '$']) {
             while let Some((event, range)) = events.next_if(|(_, range)| range.start < end) {
-                if matches!(event, Event::Code(_)) && range.end > end {
-                    ends_in_code = true;
+                if matches!(
+                    event,
+                    Event::Code(_) | Event::InlineMath(_) | Event::DisplayMath(_)
+                ) && range.end > end
+                {
+                    ends_in_span = true;
                     break;
                 }
             }
         }
-        Some((done, line.trim(), ends_in_code))
+        Some((done, line.trim(), ends_in_span))
     })
 }
 
@@ -148,8 +155,8 @@ fn task_lines(body: &str) -> impl Iterator<Item = (bool, &str, bool)> {
 pub(crate) fn timed_tasks(body: &str) -> Vec<(String, [isize; 5])> {
     use crate::time::{civil_from_days, days_from_civil};
     task_lines(&body[after_front_matter(body)..])
-        .filter_map(|(done, line, ends_in_code)| {
-            if done || ends_in_code {
+        .filter_map(|(done, line, ends_in_span)| {
+            if done || ends_in_span {
                 return None;
             }
             let line = line.strip_suffix('\\').unwrap_or(line).trim_end();
