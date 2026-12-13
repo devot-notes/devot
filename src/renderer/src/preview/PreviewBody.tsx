@@ -48,7 +48,7 @@ import {
 import { NoteHover } from './NoteHover'
 import type { TextStore } from '../textStore'
 import type { FindTarget } from '../find/target'
-import { format, subscribeLocale, t } from '../i18n'
+import { currentLocale, format, subscribeLocale, t } from '../i18n'
 import { useAppearance } from '../icons/Icon'
 import { shownTheme, subscribeAppearance } from '../theme/appearance'
 import {
@@ -339,6 +339,11 @@ export function Preview({
   /** The Markdown the preview on screen was rendered from (images point into it). */
   const shown = useRef('')
   const shownLines = useRef(0)
+  /** Whether the currently mounted preview DOM is only a head-only partial render. */
+  const shownPartial = useRef(false)
+  /** The accepted render stamp of the currently mounted preview DOM. */
+  const shownStamp = useRef('')
+  const pluginRevision = useRef(0)
   const findHandle = useRef(onFind)
   const scrollHandle = useRef(onScrollPane)
   const scrollAsked = useRef(initialScroll)
@@ -634,6 +639,8 @@ export function Preview({
       return JSON.stringify([
         islandContext.current.appearance,
         islandContext.current.theme,
+        currentLocale(),
+        pluginRevision.current,
         input.frontMatterInInfo,
         input.loadRemoteEmbeds,
         input.loadedEmbeds,
@@ -641,7 +648,7 @@ export function Preview({
         kept ? keptLanguages(kept) : null,
       ])
     }
-    const stashCurrent = (stamp: string) => {
+    const stashCurrent = () => {
       const prevId = piecesOf.current
       const el = host.current
       if (
@@ -650,7 +657,8 @@ export function Preview({
         pieces.current.length === 0 ||
         pendingChunks.current.length > 0 ||
         hasPending(pieces.current) ||
-        opening.waiting
+        shownPartial.current ||
+        !shownStamp.current
       )
         return
       const chars = shown.current.length
@@ -679,7 +687,7 @@ export function Preview({
         lines: shownLines.current,
         links: shownLinks.current,
         linksVersion: linksChanged.current,
-        stamp,
+        stamp: shownStamp.current,
       })
       stashedChars.current += chars
       for (const [id, entry] of stashed.current) {
@@ -752,36 +760,36 @@ export function Preview({
           return
         let restoredDirectly = false
         if (ofNote !== piecesOf.current) {
-          stashCurrent(stampFor(input, piecesOf.current))
-          pendingChunks.current = []
           const restored = ofNote !== undefined ? stashed.current.get(ofNote) : undefined
           const allMatched =
             restored &&
             restored.stamp === stamp &&
             next.pieces.length === restored.pieces.length &&
             next.pieces.every((p, i) => p.key === restored.pieces[i]!.key && p.nodes === undefined)
-          if (allMatched) {
+          const reuseRestored =
+            allMatched || (restored && restored.stamp === stamp && !next.partial)
+          if (reuseRestored && restored) {
             stashed.current.delete(ofNote!)
             stashedChars.current -= restored.chars
+          }
+          stashCurrent()
+          pendingChunks.current = []
+          if (allMatched && restored) {
             const firstChunk = restored.chunks[0]
             if (firstChunk) host.current.replaceChildren(firstChunk)
             else host.current.replaceChildren()
             pendingChunks.current = restored.chunks.slice(1)
             pieces.current = restored.pieces
             restoredDirectly = true
+          } else if (reuseRestored && restored) {
+            const all = document.createDocumentFragment()
+            all.append(...restored.chunks)
+            host.current.replaceChildren(all)
+            pieces.current = restored.pieces
           } else {
-            if (restored && restored.stamp === stamp && !next.partial) {
-              stashed.current.delete(ofNote!)
-              stashedChars.current -= restored.chars
-              const all = document.createDocumentFragment()
-              all.append(...restored.chunks)
-              host.current.replaceChildren(all)
-              pieces.current = restored.pieces
-            } else {
-              // Another note shares nothing worth patching over with the one shown.
-              host.current.replaceChildren()
-              pieces.current = []
-            }
+            // Another note shares nothing worth patching over with the one shown.
+            host.current.replaceChildren()
+            pieces.current = []
           }
           piecesOf.current = ofNote
           setAside(false)
@@ -806,6 +814,8 @@ export function Preview({
         }
         shown.current = source
         shownLines.current = next.lines
+        shownPartial.current = next.partial === true
+        shownStamp.current = stamp
         opening.shown(next.partial === true)
         shownLinks.current = next.links
         islandContext.current = { ...islandContext.current, noteId: ofNote }
@@ -854,16 +864,16 @@ export function Preview({
           // chunk #0 immediately and stream any remaining chunks after that paint.
           if (host.current.hasChildNodes()) setAside(true)
           const ticket = opening.begin(ofNote, source, false).request
-          const prevStamp = stampFor(input, piecesOf.current)
           const applyRestore = () => {
             pendingRestore.current = undefined
             opening.clear('build')
             if (!opening.current(ticket) || ofNote !== noteNow.current || !host.current) return
             const entry = stashed.current.get(ofNote)
             if (!entry) return
-            stashCurrent(prevStamp)
+            // Remove the restored entry before stashing the outgoing note so eviction cannot drop it.
             stashed.current.delete(ofNote)
             stashedChars.current -= entry.chars
+            stashCurrent()
             if (entry.chars <= LONG_NOTE_CHARACTERS) {
               const all = document.createDocumentFragment()
               all.append(...entry.chunks)
@@ -880,6 +890,8 @@ export function Preview({
             shown.current = source
             shownLines.current = entry.lines
             shownLinks.current = entry.links
+            shownPartial.current = false
+            shownStamp.current = entry.stamp
             setAside(false)
             opening.shown(false)
             islandContext.current = { ...islandContext.current, noteId: ofNote }
@@ -969,7 +981,14 @@ export function Preview({
     input.current = { read, loadedEmbeds, loadRemoteEmbeds, remoteImages, frontMatterInInfo }
   })
   useEffect(() => text.subscribe(() => render.current?.(input.current)), [text])
-  useEffect(() => onPluginRenderersChanged(() => render.current?.(input.current)), [])
+  useEffect(
+    () =>
+      onPluginRenderersChanged(() => {
+        pluginRevision.current += 1
+        render.current?.(input.current)
+      }),
+    [],
+  )
   useEffect(() => subscribeLocale(() => render.current?.(input.current)), [])
   useInsertionEffect(() => {
     renderAgain.current = () => render.current?.(input.current)

@@ -169,7 +169,7 @@ export function createMathRenderer(
     id: 'devot.math',
     apiVersion: PREVIEW_API_VERSION,
     async transform(tree, { source: markdown }) {
-      if (!markdown.includes('$') && !markdown.includes('math')) return
+      if (!markdown.includes('$') && !markdown.includes('math') && !markdown.includes('&')) return
       const found = findMath(tree)
       if (found.length === 0) return
       let engine: MathEngine | undefined

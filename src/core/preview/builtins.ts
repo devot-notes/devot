@@ -150,7 +150,7 @@ const alerts: PreviewRenderer = {
   id: 'devot.alerts',
   apiVersion: PREVIEW_API_VERSION,
   transform(tree, { labels, source }) {
-    if (!source.includes('[!')) return
+    if (!source.includes('[!') && !source.includes('&')) return
     rewrite(tree, (quote) => {
       if (quote.tagName !== 'blockquote') return undefined
       const first = quote.children.find((c): c is Element => c.type === 'element')
@@ -242,7 +242,7 @@ function diagramRenderer(kind: string, languages = [kind]): PreviewRenderer {
     id: `devot.${kind}`,
     apiVersion: PREVIEW_API_VERSION,
     transform(tree, { source }) {
-      if (!languages.some((language) => source.includes(language))) return
+      if (!source.includes('&') && !languages.some((language) => source.includes(language))) return
       rewrite(tree, (node) => {
         if (node.tagName !== 'pre') return undefined
         const code = node.children.find((c): c is Element => c.type === 'element')

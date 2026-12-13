@@ -740,7 +740,12 @@ export function createPieceRenderer({
         return before.prepared[i]
       if (isHeadRender && i >= headCount) {
         const defs = likelyByBlock[i]
-        if (!defs || defs.length === 0 || !defs.some((label) => headLabels.has(label))) {
+        const hasMultilineDef =
+          block.text.includes(']:') && /\[\^?[^\]]*\r?\n[^\]]*\]:/.test(block.text)
+        if (
+          !hasMultilineDef &&
+          (!defs || defs.length === 0 || !defs.some((label) => headLabels.has(label)))
+        ) {
           return undefined
         }
       }

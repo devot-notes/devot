@@ -606,7 +606,7 @@ export function bodyExcerpt(
     return place && excerptAt(place, false)
   }
   const text = frontMatterEnd(body)
-  if (truncated && text >= body.length) return undefined
+  if (truncated && (text >= body.length || (text === 0 && body.startsWith('---')))) return undefined
   const readable = (start: number, stop: number) =>
     readableText(start === 0 ? body.slice(0, stop) : `\n${body.slice(start, stop)}`)
   // Search in chunks so a match near the start of a multi-MiB body does not fold the whole string.

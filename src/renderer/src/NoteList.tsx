@@ -115,14 +115,14 @@ const FIRST_ENTRIES = 40
 
 interface HeightState {
   base: number
-  baseCount: number
+  baseKeys: ReadonlySet<string>
   exceptions: ReadonlyMap<string, number>
   exceptionSum: number
 }
 
 const EMPTY_HEIGHTS: HeightState = {
   base: 0,
-  baseCount: 0,
+  baseKeys: new Set(),
   exceptions: new Map(),
   exceptionSum: 0,
 }
@@ -231,14 +231,13 @@ export const NoteList = memo(function NoteList(props: Props) {
     },
   })
   const revealed = pending.revealed
-  const hasMeasured = heights.baseCount > 0 || heights.exceptions.size > 0
+  const hasMeasured = heights.baseKeys.size > 0 || heights.exceptions.size > 0
   const offsets = useMemo(() => {
     if (!windowed) return undefined
-    const totalMeasured = heights.baseCount + heights.exceptions.size
+    const baseCount = heights.baseKeys.size
+    const totalMeasured = baseCount + heights.exceptions.size
     const estimate =
-      totalMeasured > 0
-        ? (heights.base * heights.baseCount + heights.exceptionSum) / totalMeasured
-        : 0
+      totalMeasured > 0 ? (heights.base * baseCount + heights.exceptionSum) / totalMeasured : 0
     const count = entries.length
     const gap = metrics.gap
     if (heights.exceptions.size === 0) {
@@ -249,7 +248,9 @@ export const NoteList = memo(function NoteList(props: Props) {
     }
     const rowHeights = new Array<number>(count)
     for (let i = 0; i < count; i += 1) {
-      rowHeights[i] = heights.exceptions.get(entries[i]!.key) ?? estimate
+      const key = entries[i]!.key
+      rowHeights[i] =
+        heights.exceptions.get(key) ?? (heights.baseKeys.has(key) ? heights.base : estimate)
     }
     return entryOffsets(rowHeights, gap)
   }, [windowed, entries, heights, metrics.gap])
@@ -307,75 +308,96 @@ export const NoteList = memo(function NoteList(props: Props) {
   )
   const details = useHeadlines<RowInfo>(rowInfo, rendered, true)
   // Measures its entries and the list itself (gaps, padding, height) as they change, and renders again when that moves anything.
-  const [sizes] = useState(
-    () =>
-      new ResizeObserver((changes) => {
-        const measured = new Map<string, number>()
-        for (const change of changes) {
-          const el = change.target as HTMLElement
-          if (el instanceof HTMLUListElement) {
-            const style = getComputedStyle(el)
-            const gap = parseFloat(style.rowGap) || 0
-            const padding = parseFloat(style.paddingTop) || 0
-            setMetrics((m) => (m.gap === gap && m.padding === padding ? m : { gap, padding }))
-            // Compared with the top too: a list that comes back from a short view has kept a stale
-            // top while its scroll went to 0, and no scroll event fires to correct it.
-            setViewport((v) =>
-              v.height === el.clientHeight && v.top === el.scrollTop
-                ? v
-                : { top: el.scrollTop, height: el.clientHeight },
-            )
+  const [sizes] = useState(() => {
+    // Tracks distinct base-height keys while all measured rows are uniform so scrolling
+    // through uniform rows triggers zero state updates until a differing height appears.
+    const uniformKeys = new Set<string>()
+    return new ResizeObserver((changes) => {
+      const measured = new Map<string, number>()
+      for (const change of changes) {
+        const el = change.target as HTMLElement
+        if (el instanceof HTMLUListElement) {
+          const style = getComputedStyle(el)
+          const gap = parseFloat(style.rowGap) || 0
+          const padding = parseFloat(style.paddingTop) || 0
+          setMetrics((m) => (m.gap === gap && m.padding === padding ? m : { gap, padding }))
+          // Compared with the top too: a list that comes back from a short view has kept a stale
+          // top while its scroll went to 0, and no scroll event fires to correct it.
+          setViewport((v) =>
+            v.height === el.clientHeight && v.top === el.scrollTop
+              ? v
+              : { top: el.scrollTop, height: el.clientHeight },
+          )
+          continue
+        }
+        const key = el.dataset['noteId'] ?? el.dataset['section']
+        if (key !== undefined) measured.set(key, el.getBoundingClientRect().height)
+      }
+      if (measured.size === 0) return
+      setHeights((known) => {
+        let base = known.base
+        let baseKeys: Set<string> | undefined
+        let exceptions: Map<string, number> | undefined
+        let exceptionSum = known.exceptionSum
+        let changed = false
+        for (const [key, height] of measured) {
+          if (
+            known.baseKeys.size === 0 &&
+            !baseKeys &&
+            known.exceptions.size === 0 &&
+            !exceptions
+          ) {
+            base = height
+            uniformKeys.clear()
+            uniformKeys.add(key)
+            baseKeys = new Set([key])
+            changed = true
             continue
           }
-          const key = el.dataset['noteId'] ?? el.dataset['section']
-          if (key !== undefined) measured.set(key, el.getBoundingClientRect().height)
-        }
-        if (measured.size === 0) return
-        setHeights((known) => {
-          let base = known.base
-          let baseCount = known.baseCount
-          let exceptions: Map<string, number> | undefined
-          let exceptionSum = known.exceptionSum
-          let changed = false
-          for (const [key, height] of measured) {
-            if (baseCount === 0 && known.exceptions.size === 0 && !exceptions) {
-              base = height
-              baseCount = 1
+          const activeExceptions = exceptions ?? known.exceptions
+          const prev = activeExceptions.get(key)
+          if (height === base) {
+            uniformKeys.add(key)
+            if (prev !== undefined) {
+              exceptions ??= new Map(known.exceptions)
+              exceptions.delete(key)
+              exceptionSum -= prev
+              baseKeys ??= new Set(known.baseKeys)
+              baseKeys.add(key)
               changed = true
-              continue
+            } else if (activeExceptions.size > 0 && !(baseKeys ?? known.baseKeys).has(key)) {
+              // Uniform rows affect the mean and exact lookup once non-uniform rows exist.
+              baseKeys ??= new Set(known.baseKeys)
+              baseKeys.add(key)
+              changed = true
             }
-            const prev = (exceptions ?? known.exceptions).get(key)
-            if (height === base) {
-              if (prev !== undefined) {
-                exceptions ??= new Map(known.exceptions)
-                exceptions.delete(key)
-                exceptionSum -= prev
-                baseCount += 1
-                changed = true
-              } else if (known.exceptions.size > 0 || exceptions) {
-                // Uniform rows affect the mean only when non-uniform rows exist.
-                baseCount += 1
-                changed = true
-              }
-              continue
-            }
-            if (prev === height) continue
-            exceptions ??= new Map(known.exceptions)
-            if (prev !== undefined) exceptionSum -= prev
-            exceptions.set(key, height)
-            exceptionSum += height
-            changed = true
+            continue
           }
-          if (!changed) return known
-          return {
-            base,
-            baseCount,
-            exceptions: exceptions ?? known.exceptions,
-            exceptionSum,
+          if (prev === height) continue
+          exceptions ??= new Map(known.exceptions)
+          if (known.exceptions.size === 0 && !baseKeys) {
+            baseKeys = new Set(uniformKeys)
           }
-        })
-      }),
-  )
+          if (baseKeys ? baseKeys.has(key) : known.baseKeys.has(key)) {
+            baseKeys ??= new Set(known.baseKeys)
+            baseKeys.delete(key)
+          }
+          uniformKeys.delete(key)
+          if (prev !== undefined) exceptionSum -= prev
+          exceptions.set(key, height)
+          exceptionSum += height
+          changed = true
+        }
+        if (!changed) return known
+        return {
+          base,
+          baseKeys: baseKeys ?? known.baseKeys,
+          exceptions: exceptions ?? known.exceptions,
+          exceptionSum,
+        }
+      })
+    })
+  })
   useEffect(() => {
     const el = list.current
     if (!windowed || !el) return

@@ -29,7 +29,7 @@ export function createEmojiRenderer(
     id: 'devot.emoji',
     apiVersion: PREVIEW_API_VERSION,
     async transform(tree, { source }) {
-      if (!source.includes(':')) return
+      if (!source.includes(':') && !source.includes('&')) return
       const candidates = textNodes(tree).filter((t) => HAS_SHORTCODE.test(t.value))
       if (candidates.length === 0) return
       const table = await load()

@@ -223,7 +223,7 @@ export function useLibraryView({
   // A card moved shows in its new column at once, until the lists have the change.
   const [movedTo, setMovedTo] = useState<ReadonlyMap<string, NoteStatus>>(() => new Map())
   const boardNotes = useMemo(() => {
-    if (!boardShown) return NO_NOTES
+    if (!canBoard) return NO_NOTES
     const listed =
       activeFilter?.kind === 'pinned'
         ? groups.pinned
@@ -235,7 +235,7 @@ export function useLibraryView({
       const status = movedTo.get(n.id)
       return status === undefined || status === n.status ? n : { ...n, status }
     })
-  }, [boardShown, groups, activeFilter, movedTo])
+  }, [canBoard, groups, activeFilter, movedTo])
   const templateRows = useMemo(
     () => noteGroups(applyOrder(templates, order, locales)),
     [templates, order, locales],

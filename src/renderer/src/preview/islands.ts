@@ -406,8 +406,12 @@ export function createIslandMounter(
       const reserved = slot.shown ? undefined : knownHeights.get(slot.sizeKey)
       const style = styleOf(el)
       if (reserved !== undefined && style) style.minHeight = `${reserved}px`
+      const canRenderSync = () => {
+        const root = scroller(host)
+        return !root || root.scrollTop === 0
+      }
       waiting.set(el, () => {
-        if (renderImmediate(el, slot, island, source, context, width)) {
+        if (canRenderSync() && renderImmediate(el, slot, island, source, context, width)) {
           onRendered?.()
           return
         }
@@ -415,7 +419,11 @@ export function createIslandMounter(
       })
       nearby?.observe(el)
       if (eager || near.has(el)) {
-        if (shownView() && renderImmediate(el, slot, island, source, context, width)) {
+        if (
+          shownView() &&
+          canRenderSync() &&
+          renderImmediate(el, slot, island, source, context, width)
+        ) {
           waiting.delete(el)
           mountedSync = true
         } else {
