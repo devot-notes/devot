@@ -100,6 +100,23 @@ it('pairs with one confirmation, sending only a digest and this origin in the li
   expect($<HTMLInputElement>('#token').value).toBe('')
 })
 
+it('reopens the same approval link until the user cancels', async () => {
+  const { fetch, update } = await open()
+  fetch.mockRejectedValue(new Error('offline'))
+  $('#connect').click()
+  await vi.waitFor(() => expect($('#cancel-pair').hidden).toBe(false))
+  const code = $('#pair-code').textContent
+  $('#connect').click()
+  expect(update).toHaveBeenCalledTimes(2)
+  expect(update.mock.calls[1]).toEqual(update.mock.calls[0])
+  expect($('#pair-code').textContent).toBe(code)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  $('#cancel-pair').click()
+  $('#connect').click()
+  expect(update.mock.calls[2]).not.toEqual(update.mock.calls[0])
+  $('#cancel-pair').click()
+})
+
 it('leaves a manual setup alone while waiting for approval and lets the user cancel', async () => {
   const { stored, fetch } = await open({ stored: { token: 'existing', port: 40000 } })
   fetch.mockRejectedValue(new Error('offline'))

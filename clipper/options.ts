@@ -40,6 +40,7 @@ let attempt = 0
 let paired = false
 
 function display(state: string, code?: string) {
+  if (!code) connect.onclick = () => void pair()
   field('pair-state').textContent = message(state)
   pairCode.textContent = code ?? ''
   show(pairCode, !!code)
@@ -57,7 +58,9 @@ async function pair() {
   manual.open = false
   display('pairWaiting', digest.slice(0, 8).toUpperCase())
   const api = new ApiClient(pairedSettings(key), origin)
-  void chrome.tabs.update({ url }).catch(() => {})
+  const launch = () => void chrome.tabs.update({ url }).catch(() => {})
+  connect.onclick = launch
+  launch()
   const deadline = Date.now() + 120_000
   while (Date.now() < deadline) {
     if (current !== attempt) return
@@ -87,7 +90,7 @@ async function pair() {
   if (current === attempt) display('pairFailed')
 }
 
-connect.addEventListener('click', () => void pair())
+connect.onclick = () => void pair()
 cancel.addEventListener('click', () => {
   attempt++
   display('pairIntro')
