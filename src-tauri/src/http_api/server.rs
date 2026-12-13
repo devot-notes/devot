@@ -1,7 +1,8 @@
 //! The listener: HTTP/1.1 on 127.0.0.1 alone, one request per connection, every guard checked
 //! before a call reaches the core. Requests are read by hand to a few small limits (no keep-alive,
-//! no chunked bodies), so nothing a client sends is held unbounded. No response ever carries a
-//! CORS header, so a web page can never read one.
+//! no chunked bodies), so nothing a client sends is held unbounded. The API listener sends no
+//! CORS header, so a web page can never read one. The clipper listener names only its paired
+//! extension, so that browser may send the pairing hint.
 
 use std::io::{ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
@@ -518,6 +519,8 @@ pub struct Reply {
     retry_after: Option<u64>,
     challenge: bool,
     code: Option<String>,
+    /// Paired extension origin. Only that browser is named, never `*`.
+    extension: Option<String>,
 }
 
 impl Reply {
@@ -528,6 +531,18 @@ impl Reply {
             retry_after: None,
             challenge: false,
             code: None,
+            extension: None,
+        }
+    }
+
+    fn no_content() -> Self {
+        Self {
+            status: 204,
+            body: Vec::new(),
+            retry_after: None,
+            challenge: false,
+            code: None,
+            extension: None,
         }
     }
 
@@ -538,7 +553,12 @@ impl Reply {
             retry_after: None,
             challenge: status == 401,
             code: Some(code),
+            extension: None,
         }
+    }
+
+    fn allow_extension(&mut self, origin: &str) {
+        self.extension = Some(origin.to_string());
     }
 
     fn refused(refusal: Refusal) -> Self {
@@ -558,6 +578,11 @@ impl Reply {
         if self.challenge {
             head.push_str("WWW-Authenticate: Bearer\r\n");
         }
+        if let Some(origin) = &self.extension {
+            head.push_str("Access-Control-Allow-Origin: ");
+            head.push_str(origin);
+            head.push_str("\r\nAccess-Control-Allow-Methods: POST\r\nAccess-Control-Allow-Headers: X-Clip-Nonce, X-Devot-Clip-Hint\r\nVary: Origin\r\n");
+        }
         head.push_str("\r\n");
         let mut bytes = head.into_bytes();
         bytes.extend_from_slice(&self.body);
@@ -569,6 +594,7 @@ fn reason(status: u16) -> &'static str {
     match status {
         200 => "OK",
         201 => "Created",
+        204 => "No Content",
         400 => "Bad Request",
         401 => "Unauthorized",
         403 => "Forbidden",
@@ -809,6 +835,17 @@ fn drain(stream: &mut impl Conn) {
     }
 }
 
+/// The paired extension may read the answer, including a refusal, so it can tell
+/// "not this pairing" from a failed proof. Any other origin is left unnamed.
+fn allow_clipper_page(outcome: &mut Outcome, access: &super::clipper::Access, origin: &str) {
+    if outcome.reply.code.as_deref() == Some("E_HTTP_ORIGIN_REFUSED") || !extension_origin(origin) {
+        return;
+    }
+    if super::clipper::granted_origin(access).as_deref() == Some(origin) {
+        outcome.reply.allow_extension(origin);
+    }
+}
+
 fn log_outcome(gate: &Gate, outcome: &Outcome) {
     let status = outcome.reply.status;
     let note = outcome
@@ -866,6 +903,21 @@ fn handle(
         return Err(Refusal::new(403, "E_HTTP_HOST_REFUSED"));
     }
     if let Some(access) = &gate.clipper {
+        let origin = head.one("origin")?.unwrap_or_default().to_string();
+        if head.method == "OPTIONS" {
+            let mut outcome = Outcome {
+                reply: Reply::no_content(),
+                op: None,
+                note: None,
+            };
+            if extension_origin(&origin)
+                && super::clipper::granted_origin(access).as_deref() == Some(origin.as_str())
+            {
+                outcome.reply.allow_extension(&origin);
+                return Ok(outcome);
+            }
+            return Err(Refusal::new(403, "E_HTTP_ORIGIN_REFUSED"));
+        }
         if head.method != "POST" || head.has("transfer-encoding") || head.has("authorization") {
             return Err(BAD_REQUEST);
         }
@@ -883,23 +935,31 @@ fn handle(
         if body.len() != length {
             return Err(BAD_REQUEST);
         }
-        let (status, value) = super::clipper::exchange(
+        // Before the grant lock, so a flood of prove cannot fill the pending queue.
+        if let Err(seconds) = gate.take_rate(Holder::HttpApi) {
+            let mut outcome = Outcome::from(Refusal::new(429, "E_HTTP_RATE_LIMITED"));
+            outcome.reply.retry_after = Some(seconds);
+            allow_clipper_page(&mut outcome, access, &origin);
+            return Ok(outcome);
+        }
+        let mut outcome = match super::clipper::exchange(
             access,
-            head.one("origin")?.unwrap_or_default(),
+            &origin,
             &head.target,
             head.one("x-clip-nonce")?.ok_or(BAD_REQUEST)?,
+            head.one("x-devot-clip-hint")?,
             &body,
-            |call| {
-                gate.take_rate(Holder::HttpApi)
-                    .map_err(|_| "E_HTTP_RATE_LIMITED".to_string())?;
-                dispatch.dispatch(call)
+            |call| dispatch.dispatch(call),
+        ) {
+            Ok((status, value)) => Outcome {
+                reply: Reply::ok(status, &value),
+                op: None,
+                note: None,
             },
-        )?;
-        return Ok(Outcome {
-            reply: Reply::ok(status, &value),
-            op: None,
-            note: None,
-        });
+            Err(refusal) => Outcome::from(refusal),
+        };
+        allow_clipper_page(&mut outcome, access, &origin);
+        return Ok(outcome);
     }
     let extension = head.one("origin")?.is_some_and(|origin| {
         extension_origin(origin)

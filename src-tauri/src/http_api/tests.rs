@@ -3,7 +3,7 @@
 
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -201,10 +201,9 @@ fn clipper_requires_approval_exact_origin_and_secret_and_cannot_read_notes() {
     ] {
         assert_eq!(send(port, list, bad, &secret, "").status, 403);
     }
-    // Rejected calls do not count towards the paired browser's burst.
-    for _ in 0..=Limits::DEFAULT.burst as usize {
-        assert_eq!(send(port, list, origin, &digest, "").status, 401);
-    }
+    // A wrong key is refused. Prove and send both spend the rate limit, and the
+    // calls below still fit in the burst (a flood is covered on its own).
+    assert_eq!(send(port, list, origin, &digest, "").status, 401);
     for path in [
         format!("GET /v1/notes/{NOTE}"),
         format!("DELETE /v1/notes/{NOTE}"),
@@ -254,6 +253,138 @@ fn clipper_requires_approval_exact_origin_and_secret_and_cannot_read_notes() {
     assert_eq!(restored.origin(), None);
     assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_err());
     assert_eq!(restored.restore(api.dispatch.clone()).unwrap(), None);
+}
+
+const CLIP_ORIGIN: &str = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
+
+fn clip_digest() -> String {
+    crate::hash::sha256_hex("a".repeat(64).as_bytes())
+}
+
+fn clip_server(limits: Limits) -> (Server, clipper::Access, Arc<Core>) {
+    let access: clipper::Access = Arc::new(RwLock::new(clipper::Grant::parse(&format!(
+        "{}/{}",
+        clip_digest(),
+        CLIP_ORIGIN
+    ))));
+    let gate = Arc::new(Gate::new(quick(limits)).with_clipper(Arc::clone(&access)));
+    let core = Arc::new(Core::default());
+    let server = Server::start(0, gate, core.clone()).unwrap();
+    (server, access, core)
+}
+
+fn clip_post(port: u16, endpoint: &str, nonce: &str, hint: Option<&str>, body: &[u8]) -> Response {
+    let hint_header = hint
+        .map(|hint| format!("X-Devot-Clip-Hint: {hint}\r\n"))
+        .unwrap_or_default();
+    let mut request = format!(
+        "POST /v1/clip/{endpoint} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: {CLIP_ORIGIN}\r\nX-Clip-Nonce: {nonce}\r\n{hint_header}Content-Length: {}\r\n\r\n",
+        body.len()
+    )
+    .into_bytes();
+    request.extend_from_slice(body);
+    send_raw(port, &request)
+}
+
+#[test]
+fn clipper_hint_for_another_key_does_not_prove_the_current_grant() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use hmac::{Hmac, Mac};
+
+    let (server, access, _) = clip_server(Limits {
+        burst: 30.0,
+        per_second: 0.01,
+        ..Limits::DEFAULT
+    });
+    let port = server.port();
+    let digest = clip_digest();
+    let hint = clipper::pairing_hint(&digest);
+    let wire = &crate::hash::sha256_hex(format!("devot-clip-hint:{digest}").as_bytes())[..16];
+    assert_eq!(hint, wire);
+
+    let preflight = send_raw(
+        port,
+        format!(
+            "OPTIONS /v1/clip/prove HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: {CLIP_ORIGIN}\r\n\r\n"
+        )
+        .as_bytes(),
+    );
+    assert_eq!(preflight.status, 204);
+    let allowed = preflight
+        .header("Access-Control-Allow-Headers")
+        .unwrap()
+        .to_ascii_lowercase();
+    assert!(allowed.contains("x-devot-clip-hint"), "{allowed}");
+    assert!(allowed.contains("x-clip-nonce"), "{allowed}");
+    assert_eq!(
+        preflight.header("Access-Control-Allow-Origin").as_deref(),
+        Some(CLIP_ORIGIN)
+    );
+
+    let evil = send_raw(
+        port,
+        format!(
+            "OPTIONS /v1/clip/prove HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: https://evil.test\r\n\r\n"
+        )
+        .as_bytes(),
+    );
+    assert_eq!((evil.status, evil.code()), (403, "E_HTTP_ORIGIN_REFUSED"));
+    assert_no_cors(&evil);
+
+    let nonce = "c".repeat(64);
+    let proved = clip_post(port, "prove", &nonce, Some(&hint), &[]);
+    assert_eq!(proved.status, 200);
+    assert!(
+        proved
+            .header("Access-Control-Allow-Headers")
+            .unwrap()
+            .to_ascii_lowercase()
+            .contains("x-devot-clip-hint")
+    );
+    assert_eq!(clipper::pending_len(&access), 1);
+    let id = proved.body["id"].as_str().unwrap();
+    let mut mac = <Hmac<sha2::Sha256> as Mac>::new_from_slice(digest.as_bytes()).unwrap();
+    mac.update(format!("devot-clip-v1:server:{nonce}:{id}").as_bytes());
+    assert_eq!(
+        proved.body["proof"],
+        STANDARD.encode(mac.finalize().into_bytes())
+    );
+
+    for (nonce, hint) in [
+        ("d".repeat(64), "0".repeat(16)),
+        ("e".repeat(64), "not-a-hint".to_string()),
+    ] {
+        let refused = clip_post(port, "prove", &nonce, Some(&hint), &[]);
+        assert_eq!(
+            (refused.status, refused.code()),
+            (401, "E_HTTP_TOKEN_INVALID")
+        );
+        assert_eq!(clipper::pending_len(&access), 1);
+    }
+}
+
+#[test]
+fn clipper_prove_and_send_are_rate_limited() {
+    let (server, access, core) = clip_server(Limits {
+        burst: 3.0,
+        per_second: 0.01,
+        ..Limits::DEFAULT
+    });
+    let port = server.port();
+    for i in 0..3 {
+        let proved = clip_post(port, "prove", &format!("{i:064x}"), None, &[]);
+        assert_eq!(proved.status, 200, "{i}");
+    }
+    assert_eq!(clipper::pending_len(&access), 3);
+    let limited = clip_post(port, "send", &"f".repeat(64), None, b"nope");
+    assert_eq!(
+        (limited.status, limited.code()),
+        (429, "E_HTTP_RATE_LIMITED")
+    );
+    let wait: u64 = limited.header("Retry-After").unwrap().parse().unwrap();
+    assert!(wait >= 1, "{wait}");
+    assert_eq!(clipper::pending_len(&access), 3);
+    assert_eq!(core.reached(), 0);
 }
 
 struct Response {

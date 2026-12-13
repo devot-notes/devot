@@ -125,6 +125,15 @@ it('a paired clipper can save without AI access, never read notes, and only fini
   expect(await w.notes.list()).toEqual(before)
   const id = await create('unfiled')
   expect(await w.notes.read(id)).toMatchObject({ bookId: null, bodyMd: 'Article' })
+  await expect(
+    run('notes.update', id, {
+      markdown: Array.from({ length: MAX_NOTE_LINKS + 1 }, () => 'devot://note/' + w.newId()).join(
+        ' ',
+      ),
+    }),
+  ).rejects.toThrow('E_NOTE_LINKS_TOO_MANY')
+  expect(await w.notes.read(id)).toMatchObject({ bodyMd: 'Article' })
+  await w.notes.flush()
   await expect(run('notes.files.create', id, image, 'b'.repeat(64))).rejects.toThrow(
     'E_HTTP_CLIP_REFUSED',
   )

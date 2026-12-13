@@ -56,6 +56,7 @@ export async function runClipperCall(
   }
   if (op !== 'notes.update' || typeof markdown !== 'string' || Object.keys(args).length !== 1)
     throw new Error('E_HTTP_CLIP_REFUSED')
+  if (noteLinks(markdown).length > MAX_NOTE_LINKS) throw new Error('E_NOTE_LINKS_TOO_MANY')
   clips.delete(note)
   const update = await notes.rewriteBody(note, (current) => {
     if (sha256Hex(current) !== clip.body) throw new Error('E_HTTP_CLIP_REFUSED')

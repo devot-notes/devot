@@ -15,6 +15,11 @@ use std::time::{Duration, Instant};
 use subtle::ConstantTimeEq;
 
 pub(super) const PORT: u16 = 27485;
+/// A clip may upload 50 images, each a prove and a send, and the extension
+/// pauses 120 ms before every upload (~17 requests/s). The burst stays the
+/// API default, under the 64 challenges a grant holds, so one burst cannot
+/// empty that queue.
+const PER_SECOND: f64 = 40.0;
 const FAILED: &str = "E_CLIP_SETTINGS";
 const CODES: Codes = Codes {
     unreadable: "W_CLIP_SETTINGS_UNREADABLE",
@@ -31,6 +36,16 @@ pub(crate) struct Grant {
 
 const INVALID: Refusal = Refusal::new(401, "E_HTTP_TOKEN_INVALID");
 const DENIED: Refusal = Refusal::new(403, "E_HTTP_CLIP_REFUSED");
+
+/// A short tag of the digest the browser wants proved. Not the digest, and not the key.
+pub(super) fn pairing_hint(digest: &str) -> String {
+    crate::hash::sha256_hex(format!("devot-clip-hint:{digest}").as_bytes())[..16].to_string()
+}
+
+fn hint_matches(digest: &str, hint: &str) -> bool {
+    let expected = pairing_hint(digest);
+    hint.len() == expected.len() && bool::from(hint.as_bytes().ct_eq(expected.as_bytes()))
+}
 struct Challenge {
     id: String,
     client: String,
@@ -96,6 +111,7 @@ pub(super) fn exchange(
     origin: &str,
     endpoint: &str,
     nonce: &str,
+    hint: Option<&str>,
     body: &[u8],
     dispatch: impl FnOnce(&routes::Call) -> Result<Value, String>,
 ) -> Result<(u16, Value), Refusal> {
@@ -109,6 +125,10 @@ pub(super) fn exchange(
             return Err(INVALID);
         }
         if endpoint == "/v1/clip/prove" && body.is_empty() {
+            // Another key for this same origin is waiting on Connect, not a bad proof.
+            if hint.is_some_and(|hint| !hint_matches(&grant.digest, hint)) {
+                return Err(INVALID);
+            }
             return Ok((200, grant.prove(nonce)?));
         }
         if endpoint != "/v1/clip/send" {
@@ -178,6 +198,19 @@ pub(super) fn exchange(
 
 pub(super) type Access = Arc<RwLock<Option<Grant>>>;
 
+pub(super) fn granted_origin(access: &Access) -> Option<String> {
+    access.read().ok()?.as_ref().map(|g| g.origin.clone())
+}
+
+#[cfg(test)]
+pub(super) fn pending_len(access: &Access) -> usize {
+    access
+        .read()
+        .ok()
+        .and_then(|g| g.as_ref().map(|g| g.pending.len()))
+        .unwrap_or(0)
+}
+
 pub(super) struct Service {
     settings: Arc<SettingsStore>,
     file: SettingsFile,
@@ -237,7 +270,11 @@ impl Service {
         if manual.enabled && manual.port == self.port {
             return Err("E_HTTP_API_PORT_IN_USE");
         }
-        let gate = Gate::new(Limits::DEFAULT).with_clipper(self.access.clone());
+        let gate = Gate::new(Limits {
+            per_second: PER_SECOND,
+            ..Limits::DEFAULT
+        })
+        .with_clipper(self.access.clone());
         let started = Server::start(self.port, Arc::new(gate), dispatch)?;
         Ok(server.insert(started).port())
     }
