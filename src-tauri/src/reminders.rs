@@ -1,15 +1,14 @@
 //! A timed Markdown task owns one pending system notification. The system keeps
 //! the queue while Devot isn't running; a fresh view of saved notes repairs it.
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 use crate::{hash::sha256_hex, storage::timed_tasks};
 
 const PREFIX: &str = "devot-task-";
-const PRIVATE_PREFIX: &str = "devot-task-private-";
 const LIMIT: usize = 64;
 
-pub(crate) fn has_preview(id: &str) -> bool {
-    id.starts_with(PREFIX) && !id.starts_with(PRIVATE_PREFIX)
+pub(crate) fn is_task(id: &str) -> bool {
+    id.starts_with(PREFIX)
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -21,7 +20,7 @@ pub(crate) struct Reminder {
 
 pub(crate) fn plan(
     notes: Vec<(String, String)>,
-    pending: Vec<String>,
+    pending: Vec<(String, bool)>,
     private: bool,
     mut future: impl FnMut([isize; 5]) -> bool,
 ) -> (Vec<String>, Vec<Reminder>, Option<[isize; 5]>) {
@@ -29,19 +28,15 @@ pub(crate) fn plan(
     for (note, body) in notes {
         for (index, (text, when)) in timed_tasks(&body).into_iter().enumerate() {
             let hash = sha256_hex(format!("{note}:{index}:{when:?}:{text}").as_bytes());
-            let prefix = if private { PRIVATE_PREFIX } else { PREFIX };
             tasks.push(Reminder {
-                id: format!("{prefix}{hash}"),
+                id: format!("{PREFIX}{hash}"),
                 text: if private { String::new() } else { text },
                 when,
             });
         }
     }
     tasks.sort_unstable_by(|a, b| a.when.cmp(&b.when).then_with(|| a.id.cmp(&b.id)));
-    let mut stale: HashSet<_> = pending
-        .into_iter()
-        .filter(|id| id.starts_with(PREFIX))
-        .collect();
+    let mut stale: HashMap<_, _> = pending.into_iter().filter(|(id, _)| is_task(id)).collect();
     let mut queue: Vec<_> = tasks
         .into_iter()
         .filter(|r| future(r.when))
@@ -50,8 +45,9 @@ pub(crate) fn plan(
     // Refill as soon as the first notification makes room, even without a note edit.
     let refill = (queue.len() > LIMIT).then(|| queue[0].when);
     queue.truncate(LIMIT);
-    queue.retain(|r| !stale.remove(&r.id));
-    (stale.into_iter().collect(), queue, refill)
+    // Reusing the identifier replaces a preview in place; never cancel it first.
+    queue.retain(|r| stale.remove(&r.id) != Some(!r.text.is_empty()));
+    (stale.into_keys().collect(), queue, refill)
 }
 
 async fn wait_for_access(wake: &tokio::sync::Notify, authorized: fn() -> bool) {
@@ -143,25 +139,25 @@ mod tests {
         };
         let (_, first, _) = plan(notes(), vec![], false, |_| true);
         let original = first[0].id.clone();
-        assert!(has_preview(&original));
-        assert!(!has_preview("other"));
+        assert!(is_task(&original));
+        assert!(!is_task("other"));
         let (remove, hidden, _) = plan(
             notes(),
-            vec![original.clone(), "other".into()],
+            vec![(original.clone(), true), ("other".into(), true)],
             true,
             |_| true,
         );
-        assert_eq!(remove, [original]);
+        assert!(remove.is_empty());
         assert_eq!(hidden[0].when, first[0].when);
         assert!(hidden[0].text.is_empty());
         let private = hidden[0].id.clone();
-        assert!(!has_preview(&private));
+        assert_eq!(private, original);
         assert_eq!(
-            plan(notes(), vec![private.clone()], true, |_| true),
+            plan(notes(), vec![(private.clone(), false)], true, |_| true),
             (vec![], vec![], None)
         );
-        let (remove, visible, _) = plan(notes(), vec![private.clone()], false, |_| true);
-        assert_eq!(remove, [private]);
+        let (remove, visible, _) = plan(notes(), vec![(private, false)], false, |_| true);
+        assert!(remove.is_empty());
         assert_eq!(visible, first);
     }
 
@@ -174,7 +170,7 @@ mod tests {
         assert_eq!(first[0].text, "Send report");
         let id = first[0].id.clone();
         assert_eq!(
-            plan(notes(line), vec![id.clone()], false, |_| true),
+            plan(notes(line), vec![(id.clone(), true)], false, |_| true),
             (vec![], vec![], None)
         );
         for body in [
@@ -183,13 +179,18 @@ mod tests {
             vec![],
         ] {
             assert_eq!(
-                plan(body, vec![id.clone(), "other".into()], false, |_| true),
+                plan(
+                    body,
+                    vec![(id.clone(), true), ("other".into(), true)],
+                    false,
+                    |_| true
+                ),
                 (vec![id.clone()], vec![], None)
             );
         }
         let (remove, add, _) = plan(
             notes(&line.replace("09:30", "12:00")),
-            vec![id.clone()],
+            vec![(id.clone(), true)],
             false,
             |_| true,
         );

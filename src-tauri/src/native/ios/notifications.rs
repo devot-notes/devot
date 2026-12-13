@@ -128,15 +128,89 @@ fn components(
 // previews after the setting has taken effect.
 static QUEUE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-fn pending_ids(center: &UNUserNotificationCenter) -> Option<Vec<String>> {
+fn content(text: &str) -> Retained<UNMutableNotificationContent> {
+    let content = UNMutableNotificationContent::new();
+    content.setTitle(&NSString::from_str(strings::native().task_due));
+    if !text.is_empty() {
+        content.setBody(&NSString::from_str(text));
+    }
+    content.setSound(Some(&UNNotificationSound::defaultSound()));
+    content
+}
+
+fn has_body(request: &UNNotificationRequest) -> bool {
+    !request.content().body().is_empty()
+}
+
+fn pending_ids(center: &UNUserNotificationCenter) -> Option<Vec<(String, bool)>> {
     let (send, answer) = channel();
     let done = RcBlock::new(move |pending: NonNull<NSArray<UNNotificationRequest>>| {
         // SAFETY: the callback's immutable array remains valid until the block returns.
         let pending = unsafe { pending.as_ref() };
-        let _ = send.send(pending.iter().map(|r| r.identifier().to_string()).collect());
+        let _ = send.send(
+            pending
+                .iter()
+                .map(|r| (r.identifier().to_string(), has_body(&r)))
+                .collect(),
+        );
     });
     center.getPendingNotificationRequestsWithCompletionHandler(&done);
     answer.recv_timeout(WAIT).ok()
+}
+
+fn replace_previews(center: &UNUserNotificationCenter) -> Option<()> {
+    let (send, pending) = channel();
+    let (finished, responses) = channel();
+    let done = RcBlock::new(move |requests: NonNull<NSArray<UNNotificationRequest>>| {
+        let changed = guarded("W_TASK_PRIVACY", || {
+            let center = self::center()?;
+            let generic = content("");
+            let mut ids = std::collections::HashSet::new();
+            // SAFETY: the center holds the requests during this callback.
+            for request in unsafe { requests.as_ref() }.iter() {
+                let id = request.identifier().to_string();
+                if !reminders::is_task(&id) || !has_body(&request) {
+                    continue;
+                }
+                ids.insert(id.clone());
+                let Some(trigger) = request.trigger() else {
+                    continue;
+                };
+                // Apple replaces a pending request with the same identifier and trigger.
+                let replacement = UNNotificationRequest::requestWithIdentifier_content_trigger(
+                    &request.identifier(),
+                    &generic,
+                    Some(&trigger),
+                );
+                let finished = finished.clone();
+                let added = RcBlock::new(move |error: *mut NSError| {
+                    let _ = finished.send((id.clone(), error.is_null()));
+                });
+                center.addNotificationRequest_withCompletionHandler(&replacement, Some(&added));
+            }
+            Some(ids)
+        });
+        let _ = send.send(changed);
+    });
+    center.getPendingNotificationRequestsWithCompletionHandler(&done);
+    let mut ids = pending.recv_timeout(WAIT).ok()??;
+    let start = std::time::Instant::now();
+    for _ in 0..ids.len() {
+        match responses.recv_timeout(WAIT.saturating_sub(start.elapsed())) {
+            Ok((id, true)) => {
+                ids.remove(&id);
+            }
+            Ok((_, false)) => (),
+            Err(_) => break,
+        }
+    }
+    if ids.is_empty() {
+        return Some(());
+    }
+    // If replacement fails, don't leave a preview behind. The worker retries from Markdown.
+    let ids: Vec<_> = ids.iter().map(|id| NSString::from_str(id)).collect();
+    center.removePendingNotificationRequestsWithIdentifiers(&NSArray::from_retained_slice(&ids));
+    None
 }
 
 pub(crate) fn remove_previews() {
@@ -144,24 +218,17 @@ pub(crate) fn remove_previews() {
     if guarded("W_TASK_PRIVACY", || {
         autoreleasepool(|_| {
             let center = center()?;
-            let ids: Vec<_> = pending_ids(&center)?
-                .into_iter()
-                .filter(|id| reminders::has_preview(id))
-                .map(|id| NSString::from_str(&id))
-                .collect();
-            if !ids.is_empty() {
-                center.removePendingNotificationRequestsWithIdentifiers(
-                    &NSArray::from_retained_slice(&ids),
-                );
-            }
+            let replaced = replace_previews(&center);
             let (send, answer) = channel();
             let done = RcBlock::new(move |delivered: NonNull<NSArray<UNNotification>>| {
                 // SAFETY: the center owns the immutable array throughout this callback.
                 let delivered = unsafe { delivered.as_ref() };
                 let ids: Vec<_> = delivered
                     .iter()
-                    .map(|n| n.request().identifier().to_string())
-                    .filter(|id| reminders::has_preview(id))
+                    .map(|n| n.request())
+                    .filter(|r| has_body(r))
+                    .map(|r| r.identifier().to_string())
+                    .filter(|id| reminders::is_task(id))
                     .collect();
                 let _ = send.send(ids);
             });
@@ -177,7 +244,7 @@ pub(crate) fn remove_previews() {
                     &ids,
                 ));
             }
-            Some(())
+            replaced
         })
     })
     .is_none()
@@ -214,12 +281,7 @@ pub(crate) fn refresh(
                 let _ = send.send(error.is_null());
             });
             for task in &add {
-                let content = UNMutableNotificationContent::new();
-                content.setTitle(&NSString::from_str(strings::native().task_due));
-                if !task.text.is_empty() {
-                    content.setBody(&NSString::from_str(&task.text));
-                }
-                content.setSound(Some(&UNNotificationSound::defaultSound()));
+                let content = content(&task.text);
                 let trigger =
                     UNCalendarNotificationTrigger::triggerWithDateMatchingComponents_repeats(
                         &components(&calendar, task.when),
