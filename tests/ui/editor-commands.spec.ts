@@ -114,7 +114,7 @@ test('a task can have a date alone, a local reminder or neither', async ({ page 
   await expect(body(page)).not.toContainText('@due')
   await expect(due).toBeVisible()
   await page.keyboard.insertText(' @due(2035-09-22)')
-  await edit.click()
+  await edit.press('F2')
   await expect(dialog.getByLabel('Due date', { exact: true })).toHaveValue('2035-09-22')
 })
 

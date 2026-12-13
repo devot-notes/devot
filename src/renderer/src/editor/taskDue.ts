@@ -42,6 +42,10 @@ class DueButton extends WidgetType {
     super()
   }
 
+  override ignoreEvent(event: Event) {
+    return !(event instanceof KeyboardEvent && event.key === 'F2')
+  }
+
   override toDOM(view: EditorView) {
     const button = document.createElement('button')
     button.type = 'button'
