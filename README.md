@@ -47,11 +47,11 @@ The product site is [devot.online](https://devot.online), with guides at [devot.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/benchmarks-dark.png">
-    <img src="docs/images/benchmarks.png" alt="Devot performance baseline on Apple M1 Pro: 10 ms median keystroke to editor paint, 18 ms to open a 20 KB note, 325 ms window ready with 10,000 notes, 579 ms warm launch and 163 MB idle memory footprint.">
+    <img src="docs/images/benchmarks.png" alt="Devot performance on Apple M1 Pro: 14 ms median notebook switch at 10,000 notes, 16 ms keystroke to editor paint and 24 ms to live preview (25 ms on a 100 KB note), 50 ms search at 10,000 notes (4 ms RPC), 214 ms window ready with 10,000 notes across 6 startup chunks, 17 ms list scroll (0.1% frames over 20 ms), 579 ms Mac warm launch and 163 MB idle memory footprint.">
   </picture>
 </p>
 
-Measured medians on an Apple M1 Pro (16 GB, macOS 27.2, WebKit 27.2). The renderer baseline was taken under load average 8.4 (so absolute times are on the high side), and Mac app warm launches are 5 runs of `v0.9.3-beta1`. See [`docs/benchmarks/README.md`](docs/benchmarks/README.md) for the full methodology, raw JSON results and `pnpm bench` harness.
+Measured medians on an Apple M1 Pro (16 GB, macOS 27.3, WebKit 27.2): 14–20 ms notebook switching and 17 ms 60 Hz scrolling (0.1% frames over 20 ms) across 10,000 notes, 214 ms window ready across 6 startup chunks (8 files loaded), 50 ms keystroke-to-result search at 10,000 notes (4 ms worker RPC), 24–25 ms Split-view live preview typing on 20–100 KB notes, and 3.67 ms cold open / 2.32 ms warm search on a 5 MB SQLite note. The renderer run was taken under load average 7.8, and Mac app warm launches (579 ms first frame, 163 MB idle footprint) are 5 runs of `v0.9.3-beta1`. See [`docs/benchmarks/README.md`](docs/benchmarks/README.md) and [`docs/benchmarks/large-notes.md`](docs/benchmarks/large-notes.md) for the full methodology, raw JSON results, `pnpm bench` and `pnpm bench:large` harnesses.
 
 ## Download
 

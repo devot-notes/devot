@@ -51,10 +51,14 @@ describe('head preview pieces', () => {
     try {
       const render = createPieceRenderer({ pieceLength: 80 })
       const head = await render.head(markdown, options, [], 160)
-      const calls = parse.mock.calls.length
-      expect(calls).toBeGreaterThan(head.pieces.length)
-      await render(markdown, options)
-      expect(parse).toHaveBeenCalledTimes(calls)
+      const headCalls = parse.mock.calls.length
+      // Head parses its prefix plus only tail pieces that may define labels the head uses.
+      expect(headCalls).toBeGreaterThan(head.pieces.length)
+      const full = await render(markdown, options)
+      // Footnotes append one synthetic piece at the end; every source piece is parsed once total.
+      const sourcePieces = full.length - 1
+      expect(headCalls).toBeLessThan(sourcePieces)
+      expect(parse).toHaveBeenCalledTimes(sourcePieces)
     } finally {
       parse.mockRestore()
     }

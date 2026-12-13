@@ -108,9 +108,24 @@ interface Props {
 }
 
 /** Lists longer than this render only the rows near the part that shows (listWindow.ts); with thousands of rows, every change anywhere in the window costs more. */
-const WINDOW_FROM = 200
+const WINDOW_FROM = 60
 const OVERSCAN_PX = 600
-const FIRST_ENTRIES = 50
+const SCROLL_STEP_PX = 160
+const FIRST_ENTRIES = 40
+
+interface HeightState {
+  base: number
+  baseCount: number
+  exceptions: ReadonlyMap<string, number>
+  exceptionSum: number
+}
+
+const EMPTY_HEIGHTS: HeightState = {
+  base: 0,
+  baseCount: 0,
+  exceptions: new Map(),
+  exceptionSum: 0,
+}
 
 const NO_NOTES: NoteSummary[] = []
 
@@ -134,13 +149,38 @@ export const NoteList = memo(function NoteList(props: Props) {
   useLocale()
   const { title, scope, pinned, selected, onSelect, onCreate, tags, sortButtonRef } = props
   const related = props.related ?? NO_NOTES
-  const notes = useMemo(
-    () => [...pinned, ...props.notes, ...related],
-    [pinned, props.notes, related],
-  )
+  const notes = useMemo(() => {
+    if (pinned.length === 0 && related.length === 0) return props.notes
+    return [...pinned, ...props.notes, ...related]
+  }, [pinned, props.notes, related])
   const listed = pinned.length + props.notes.length
-  const order = useMemo(() => notes.map((n) => n.id), [notes])
-  const indexOf = useMemo(() => new Map(order.map((id, i) => [id, i])), [order])
+  const { order, indexOf, entries, entryAt } = useMemo(() => {
+    const nextOrder: string[] = new Array(notes.length)
+    const nextIndexOf = new Map<string, number>()
+    const hasSections = pinned.length > 0 || related.length > 0
+    const nextEntries: Entry[] = []
+    if (pinned.length > 0) {
+      nextEntries.push({ kind: 'section', key: 'section:pinned', section: 'pinned' })
+    }
+    for (let index = 0; index < notes.length; index += 1) {
+      const note = notes[index]!
+      nextOrder[index] = note.id
+      nextIndexOf.set(note.id, index)
+      if (pinned.length > 0 && index === pinned.length && index < listed) {
+        nextEntries.push({ kind: 'section', key: 'section:others', section: 'others' })
+      }
+      if (index === listed) {
+        nextEntries.push({ kind: 'section', key: 'section:related', section: 'related' })
+      }
+      nextEntries.push({ kind: 'row', key: note.id, note, index })
+    }
+    if (!hasSections) {
+      return { order: nextOrder, indexOf: nextIndexOf, entries: nextEntries, entryAt: nextIndexOf }
+    }
+    const nextEntryAt = new Map<string, number>()
+    for (let i = 0; i < nextEntries.length; i += 1) nextEntryAt.set(nextEntries[i]!.key, i)
+    return { order: nextOrder, indexOf: nextIndexOf, entries: nextEntries, entryAt: nextEntryAt }
+  }, [notes, pinned.length, listed, related.length])
   const { selection, onSelection } = props
   const chosen = useMemo(() => (selection ? new Set(selection.ids) : undefined), [selection])
   // The row that takes Tab: the far end of a selection, else the open note's, else the first row, so the list always keeps a Tab stop.
@@ -162,20 +202,6 @@ export const NoteList = memo(function NoteList(props: Props) {
 
   // Renders only entries near the visible part (WINDOW_FROM), placed by measured heights; the open note's row, the focused row, the Tab-stop row and their neighbours always render, so the keyboard never loses its row.
   const windowed = notes.length > WINDOW_FROM
-  const entries = useMemo(() => {
-    const out: Entry[] = []
-    if (pinned.length > 0) out.push({ kind: 'section', key: 'section:pinned', section: 'pinned' })
-    notes.forEach((note, index) => {
-      if (pinned.length > 0 && index === pinned.length && index < listed) {
-        out.push({ kind: 'section', key: 'section:others', section: 'others' })
-      }
-      if (index === listed) {
-        out.push({ kind: 'section', key: 'section:related', section: 'related' })
-      }
-      out.push({ kind: 'row', key: note.id, note, index })
-    })
-    return out
-  }, [notes, pinned.length, listed])
   const [focusedRow, setFocusedRow] = useState<string>()
   const [dragged, setDragged] = useState<ReadonlySet<string>>()
   useEffect(() => {
@@ -188,9 +214,12 @@ export const NoteList = memo(function NoteList(props: Props) {
       window.removeEventListener('drop', end, true)
     }
   }, [dragged])
-  const [heights, setHeights] = useState<ReadonlyMap<string, number>>(() => new Map())
+  const [heights, setHeights] = useState<HeightState>(EMPTY_HEIGHTS)
   const [metrics, setMetrics] = useState({ gap: 0, padding: 0 })
   const [viewport, setViewport] = useState({ top: 0, height: 0 })
+  const viewportRef = useRef(viewport)
+  // oxlint-disable-next-line react/refs -- Synced with the rendered viewport for scroll hysteresis.
+  viewportRef.current = viewport
   const pending = usePendingFocus({
     view: props.view,
     listed: (id) => indexOf.has(id),
@@ -202,17 +231,28 @@ export const NoteList = memo(function NoteList(props: Props) {
     },
   })
   const revealed = pending.revealed
+  const hasMeasured = heights.baseCount > 0 || heights.exceptions.size > 0
   const offsets = useMemo(() => {
     if (!windowed) return undefined
-    let sum = 0
-    for (const h of heights.values()) sum += h
-    const estimate = heights.size > 0 ? sum / heights.size : 0
-    return entryOffsets(
-      entries.map((e) => heights.get(e.key) ?? estimate),
-      metrics.gap,
-    )
+    const totalMeasured = heights.baseCount + heights.exceptions.size
+    const estimate =
+      totalMeasured > 0
+        ? (heights.base * heights.baseCount + heights.exceptionSum) / totalMeasured
+        : 0
+    const count = entries.length
+    const gap = metrics.gap
+    if (heights.exceptions.size === 0) {
+      const stride = estimate + gap
+      const out = new Float64Array(count + 1)
+      for (let i = 1; i <= count; i += 1) out[i] = i * stride
+      return out
+    }
+    const rowHeights = new Array<number>(count)
+    for (let i = 0; i < count; i += 1) {
+      rowHeights[i] = heights.exceptions.get(entries[i]!.key) ?? estimate
+    }
+    return entryOffsets(rowHeights, gap)
   }, [windowed, entries, heights, metrics.gap])
-  const entryAt = useMemo(() => new Map(entries.map((e, i) => [e.key, i])), [entries])
   const runs = useMemo((): [number, number][] => {
     if (!offsets) return [[0, entries.length]]
     const kept: number[] = []
@@ -222,7 +262,7 @@ export const NoteList = memo(function NoteList(props: Props) {
       kept.push(i - 2, i - 1, i, i + 1, i + 2)
     }
     // Nothing measured yet: the first entries, to measure.
-    if (heights.size === 0 || viewport.height === 0) {
+    if (!hasMeasured || viewport.height === 0) {
       for (let i = 0; i < Math.min(entries.length, FIRST_ENTRIES); i += 1) kept.push(i)
       return windowRuns(offsets, metrics.gap, null, 0, kept)
     }
@@ -237,7 +277,7 @@ export const NoteList = memo(function NoteList(props: Props) {
     order,
     focusedRow,
     revealed,
-    heights.size,
+    hasMeasured,
     viewport,
     metrics,
   ])
@@ -292,13 +332,47 @@ export const NoteList = memo(function NoteList(props: Props) {
         }
         if (measured.size === 0) return
         setHeights((known) => {
-          let next: Map<string, number> | undefined
+          let base = known.base
+          let baseCount = known.baseCount
+          let exceptions: Map<string, number> | undefined
+          let exceptionSum = known.exceptionSum
+          let changed = false
           for (const [key, height] of measured) {
-            if (known.get(key) === height) continue
-            next ??= new Map(known)
-            next.set(key, height)
+            if (baseCount === 0 && known.exceptions.size === 0 && !exceptions) {
+              base = height
+              baseCount = 1
+              changed = true
+              continue
+            }
+            const prev = (exceptions ?? known.exceptions).get(key)
+            if (height === base) {
+              if (prev !== undefined) {
+                exceptions ??= new Map(known.exceptions)
+                exceptions.delete(key)
+                exceptionSum -= prev
+                baseCount += 1
+                changed = true
+              } else if (known.exceptions.size > 0 || exceptions) {
+                // Uniform rows affect the mean only when non-uniform rows exist.
+                baseCount += 1
+                changed = true
+              }
+              continue
+            }
+            if (prev === height) continue
+            exceptions ??= new Map(known.exceptions)
+            if (prev !== undefined) exceptionSum -= prev
+            exceptions.set(key, height)
+            exceptionSum += height
+            changed = true
           }
-          return next ?? known
+          if (!changed) return known
+          return {
+            base,
+            baseCount,
+            exceptions: exceptions ?? known.exceptions,
+            exceptionSum,
+          }
         })
       }),
   )
@@ -785,11 +859,20 @@ export const NoteList = memo(function NoteList(props: Props) {
         }}
         onScroll={
           windowed
-            ? (e) =>
-                setViewport({
-                  top: e.currentTarget.scrollTop,
-                  height: e.currentTarget.clientHeight,
-                })
+            ? (e) => {
+                const top = e.currentTarget.scrollTop
+                const height = e.currentTarget.clientHeight
+                const prev = viewportRef.current
+                if (
+                  prev.height === height &&
+                  Math.abs(top - prev.top) < SCROLL_STEP_PX &&
+                  top > 0 &&
+                  top + height < e.currentTarget.scrollHeight - 4
+                ) {
+                  return
+                }
+                setViewport({ top, height })
+              }
             : undefined
         }
       >

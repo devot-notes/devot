@@ -104,7 +104,7 @@ export function framedNote(frame: ArrayBuffer): { note: NoteRecord; links: strin
     note: {
       ...note,
       bodyMd: fromUtf8.decode(new Uint8Array(frame, bodyAt, bodyLength)),
-      ydoc: new Uint8Array(frame.slice(bodyAt + bodyLength)),
+      ydoc: new Uint8Array(frame, bodyAt + bodyLength),
       ...(writes ? { agentWrites: writes } : {}),
     },
     links,

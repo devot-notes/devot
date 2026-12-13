@@ -1,14 +1,18 @@
-import type { ReactNode } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
 import { Activity } from '../Activity'
 import type { Core } from '../core-client'
 import { t } from '../i18n'
-import { ImageViewer, type ViewedImage } from '../ImageViewer'
-import { CommandPalette } from '../palette/CommandPalette'
+import type { ViewedImage } from '../ImageViewer'
 import type { PaletteBodySearch } from '../palette/bodySearch'
 import { commandEntries, sourceEntries } from '../palette/entries'
 import type { PaletteEntry } from '../palette/results'
 import type { useAppCommands } from './useAppCommands'
 import type { usePalette, usePaletteLibrary } from './usePalette'
+
+const CommandPalette = lazy(() =>
+  import('../palette/CommandPalette').then((m) => ({ default: m.CommandPalette })),
+)
+const ImageViewer = lazy(() => import('../ImageViewer').then((m) => ({ default: m.ImageViewer })))
 
 const NO_LIBRARY = { book: [], tag: [], note: [], content: [] }
 
@@ -47,28 +51,34 @@ export function WindowSheets(props: {
       {props.noteActions}
       {props.templatePicker}
       {palette.paletteOpen ? (
-        <CommandPalette
-          entries={{
-            command: [
-              ...commandEntries(commands.commands, t),
-              ...props.pluginEntries(props.noteOpen),
-            ],
-            source: sourceEntries(t),
-            line: [],
-            content: [],
-            ...(props.paletteLibrary ?? NO_LIBRARY),
-          }}
-          outlineMarkdown={palette.paletteText}
-          actions={commands.actionsOfEntry}
-          searchNotes={props.paletteBodySearch}
-          initialScope={palette.paletteScope}
-          lineCount={commands.commands['edit.goToLine'] ? palette.paletteLines : 0}
-          onClose={palette.closePalette}
-        />
+        <Suspense fallback={null}>
+          <CommandPalette
+            entries={{
+              command: [
+                ...commandEntries(commands.commands, t),
+                ...props.pluginEntries(props.noteOpen),
+              ],
+              source: sourceEntries(t),
+              line: [],
+              content: [],
+              ...(props.paletteLibrary ?? NO_LIBRARY),
+            }}
+            outlineMarkdown={palette.paletteText}
+            actions={commands.actionsOfEntry}
+            searchNotes={props.paletteBodySearch}
+            initialScope={palette.paletteScope}
+            lineCount={commands.commands['edit.goToLine'] ? palette.paletteLines : 0}
+            onClose={palette.closePalette}
+          />
+        </Suspense>
       ) : null}
       {props.history}
       {props.ai}
-      {props.viewing ? <ImageViewer image={props.viewing} onClose={props.closeViewer} /> : null}
+      {props.viewing ? (
+        <Suspense fallback={null}>
+          <ImageViewer image={props.viewing} onClose={props.closeViewer} />
+        </Suspense>
+      ) : null}
       {props.aiAccess}
       {props.clearAuthorship}
       {props.shareWeb}

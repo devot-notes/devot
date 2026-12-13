@@ -3,17 +3,18 @@ import { fileURLToPath } from 'node:url'
 import { defaultClientConditions, defineConfig } from 'vite'
 import { mermaidFrame } from './scripts/vite/mermaid-frame.ts'
 
-/** Whether a chain of static imports leads from the build's entry to `id`, which is not the entry. */
+/** Whether a chain of static imports leads from a matching entry to `id`, which is not an entry. */
 function loadsWithEntry(
   id: string,
   getModuleInfo: (id: string) => { isEntry: boolean; importers: string[] } | null,
+  entryMatches: (entryId: string) => boolean = () => true,
 ): boolean {
   if (getModuleInfo(id)?.isEntry) return false
   const seen = new Set([id])
   const queue = [id]
   for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
     const info = getModuleInfo(next)
-    if (info?.isEntry) return true
+    if (info?.isEntry && entryMatches(next)) return true
     for (const importer of info?.importers ?? []) {
       if (!seen.has(importer)) {
         seen.add(importer)
@@ -23,6 +24,15 @@ function loadsWithEntry(
   }
   return false
 }
+
+const isMainHtml = (id: string) =>
+  id.endsWith('/src/renderer/index.html') || id.endsWith('/src/renderer/src/main.tsx')
+const isExportHtml = (id: string) =>
+  id.endsWith('/src/renderer/export.html') || id.endsWith('/src/renderer/src/export.ts')
+const isExcludedFromAppStartup = (id: string) =>
+  id.includes('/src/renderer/src/i18n/') ||
+  id.includes('/src/renderer/src/settings/') ||
+  id.includes('/lucide-react/dist/esm/icons/')
 
 // The UI is served to Tauri's webview (see src-tauri/tauri.conf.json).
 export default defineConfig({
@@ -65,6 +75,7 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             {
+              debugName: 'core-shared',
               name: (id, ctx) =>
                 loadsWithEntry(id, (other) => ctx.getModuleInfo(other)) ? 'core-shared' : null,
               priority: 2,
@@ -89,6 +100,52 @@ export default defineConfig({
         note: fileURLToPath(new URL('src/renderer/note.html', import.meta.url)),
         mermaid: fileURLToPath(new URL('src/renderer/mermaid.html', import.meta.url)),
         export: fileURLToPath(new URL('src/renderer/export.html', import.meta.url)),
+      },
+      // Multi-page inputs otherwise split every small shared helper into its own startup chunk
+      // (100+ modulepreload requests). Coalesce main's static startup graph into a few chunks
+      // without pulling lazy or other-entry-only modules into main.
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'vendor-react',
+              test: /[\\/]node_modules[\\/](?:\.pnpm[\\/][^/]+[\\/]node_modules[\\/])?(?:react|react-dom|scheduler)[\\/]/,
+              priority: 30,
+            },
+            {
+              debugName: 'vendor-editor',
+              name: (id, ctx) =>
+                loadsWithEntry(id, (other) => ctx.getModuleInfo(other), isMainHtml) &&
+                !loadsWithEntry(id, (other) => ctx.getModuleInfo(other), isExportHtml) &&
+                /[\\/]node_modules[\\/](?:\.pnpm[\\/][^/]+[\\/]node_modules[\\/])?(?:@codemirror|@lezer|yjs|y-codemirror\.next|lib0|crelt|style-mod|w3c-keyname)[\\/]/.test(
+                  id,
+                )
+                  ? 'vendor-editor'
+                  : null,
+              priority: 25,
+            },
+            {
+              name: 'i18n-settings',
+              test: /[\\/]src[\\/]renderer[\\/]src[\\/]i18n[\\/]en[\\/](?:browserExtensions|pluginSettings)\.ts$/,
+              priority: 20,
+            },
+            {
+              name: 'i18n-search-examples',
+              test: /[\\/]src[\\/]renderer[\\/]src[\\/]i18n[\\/]en[\\/]searchExamples\.ts$/,
+              priority: 20,
+            },
+            {
+              debugName: 'app-startup',
+              name: (id, ctx) =>
+                !isExcludedFromAppStartup(id) &&
+                loadsWithEntry(id, (other) => ctx.getModuleInfo(other), isMainHtml) &&
+                !loadsWithEntry(id, (other) => ctx.getModuleInfo(other), isExportHtml)
+                  ? 'app-startup'
+                  : null,
+              priority: 10,
+            },
+          ],
+        },
       },
     },
   },

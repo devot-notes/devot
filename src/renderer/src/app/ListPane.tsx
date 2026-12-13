@@ -3,13 +3,10 @@ import type { NoteSummary, TagColor, TagColorValue, TagRecord } from '../../../c
 import type { PropertyValue } from '../../../core/propertyTypes'
 import { bookIcon } from '../../../core/books'
 import { BookIcon } from '../BookIcon'
-import { BuiltInTemplates } from '../BuiltInTemplates'
 import type { Core } from '../core-client'
 import type { MenuPoint } from '../contextMenu'
 import { format, t } from '../i18n'
 import { Icon } from '../icons/Icon'
-import { NoteBoard } from '../NoteBoard'
-import { NoteGallery } from '../NoteGallery'
 import { NoteList } from '../NoteList'
 import { usePaneResize } from '../paneResize'
 import { BOARD_PANE, fittedBoardWidth } from '../paneWidth'
@@ -26,6 +23,11 @@ import type { NoteOpening } from './useNoteOpening'
 import type { useTrashList } from './useTrash'
 
 const NoteTable = lazy(() => import('../NoteTable').then((m) => ({ default: m.NoteTable })))
+const NoteBoard = lazy(() => import('../NoteBoard').then((m) => ({ default: m.NoteBoard })))
+const NoteGallery = lazy(() => import('../NoteGallery').then((m) => ({ default: m.NoteGallery })))
+const BuiltInTemplates = lazy(() =>
+  import('../BuiltInTemplates').then((m) => ({ default: m.BuiltInTemplates })),
+)
 
 /** The table's place while its code loads, at its width so nothing beside it moves. */
 function TablePending({ fittedWidth }: { fittedWidth: number }) {
@@ -207,50 +209,52 @@ export function ListPane({
       />
     </Suspense>
   ) : galleryShown ? (
-    <NoteGallery
-      onSearchAll={onSearchAll}
-      editing={editing}
-      view={listView}
-      title={
-        searching
-          ? (savedSearches.find((s) => s.id === activeSearch)?.name ?? t('search.results'))
-          : (filterLabel ?? libraryBook?.name ?? t('sidebar.allNotes'))
-      }
-      icon={searching ? undefined : listIcon}
-      onTitleMenu={searching ? undefined : listTitleMenu}
-      empty={searching ? 'search' : activeFilter ? 'filter' : libraryBook ? 'notebook' : 'all'}
-      filter={filterField}
-      scope={
-        searching
-          ? format(t('search.in'), { view: viewName })
-          : filterLabel !== undefined
-            ? libraryBook?.name
-            : undefined
-      }
-      notes={galleryNotes}
-      tags={tagsById}
-      changedBy={agentWrites.view.changedBy}
-      fittedWidth={fittedWidth}
-      capped={searching && (results?.capped ?? false)}
-      selected={selected}
-      opening={switching ? openingId : undefined}
-      onSelect={openFromList}
-      onCreate={core && editing ? createFromList : undefined}
-      onAction={runNoteAction}
-      onMenu={showNoteMenu}
-      sort={sortButton}
-      sortButtonRef={sortButtonRef}
-      layout={layoutControl}
-      onFind={searching ? findAgain : findInView}
-      onEdit={editFromList}
-      leading={sidebarToggle}
-      selection={shownSelection}
-      onSelection={changeListSelection}
-      headlines={loadHeadlines}
-      taskCounts={loadTaskCounts}
-      previews={loadCardPreviews}
-      draggable={editing}
-    />
+    <Suspense fallback={<TablePending fittedWidth={fittedWidth} />}>
+      <NoteGallery
+        onSearchAll={onSearchAll}
+        editing={editing}
+        view={listView}
+        title={
+          searching
+            ? (savedSearches.find((s) => s.id === activeSearch)?.name ?? t('search.results'))
+            : (filterLabel ?? libraryBook?.name ?? t('sidebar.allNotes'))
+        }
+        icon={searching ? undefined : listIcon}
+        onTitleMenu={searching ? undefined : listTitleMenu}
+        empty={searching ? 'search' : activeFilter ? 'filter' : libraryBook ? 'notebook' : 'all'}
+        filter={filterField}
+        scope={
+          searching
+            ? format(t('search.in'), { view: viewName })
+            : filterLabel !== undefined
+              ? libraryBook?.name
+              : undefined
+        }
+        notes={galleryNotes}
+        tags={tagsById}
+        changedBy={agentWrites.view.changedBy}
+        fittedWidth={fittedWidth}
+        capped={searching && (results?.capped ?? false)}
+        selected={selected}
+        opening={switching ? openingId : undefined}
+        onSelect={openFromList}
+        onCreate={core && editing ? createFromList : undefined}
+        onAction={runNoteAction}
+        onMenu={showNoteMenu}
+        sort={sortButton}
+        sortButtonRef={sortButtonRef}
+        layout={layoutControl}
+        onFind={searching ? findAgain : findInView}
+        onEdit={editFromList}
+        leading={sidebarToggle}
+        selection={shownSelection}
+        onSelection={changeListSelection}
+        headlines={loadHeadlines}
+        taskCounts={loadTaskCounts}
+        previews={loadCardPreviews}
+        draggable={editing}
+      />
+    </Suspense>
   ) : searching ? (
     <NoteList
       editing={editing}
@@ -339,43 +343,49 @@ export function ListPane({
       headlines={loadHeadlines}
       details={loadDetails}
       drag={editing ? 'templates' : false}
-      after={<BuiltInTemplates selected={shownBuiltIn} onSelect={showBuiltIn} />}
+      after={
+        <Suspense fallback={null}>
+          <BuiltInTemplates selected={shownBuiltIn} onSelect={showBuiltIn} />
+        </Suspense>
+      }
     />
   ) : boardShown ? (
-    <NoteBoard
-      editing={editing}
-      view={listView}
-      title={filterLabel ?? libraryBook?.name ?? t('sidebar.allNotes')}
-      icon={listIcon}
-      onTitleMenu={listTitleMenu}
-      empty={activeFilter ? 'filter' : libraryBook ? 'notebook' : 'all'}
-      filter={filterField}
-      scope={filterLabel !== undefined ? libraryBook?.name : undefined}
-      notes={boardNotes}
-      statuses={boardStatusList}
-      tags={tagsById}
-      changedBy={agentWrites.view.changedBy}
-      selected={selected}
-      opening={switching ? openingId : undefined}
-      onSelect={openFromList}
-      onCreate={core && editing ? createFromList : undefined}
-      onAction={runNoteAction}
-      onMenu={showNoteMenu}
-      sort={sortButton}
-      sortButtonRef={sortButtonRef}
-      layout={layoutControl}
-      onFind={findInView}
-      onEdit={editFromList}
-      leading={sidebarToggle}
-      selection={shownSelection}
-      onSelection={changeListSelection}
-      headlines={loadHeadlines}
-      taskCounts={loadTaskCounts}
-      onMove={editing ? moveCards : undefined}
-      onStep={editing ? stepCards : undefined}
-      onUndo={undoMove}
-      onRedo={redoMove}
-    />
+    <Suspense fallback={<TablePending fittedWidth={fittedWidth} />}>
+      <NoteBoard
+        editing={editing}
+        view={listView}
+        title={filterLabel ?? libraryBook?.name ?? t('sidebar.allNotes')}
+        icon={listIcon}
+        onTitleMenu={listTitleMenu}
+        empty={activeFilter ? 'filter' : libraryBook ? 'notebook' : 'all'}
+        filter={filterField}
+        scope={filterLabel !== undefined ? libraryBook?.name : undefined}
+        notes={boardNotes}
+        statuses={boardStatusList}
+        tags={tagsById}
+        changedBy={agentWrites.view.changedBy}
+        selected={selected}
+        opening={switching ? openingId : undefined}
+        onSelect={openFromList}
+        onCreate={core && editing ? createFromList : undefined}
+        onAction={runNoteAction}
+        onMenu={showNoteMenu}
+        sort={sortButton}
+        sortButtonRef={sortButtonRef}
+        layout={layoutControl}
+        onFind={findInView}
+        onEdit={editFromList}
+        leading={sidebarToggle}
+        selection={shownSelection}
+        onSelection={changeListSelection}
+        headlines={loadHeadlines}
+        taskCounts={loadTaskCounts}
+        onMove={editing ? moveCards : undefined}
+        onStep={editing ? stepCards : undefined}
+        onUndo={undoMove}
+        onRedo={redoMove}
+      />
+    </Suspense>
   ) : (
     <NoteList
       editing={editing}

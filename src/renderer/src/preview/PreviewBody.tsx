@@ -99,6 +99,13 @@ function updateWideTables(body: HTMLElement | null) {
     ':scope > table, :scope > .preview-chunk > table',
   )
   if (tables.length === 0) return
+  if (!body.closest('[data-reading-width="moderate"], [data-reading-width="wide"]')) {
+    for (const table of tables) {
+      if (table.dataset['wideTable']) delete table.dataset['wideTable']
+      measuredTableState.delete(table)
+    }
+    return
+  }
   const colPx = Number.parseFloat(getComputedStyle(body).getPropertyValue('--note-reading-width'))
   if (!Number.isFinite(colPx) || colPx <= 0) {
     for (const table of tables) {
@@ -207,9 +214,47 @@ const HEAD_CHARACTERS = 8000
 const LONG_NOTE_CHARACTERS = 32_000
 
 /** How long a task builds the pieces a render left for later, between other work. */
-const SLICE_MS = 8
+const SLICE_MS = 12
 /** How often a long build adds diagrams and copy buttons to what it built (each pass reads the whole preview). */
 const MOUNT_EVERY_MS = 250
+/** Recently viewed notes whose built DOM is kept detached for instant switch-back. */
+const STASH_MAX_NOTES = 4
+const STASH_MAX_CHARS = 300_000
+
+interface StashedPreview {
+  source: string
+  pieces: ShownPiece[]
+  chunks: ChildNode[]
+  chars: number
+  lines: number
+  links: readonly string[]
+  linksVersion: number
+  stamp: string
+}
+
+/** Yields to the browser task queue without the 4 ms nested-timer clamp of `setTimeout(..., 0)`. */
+function scheduleSlice(fn: () => void): () => void {
+  if (typeof MessageChannel === 'undefined') {
+    const timer = setTimeout(fn, 0)
+    return () => clearTimeout(timer)
+  }
+  let active = true
+  const channel = new MessageChannel()
+  const close = () => {
+    channel.port1.onmessage = null
+    channel.port1.close()
+    channel.port2.close()
+  }
+  channel.port1.onmessage = () => {
+    close()
+    if (active) fn()
+  }
+  channel.port2.postMessage(0)
+  return () => {
+    active = false
+    close()
+  }
+}
 
 /**
  * The open note's preview, following the editor's text by itself (see
@@ -284,8 +329,16 @@ export function Preview({
   const pieces = useRef<ShownPiece[]>([])
   /** The note the pieces on screen are of. */
   const piecesOf = useRef<string | undefined>(undefined)
+  /** Detached DOM snapshots of recently viewed notes, reused when switching back. */
+  const stashed = useRef<Map<string, StashedPreview>>(new Map())
+  const stashedChars = useRef(0)
+  /** Remaining detached chunks of a restored long note, appended in slices after the first paint. */
+  const pendingChunks = useRef<ChildNode[]>([])
+  /** Deferred stash restore scheduled after the editor's first paint; flushed if needed early. */
+  const pendingRestore = useRef<(() => void) | undefined>(undefined)
   /** The Markdown the preview on screen was rendered from (images point into it). */
   const shown = useRef('')
+  const shownLines = useRef(0)
   const findHandle = useRef(onFind)
   const scrollHandle = useRef(onScrollPane)
   const scrollAsked = useRef(initialScroll)
@@ -316,12 +369,9 @@ export function Preview({
     const el = host.current
     if (!el) return
     const long = shown.current.length > LONG_NOTE_CHARACTERS
-    mounter.mount(
-      el,
-      { ...islandContext.current, eagerFirstMermaid: long ? 'cached' : false },
-      () => scroll.current?.changed(),
+    mounter.mount(el, { ...islandContext.current, eagerFirstMermaid: 'cached' }, () =>
+      scroll.current?.changed(),
     )
-    updateWideTables(el)
     const blocks = pieceCodeBlocks(pieces.current)
     const blocked = Array.from(
       new Set(
@@ -332,11 +382,12 @@ export function Preview({
     )
     setBlockedImageHosts((now) => (sameItems(now, blocked) ? now : blocked))
     opening.clear('commit')
-    if (hasPending(pieces.current) || opening.waiting) return
+    if (hasPending(pieces.current) || pendingChunks.current.length > 0 || opening.waiting) return
     opening.set(
       'commit',
       afterPaint(() => {
         opening.clear('commit')
+        updateWideTables(el)
         if (blocks.some((block) => !host.current?.contains(block))) return
         const release =
           opening.initial && long ? warmMermaid(shown.current, islandContext.current) : undefined
@@ -354,35 +405,45 @@ export function Preview({
   }, [mounter, opening])
   // A big note is built in slices after its first pieces (see `buildPending`); what reads the
   // whole preview (find, select all, copy, a jump to a heading) has the rest built first.
-  const buildLater = useCallback(() => {
-    if (opening.has('build')) return
-    let mountedAt = performance.now()
-    const slice = () => {
-      opening.clear('build')
-      const el = host.current
-      if (!el) return
-      const until = performance.now() + SLICE_MS
-      let first = true
-      const count = buildPending(el, pieces.current, () => {
-        const more = first || performance.now() < until
-        first = false
-        return more
-      })
-      if (count > 0) scroll.current?.built()
-      if (hasPending(pieces.current)) {
-        if (performance.now() - mountedAt >= MOUNT_EVERY_MS) {
-          afterBuild()
-          mountedAt = performance.now()
+  const buildLater = useCallback(
+    (waitForPaint = false) => {
+      if (opening.has('build')) return
+      let mountedAt = performance.now()
+      const slice = () => {
+        opening.clear('build')
+        const el = host.current
+        if (!el) return
+        const until = performance.now() + SLICE_MS
+        let count = 0
+        if (pendingChunks.current.length > 0) {
+          const fragment = document.createDocumentFragment()
+          const batch = pendingChunks.current.splice(0)
+          fragment.append(...batch)
+          el.appendChild(fragment)
+          count = batch.length
+        } else {
+          let first = true
+          count = buildPending(el, pieces.current, () => {
+            const more = first || performance.now() < until
+            first = false
+            return more
+          })
         }
-        const timer = setTimeout(slice, 0)
-        opening.set('build', () => clearTimeout(timer))
-        return
+        if (count > 0) scroll.current?.built()
+        if (pendingChunks.current.length > 0 || hasPending(pieces.current)) {
+          if (performance.now() - mountedAt >= MOUNT_EVERY_MS) {
+            afterBuild()
+            mountedAt = performance.now()
+          }
+          opening.set('build', scheduleSlice(slice))
+          return
+        }
+        afterBuild()
       }
-      afterBuild()
-    }
-    const timer = setTimeout(slice, 0)
-    opening.set('build', () => clearTimeout(timer))
-  }, [afterBuild, opening])
+      opening.set('build', waitForPaint ? afterPaint(slice) : scheduleSlice(slice))
+    },
+    [afterBuild, opening],
+  )
   const buildAll = useCallback(
     function complete(): void | Promise<boolean> {
       const waiting = opening.waiting
@@ -392,9 +453,19 @@ export function Preview({
             return false
           return complete() ?? true
         })
+      if (pendingRestore.current) {
+        const restore = pendingRestore.current
+        pendingRestore.current = undefined
+        restore()
+      }
       const el = host.current
-      if (!el || !hasPending(pieces.current)) return
+      if (!el || (pendingChunks.current.length === 0 && !hasPending(pieces.current))) return
       opening.clear('build')
+      if (pendingChunks.current.length > 0) {
+        const fragment = document.createDocumentFragment()
+        fragment.append(...pendingChunks.current.splice(0))
+        el.appendChild(fragment)
+      }
       buildPending(el, pieces.current, () => true)
       scroll.current?.built()
       afterBuild()
@@ -423,9 +494,20 @@ export function Preview({
   /** Builds until the preview is `height` tall, in growing runs so layout is read few times. */
   const buildToHeight = useCallback(
     (scroller: HTMLElement, height: number) => {
+      if (pendingRestore.current) {
+        const restore = pendingRestore.current
+        pendingRestore.current = undefined
+        restore()
+      }
       const el = host.current
       if (!el) return
       let count = 0
+      if (pendingChunks.current.length > 0) {
+        const fragment = document.createDocumentFragment()
+        fragment.append(...pendingChunks.current.splice(0))
+        el.appendChild(fragment)
+        count += 1
+      }
       for (let chars = FIRST_CHARACTERS; hasPending(pieces.current); chars *= 2) {
         if (scroller.scrollHeight >= height) break
         let from: number | undefined
@@ -442,10 +524,23 @@ export function Preview({
   )
   const reachLine = useCallback(
     function reach(line: number): void | Promise<boolean> {
-      if (!opening.waiting && !hasPending(pieces.current)) return
+      if (pendingRestore.current) {
+        const restore = pendingRestore.current
+        pendingRestore.current = undefined
+        restore()
+      }
+      if (!opening.waiting && pendingChunks.current.length === 0 && !hasPending(pieces.current))
+        return
       const el = host.current
       const scroller = pane.current
       if (!el || !scroller) return
+      if (pendingChunks.current.length > 0) {
+        const fragment = document.createDocumentFragment()
+        fragment.append(...pendingChunks.current.splice(0))
+        el.appendChild(fragment)
+        scroll.current?.built()
+        afterBuild()
+      }
       const target = () => el.querySelector(`[data-source-line="${line}"]`)
       if (!target() && buildToLine(el, pieces.current, line) > 0) {
         scroll.current?.built()
@@ -534,6 +629,66 @@ export function Preview({
 
   useEffect(() => {
     const { renderLivePreview, noteDrawings } = core
+    const stampFor = (input: RenderInput, ofNote: string | undefined) => {
+      const kept = ofNote ? keptDrawingsOf(ofNote) : undefined
+      return JSON.stringify([
+        islandContext.current.appearance,
+        islandContext.current.theme,
+        input.frontMatterInInfo,
+        input.loadRemoteEmbeds,
+        input.loadedEmbeds,
+        input.remoteImages?.loadedHosts ?? null,
+        kept ? keptLanguages(kept) : null,
+      ])
+    }
+    const stashCurrent = (stamp: string) => {
+      const prevId = piecesOf.current
+      const el = host.current
+      if (
+        !prevId ||
+        !el ||
+        pieces.current.length === 0 ||
+        pendingChunks.current.length > 0 ||
+        hasPending(pieces.current) ||
+        opening.waiting
+      )
+        return
+      const chars = shown.current.length
+      if (chars === 0 || chars > STASH_MAX_CHARS) return
+      // Clear island children before detaching so re-attachment never flashes an unstyled SVG
+      // before `mounter.mount` synchronously re-adopts its stylesheet.
+      for (const islandEl of el.querySelectorAll('[data-devot-island]')) {
+        islandEl.replaceChildren()
+      }
+      const chunks: ChildNode[] = []
+      while (el.firstChild) {
+        const child = el.firstChild
+        child.remove()
+        chunks.push(child)
+      }
+      const old = stashed.current.get(prevId)
+      if (old) {
+        stashedChars.current -= old.chars
+        stashed.current.delete(prevId)
+      }
+      stashed.current.set(prevId, {
+        source: shown.current,
+        pieces: pieces.current,
+        chunks,
+        chars,
+        lines: shownLines.current,
+        links: shownLinks.current,
+        linksVersion: linksChanged.current,
+        stamp,
+      })
+      stashedChars.current += chars
+      for (const [id, entry] of stashed.current) {
+        if (stashed.current.size <= STASH_MAX_NOTES && stashedChars.current <= STASH_MAX_CHARS)
+          break
+        stashed.current.delete(id)
+        stashedChars.current -= entry.chars
+      }
+    }
     const request = latestOnly(
       async ({
         input,
@@ -556,6 +711,18 @@ export function Preview({
               : undefined
           if (!valid()) return undefined
           const languages = keptLanguages(kept ?? [])
+          const stamp = stampFor(input, ofNote)
+          const cached =
+            ofNote !== undefined && ofNote !== piecesOf.current
+              ? stashed.current.get(ofNote)
+              : undefined
+          const reusable = cached && cached.stamp === stamp ? cached : undefined
+          const knownKeys =
+            ofNote === piecesOf.current
+              ? pieces.current.map((piece) => piece.key)
+              : reusable
+                ? reusable.pieces.map((piece) => piece.key)
+                : []
           const rendered = renderLivePreview(
             source,
             {
@@ -566,12 +733,12 @@ export function Preview({
               ...(input.remoteImages ? { remoteImages: input.remoteImages } : {}),
               ...(input.frontMatterInInfo ? { frontMatterInInfo: true } : {}),
             },
-            ofNote === piecesOf.current ? pieces.current.map((piece) => piece.key) : [],
+            knownKeys,
             `${ofNote ?? ''} ${linksChanged.current}`,
             input.head ? HEAD_CHARACTERS : undefined,
           )
           const next = await rendered
-          return valid() ? { next, input, source, ofNote, ticket } : undefined
+          return valid() ? { next, input, source, ofNote, ticket, stamp } : undefined
         }
         return ask().catch((error: unknown) => {
           if (valid()) throw error
@@ -580,28 +747,65 @@ export function Preview({
       },
       (answer) => {
         if (!answer || !host.current) return
-        const { next, input, source, ofNote, ticket } = answer
+        const { next, input, source, ofNote, ticket, stamp } = answer
         if (!opening.current(ticket) || ofNote !== noteNow.current || source !== input.read())
           return
+        let restoredDirectly = false
         if (ofNote !== piecesOf.current) {
-          // Another note shares nothing worth patching over with the one shown.
-          host.current.replaceChildren()
-          pieces.current = []
+          stashCurrent(stampFor(input, piecesOf.current))
+          pendingChunks.current = []
+          const restored = ofNote !== undefined ? stashed.current.get(ofNote) : undefined
+          const allMatched =
+            restored &&
+            restored.stamp === stamp &&
+            next.pieces.length === restored.pieces.length &&
+            next.pieces.every((p, i) => p.key === restored.pieces[i]!.key && p.nodes === undefined)
+          if (allMatched) {
+            stashed.current.delete(ofNote!)
+            stashedChars.current -= restored.chars
+            const firstChunk = restored.chunks[0]
+            if (firstChunk) host.current.replaceChildren(firstChunk)
+            else host.current.replaceChildren()
+            pendingChunks.current = restored.chunks.slice(1)
+            pieces.current = restored.pieces
+            restoredDirectly = true
+          } else {
+            if (restored && restored.stamp === stamp && !next.partial) {
+              stashed.current.delete(ofNote!)
+              stashedChars.current -= restored.chars
+              const all = document.createDocumentFragment()
+              all.append(...restored.chunks)
+              host.current.replaceChildren(all)
+              pieces.current = restored.pieces
+            } else {
+              // Another note shares nothing worth patching over with the one shown.
+              host.current.replaceChildren()
+              pieces.current = []
+            }
+          }
           piecesOf.current = ofNote
           setAside(false)
+        } else if (pendingChunks.current.length > 0) {
+          const rest = document.createDocumentFragment()
+          rest.append(...pendingChunks.current.splice(0))
+          host.current.appendChild(rest)
         }
         try {
-          pieces.current = patchPieces(host.current, pieces.current, next.pieces, { defer: true })
-          buildFirstPieces(host.current, pieces.current)
+          if (!restoredDirectly) {
+            pieces.current = patchPieces(host.current, pieces.current, next.pieces, { defer: true })
+            buildFirstPieces(host.current, pieces.current)
+          }
         } catch {
           // The worker counted on a piece the page no longer has: start over.
           console.warn('W_PREVIEW_PIECES_RESET')
+          pendingChunks.current = []
           host.current.replaceChildren()
           pieces.current = []
           run(input)
           return
         }
         shown.current = source
+        shownLines.current = next.lines
         opening.shown(next.partial === true)
         shownLinks.current = next.links
         islandContext.current = { ...islandContext.current, noteId: ofNote }
@@ -618,7 +822,7 @@ export function Preview({
           }
         }
         keepRestoring()
-        if (hasPending(pieces.current)) buildLater()
+        if (pendingChunks.current.length > 0 || hasPending(pieces.current)) buildLater()
         if (next.partial) run({ ...input, head: false })
       },
       () => {
@@ -633,9 +837,75 @@ export function Preview({
       },
     )
     const run = (input: RenderInput) => {
+      pendingRestore.current = undefined
       const ofNote = noteNow.current
-      if (ofNote !== piecesOf.current && host.current?.hasChildNodes()) setAside(true)
       const source = input.read()
+      if (ofNote !== undefined && ofNote !== piecesOf.current && host.current) {
+        const cached = stashed.current.get(ofNote)
+        const drawingsReady = !hasFence(source) || keptDrawingsOf(ofNote) !== undefined
+        if (
+          cached &&
+          drawingsReady &&
+          cached.source === source &&
+          cached.linksVersion === linksChanged.current &&
+          cached.stamp === stampFor(input, ofNote)
+        ) {
+          // Exact match with the stashed detached DOM: let the editor paint first, then restore
+          // chunk #0 immediately and stream any remaining chunks after that paint.
+          if (host.current.hasChildNodes()) setAside(true)
+          const ticket = opening.begin(ofNote, source, false).request
+          const prevStamp = stampFor(input, piecesOf.current)
+          const applyRestore = () => {
+            pendingRestore.current = undefined
+            opening.clear('build')
+            if (!opening.current(ticket) || ofNote !== noteNow.current || !host.current) return
+            const entry = stashed.current.get(ofNote)
+            if (!entry) return
+            stashCurrent(prevStamp)
+            stashed.current.delete(ofNote)
+            stashedChars.current -= entry.chars
+            if (entry.chars <= LONG_NOTE_CHARACTERS) {
+              const all = document.createDocumentFragment()
+              all.append(...entry.chunks)
+              host.current.replaceChildren(all)
+              pendingChunks.current = []
+            } else {
+              const firstChunk = entry.chunks[0]
+              if (firstChunk) host.current.replaceChildren(firstChunk)
+              else host.current.replaceChildren()
+              pendingChunks.current = entry.chunks.slice(1)
+            }
+            pieces.current = entry.pieces
+            piecesOf.current = ofNote
+            shown.current = source
+            shownLines.current = entry.lines
+            shownLinks.current = entry.links
+            setAside(false)
+            opening.shown(false)
+            islandContext.current = { ...islandContext.current, noteId: ofNote }
+            afterBuild()
+            scroll.current?.rendered(entry.lines, pieces.current)
+            if (
+              !scrollAskedOnce.current &&
+              pieces.current.some((piece) => piece.nodes.length > 0)
+            ) {
+              scrollAskedOnce.current = true
+              const top = scrollAsked.current?.()
+              if (top !== undefined) {
+                const sizes = new ResizeObserver(keepRestoring)
+                const expiry = setTimeout(stopRestoring, RESTORE_SCROLL_MS)
+                scrollTarget.current = { top, sizes, expiry }
+              }
+            }
+            keepRestoring()
+            if (pendingChunks.current.length > 0) buildLater(true)
+          }
+          pendingRestore.current = applyRestore
+          opening.set('build', afterPaint(applyRestore))
+          return
+        }
+      }
+      if (ofNote !== piecesOf.current && host.current?.hasChildNodes()) setAside(true)
       const next = opening.begin(ofNote, source, input.head)
       request({
         input: {
@@ -663,8 +933,15 @@ export function Preview({
     [],
   )
 
-  // Leaving the preview frees what its diagrams hold (their stylesheets).
-  useEffect(() => () => mounter.dispose(), [mounter])
+  // Leaving the preview frees what its diagrams hold (their stylesheets) and any stashed DOM.
+  useEffect(
+    () => () => {
+      stashed.current.clear()
+      stashedChars.current = 0
+      mounter.dispose()
+    },
+    [mounter],
+  )
   // The worker may be gone with the window.
   useEffect(() => () => void core.forgetShownPieces().catch(() => undefined), [core])
 

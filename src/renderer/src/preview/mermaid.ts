@@ -283,8 +283,53 @@ function withOwnIds(markup: string): string {
   return markup.replace(new RegExp(`(["'#])${escaped}(?![A-Za-z0-9])`, 'g'), `$1${own}`)
 }
 
-export function importSvg(markup: string): { svg: SVGSVGElement; css: string } {
-  const parsed = new DOMParser().parseFromString(withOwnIds(markup), 'image/svg+xml')
+const SVG_TEMPLATE_CACHE_LIMIT = 64
+const svgTemplates = new Map<
+  string,
+  { template: SVGSVGElement; css: string; rootId: string | undefined }
+>()
+const activeRootIds = new Map<string, number>()
+const cssSheetCache = new Map<string, CSSStyleSheet>()
+
+function cachedSvgCopy(markup: string): {
+  svg: SVGSVGElement
+  css: string
+  releaseId: () => void
+} {
+  let entry = svgTemplates.get(markup)
+  if (!entry) {
+    const rootId = /^\s*(?:<\?[^>]*>\s*)?<svg\b[^>]*?\sid="([^"]+)"/.exec(markup)?.[1]
+    const { svg, css } = importSvgRaw(markup)
+    entry = { template: svg, css, rootId }
+    svgTemplates.set(markup, entry)
+    if (svgTemplates.size > SVG_TEMPLATE_CACHE_LIMIT) {
+      svgTemplates.delete(svgTemplates.keys().next().value!)
+    }
+  } else {
+    svgTemplates.delete(markup)
+    svgTemplates.set(markup, entry)
+  }
+  const { rootId } = entry
+  if (rootId === undefined || (activeRootIds.get(rootId) ?? 0) === 0) {
+    if (rootId !== undefined) activeRootIds.set(rootId, 1)
+    return {
+      svg: entry.template.cloneNode(true) as SVGSVGElement,
+      css: entry.css,
+      releaseId: () => {
+        if (rootId !== undefined) {
+          const left = (activeRootIds.get(rootId) ?? 1) - 1
+          if (left <= 0) activeRootIds.delete(rootId)
+          else activeRootIds.set(rootId, left)
+        }
+      },
+    }
+  }
+  const { svg, css } = importSvg(markup)
+  return { svg, css, releaseId: () => {} }
+}
+
+function importSvgRaw(markup: string): { svg: SVGSVGElement; css: string } {
+  const parsed = new DOMParser().parseFromString(markup, 'image/svg+xml')
   const root = parsed.documentElement
   if (root.localName !== 'svg' || root.namespaceURI !== SVG_NS) throw new Error('E_MERMAID_SVG')
   const css: string[] = []
@@ -338,12 +383,32 @@ export function importSvg(markup: string): { svg: SVGSVGElement; css: string } {
   return { svg, css: css.join('\n') }
 }
 
+export function importSvg(markup: string): { svg: SVGSVGElement; css: string } {
+  return importSvgRaw(withOwnIds(markup))
+}
+
 function adopt(css: string, root: DocumentOrShadowRoot = document): () => void {
-  const sheet = new CSSStyleSheet()
-  sheet.replaceSync(css)
-  root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet]
+  if (!css) return () => {}
+  let sheet = cssSheetCache.get(css)
+  if (!sheet) {
+    sheet = new CSSStyleSheet()
+    sheet.replaceSync(css)
+    cssSheetCache.set(css, sheet)
+    if (cssSheetCache.size > SVG_TEMPLATE_CACHE_LIMIT) {
+      cssSheetCache.delete(cssSheetCache.keys().next().value!)
+    }
+  } else {
+    cssSheetCache.delete(css)
+    cssSheetCache.set(css, sheet)
+  }
+  const adopted = sheet
+  root.adoptedStyleSheets = [...root.adoptedStyleSheets, adopted]
   return () => {
-    root.adoptedStyleSheets = root.adoptedStyleSheets.filter((s) => s !== sheet)
+    const idx = root.adoptedStyleSheets.indexOf(adopted)
+    if (idx < 0) return
+    const next = [...root.adoptedStyleSheets]
+    next.splice(idx, 1)
+    root.adoptedStyleSheets = next
   }
 }
 
@@ -378,6 +443,46 @@ function diagramLabel(source: string): string {
   return name ? fill(t('mermaid.labelNamed'), { name }) : t('mermaid.label')
 }
 
+function contentFromAnswer(
+  answer: Answer,
+  source: string,
+  styleRoot?: DocumentOrShadowRoot,
+): IslandContent {
+  if (answer.type === 'skipped') return { node: document.createTextNode('') }
+  if (answer.type !== 'rendered') {
+    logFailure(answer.reason)
+    return errorContent(answer.reason)
+  }
+  try {
+    const { svg, css, releaseId } = cachedSvgCopy(answer.svg)
+    labelDiagram(svg, diagramLabel(source))
+    const unadopt = adopt(css, styleRoot)
+    const release = holdFrame()
+    return {
+      node: svg,
+      dispose: () => {
+        unadopt()
+        releaseId()
+        release()
+      },
+    }
+  } catch {
+    logFailure('svg')
+    return errorContent('svg')
+  }
+}
+
+function renderSync(
+  source: string,
+  { appearance, width, styleRoot }: IslandContext,
+  kind: DiagramKind = 'mermaid',
+): IslandContent | undefined {
+  if (source.length > MAX_SOURCE_LENGTH) return errorContent('parse')
+  const answer = drawn.peek(drawingKey(source, appearance, shownPalette(appearance), width, kind))
+  if (!answer || answer.type === 'skipped') return undefined
+  return contentFromAnswer(answer, source, styleRoot)
+}
+
 async function render(
   source: string,
   { appearance, signal, width, styleRoot }: IslandContext,
@@ -392,27 +497,7 @@ async function render(
     width,
     kind,
   )
-  if (answer.type === 'skipped') return { node: document.createTextNode('') }
-  if (answer.type !== 'rendered') {
-    logFailure(answer.reason)
-    return errorContent(answer.reason)
-  }
-  try {
-    const { svg, css } = importSvg(answer.svg)
-    labelDiagram(svg, diagramLabel(source))
-    const unadopt = adopt(css, styleRoot)
-    const release = holdFrame()
-    return {
-      node: svg,
-      dispose: () => {
-        unadopt()
-        release()
-      },
-    }
-  } catch {
-    logFailure('svg')
-    return errorContent('svg')
-  }
+  return contentFromAnswer(answer, source, styleRoot)
 }
 
 /**
@@ -448,17 +533,20 @@ export const mermaidIsland: PreviewIsland = {
   apiVersion: PREVIEW_API_VERSION,
   followsWidth,
   cached: hasCachedMermaid,
+  renderSync: (source, context) => renderSync(source, context, 'mermaid'),
   render,
 }
 
 export const plantumlIsland: PreviewIsland = {
   kind: 'plantuml',
   apiVersion: PREVIEW_API_VERSION,
+  renderSync: (source, context) => renderSync(source, context, 'plantuml'),
   render: (source, context) => render(source, context, 'plantuml'),
 }
 
 export const markmapIsland: PreviewIsland = {
   kind: 'markmap',
   apiVersion: PREVIEW_API_VERSION,
+  renderSync: (source, context) => renderSync(source, context, 'markmap'),
   render: (source, context) => render(source, context, 'markmap'),
 }

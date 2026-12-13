@@ -44,6 +44,8 @@ export interface PreviewIsland {
   /** Changes when drawings of the same source may differ, so each is drawn again at its next mount. */
   revision?(context: IslandContext): string
   cached?(source: string, context: IslandContext): boolean
+  /** Synchronous hit path when an island's rendered content is already cached, avoiding extra async/rAF frames. */
+  renderSync?(source: string, context: IslandContext): IslandContent | undefined
   render(source: string, context: IslandContext): Promise<IslandContent>
 }
 
@@ -342,6 +344,20 @@ export function createIslandMounter(
         widths?.unobserve(el)
       }
     }
+    const renderImmediate = (
+      el: Element,
+      slot: Slot,
+      island: PreviewIsland,
+      source: string,
+      ctx: IslandContext,
+      width: number | undefined,
+    ): boolean => {
+      const content = island.renderSync?.(source, { ...ctx, width })
+      if (!content) return false
+      put({ el, slot, content, current: () => true })
+      return true
+    }
+    let mountedSync = false
     let firstMermaid = true
     for (const el of host.querySelectorAll(`[${ISLAND_ATTRIBUTE}]`)) {
       const kind = el.getAttribute(ISLAND_ATTRIBUTE) ?? ''
@@ -383,16 +399,31 @@ export function createIslandMounter(
       slot.pending?.abort()
       slot.pending = new AbortController()
       if (!scroller) {
-        render(el, slot, island, source, context, width)
+        if (renderImmediate(el, slot, island, source, context, width)) mountedSync = true
+        else render(el, slot, island, source, context, width)
         continue
       }
       const reserved = slot.shown ? undefined : knownHeights.get(slot.sizeKey)
       const style = styleOf(el)
       if (reserved !== undefined && style) style.minHeight = `${reserved}px`
-      waiting.set(el, () => render(el, slot, island, source, context, width))
+      waiting.set(el, () => {
+        if (renderImmediate(el, slot, island, source, context, width)) {
+          onRendered?.()
+          return
+        }
+        render(el, slot, island, source, context, width)
+      })
       nearby?.observe(el)
-      if (eager || near.has(el)) startWaiting(el)
+      if (eager || near.has(el)) {
+        if (shownView() && renderImmediate(el, slot, island, source, context, width)) {
+          waiting.delete(el)
+          mountedSync = true
+        } else {
+          startWaiting(el)
+        }
+      }
     }
+    if (mountedSync) onRendered?.()
     arm()
   }
 

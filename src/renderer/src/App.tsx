@@ -88,7 +88,10 @@ import { useTrash, useTrashList } from './app/useTrash'
 import { useViewChanges } from './app/useViewChanges'
 import { WindowNotices } from './app/WindowNotices'
 import { WindowSheets } from './app/WindowSheets'
-import { ShareWebSheet } from './ShareWebSheet'
+
+const ShareWebSheet = lazy(() =>
+  import('./ShareWebSheet').then((m) => ({ default: m.ShareWebSheet })),
+)
 
 // Other main windows hear of this window's writes this long after the first of a burst, and load their lists this long after hearing (mainWindows.ts).
 const LISTS_WROTE_MS = 250
@@ -840,7 +843,9 @@ export function App() {
         clearAuthorship={authorship.clearDialog}
         shareWeb={
           core && sharing !== undefined ? (
-            <ShareWebSheet core={core} noteId={sharing} onClose={() => setSharing(undefined)} />
+            <Suspense fallback={null}>
+              <ShareWebSheet core={core} noteId={sharing} onClose={() => setSharing(undefined)} />
+            </Suspense>
           ) : null
         }
         activity={{ core, open: activityOpen, close: () => setActivityOpen(false) }}

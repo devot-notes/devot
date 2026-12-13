@@ -266,7 +266,15 @@ describe('Preview', () => {
     update('', 'blank-note')
     await settle()
     asked.mockClear()
+    // Returning to the same unchanged note restores its stashed DOM without a worker render.
     update(markdown, 'return-long')
+    await settle()
+    expect(asked).not.toHaveBeenCalled()
+    // Visiting a blank note and opening an uncached long note still starts with a head render.
+    update('', 'blank-note')
+    await settle()
+    asked.mockClear()
+    update(`${markdown}\n\nChanged`, 'return-long')
     await settle()
     expect(asked.mock.calls[0]?.[4]).toBe(8000)
   }, 60_000)

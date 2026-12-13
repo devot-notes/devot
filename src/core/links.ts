@@ -12,6 +12,7 @@ export const MAX_NOTE_LINKS = 10_000
 const NOTE_LINK = new RegExp(`devot://note/(${UUID_V7_SOURCE})(?![0-9a-f-])`, 'g')
 
 export function noteLinks(markdown: string): string[] {
+  if (!markdown.includes('devot://note/')) return []
   const ids = new Set<string>()
   for (const match of markdown.matchAll(NOTE_LINK)) ids.add(match[1] as string)
   return [...ids].sort()
@@ -31,6 +32,7 @@ export const MAX_NOTE_EMBEDS = 20
 
 /** The notes `markdown` embeds (`![title](devot://note/<id>)`), sorted, at most MAX_NOTE_EMBEDS. */
 export function noteEmbeds(markdown: string): string[] {
+  if (!markdown.includes('devot://note/')) return []
   const ids = new Set<string>()
   for (const match of markdown.matchAll(NOTE_EMBED)) {
     ids.add(match[1] as string)

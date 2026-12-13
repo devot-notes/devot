@@ -211,3 +211,37 @@ Tests verify vocabulary, MATCH and database bytes through the deferred sync path
 Blank-draft compaction is retained for correctness: zero current token counts do not prove that old deletion tombstones are absent.
 With sync batching and unconditional compaction, the same benchmark measured never-typed draft discard at **1.010 / 2.355 ms p50 / p95**, versus **0.783 / 2.218 ms** on reviewed commit `7cb8d072`.
 These optimized-seed timings are not a bound on full-index compaction in a fragmented library.
+
+## Apple M1 Pro full run (`large-notes.json`)
+
+The top-level fields of `large-notes.json` record a full 30-run (60 observations for search/sync) measurement on Apple M1 Pro (8 cores, 16 GB, macOS 27.3, Node 26.14, load average 6.32) after adding zero-copy wire framing and SQLite buffer views, omitting `body_md` in `openNote`, chunked/prefix-probed `bodyExcerpt`, in-place SHA-256, link/file fast-paths, and zero-copy Durable Object SQL bindings (`contentlessDelete` retains the earlier Linux baseline above). All values are milliseconds, **p50 / p95**:
+
+| Size   | Path                        |         p50 / p95 |
+| ------ | --------------------------- | ----------------: |
+| 100 KB | Cold open                   |     0.174 / 0.299 |
+| 100 KB | Edit + save                 |     1.720 / 3.094 |
+| 100 KB | Search catch-up             |     5.175 / 6.380 |
+| 100 KB | Deferred index drain        |     0.005 / 0.008 |
+| 100 KB | Warm search                 |     0.231 / 0.298 |
+| 100 KB | Client sync (no encryption) |     0.986 / 1.241 |
+| 100 KB | Paste + save                |     1.688 / 3.222 |
+| 100 KB | Relay upload (local DO)     |     1.129 / 1.654 |
+| 100 KB | Relay download (local DO)   |     0.774 / 0.928 |
+| 1 MB   | Cold open                   |     0.599 / 0.727 |
+| 1 MB   | Edit + save                 |   20.920 / 22.909 |
+| 1 MB   | Search catch-up             |     1.678 / 1.798 |
+| 1 MB   | Deferred index drain        |   44.691 / 46.925 |
+| 1 MB   | Warm search                 |     0.760 / 1.020 |
+| 1 MB   | Client sync (no encryption) |     5.873 / 6.512 |
+| 1 MB   | Paste + save                |   21.157 / 26.499 |
+| 1 MB   | Relay upload (local DO)     |    3.439 / 26.659 |
+| 1 MB   | Relay download (local DO)   |     3.429 / 6.189 |
+| 5 MB   | Cold open                   |     3.669 / 4.346 |
+| 5 MB   | Edit + save                 |   81.200 / 84.408 |
+| 5 MB   | Search catch-up             |    9.554 / 10.043 |
+| 5 MB   | Deferred index drain        | 235.157 / 280.404 |
+| 5 MB   | Warm search                 |     2.317 / 2.469 |
+| 5 MB   | Client sync (no encryption) |   27.250 / 28.463 |
+| 5 MB   | Paste + save                |   84.077 / 91.368 |
+| 5 MB   | Relay upload (local DO)     |  41.099 / 123.223 |
+| 5 MB   | Relay download (local DO)   |   16.005 / 17.392 |

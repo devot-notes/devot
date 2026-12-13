@@ -598,12 +598,20 @@ interface RevisionRow {
   words: number | null
 }
 
+const asBuffer = (bytes: Uint8Array) =>
+  Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+
+const asBytes = (buf: Buffer) =>
+  buf.byteOffset === 0 && buf.byteLength === buf.buffer.byteLength
+    ? new Uint8Array(buf.buffer, 0, buf.byteLength)
+    : new Uint8Array(buf)
+
 const toRevision = (row: RevisionRow): RevisionRecord => ({
   id: row.id,
   noteId: row.note_id,
   kind: row.kind,
   at: row.at,
-  ydoc: row.ydoc === null ? null : new Uint8Array(row.ydoc),
+  ydoc: row.ydoc === null ? null : asBytes(row.ydoc),
   length: row.length,
   value: row.value,
   words: row.words,
@@ -666,7 +674,26 @@ const toNote = (row: Row): NoteRecord => ({
   title: row.title,
   titleHlc: row.title_hlc,
   bodyMd: row.body_md,
-  ydoc: new Uint8Array(row.ydoc),
+  ydoc: asBytes(row.ydoc),
+  bodyVersion: row.body_version,
+  bookId: row.book_id,
+  bookHlc: row.book_hlc,
+  status: row.status,
+  statusHlc: row.status_hlc,
+  pinned: row.pinned === 1,
+  pinnedHlc: row.pinned_hlc,
+  createdAt: row.created_at,
+  updatedAt: row.updated_at,
+  deletedAt: row.deleted_at,
+  deletedHlc: row.deleted_hlc,
+  datesHlc: row.dates_hlc,
+})
+
+const toOpened = (row: Omit<Row, 'body_md'>) => ({
+  id: row.id,
+  title: row.title,
+  titleHlc: row.title_hlc,
+  ydoc: asBytes(row.ydoc),
   bodyVersion: row.body_version,
   bookId: row.book_id,
   bookHlc: row.book_hlc,
@@ -867,7 +894,16 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
   const bodyRows = db.prepare<[{ ids: string }], NoteBody>(LIST_SQL.bodies)
   const headRows = db.prepare<[{ ids: string; chars: number }], NoteHead>(LIST_SQL.heads)
   const get = db.prepare<[string], Row>('SELECT * FROM notes WHERE id = ? AND deleted_at IS NULL')
+  const openNoteStmt = db.prepare<[string], Omit<Row, 'body_md'>>(
+    `SELECT id, title, title_hlc, ydoc, body_version, book_id, book_hlc, status, status_hlc,
+            pinned, pinned_hlc, created_at, updated_at, deleted_at, deleted_hlc, dates_hlc
+     FROM notes WHERE id = ? AND deleted_at IS NULL`,
+  )
   const bodyMd = db.prepare<[string], { body_md: string }>('SELECT body_md FROM notes WHERE id = ?')
+  const EXCERPT_HEAD_CHARS = 32_768
+  const bodyHead = db.prepare<[number, string], { head: string; bytes: number }>(
+    'SELECT substr(body_md, 1, ?) AS head, octet_length(body_md) AS bytes FROM notes WHERE id = ?',
+  )
   const imageTextOf = db.prepare<[string], { text: string }>(
     'SELECT i.text FROM notes n JOIN note_image_text i ON i.rowid = n.rowid WHERE n.id = ?',
   )
@@ -1332,10 +1368,8 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
       return row ? toNote(row) : null
     },
     async openNote(id) {
-      const row = get.get(id)
-      if (!row) return null
-      const { bodyMd: _, ...opened } = toNote(row)
-      return opened
+      const row = openNoteStmt.get(id)
+      return row ? toOpened(row) : null
     },
     getBodies: async (ids) => bodyRows.all({ ids: JSON.stringify(ids) }),
     getHeads: async (ids) => headRows.all({ ids: JSON.stringify(ids), chars: MAX_HEAD_CHARS }),
@@ -1347,7 +1381,7 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
       db.transaction(() => {
         const written = put.run({
           ...record,
-          ydoc: Buffer.from(record.ydoc),
+          ydoc: asBuffer(record.ydoc),
           pinned: record.pinned ? 1 : 0,
           datesHlc: record.datesHlc ?? '',
         }).changes
@@ -1383,14 +1417,25 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
     async searchNotes(query, limit) {
       const terms = excerptTerms(query)
       const groups = rangeGroups(query)
+      const hasTask = query.text.some((t) => !t.negate && t.field.startsWith('task'))
       return search(query, limit).map((row) => {
-        const body = terms.length ? bodyOf(row.id) : ''
-        const excerpt = terms.length
-          ? (taskExcerpt(body, query) ??
-            rangeExcerpt(body, groups) ??
-            bodyExcerpt(body, terms) ??
-            bodyExcerpt(imageTextOf.get(row.id)?.text ?? '', terms))
-          : undefined
+        if (!terms.length) return toSummary(row)
+        let excerpt: string | undefined
+        if (!hasTask && groups.length === 0) {
+          const prefix = bodyHead.get(EXCERPT_HEAD_CHARS, row.id)
+          if (prefix) {
+            if (prefix.bytes <= EXCERPT_HEAD_CHARS) {
+              excerpt = bodyExcerpt(prefix.head, terms)
+            } else {
+              excerpt = bodyExcerpt(prefix.head, terms, true) ?? bodyExcerpt(bodyOf(row.id), terms)
+            }
+          }
+        } else {
+          const body = bodyOf(row.id)
+          excerpt =
+            taskExcerpt(body, query) ?? rangeExcerpt(body, groups) ?? bodyExcerpt(body, terms)
+        }
+        excerpt ??= bodyExcerpt(imageTextOf.get(row.id)?.text ?? '', terms)
         return excerpt === undefined ? toSummary(row) : { ...toSummary(row), excerpt }
       })
     },
@@ -1418,7 +1463,7 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
           ...meta,
           mime,
           size: data.length,
-          data: Buffer.from(data),
+          data: asBuffer(data),
           createdAt: Date.now(),
         })
       }).immediate()
@@ -1475,10 +1520,10 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
     },
     async syncFileData(id) {
       const row = syncFileData.get({ id })
-      return row ? new Uint8Array(row.data) : null
+      return row ? asBytes(row.data) : null
     },
     async syncFilePut(file, data) {
-      syncFilePut.run({ ...file, data: Buffer.from(data) })
+      syncFilePut.run({ ...file, data: asBuffer(data) })
     },
     async syncFileDelete(id) {
       syncFileDelete.run({ id })
@@ -1502,7 +1547,7 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
     async putRevision(revision) {
       putRevision.run({
         ...revision,
-        ydoc: revision.ydoc === null ? null : Buffer.from(revision.ydoc),
+        ydoc: revision.ydoc === null ? null : asBuffer(revision.ydoc),
       })
     },
     listRevisions: async (noteId) =>

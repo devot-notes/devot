@@ -1,16 +1,17 @@
 {
-  "generatedAt": "2026-11-19T09:41:24.030Z",
-  "commit": "d8f015accf175e4cc823d98e692df5c69d34a42a+dirty",
+  "generatedAt": "2026-12-12T17:36:07.155Z",
+  "commit": "6ef34ffe1e4cc06bb57e9ff15747b94da7aa82ae+dirty",
   "quick": false,
   "machine": {
-    "cpu": "Intel(R) Xeon(R) Processor",
+    "cpu": "Apple M1 Pro",
     "cores": 8,
-    "memoryGB": 31.3,
-    "os": "6.8.0-1060-aws x64",
-    "node": "v24.22.3",
-    "loadAverageAtStart": 0.53
+    "memoryGB": 16,
+    "os": "27.3.0 arm64",
+    "node": "v26.14.0",
+    "loadAverageAtStart": 3.08544921875
   },
   "limitations": [
+    "search-catchup measures the first search. index-deferred drains remaining index work before search-warm.",
     "Core/storage wall time only: no editor rendering or Rust IPC scheduling.",
     "Sync includes real engine encode and base64/JSON IPC copies; Rust AES-256-GCM encryption is NOT included.",
     "Relay uses the real Worker/SQLite Durable Object in Miniflare over loopback WebSocket, including framing/copies/network; payload is unencrypted but identical in size except cipher overhead.",
@@ -24,51 +25,57 @@
       "paths": {
         "open-cold": {
           "n": 30,
-          "p50": 0.384,
-          "p95": 0.704,
-          "max": 0.723
+          "p50": 0.174,
+          "p95": 0.299,
+          "max": 0.304
         },
         "edit-save": {
           "n": 30,
-          "p50": 2.784,
-          "p95": 7.454,
-          "max": 9.371
+          "p50": 1.72,
+          "p95": 3.094,
+          "max": 4.972
         },
         "search-catchup": {
           "n": 60,
-          "p50": 10.049,
-          "p95": 13.331,
-          "max": 15.835
+          "p50": 5.175,
+          "p95": 6.38,
+          "max": 7.487
+        },
+        "index-deferred": {
+          "n": 60,
+          "p50": 0.005,
+          "p95": 0.008,
+          "max": 0.015
         },
         "search-warm": {
           "n": 60,
-          "p50": 0.494,
-          "p95": 0.678,
-          "max": 2.672
+          "p50": 0.231,
+          "p95": 0.298,
+          "max": 0.343
         },
         "sync-push-client": {
           "n": 60,
-          "p50": 4.338,
-          "p95": 7.004,
-          "max": 18.2
+          "p50": 0.986,
+          "p95": 1.241,
+          "max": 1.315
         },
         "paste-save": {
           "n": 30,
-          "p50": 2.638,
-          "p95": 5.906,
-          "max": 8.745
+          "p50": 1.688,
+          "p95": 3.222,
+          "max": 3.325
         },
         "relay-upload-local": {
           "n": 30,
-          "p50": 2.36,
-          "p95": 5.589,
-          "max": 9.957
+          "p50": 1.129,
+          "p95": 1.654,
+          "max": 2.54
         },
         "relay-download-local": {
           "n": 30,
-          "p50": 2.179,
-          "p95": 2.885,
-          "max": 3.001
+          "p50": 0.774,
+          "p95": 0.928,
+          "max": 0.934
         }
       }
     },
@@ -78,51 +85,57 @@
       "paths": {
         "open-cold": {
           "n": 30,
-          "p50": 2.644,
-          "p95": 3.587,
-          "max": 4.263
+          "p50": 0.599,
+          "p95": 0.727,
+          "max": 0.928
         },
         "edit-save": {
           "n": 30,
-          "p50": 24.183,
-          "p95": 40.913,
-          "max": 43.351
+          "p50": 20.92,
+          "p95": 22.909,
+          "max": 23.194
         },
         "search-catchup": {
           "n": 60,
-          "p50": 77.979,
-          "p95": 101.474,
-          "max": 123.389
+          "p50": 1.678,
+          "p95": 1.798,
+          "max": 1.845
+        },
+        "index-deferred": {
+          "n": 60,
+          "p50": 44.691,
+          "p95": 46.925,
+          "max": 48.221
         },
         "search-warm": {
           "n": 60,
-          "p50": 1.995,
-          "p95": 3.266,
-          "max": 6.071
+          "p50": 0.76,
+          "p95": 1.02,
+          "max": 2.723
         },
         "sync-push-client": {
           "n": 60,
-          "p50": 22.378,
-          "p95": 28.901,
-          "max": 39.386
+          "p50": 5.873,
+          "p95": 6.512,
+          "max": 11.629
         },
         "paste-save": {
           "n": 30,
-          "p50": 21.371,
-          "p95": 28.288,
-          "max": 32.648
+          "p50": 21.157,
+          "p95": 26.499,
+          "max": 28.973
         },
         "relay-upload-local": {
           "n": 30,
-          "p50": 7.268,
-          "p95": 15.897,
-          "max": 17.94
+          "p50": 3.439,
+          "p95": 26.659,
+          "max": 28.814
         },
         "relay-download-local": {
           "n": 30,
-          "p50": 6.646,
-          "p95": 10.793,
-          "max": 10.958
+          "p50": 3.429,
+          "p95": 6.189,
+          "max": 6.473
         }
       }
     },
@@ -132,51 +145,57 @@
       "paths": {
         "open-cold": {
           "n": 30,
-          "p50": 16.872,
-          "p95": 20.689,
-          "max": 20.752
+          "p50": 3.669,
+          "p95": 4.346,
+          "max": 7.593
         },
         "edit-save": {
           "n": 30,
-          "p50": 103.747,
-          "p95": 120.332,
-          "max": 129.984
+          "p50": 81.2,
+          "p95": 84.408,
+          "max": 95.818
         },
         "search-catchup": {
           "n": 60,
-          "p50": 426.749,
-          "p95": 509.688,
-          "max": 788.555
+          "p50": 9.554,
+          "p95": 10.043,
+          "max": 11.276
+        },
+        "index-deferred": {
+          "n": 60,
+          "p50": 235.157,
+          "p95": 280.404,
+          "max": 282.366
         },
         "search-warm": {
           "n": 60,
-          "p50": 8.712,
-          "p95": 11.141,
-          "max": 21.798
+          "p50": 2.317,
+          "p95": 2.469,
+          "max": 2.924
         },
         "sync-push-client": {
           "n": 60,
-          "p50": 101.776,
-          "p95": 128.699,
-          "max": 184.097
+          "p50": 27.25,
+          "p95": 28.463,
+          "max": 36.65
         },
         "paste-save": {
           "n": 30,
-          "p50": 120.697,
-          "p95": 130.452,
-          "max": 156.666
+          "p50": 84.077,
+          "p95": 91.368,
+          "max": 91.981
         },
         "relay-upload-local": {
           "n": 30,
-          "p50": 25.86,
-          "p95": 44.733,
-          "max": 57.207
+          "p50": 41.099,
+          "p95": 123.223,
+          "max": 144.326
         },
         "relay-download-local": {
           "n": 30,
-          "p50": 33.811,
-          "p95": 48.858,
-          "max": 71.756
+          "p50": 16.005,
+          "p95": 17.392,
+          "max": 18.026
         }
       }
     }

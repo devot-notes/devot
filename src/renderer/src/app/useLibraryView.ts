@@ -38,6 +38,23 @@ import type { LibraryLists } from './useLibraryLists'
 import { useCountedNotes, useNoteGroups } from './useListedNotes'
 
 const NO_RELATED: NoteSummary[] = []
+const NO_NOTES: NoteSummary[] = []
+
+function lazySet(items: readonly string[]): ReadonlySet<string> {
+  let materialized: Set<string> | undefined
+  const get = () => (materialized ??= new Set(items))
+  return {
+    get size() {
+      return get().size
+    },
+    has: (value) => get().has(value),
+    forEach: (cb, thisArg) => get().forEach(cb, thisArg),
+    entries: () => get().entries(),
+    keys: () => get().keys(),
+    values: () => get().values(),
+    [Symbol.iterator]: () => get()[Symbol.iterator](),
+  }
+}
 
 /** The view the window shows (library, workspace, filter, layout, selection) and the lists, counts and names derived from it. */
 export function useLibraryView({
@@ -206,14 +223,19 @@ export function useLibraryView({
   // A card moved shows in its new column at once, until the lists have the change.
   const [movedTo, setMovedTo] = useState<ReadonlyMap<string, NoteStatus>>(() => new Map())
   const boardNotes = useMemo(() => {
+    if (!boardShown) return NO_NOTES
     const listed =
-      activeFilter?.kind === 'pinned' ? groups.pinned : [...groups.pinned, ...groups.others]
+      activeFilter?.kind === 'pinned'
+        ? groups.pinned
+        : groups.pinned.length === 0
+          ? groups.others
+          : [...groups.pinned, ...groups.others]
     if (movedTo.size === 0) return listed
     return listed.map((n) => {
       const status = movedTo.get(n.id)
       return status === undefined || status === n.status ? n : { ...n, status }
     })
-  }, [groups, activeFilter, movedTo])
+  }, [boardShown, groups, activeFilter, movedTo])
   const templateRows = useMemo(
     () => noteGroups(applyOrder(templates, order, locales)),
     [templates, order, locales],
@@ -243,15 +265,16 @@ export function useLibraryView({
     )
     return kept.length > 0 ? kept : NO_RELATED
   }, [results, related, shownResults, galleryShown, tableShown, activeFilter])
-  const galleryNotes = useMemo(
-    () =>
-      searching
-        ? shownResults
-        : activeFilter?.kind === 'pinned'
-          ? groups.pinned
-          : [...groups.pinned, ...groups.others],
-    [searching, shownResults, activeFilter, groups],
-  )
+  const galleryNotes = useMemo(() => {
+    if (!galleryShown && !tableShown) return NO_NOTES
+    return searching
+      ? shownResults
+      : activeFilter?.kind === 'pinned'
+        ? groups.pinned
+        : groups.pinned.length === 0
+          ? groups.others
+          : [...groups.pinned, ...groups.others]
+  }, [galleryShown, tableShown, searching, shownResults, activeFilter, groups])
   const tagsById = useMemo(() => new Map(tags.map((tag) => [tag.id, tag])), [tags])
   const sidebarNotes = useMemo(
     () =>
@@ -307,7 +330,23 @@ export function useLibraryView({
         : undefined,
     [tree, workspaceNode],
   )
-  const pinnedCount = useMemo(() => counted.filter((n) => n.pinned).length, [counted])
+  const pinnedCount = useMemo(() => {
+    let count = 0
+    for (const n of counted) if (n.pinned) count += 1
+    return count
+  }, [counted])
+  const liveById = useMemo(() => {
+    const map = new Map<string, NoteSummary>()
+    for (const n of notes) map.set(n.id, n)
+    for (const n of templates) map.set(n.id, n)
+    return map
+  }, [notes, templates])
+  const noteById = useMemo(() => {
+    if (trashRows.length === 0) return liveById
+    const map = new Map(liveById)
+    for (const n of trashRows) map.set(n.id, n)
+    return map
+  }, [liveById, trashRows])
   const filterLabel =
     activeFilter === null
       ? undefined
@@ -323,8 +362,7 @@ export function useLibraryView({
                   return agent ? writerLabel(agent) : undefined
                 })()
             : tags.find((tag) => tag.id === activeFilter.tagId)?.name
-  const selectedNote =
-    notes.find((n) => n.id === selected) ?? templates.find((n) => n.id === selected)
+  const selectedNote = selected !== undefined ? liveById.get(selected) : undefined
   const selectedIsTemplate = selectedNote?.bookId === TEMPLATES_BOOK_ID
   const viewName =
     filterLabel !== undefined && libraryBook
@@ -353,39 +391,44 @@ export function useLibraryView({
     }
   }, [resultsQuery, tags])
 
-  const listedIds = useMemo(
-    () =>
-      (searching
-        ? [...shownResults, ...shownRelated]
-        : inTrash
-          ? trash
-          : inTemplates
-            ? [...templateRows.pinned, ...templateRows.others]
-            : boardShown
-              ? boardOrder(boardColumns(boardNotes, boardStatusList)).map((id) => ({ id }))
-              : activeFilter?.kind === 'pinned'
-                ? groups.pinned
-                : [...groups.pinned, ...groups.others]
-      ).map((n) => n.id),
-    [
-      searching,
-      shownResults,
-      shownRelated,
-      inTrash,
-      trash,
-      inTemplates,
-      templateRows,
-      activeFilter,
-      groups,
-      boardShown,
-      boardNotes,
-      boardStatusList,
-    ],
-  )
+  const listedIds = useMemo(() => {
+    if (searching) {
+      const out: string[] = []
+      for (const n of shownResults) out.push(n.id)
+      for (const n of shownRelated) out.push(n.id)
+      return out
+    }
+    if (inTrash) return trash.map((n) => n.id)
+    if (inTemplates) {
+      const out: string[] = []
+      for (const n of templateRows.pinned) out.push(n.id)
+      for (const n of templateRows.others) out.push(n.id)
+      return out
+    }
+    if (boardShown) return boardOrder(boardColumns(boardNotes, boardStatusList))
+    if (activeFilter?.kind === 'pinned') return groups.pinned.map((n) => n.id)
+    const out: string[] = []
+    for (const n of groups.pinned) out.push(n.id)
+    for (const n of groups.others) out.push(n.id)
+    return out
+  }, [
+    searching,
+    shownResults,
+    shownRelated,
+    inTrash,
+    trash,
+    inTemplates,
+    templateRows,
+    activeFilter,
+    groups,
+    boardShown,
+    boardNotes,
+    boardStatusList,
+  ])
   // Multi selection is kept to the listed notes: fewer than two is none.
   const setMulti = (selection: ListSelection | undefined) =>
     setMultiIn(selection ? { view: listView, selection } : undefined)
-  const listedSet = useMemo(() => new Set(listedIds), [listedIds])
+  const listedSet = useMemo(() => lazySet(listedIds), [listedIds])
   const shownSelection = useMemo(() => {
     if (!multi || multi.view !== listView) return undefined
     const ids = multi.selection.ids.filter((id) => listedSet.has(id))
@@ -394,10 +437,6 @@ export function useLibraryView({
   const multiIds = shownSelection?.ids
   // Another view starts without a selection, also when this one comes back.
   if (multi && multi.view !== listView) setMultiIn(undefined)
-  const noteById = useMemo(
-    () => new Map([...notes, ...templates, ...trashRows].map((n) => [n.id, n])),
-    [notes, templates, trashRows],
-  )
   const knownNotes = useRef(noteById)
   // oxlint-disable-next-line react/refs -- Callbacks made in this render look notes up in its lists.
   knownNotes.current = noteById

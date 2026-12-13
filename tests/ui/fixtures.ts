@@ -1,5 +1,5 @@
 import { expect, test as base, type Locator, type Page } from '@playwright/test'
-import { warmBrowser, WARM_BROWSER_TIMEOUT } from '../support/warm-browser'
+import { warmBrowser, WARM_BROWSER_TIMEOUT } from '../support/warm-browser.ts'
 
 // A 1x1 black PNG: what `symbol_png` returns, at a smaller size.
 const PNG =

@@ -720,13 +720,15 @@ export function NoteEditor({
         scroller.scrollTop = 0
         left?.making.end()
         view.setState(initial)
-        // setState keeps the DOM focus but sends no focus change, so the new state is told.
-        const effects = [
-          ...(scrollTo ? [scrollTo] : []),
-          setToolbarFocus.of(view.hasFocus),
-          setWriteFocus.of(view.hasFocus),
-        ]
-        view.dispatch({ effects })
+        // setState keeps the DOM focus but sends no focus change, so the new state is told only
+        // when the view is actually focused or needs an initial scroll effect (fields default false).
+        if (scrollTo || view.hasFocus) {
+          const effects = [
+            ...(scrollTo ? [scrollTo] : []),
+            ...(view.hasFocus ? [setToolbarFocus.of(true), setWriteFocus.of(true)] : []),
+          ]
+          view.dispatch({ effects })
+        }
         before.settings = setupFor
         left?.close(leftState)
       } else {

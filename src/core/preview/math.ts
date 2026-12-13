@@ -148,33 +148,66 @@ function findMath(parent: Root | Element, out: Found[] = []): Found[] {
   return out
 }
 
+const MATH_CACHE_LIMIT = 256
+
+function cloneMathNode(node: ElementContent): ElementContent {
+  if (node.type === 'element') {
+    return {
+      ...node,
+      properties: { ...node.properties },
+      children: node.children.map(cloneMathNode),
+    }
+  }
+  return { ...node }
+}
+
 export function createMathRenderer(
   load: () => Promise<MathEngine> = loadMathEngine,
 ): PreviewRenderer {
+  const renderedCache = new Map<string, ElementContent[]>()
   return {
     id: 'devot.math',
     apiVersion: PREVIEW_API_VERSION,
-    async transform(tree) {
+    async transform(tree, { source: markdown }) {
+      if (!markdown.includes('$') && !markdown.includes('math')) return
       const found = findMath(tree)
       if (found.length === 0) return
-      const engine = await load()
+      let engine: MathEngine | undefined
       for (const { parent, index, code, display } of found) {
         const tex = source(code)
+        const cacheKey = `${display ? 1 : 0}\u0000${tex}`
         let replacement: ElementContent
-        try {
-          const math = engine.parse(engine.render(tex, display)).children.flatMap(cleanMath)
+        const cached = renderedCache.get(cacheKey)
+        if (cached) {
+          renderedCache.delete(cacheKey)
+          renderedCache.set(cacheKey, cached)
           replacement = {
             type: 'element',
             tagName: display ? 'div' : 'span',
             properties: { className: [display ? 'math-display' : 'math-inline'] },
-            children: math,
+            children: cached.map(cloneMathNode),
           }
-        } catch {
-          replacement = {
-            type: 'element',
-            tagName: 'code',
-            properties: { className: ['math-error'] },
-            children: [{ type: 'text', value: tex }],
+        } else {
+          try {
+            engine ??= await load()
+            const math = engine.parse(engine.render(tex, display)).children.flatMap(cleanMath)
+            renderedCache.set(cacheKey, math)
+            if (renderedCache.size > MATH_CACHE_LIMIT) {
+              renderedCache.delete(renderedCache.keys().next().value!)
+            }
+            replacement = {
+              type: 'element',
+              tagName: display ? 'div' : 'span',
+              properties: { className: [display ? 'math-display' : 'math-inline'] },
+              children: math.map(cloneMathNode),
+            }
+          } catch {
+            replacement = {
+              type: 'element',
+              tagName: 'code',
+              properties: { className: ['math-error'] },
+              children: [{ type: 'text', value: tex }],
+            }
           }
         }
         // The math takes the block's place in the source (see `rewrite`).

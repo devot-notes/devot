@@ -49,41 +49,54 @@ Not measured: resident size after opening the 100 KB note or after minutes of ty
 
 ## Results
 
-Machine: MacBook Pro (MacBookPro18,3), Apple M1 Pro, 8 cores, 16 GB, macOS 27.2, WebKit 27.2, Node 26. The run was taken with other work on the machine (load average 8.4 at the start), so absolute values are on the high side; compare runs only on a quiet machine, with the load average noted in `results.json`.
+Machine: MacBook Pro (MacBookPro18,3), Apple M1 Pro, 8 cores, 16 GB, macOS 27.3, WebKit 27.2, Node 26.14. The renderer run was taken with other work on the machine (load average 7.79 at the start; search run 3.63), so absolute values are conservative upper bounds; compare runs only on a quiet machine, with the load average noted in `results.json`.
 
 ### Renderer (`results.json`)
 
-| Measurement                                                 |                   Median |                p90 |
-| ----------------------------------------------------------- | -----------------------: | -----------------: |
-| Window ready, 1,000 notes                                   |                   160 ms |             173 ms |
-| Window ready, 10,000 notes                                  |                   325 ms |             398 ms |
-| Open 20 KB note: editor shows                               |                    18 ms |              43 ms |
-| Open 20 KB note: preview complete                           |                   124 ms |             205 ms |
-| Open 20 KB note: diagrams drawn                             |                   240 ms |             318 ms |
-| Open 100 KB note: editor shows                              |                    26 ms |              35 ms |
-| Open 100 KB note: preview complete                          |                   453 ms |             631 ms |
-| Open 100 KB note: diagrams drawn                            |                 1,147 ms |           1,306 ms |
-| First open after load, 20 KB (editor / preview / diagrams)  |        88 / 343 / 778 ms |                    |
-| First open after load, 100 KB (editor / preview / diagrams) | 1,090 / 1,826 / 2,944 ms |                    |
-| Keystroke to editor paint, 20 KB                            |                    10 ms |              13 ms |
-| Keystroke to preview updated, 20 KB                         |                    46 ms |              54 ms |
-| Keystroke to editor paint, 100 KB                           |                    23 ms |              26 ms |
-| Keystroke to preview updated, 100 KB                        |                   203 ms |             211 ms |
-| Switch notebook, 1,000 notes: to All Notes / big / small    |            6 / 8 / 44 ms |    15 / 15 / 64 ms |
-| Switch notebook, 10,000 notes: to All Notes / big / small   |          9 / 11 / 897 ms | 718 / 420 / 957 ms |
-| List scroll, 1,000 notes: frame time (share over 20 ms)     |               17 ms (5%) |              18 ms |
-| List scroll, 10,000 notes: frame time (share over 20 ms)    |            17 ms (14.8%) |              22 ms |
+| Measurement                                                                |                    Median |                p90 |
+| -------------------------------------------------------------------------- | ------------------------: | -----------------: |
+| Window ready, 1,000 notes (8 files loaded)                                 |                    180 ms |             223 ms |
+| Window ready, 10,000 notes (8 files loaded)                                |                    214 ms |             218 ms |
+| Open 20 KB note: editor shows                                              |                     39 ms |              46 ms |
+| Open 20 KB note: first heading / first diagram / preview complete          |        122 / 122 / 122 ms | 127 / 127 / 127 ms |
+| Open 100 KB note: editor shows                                             |                     44 ms |              49 ms |
+| Open 100 KB note: first heading / first diagram                            |                94 / 94 ms |         97 / 97 ms |
+| Open 100 KB note: preview complete / diagrams drawn                        |              278 / 278 ms |       283 / 283 ms |
+| First open after load, 20 KB (editor / heading / first diagram / preview)  |   59 / 207 / 560 / 207 ms |                    |
+| First open after load, 100 KB (editor / heading / first diagram / preview) | 65 / 151 / 1,122 / 529 ms |                    |
+| Unseen note, 20 KB (editor / heading / first diagram / preview)            |   39 / 152 / 152 / 152 ms |                    |
+| Unseen note, 100 KB (editor / heading / first diagram / preview)           |   43 / 101 / 101 / 437 ms |                    |
+| Keystroke to editor paint, 20 KB                                           |                     16 ms |              17 ms |
+| Keystroke to preview updated, 20 KB                                        |                     24 ms |              27 ms |
+| Keystroke to editor paint, 100 KB                                          |                     20 ms |              22 ms |
+| Keystroke to preview updated, 100 KB                                       |                     25 ms |              29 ms |
+| Switch notebook, 1,000 notes: to All Notes / big / small                   |           15 / 18 / 23 ms |    17 / 25 / 24 ms |
+| Switch notebook, 10,000 notes: to All Notes / big / small                  |           14 / 17 / 20 ms |    18 / 22 / 23 ms |
+| List scroll, 1,000 notes: frame time (share over 20 ms, 23 rows rendered)  |                17 ms (0%) |              17 ms |
+| List scroll, 10,000 notes: frame time (share over 20 ms, 22 rows rendered) |              17 ms (0.1%) |              18 ms |
+
+### Search at 10,000 notes (`pnpm bench -- --search-only`)
+
+Measured on the same Apple M1 Pro (40 samples per query class, load average 3.63):
+
+| Measurement                                                | Median |    p90 |      p95 |
+| ---------------------------------------------------------- | -----: | -----: | -------: |
+| Indexed query (≥ 3 chars), keystroke to painted result     |  50 ms |  52 ms |    52 ms |
+| Short query (2 chars), keystroke to painted result         | 136 ms | 138 ms |   139 ms |
+| Full-text search worker RPC (25 ms / 60 ms typing cadence) |        |        | 4 / 3 ms |
+
+Debounce delays are intentionally preserved at 40 ms (indexed) and 120 ms (short), so measured end-to-end latencies sit within ~10–16 ms of the debounce floor.
 
 ### Bundle (production build)
 
 | Part                                        | Files |          Raw |        Gzip |
 | ------------------------------------------- | ----: | -----------: | ----------: |
-| Startup, main page (2.12 MB JS, 122 KB CSS) |     8 |  2,237,762 B |   700,141 B |
-| Startup, core worker                        |     3 |    766,749 B |   246,285 B |
-| Loaded on demand                            |   481 |  8,777,404 B | 2,717,583 B |
-| Whole build                                 |   492 | 11,781,915 B | 3,664,009 B |
+| Startup, main page (2.36 MB JS, 340 KB CSS) |     6 |  2,697,670 B |   805,054 B |
+| Startup, core worker                        |     2 |    894,426 B |   287,699 B |
+| Loaded on demand                            |   470 | 15,214,120 B | 4,624,180 B |
+| Whole build                                 |   478 | 18,806,216 B | 5,716,933 B |
 
-Largest on-demand files: the diagram layout engine (1.46 MB), diagram chunks (629 KB, 435 KB, 419 KB), KaTeX (259 KB) and two Temml builds (about 205 KB each).
+Largest on-demand files: isolated diagram frames (`mermaid-frame-mermaid.js` 5.16 MB, `mermaid-frame-plantuml.js` 3.36 MB, `mermaid-frame-markmap.js` 672 KB), shared worker bundle (`core-shared` 560 KB), CJK glyph table (437 KB), two Temml builds (~205 KB each), and emoji map (188 KB).
 
 ### App (`app-results.json`)
 

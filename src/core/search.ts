@@ -596,27 +596,65 @@ const excerptAt = (
  * most EXCERPT_PLACES times, and each place is read with EXCERPT_STRETCH characters on each side as a body of its own. What lies outside the stretch (an open code
  * fence, a link reference defined elsewhere) is not known there. The Rust store's `body_excerpt` follows the same rule (tests/support/excerpts.json).
  */
-export function bodyExcerpt(body: string, terms: readonly string[]): string | undefined {
-  if (!longerThan(body, 2 * EXCERPT_STRETCH)) {
+export function bodyExcerpt(
+  body: string,
+  terms: readonly string[],
+  truncated = false,
+): string | undefined {
+  if (!truncated && !longerThan(body, 2 * EXCERPT_STRETCH)) {
     const place = placeIn(readableText(body), terms)
     return place && excerptAt(place, false)
   }
-  const lower = foldText(body)
   const text = frontMatterEnd(body)
+  if (truncated && text >= body.length) return undefined
   const readable = (start: number, stop: number) =>
     readableText(start === 0 ? body.slice(0, stop) : `\n${body.slice(start, stop)}`)
+  // Search in chunks so a match near the start of a multi-MiB body does not fold the whole string.
+  const CHUNK = 16_384
+  let fullLower: string | undefined
+  const findNext = (wanted: string, from: number): number => {
+    if (fullLower !== undefined) return fullLower.indexOf(wanted, from)
+    if (body.length - from <= CHUNK * 2) {
+      if (from === 0) {
+        fullLower = foldText(body)
+        return fullLower.indexOf(wanted, from)
+      }
+      const rel = foldText(body.slice(from)).indexOf(wanted)
+      return rel < 0 ? -1 : from + rel
+    }
+    const overlap = wanted.length - 1
+    for (let pos = from; pos < body.length;) {
+      let end = Math.min(body.length, pos + CHUNK)
+      if (end < body.length && isHighSurrogate(body.charCodeAt(end - 1))) end += 1
+      const rel = foldText(body.slice(pos, end)).indexOf(wanted)
+      if (rel >= 0) return pos + rel
+      if (end >= body.length) return -1
+      let next = end - overlap
+      if (next <= pos) next = end
+      if (
+        next > 0 &&
+        isLowSurrogate(body.charCodeAt(next)) &&
+        isHighSurrogate(body.charCodeAt(next - 1))
+      ) {
+        next -= 1
+      }
+      pos = next
+    }
+    return -1
+  }
   for (const term of terms) {
     const wanted = foldText(term)
     if (!wanted) continue
     let from = text
     for (let tries = 0; tries < EXCERPT_PLACES; tries += 1) {
-      const at = lower.indexOf(wanted, from)
+      const at = findNext(wanted, from)
       if (at < 0) break
       // EXCERPT_STRETCH characters on each side, from the body's start when
       // that reaches the front matter.
       let start = codePointsBack(body, at, EXCERPT_STRETCH)
       if (start <= text) start = 0
       let stop = codePointsAhead(body, at + wanted.length, EXCERPT_STRETCH)
+      if (truncated && stop >= body.length) return undefined
       let place = placeIn(readable(start, stop), [term])
       // Shown near an end of the stretch (another place than this one): read
       // further that way, a stretch at a time, until the excerpt fits.
@@ -629,12 +667,17 @@ export function bodyExcerpt(body: string, terms: readonly string[]): string | un
         if (!short && !long) break
         if (short) start = codePointsBack(body, start, EXCERPT_STRETCH)
         if (start <= text) start = 0
-        if (long) stop = codePointsAhead(body, stop, EXCERPT_STRETCH)
+        if (long) {
+          stop = codePointsAhead(body, stop, EXCERPT_STRETCH)
+          if (truncated && stop >= body.length) return undefined
+        }
         place = placeIn(readable(start, stop), [term])
       }
       if (place) return excerptAt(place, start > 0)
-      from = codePointsAhead(lower, at, 1)
+      from = codePointsAhead(body, at, 1)
     }
+    // On a truncated prefix, a miss for the first term might still match later in the full body.
+    if (truncated) return undefined
   }
   return undefined
 }
