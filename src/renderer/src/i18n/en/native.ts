@@ -3,6 +3,7 @@ export const prefixes = ['native']
 /** The Mac's native menus, dialogs and window titles, which Rust reads from its generated copy (scripts/i18n/rust.ts). */
 export const messages = {
   'native.menuFile': 'File',
+  'native.taskDue': 'Task due now',
   'native.newWindow': 'New Window',
   'native.openToday': 'Open Today\u2019s Note',
   'native.menuImport': 'Import',

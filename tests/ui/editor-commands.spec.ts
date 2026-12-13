@@ -70,6 +70,47 @@ test.beforeEach(async ({ page }) => {
   await openApp(page)
 })
 
+test('a task can have a date alone, a local reminder or neither', async ({ page }) => {
+  await newNote(page, 'Launch checklist\n- [ ] Send the announcement')
+  const due = page.getByRole('button', { name: 'Due date', exact: true })
+  const edit = page.getByRole('button', { name: 'Edit due date', exact: true })
+  const dialog = page.getByRole('dialog')
+  const save = dialog.getByRole('button', { name: 'Save' })
+  await due.click()
+  await dialog.getByLabel('Due date', { exact: true }).fill('2035-05-12')
+  await save.click()
+  await expect(body(page)).toContainText('@due(2035-05-12)')
+  expect(
+    await page.evaluate(() => window.devotIpcCalls.some((c) => c.cmd === 'task_reminders_allow')),
+  ).toBe(false)
+  await expect(due).toHaveCount(0)
+  await expect(edit).toHaveCount(1)
+  await edit.press('Enter')
+  await expect(dialog.getByLabel('Due date', { exact: true })).toHaveValue('2035-05-12')
+  await dialog.getByLabel('Reminder time').fill('09:30')
+  await page.evaluate(() => {
+    window.devotIpcMocks = { task_reminders_allow: false }
+  })
+  await save.click()
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  await expect(body(page)).toContainText('@due(2035-05-12)')
+  await page.evaluate(() => {
+    window.devotIpcMocks = { task_reminders_allow: true }
+  })
+  await save.click()
+  await expect(body(page)).toContainText('@due(2035-05-12 09:30)')
+  await page.keyboard.press('Enter')
+  await expect(line(page, 1)).toHaveText('- [ ] Send the announcement @due(2035-05-12 09:30)')
+  await line(page, 1).click()
+  await edit.click()
+  await dialog.getByRole('button', { name: 'Clear', exact: true }).click()
+  await expect(body(page)).not.toContainText('@due')
+  await expect(due).toBeVisible()
+  await page.keyboard.insertText(' @due(2035-09-22)')
+  await edit.click()
+  await expect(dialog.getByLabel('Due date', { exact: true })).toHaveValue('2035-09-22')
+})
+
 test('Shift+Cmd+H inserts a horizontal rule under the line, and the palette offers it', async ({
   page,
 }) => {

@@ -1,0 +1,29 @@
+import { EditorState } from '@codemirror/state'
+import { expect, it } from 'vitest'
+import { noteMarkdown } from './markdown'
+import { dueChange, taskAtCaret } from './taskDue'
+
+const state = (doc: string, readOnly = false) =>
+  EditorState.create({ doc, extensions: [noteMarkdown, EditorState.readOnly.of(readOnly)] })
+
+function set(doc: string, date: string, time = '') {
+  const before = state(doc)
+  const task = taskAtCaret(before)!
+  return before.update(dueChange(task, date, time)).state.doc.toString()
+}
+
+it('adds, reschedules and removes just the final date without eating a Markdown hard break', () => {
+  const original = '> 1. [ ] Send report  \n- [ ] Another'
+  const dated = set(original, '2030-05-01')
+  expect(dated).toBe('> 1. [ ] Send report @due(2030-05-01)  \n- [ ] Another')
+  const timed = set(dated, '2030-05-02', '09:30')
+  expect(taskAtCaret(state(timed))).toMatchObject({ date: '2030-05-02', time: '09:30' })
+  expect(set(timed, '')).toBe(original)
+})
+
+it('does not offer reminders on read-only notes, completed tasks or examples', () => {
+  expect(taskAtCaret(state('- [ ] task', true))).toBeNull()
+  for (const doc of ['- [X] done', '    - [ ] example', 'Text [ ]', '- item']) {
+    expect(taskAtCaret(state(doc))).toBeNull()
+  }
+})

@@ -69,6 +69,8 @@ mod note_window;
 pub mod page_setup;
 mod pending;
 mod plugins;
+#[cfg(any(target_os = "macos", target_os = "ios", test))]
+mod reminders;
 #[cfg(desktop)]
 mod revise_session;
 #[cfg(any(target_os = "ios", test))]
@@ -122,6 +124,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             native::symbol_png,
             native::system_accent,
+            native::task_reminders_allow,
             native::clipboard_write_text,
             native::clipboard_read_text,
             native::clipboard_write_secret,
@@ -662,6 +665,8 @@ fn launch(
     }
     backups::start(app.handle());
     watch::start(app.handle());
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    reminders::start(app.state::<storage::Db>().inner().clone());
     #[cfg(desktop)]
     install_desktop(app)?;
     #[cfg(desktop)]

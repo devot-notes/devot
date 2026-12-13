@@ -2150,6 +2150,59 @@ fn task_search_agrees_with_shared_markdown_cases() {
 }
 
 #[test]
+fn reminders_follow_live_tasks_before_and_after_indexing() {
+    let (_dir, mut store) = temp_store();
+    let mut n = note("a", "Work", 10);
+    n.body_md = "---\n- [ ] example @due(2035-01-01 10:00)\n---\n\
+        > 1. [ ] Call @due(2036-02-29 09:00)  \n\
+        - [X] Closed @due(2035-01-01 10:00)\n\
+        - [ ] Date only @due(2035-01-01)\n\
+        - [ ] Invalid @due(2035-02-29 17:00)\n\
+        - [ ] Bad time @due(2035-01-01 24:00)\n\
+        - [ ] Send @due(2035-01-01 17:00)\n\
+        ~~~\n- [ ] Code @due(2035-01-01 10:00)\n~~~"
+        .into();
+    store.put_note(&n, &[]).unwrap();
+    let tasks = |store: &Store| {
+        store
+            .note_bodies(
+                &store
+                    .reminder_notes()
+                    .unwrap()
+                    .into_iter()
+                    .map(|(id, _)| id)
+                    .collect::<Vec<_>>(),
+            )
+            .unwrap()
+            .into_iter()
+            .flat_map(|(_, body)| timed_tasks(&body))
+            .collect::<Vec<_>>()
+    };
+    let expected = vec![
+        ("Call".to_string(), [2036, 2, 29, 9, 0]),
+        ("Send".to_string(), [2035, 1, 1, 17, 0]),
+    ];
+    assert_eq!(tasks(&store), expected);
+    store.catch_up_search_index(None).unwrap();
+    assert_eq!(tasks(&store), expected);
+    let mut n = store.get_note("a", false).unwrap().unwrap();
+    n.body_md = n.body_md.replace("[ ]", "[x]");
+    store.put_note(&n, &[]).unwrap();
+    assert!(tasks(&store).is_empty());
+    let mut n = store.get_note("a", false).unwrap().unwrap();
+    n.body_md = "- [ ] New @due(2036-01-01 10:00)".into();
+    let mut template = note("template", "Work template", 20);
+    template.body_md = n.body_md.clone();
+    template.book_id = Some(super::welcome::TEMPLATES_BOOK_ID.into());
+    store.put_note(&template, &[]).unwrap();
+    assert!(store.reminder_notes().unwrap().is_empty());
+    n.deleted_at = Some(30);
+    n.deleted_hlc = Some("0000000000030-0000-test".into());
+    store.put_note(&n, &[]).unwrap();
+    assert!(store.reminder_notes().unwrap().is_empty());
+}
+
+#[test]
 fn search_tasks_before_limiting_and_exclude_non_tasks() {
     let (_dir, mut store) = temp_store();
     for (id, body) in [

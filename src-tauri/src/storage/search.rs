@@ -100,7 +100,6 @@ pub(super) fn fold_text(text: &str) -> String {
 /// Only the text following a Markdown checkbox on its own line can match.
 /// Parser offsets keep raw Markdown searchable and exclude fenced and indented code.
 fn matching_task<'a>(body: &'a str, term: &str, state: i32) -> Option<&'a str> {
-    use pulldown_cmark::{Event, Options, Parser};
     let body = &body[after_front_matter(body)..];
     if !body.contains('[') {
         return None;
@@ -115,19 +114,76 @@ fn matching_task<'a>(body: &'a str, term: &str, state: i32) -> Option<&'a str> {
     }) {
         return None;
     }
+    task_lines(body).find_map(|(done, line)| {
+        ((state == -1 || i32::from(done) == state) && fold_text(line).contains(&needle))
+            .then_some(line)
+    })
+}
+
+fn task_lines(body: &str) -> impl Iterator<Item = (bool, &str)> {
+    use pulldown_cmark::{Event, Options, Parser};
     let parser = Parser::new_ext(body, Options::ENABLE_TASKLISTS | Options::ENABLE_FOOTNOTES);
-    for (event, range) in parser.into_offset_iter() {
-        if let Event::TaskListMarker(done) = event {
-            if state != -1 && i32::from(done) != state {
-                continue;
+    parser.into_offset_iter().filter_map(|(event, range)| {
+        let Event::TaskListMarker(done) = event else {
+            return None;
+        };
+        Some((done, body[range.end..].split(['\r', '\n']).next()?.trim()))
+    })
+}
+
+#[cfg(any(target_os = "macos", target_os = "ios", test))]
+pub(crate) fn timed_tasks(body: &str) -> Vec<(String, [isize; 5])> {
+    use crate::time::{civil_from_days, days_from_civil};
+    task_lines(&body[after_front_matter(body)..])
+        .filter_map(|(done, line)| {
+            if done {
+                return None;
             }
-            let line = body[range.end..].split(['\r', '\n']).next()?.trim();
-            if fold_text(line).contains(&needle) {
-                return Some(line);
+            let (text, stamp) = line.strip_suffix(')')?.rsplit_once("@due(")?;
+            if !text.is_empty() && !text.ends_with([' ', '\t']) {
+                return None;
             }
-        }
+            if stamp.len() != 16 || !stamp.is_ascii() {
+                return None;
+            }
+            let mut parts = stamp.split(['-', ' ', ':']);
+            let mut fields = [0isize; 5];
+            for field in &mut fields {
+                *field = parts.next()?.parse().ok()?;
+            }
+            let [year, month, day, hour, minute] = fields;
+            let date = (year as i64, month as i64, day as i64);
+            if stamp != format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}")
+                || year < 1
+                || !(1..=12).contains(&month)
+                || hour > 23
+                || minute > 59
+                || civil_from_days(days_from_civil(date.0, date.1, date.2)) != date
+            {
+                return None;
+            }
+            Some((text.trim_end().chars().take(160).collect(), fields))
+        })
+        .collect()
+}
+
+#[cfg(any(target_os = "macos", target_os = "ios", test))]
+impl Store {
+    /// Search may not have indexed the last save yet. Include those rows without
+    /// forcing a reindex on the typing path.
+    pub(crate) fn reminder_notes(&self) -> Result<Vec<(String, i64)>> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT id, body_version FROM notes
+             WHERE rowid IN (SELECT rowid FROM notes_fts WHERE notes_fts MATCH 'body_md : \"@due(\"'
+                             UNION SELECT rowid FROM search_stale)
+               AND deleted_at IS NULL AND purged_at IS NULL AND book_id IS NOT ?1
+               AND instr(body_md, '@due(') AND instr(body_md, '[ ]')",
+        )?;
+        let rows = stmt.query_map([super::welcome::TEMPLATES_BOOK_ID], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
-    None
 }
 
 pub(super) fn register_fold(conn: &Connection) -> rusqlite::Result<()> {

@@ -2,6 +2,8 @@
 // brackets of `- [ ]` at the offset the preview gives (`data-task-at`).
 import type { EditorState, TransactionSpec } from '@codemirror/state'
 
+export const DUE_SUFFIX = /[ \t]@due\((\d{4}-\d\d-\d\d)(?: (\d\d:\d\d))?\)$/
+
 /**
  * The change that ticks or unticks the task whose mark is at `at`, or null
  * when the text there is no longer a task's box or the note is read-only.

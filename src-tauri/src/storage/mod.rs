@@ -35,6 +35,8 @@ pub use drawings::{KeptDrawing, NoteDrawings};
 pub use open::{SCHEMA_VERSION, snapshot};
 pub(crate) use readable::readable_text;
 pub use records::*;
+#[cfg(any(target_os = "macos", target_os = "ios", test))]
+pub(crate) use search::timed_tasks;
 pub use welcome::WelcomeNote;
 
 use rusqlite::Connection;

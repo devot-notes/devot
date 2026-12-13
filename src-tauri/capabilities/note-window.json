@@ -10,6 +10,7 @@
     "core:window:allow-set-title",
     "allow-symbol-png",
     "allow-system-accent",
+    "allow-task-reminders-allow",
     "allow-clipboard-write-text",
     "allow-clipboard-read-text",
     "allow-text-look-up",

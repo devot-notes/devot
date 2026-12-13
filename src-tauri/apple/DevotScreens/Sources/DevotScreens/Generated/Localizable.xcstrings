@@ -10065,6 +10065,23 @@
         }
       }
     },
+    "editor.clearDue" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除"
+          }
+        }
+      }
+    },
     "editor.copyCodeBlock" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10078,6 +10095,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "拷贝代码块"
+          }
+        }
+      }
+    },
+    "editor.dueDate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Due date"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "到期日"
+          }
+        }
+      }
+    },
+    "editor.editDueDate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit due date"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑到期日"
           }
         }
       }
@@ -10150,6 +10201,74 @@
         }
       }
     },
+    "editor.reminderDenied" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow notifications for Devot in Settings or clear the time to save just the date."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请在系统设置中允许 Devot 发送通知，或清空提醒时间，只保存日期。"
+          }
+        }
+      }
+    },
+    "editor.reminderFuture" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a future time or clear the time to save just the date."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请选择未来的时间，或清空提醒时间，只保存日期。"
+          }
+        }
+      }
+    },
+    "editor.reminderHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a time for a local notification on the due date."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置时间后，到期当天会收到本地通知。"
+          }
+        }
+      }
+    },
+    "editor.reminderTime" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reminder time (optional)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提醒时间（可选）"
+          }
+        }
+      }
+    },
     "editor.slashHint" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10180,6 +10299,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "直接开始输入"
+          }
+        }
+      }
+    },
+    "editor.taskChanged" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The note changed. Close this dialog and select the task again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "笔记已更改。请关闭此窗口，重新选择任务。"
           }
         }
       }

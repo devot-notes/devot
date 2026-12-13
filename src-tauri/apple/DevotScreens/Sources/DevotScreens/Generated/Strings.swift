@@ -2138,6 +2138,38 @@ public enum L10n {
     text("editor.foldLine", "Fold line")
   }
 
+  public static func editorDueDate() -> String {
+    text("editor.dueDate", "Due date")
+  }
+
+  public static func editorEditDueDate() -> String {
+    text("editor.editDueDate", "Edit due date")
+  }
+
+  public static func editorReminderTime() -> String {
+    text("editor.reminderTime", "Reminder time (optional)")
+  }
+
+  public static func editorReminderHint() -> String {
+    text("editor.reminderHint", "Add a time for a local notification on the due date.")
+  }
+
+  public static func editorReminderDenied() -> String {
+    text("editor.reminderDenied", "Allow notifications for Devot in Settings or clear the time to save just the date.")
+  }
+
+  public static func editorReminderFuture() -> String {
+    text("editor.reminderFuture", "Choose a future time or clear the time to save just the date.")
+  }
+
+  public static func editorTaskChanged() -> String {
+    text("editor.taskChanged", "The note changed. Close this dialog and select the task again.")
+  }
+
+  public static func editorClearDue() -> String {
+    text("editor.clearDue", "Clear")
+  }
+
   public static func editorUnfoldLine() -> String {
     text("editor.unfoldLine", "Unfold line")
   }

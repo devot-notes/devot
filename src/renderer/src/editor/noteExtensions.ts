@@ -41,6 +41,7 @@ import { imageActions } from './images'
 import { imeKeys } from './imeKeys'
 import { insertKeymap } from './insert'
 import { lineCommands } from './lineCommands'
+import { taskDue } from './taskDue'
 import { markdownLineStyles } from './lineStyles'
 import { linkTooltip } from './linkTooltip'
 import { noteHighlightStyle, noteMarkdown } from './markdown'
@@ -252,6 +253,7 @@ export function noteExtensions(note: ShownNote, refs: NoteEditorRefs): Extension
     // Operators in code keep one style each, so code fonts form ligatures.
     noteHighlighting(noteHighlightStyle),
     markdownLineStyles,
+    taskDue,
     writeFocusTracking,
     // Outside the slot, so the note's tables are not drawn again each time Write mode comes back.
     tableDrawings,

@@ -28,6 +28,7 @@ pub(crate) mod cloudkit;
 
 /// Sentence embeddings for semantic search (`semantic::embedder`), the same on macOS and iOS.
 pub(crate) mod embedding;
+pub(crate) mod notifications;
 
 /// The text in note images (`image_text`), read by Vision, the same on macOS and iOS.
 pub(crate) mod text_recognition;
