@@ -37,6 +37,7 @@ function refs(overrides: Partial<NoteEditorRefs> = {}): NoteEditorRefs {
     fromLink: { current: undefined },
     linkSources: { current: links },
     templateShown: { current: false },
+    templateNote: { current: false },
     chooseTemplate: { current: undefined },
     suggestions: { current: undefined },
     suggestFailed: { current: undefined },

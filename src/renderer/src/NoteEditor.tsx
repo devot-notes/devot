@@ -70,6 +70,8 @@ import {
   scrollToTop,
   templateChip,
   templateSlot,
+  taskDueFor,
+  taskDueSlot,
   writeFor,
   writeSlot,
   type EditorLock,
@@ -207,6 +209,7 @@ interface EditorBox {
 
 interface Props {
   core: Core
+  isTemplate: boolean
   /** Changing it keeps the note shown until the next one has loaded, then swaps the view's state. */
   noteId: string
   /** A body the window opened and holds (`core.hold`) for this note, if any: the editor takes it and the hold. */
@@ -270,6 +273,7 @@ interface Props {
 export function NoteEditor({
   core,
   noteId,
+  isTemplate,
   takePreopened,
   onLoading,
   autoFocus,
@@ -364,6 +368,7 @@ export function NoteEditor({
   const chooseTemplateRef = useRef(onChooseTemplate)
   const templateOffered = onChooseTemplate !== undefined && !readOnly
   const templateShown = useRef(templateOffered)
+  const templateNote = useRef(isTemplate)
   const writing = useRef(write)
   const noteOpener = useRef(onOpenNote)
   const menuAt = useRef<MenuPoint>({ x: 0, y: 0 })
@@ -497,6 +502,12 @@ export function NoteEditor({
   }, [templateOffered])
 
   useEffect(() => {
+    if (templateNote.current === isTemplate) return
+    templateNote.current = isTemplate
+    editor.current?.view.dispatch({ effects: taskDueSlot.reconfigure(taskDueFor(isTemplate)) })
+  }, [isTemplate])
+
+  useEffect(() => {
     const view = editor.current?.view
     if (writing.current === write) return
     writing.current = write
@@ -621,6 +632,7 @@ export function NoteEditor({
       fromLink,
       linkSources,
       templateShown,
+      templateNote,
       chooseTemplate: chooseTemplateRef,
       suggestions,
       suggestFailed,

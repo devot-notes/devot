@@ -563,6 +563,7 @@ export function PhoneNote(props: {
             <NoteEditor
               // The native screen swaps notes into one editor; the web stack draws one per note.
               key={native ? undefined : noteId}
+              isTemplate={note.bookId === TEMPLATES_BOOK_ID}
               core={core}
               noteId={noteId}
               readingWidth={readingWidth}

@@ -115,6 +115,8 @@ const ONLY_WHILE_FOCUSED = Prec.highest(EditorView.inputHandler.of((view) => !vi
 export const authorshipSlot = new Compartment()
 // The empty note's Choose a Template chip: only where the window can run it on a note that may change.
 export const templateSlot = new Compartment()
+export const taskDueSlot = new Compartment()
+export const taskDueFor = (isTemplate: boolean) => (isTemplate ? [] : taskDue)
 export const templateChip = (
   offered: boolean,
   run: { readonly current: (() => void) | undefined },
@@ -200,6 +202,7 @@ export interface NoteEditorRefs {
   fromLink: RefObject<(() => void) | undefined>
   linkSources: RefObject<LinkSources>
   templateShown: RefObject<boolean>
+  templateNote: RefObject<boolean>
   chooseTemplate: RefObject<(() => void) | undefined>
   suggestions: RefObject<Suggester | undefined>
   suggestFailed: RefObject<((code: string) => void) | undefined>
@@ -253,7 +256,7 @@ export function noteExtensions(note: ShownNote, refs: NoteEditorRefs): Extension
     // Operators in code keep one style each, so code fonts form ligatures.
     noteHighlighting(noteHighlightStyle),
     markdownLineStyles,
-    taskDue,
+    taskDueSlot.of(taskDueFor(refs.templateNote.current)),
     writeFocusTracking,
     // Outside the slot, so the note's tables are not drawn again each time Write mode comes back.
     tableDrawings,
