@@ -76,7 +76,7 @@ export function lineStyles(
           if (!box) return
           if (!/x/i.test(text(box))) {
             const line = doc.lineAt(box.from)
-            const task = beforeTaskBreak(line.text)
+            const task = beforeTaskBreak(line, tree)
             const due = DUE_SUFFIX.exec(task)
             if (due) mark(line.from + due.index + 1, line.from + task.length, 'cm-md-due')
             return

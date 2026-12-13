@@ -1,13 +1,13 @@
 // Ticking a task in the preview changes the note: the mark between the
 // brackets of `- [ ]` at the offset the preview gives (`data-task-at`).
-import type { EditorState, TransactionSpec } from '@codemirror/state'
+import type { EditorState, Line, TransactionSpec } from '@codemirror/state'
+import type { Tree } from '@lezer/common'
 
 export const DUE_SUFFIX = /[ \t]@due\((\d{4}-\d\d-\d\d)(?: (\d\d:\d\d))?\)$/
 
-export function beforeTaskBreak(line: string) {
-  const text = line.trimEnd()
-  const slashes = /\\+$/.exec(text)
-  return slashes && slashes[0].length % 2 ? text.slice(0, -1).trimEnd() : text
+export function beforeTaskBreak(line: Line, tree: Tree) {
+  const hard = line.text.endsWith('\\') && tree.resolve(line.to, -1).name === 'HardBreak'
+  return (hard ? line.text.slice(0, -1) : line.text).trimEnd()
 }
 
 /**

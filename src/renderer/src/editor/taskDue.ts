@@ -1,3 +1,4 @@
+import { syntaxTree } from '@codemirror/language'
 import type { EditorState, TransactionSpec } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType } from '@codemirror/view'
 import { t } from '../i18n'
@@ -9,7 +10,7 @@ export function taskAtCaret(state: EditorState) {
   const line = state.doc.lineAt(state.selection.main.head)
   const mark = taskMarkOn(state, line)
   if (mark === null || state.sliceDoc(mark, mark + 1) !== ' ') return null
-  const text = beforeTaskBreak(line.text)
+  const text = beforeTaskBreak(line, syntaxTree(state))
   const due = DUE_SUFFIX.exec(text)
   const to = line.from + text.length
   return { from: to - (due?.[0].length ?? 0), to, date: due?.[1] ?? '', time: due?.[2] ?? '' }

@@ -26,6 +26,10 @@ it('leaves a backslash break at the end and respects escaped backslashes', () =>
   const dated = set(original, '2030-05-01', '09:30')
   expect(dated).toBe('- [ ] Send @due(2030-05-01 09:30)\\\n  Follow up')
   expect(set(dated, '')).toBe(original)
+  for (const tail of ['', '\n- [ ] Next', '  \n  Next']) {
+    const path = '- [ ] Path\\'
+    expect(set(path + tail, '2030-05-01')).toBe(path + ' @due(2030-05-01)' + tail)
+  }
   expect(set('- [ ] Path\\\\', '2030-05-01')).toBe('- [ ] Path\\\\ @due(2030-05-01)')
 })
 
