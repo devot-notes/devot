@@ -3,6 +3,7 @@ import { detectImage } from '../src/core/files'
 import { sleep } from '../src/core/sleep'
 import { hasRemoteImages, storeImageLinks } from './images'
 import { mayDownload } from './network'
+import { pairedRequest } from './paired'
 
 export const MAX_IMAGE_BYTES = Math.floor((2 * 1024 * 1024 - 4096) / 4) * 3
 
@@ -45,22 +46,26 @@ async function downloadImage(url: string): Promise<{ name: string; type: string;
 }
 
 export interface Settings {
+  paired?: boolean
   port: number
   token: string
 }
+
+export const pairedSettings = (key: string): Settings => ({ paired: true, port: 27485, token: key })
 export interface Note {
   title: string
   markdown: string
   notebook: string
 }
 export interface Saved {
+  verificationFailed?: boolean
   id: string
   imagesKept: boolean
 }
 export interface Notebook {
   id: string
   name: string
-  notes: number
+  notes?: number
 }
 export const MAX_MARKDOWN_BYTES = 1024 * 1024
 
@@ -83,6 +88,7 @@ export class ApiClient {
     const { port, token } = this.settings
     if (!Number.isInteger(port) || port < 1 || port > 65535 || !token.trim())
       throw new Error('E_CLIP_SETTINGS')
+    if (this.settings.paired) return pairedRequest(port, token, this.origin, method, path, body)
     let response: Response
     try {
       response = await fetch(`http://127.0.0.1:${port}/v1/${path}`, {
@@ -94,6 +100,7 @@ export class ApiClient {
         },
         ...(body ? { body: JSON.stringify(body) } : {}),
         signal: AbortSignal.timeout(20000),
+        credentials: 'omit',
         redirect: 'error',
       })
     } catch {
@@ -105,6 +112,13 @@ export class ApiClient {
   }
 
   async notebooks(): Promise<Notebook[]> {
+    if (this.settings.paired) {
+      const result = (await this.request('clip/destinations', undefined, 'POST')) as {
+        notebooks: Notebook[]
+      }
+      if (!Array.isArray(result.notebooks)) throw new Error('E_CLIP_API')
+      return result.notebooks
+    }
     return ((await this.request('notebooks')) as { notebooks: Notebook[] }).notebooks
   }
 
@@ -150,16 +164,25 @@ export class ApiClient {
           return file.url
         },
         progress,
+        this.settings.paired,
       )
       if (markdown !== note.markdown) {
         checkMarkdown(markdown)
         const path = `notes/${encodeURIComponent(made.id)}`
-        const current = (await this.request(path)) as { markdown: string }
-        if (current.markdown !== note.markdown) return { id: made.id, imagesKept: true }
+        if (!this.settings.paired) {
+          const current = (await this.request(path)) as { markdown: string }
+          if (current.markdown !== note.markdown) return { id: made.id, imagesKept: true }
+        }
         await this.request(path, { markdown }, 'PATCH')
       }
       return { id: made.id, imagesKept: hasRemoteImages(markdown) }
-    } catch {
+    } catch (error) {
+      if (
+        this.settings.paired &&
+        error instanceof Error &&
+        ['E_CLIP_UNVERIFIED', 'E_CLIP_CONNECTION'].includes(error.message)
+      )
+        return { id: made.id, imagesKept: true, verificationFailed: true }
       return { id: made.id, imagesKept: true }
     }
   }

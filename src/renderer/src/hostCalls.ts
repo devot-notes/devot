@@ -41,12 +41,16 @@ export function useQuickCapture(core: Core | undefined, refresh: (c: Core) => Pr
   }, [core, refresh])
 }
 
-export function useHttpApi(core: Core | undefined) {
+export function useHttpApi(
+  core: Core | undefined,
+  applyToOpenNote: (id: string, update: Uint8Array) => void,
+) {
   useEffect(() => {
     if (!core) return
     if (DEVOT_UI_TEST) {
       // No Rust in the UI tests' build: a test hands a call in as a page event and hears the answer as another.
       const take = httpApiHost({
+        applyToOpenNote,
         run: (call) => core.httpApi(call),
         reply: async (id, result, error) => {
           window.dispatchEvent(
@@ -60,6 +64,7 @@ export function useHttpApi(core: Core | undefined) {
       return () => window.removeEventListener(HTTP_API_EVENT, onCall)
     }
     const take = httpApiHost({
+      applyToOpenNote,
       run: (call) => core.httpApi(call),
       reply: (id, result, error) => invoke('http_api_done', { id, result, error }),
       wrote: (notes) => window.dispatchEvent(dbChanged(notes)),
@@ -73,7 +78,7 @@ export function useHttpApi(core: Core | undefined) {
       )
     })
     return listening.stop
-  }, [core])
+  }, [core, applyToOpenNote])
 }
 
 /** `devot append` (cliAppend.ts): answered only once the note is saved, so the command's success means the text is on disk. */

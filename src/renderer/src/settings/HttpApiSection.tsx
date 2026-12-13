@@ -6,6 +6,7 @@ import { messages as browserExtensions } from '../i18n/en/browserExtensions'
 import { Select, Setting, SettingsSection, SettingToggle } from './controls'
 import {
   curlExample,
+  disconnectClipper,
   HTTP_API_MAX_PORT,
   HTTP_API_MIN_PORT,
   loadHttpApi,
@@ -31,6 +32,9 @@ export function HttpApiSection() {
   const ids = useId()
   const id = (name: string) => `${ids}-${name}`
   const [view, setView] = useState<HttpApiView>()
+  // Manual API save replies may predate a connection change in another window.
+  const [clipperOrigin, setClipperOrigin] = useState<string>()
+  const clipperRead = useRef(0)
   const [shown, setShown] = useState<string>()
   const [failure, setFailure] = useState<{ message: MessageKey; code: string }>()
   const [announcement, setAnnouncement] = useState('')
@@ -73,32 +77,41 @@ export function HttpApiSection() {
 
   useEffect(() => {
     let live = true
-    const take = pair.reading()
-    loadHttpApi().then(
-      (loaded) => {
-        if (!live || !take(loaded)) return
-        setView(loaded)
-      },
-      (e: unknown) => {
-        if (live)
-          setFailure({
-            message: 'httpApi.loadFailed',
-            code: logFailure(errorCode(e), 'W_HTTP_API_SETTINGS_FAILED'),
-          })
-      },
-    )
+    const refresh = () => {
+      const take = pair.reading()
+      const read = ++clipperRead.current
+      void loadHttpApi().then(
+        (loaded) => {
+          if (!live || read !== clipperRead.current) return
+          setClipperOrigin(loaded.clipperOrigin)
+          if (take(loaded)) setView(loaded)
+        },
+        (e: unknown) => {
+          if (live && read === clipperRead.current)
+            setFailure({
+              message: 'httpApi.loadFailed',
+              code: logFailure(errorCode(e), 'W_HTTP_API_SETTINGS_FAILED'),
+            })
+        },
+      )
+    }
+    refresh()
+    window.addEventListener('focus', refresh)
     return () => {
       live = false
+      window.removeEventListener('focus', refresh)
     }
   }, [pair])
 
-  const settle = (change: Promise<HttpApiView>, failed: MessageKey, done?: MessageKey) =>
+  const settle = (
+    change: Promise<HttpApiView>,
+    failed: MessageKey,
+    apply: (next: HttpApiView) => void,
+  ) =>
     change.then(
       (next) => {
-        setView(next)
+        apply(next)
         setFailure(undefined)
-        if (done) setAnnouncement(t(done))
-        return next
       },
       (e: unknown) => {
         setAnnouncement('')
@@ -126,7 +139,17 @@ export function HttpApiSection() {
 
   const rotate = (scope: HttpApiScope) => {
     setShown(undefined)
-    void settle(newHttpApiToken(scope), 'httpApi.tokenFailed', 'httpApi.tokenMade')
+    void settle(newHttpApiToken(scope), 'httpApi.tokenFailed', (next) => {
+      setView(next)
+      setAnnouncement(t('httpApi.tokenMade'))
+    })
+  }
+
+  const disconnect = () => {
+    void settle(disconnectClipper(), 'httpApi.saveFailed', (next) => {
+      clipperRead.current++
+      setClipperOrigin(next.clipperOrigin)
+    })
   }
 
   const reveal = () =>
@@ -320,6 +343,22 @@ export function HttpApiSection() {
       </p>
       {view ? (
         <>
+          {clipperOrigin ? (
+            <Setting
+              label="browserExtensions.clipper"
+              description={t('browserExtensions.connectionHint')}
+              stacked
+            >
+              <ul className="http-api-origins">
+                <li>
+                  <code>{clipperOrigin}</code>
+                  <button type="button" className="button" onClick={disconnect}>
+                    {t('browserExtensions.disconnect')}
+                  </button>
+                </li>
+              </ul>
+            </Setting>
+          ) : null}
           <SettingToggle
             label="httpApi.enabled"
             description="httpApi.enabledHint"

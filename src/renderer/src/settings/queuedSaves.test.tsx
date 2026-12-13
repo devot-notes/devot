@@ -127,6 +127,29 @@ it('a change made while a refused AI Tools save ran is still sent', async () => 
   expect(rust.sent.at(-1)).toEqual({ enabled: false, scope: 'read', backgroundStart: false })
 })
 
+it('disconnects the clipper even when the HTTP API is off', async () => {
+  const view = {
+    enabled: false,
+    port: 27484,
+    scope: 'read',
+    extensionOrigins: [],
+    listening: null,
+    problem: null,
+    token: 'unset',
+  }
+  vi.mocked(invoke)
+    .mockResolvedValueOnce({ ...view, clipperOrigin: 'chrome-extension://' + 'a'.repeat(32) })
+    .mockResolvedValueOnce({ ...view, clipperOrigin: null })
+  await act(async () => root.render(<HttpApiSection />))
+  const disconnect = () =>
+    [...host.querySelectorAll('button')].find((b) => b.textContent === 'Disconnect')
+  expect(disconnect()).toBeDefined()
+  await act(async () => disconnect()!.click())
+  expect(invoke).toHaveBeenLastCalledWith('clipper_disconnect', undefined)
+  expect(disconnect()).toBeUndefined()
+  expect(switches()[0]!.checked).toBe(false)
+})
+
 it('a refused Local HTTP API save is not sent again when the port changes', async () => {
   const extensionOrigins = [`chrome-extension://${'a'.repeat(32)}`]
   const rust = fakeRust(

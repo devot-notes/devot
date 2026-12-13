@@ -22,6 +22,12 @@ function at(marked: string, opts: { focused?: boolean; head?: number } = {}) {
 }
 
 describe('linkTipAt', () => {
+  it('offers preview for file IDs, not arbitrary devot URLs', () => {
+    expect(
+      linkTipAt(at('[f^ile](devot://file/0192a6f0-0000-7000-8000-00000000f001)')),
+    ).not.toBeNull()
+    expect(linkTipAt(at('[f^ile](devot://file/other)'))).toBeNull()
+  })
   it('shows with the caret in the text or the address of a note link', () => {
     const doc = `see [Plan](devot://note/${ID}) now`
     const note = { from: 4, to: 4 + `[Plan](devot://note/${ID})`.length, note: true, below: false }

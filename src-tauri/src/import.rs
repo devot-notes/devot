@@ -193,7 +193,7 @@ fn has_extension(name: &str, extensions: &[&str]) -> bool {
 const MARKDOWN: &[&str] = &["md", "markdown"];
 const HTML: &[&str] = &["html", "htm"];
 const IMAGES: &[&str] = &[
-    "png", "jpg", "jpeg", "gif", "webp", "avif", "heic", "heif", "svg",
+    "png", "jpg", "jpeg", "gif", "webp", "avif", "heic", "heif", "svg", "pdf",
 ];
 
 pub(crate) fn is_markdown(name: &str) -> bool {

@@ -1,4 +1,4 @@
-//! Reads the text in the images notes hold, on the device (the system's text recognition), so a
+//! Reads the text in note images and PDFs, on the device (the system's text recognition), so a
 //! search finds a note by it. No image or text leaves the
 //! device. A thread of its own works through the notes whose images changed, a few images a pass,
 //! only while saves are quiet and at utility priority; each image is hashed and read once, however
@@ -13,7 +13,7 @@ use tauri::async_runtime::block_on;
 use crate::storage::Db;
 
 /// Text kept from one image at most, so a poster of small print cannot swell the index.
-const MAX_CHARS: usize = 20_000;
+pub(crate) const MAX_CHARS: usize = 20_000;
 
 /// The system's text recognition.
 pub(crate) trait Reader {
@@ -59,11 +59,16 @@ pub(crate) struct ImageText {
 }
 
 impl ImageText {
-    pub(crate) fn start(db: Db, make: MakeReader, pace: Pace) -> Self {
+    pub(crate) fn start(
+        db: Db,
+        make: MakeReader,
+        pace: Pace,
+        changed: impl Fn() + Send + 'static,
+    ) -> Self {
         let (stop, stopped) = mpsc::channel();
         let spawned = std::thread::Builder::new()
             .name("devot-image-text".into())
-            .spawn(move || Worker { db, pace }.run(make, &stopped));
+            .spawn(move || Worker { db, pace, changed }.run(make, &stopped));
         if spawned.is_err() {
             log::warn!("W_IMAGE_TEXT_THREAD_SPAWN");
         }
@@ -71,12 +76,13 @@ impl ImageText {
     }
 }
 
-struct Worker {
+struct Worker<F> {
     db: Db,
     pace: Pace,
+    changed: F,
 }
 
-impl Worker {
+impl<F: Fn()> Worker<F> {
     fn run(self, make: MakeReader, stopped: &mpsc::Receiver<()>) {
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         crate::native::ios::embedding::lower_thread_priority();
@@ -149,10 +155,12 @@ impl Worker {
                         .write_derived(move |store| store.put_file_hash(&file, &hash)),
                 )?;
             }
-            block_on(
+            if block_on(
                 self.db
                     .write_derived(move |store| store.refresh_image_text(note)),
-            )?;
+            )? {
+                (self.changed)();
+            }
         }
         Ok(true)
     }

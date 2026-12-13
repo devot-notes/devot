@@ -1,6 +1,4 @@
-// Pasted and dropped images become attachments. The bytes go straight from
-// the page to storage (not through the core worker); the note gets a
-// Markdown image link to devot://file/<id>.
+// The original bytes go directly to storage; only the Markdown link goes to the core worker.
 import { errorCode } from '../../core/errors'
 import { attachmentMarkdown, checkUpload, MAX_FILE_BYTES } from '../../core/files'
 import { createIdGenerator } from '../../core/ids'
@@ -11,22 +9,24 @@ import { svgAsPng } from './svgImage'
 
 const newId = createIdGenerator()
 
-export function imageFiles(data: DataTransfer | null): File[] {
-  return Array.from(data?.files ?? []).filter(
-    (f) => f.type.startsWith('image/') || isSvgName(f.name),
-  )
-}
+export const isAttachmentType = (type: string) =>
+  type.startsWith('image/') || type === 'application/pdf'
+export const isAttachment = (f: File) =>
+  isAttachmentType(f.type) || isSvgName(f.name) || /\.pdf$/i.test(f.name)
 
-export interface StoredImages {
+export interface StoredAttachments {
   links: string
   refused: string[]
 }
 
 /**
- * Stores each image for the note. A file that could not be stored is
+ * Stores each attachment for the note. A file that could not be stored is
  * skipped, logged by code and listed in `refused`, for the window to report.
  */
-export async function storeImages(noteId: string, files: readonly File[]): Promise<StoredImages> {
+export async function storeAttachments(
+  noteId: string,
+  files: readonly File[],
+): Promise<StoredAttachments> {
   const lines: string[] = []
   const refused: string[] = []
   for (const file of files) {
@@ -42,11 +42,11 @@ export async function storeImages(noteId: string, files: readonly File[]): Promi
       } else {
         data = new Uint8Array(await file.arrayBuffer())
       }
-      checkUpload(meta, data)
+      const mime = checkUpload(meta, data)
       traceNoteSwitch('attachment:writing', noteId)
       await storage.putFile(meta, data)
       traceNoteSwitch('attachment:stored', noteId)
-      lines.push(attachmentMarkdown(meta))
+      lines.push(attachmentMarkdown(meta, mime))
     } catch (error) {
       const code = errorCode(error)
       console.warn('W_ATTACHMENT_REFUSED', code)

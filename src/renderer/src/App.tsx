@@ -120,7 +120,7 @@ export function App() {
   const editorRef = useRef<EditorHandle | null>(null)
   const [editorHandle, setEditorHandle] = useState<EditorHandle | null>(null)
   const panesRef = useRef<HTMLDivElement>(null)
-  const titleRef = useRef<HTMLInputElement>(null)
+  const titleRef = useRef<HTMLTextAreaElement>(null)
   const focusRequest = useFocusRequest({ editorRef, titleRef, selected })
   const { requestFocus } = focusRequest
   const panes = usePanes({ editorRef, requestFocus, startFailure })
@@ -228,7 +228,7 @@ export function App() {
   })
 
   useQuickCapture(core, refresh)
-  useHttpApi(core)
+  useHttpApi(core, applyToOpenNote)
 
   const shown = useShownWrites(core, agentWrites)
 

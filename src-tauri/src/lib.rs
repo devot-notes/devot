@@ -8,6 +8,8 @@
 
 mod ai;
 mod app_language;
+#[cfg(desktop)]
+mod app_lock;
 mod app_store;
 mod atomic_file;
 #[cfg(desktop)]
@@ -158,6 +160,7 @@ pub fn run() {
             commands::authorship::agent_writes_list,
             commands::authorship::agent_writes_authored,
             commands::authorship::agent_writes_seen,
+            commands::files::file_pdf,
             commands::files::file_put,
             commands::files::files_copy,
             commands::images::image_copy,
@@ -275,6 +278,10 @@ pub fn run() {
             settings::settings_show_backups,
             app_language::app_language_get,
             app_language::app_language_set,
+            #[cfg(desktop)]
+            app_lock::app_lock_get,
+            #[cfg(desktop)]
+            app_lock::app_lock_set,
             settings::settings_open_licence,
             #[cfg(desktop)]
             mcp_clients::settings_mcp_setup,
@@ -330,6 +337,10 @@ pub fn run() {
             menu_bar::quick_capture_close,
             #[cfg(desktop)]
             capture_link::quick_capture_prefill_take,
+            #[cfg(desktop)]
+            http_api::clipper_connect,
+            #[cfg(desktop)]
+            http_api::clipper_disconnect,
             #[cfg(desktop)]
             http_api::http_api_get,
             #[cfg(desktop)]
@@ -606,10 +617,19 @@ fn launch(
         licence::Gate::of(&licence),
         semantic::Pace::default(),
     )));
+    let index_app = app.handle().clone();
     app.manage(image_text::ImageText::start(
         app.state::<storage::Db>().inner().clone(),
         image_text::system(),
         image_text::Pace::default(),
+        move || {
+            if index_app
+                .emit("devot://attachment-text-changed", ())
+                .is_err()
+            {
+                log::warn!("W_ATTACHMENT_TEXT_EMIT_FAILED");
+            }
+        },
     ));
     let ai = ai::Ai::new(
         ai::settings::SettingsStore::new(&data_dir.join(ai::settings::FILE)),
@@ -726,7 +746,10 @@ fn start_http_api(app: &mut tauri::App, data_dir: &Path) {
     api.stop_bridge();
     if std::thread::Builder::new()
         .name("http-api-start".into())
-        .spawn(move || api.apply())
+        .spawn(move || {
+            api.restore_clipper();
+            api.apply();
+        })
         .is_err()
     {
         log::warn!("W_HTTP_API_START_FAILED E_HTTP_API_THREAD_FAILED");

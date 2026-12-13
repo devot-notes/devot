@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useDeferredValue,
   useEffect,
@@ -9,6 +11,7 @@ import {
   useState,
   type RefObject,
 } from 'react'
+import type { ViewedImage } from '../ImageViewer'
 import { createAiGenerator } from '../../../core/aiProvider'
 import { createSuggester } from '../../../core/aiSuggest'
 import { noteCounts } from '../../../core/noteCounts'
@@ -165,6 +168,7 @@ export function PhoneNote(props: {
   const noteId = native ? props.noteId : trail[trail.length - 1]!
   const note =
     store.notes.find((n) => n.id === noteId) ?? store.templates.find((n) => n.id === noteId)
+  const [viewing, setViewing] = useState<ViewedImage | null>(null)
   const [modes, setModes] = useState<Readonly<Record<string, 'edit' | 'preview'>>>({})
   const editing = useEditing()
   // Find shows the editor whatever the note's mode, so choosing Preview ends it.
@@ -398,6 +402,7 @@ export function PhoneNote(props: {
       return true
     },
     leave: () => {
+      setViewing(null)
       setSheet(null)
       setFinding(false)
       const focused = document.activeElement
@@ -583,6 +588,7 @@ export function PhoneNote(props: {
               showAlertMenu={showAlertMenu}
               handleRef={editor}
               onOpenNote={openNote}
+              onOpenImage={setViewing}
               onFind={takeFindTarget}
               suggester={suggester}
               onSuggestFailed={setSuggestFailure}
@@ -600,6 +606,7 @@ export function PhoneNote(props: {
               markdown={mode === 'preview' ? text : previewText}
               frontMatterInInfo={native !== undefined && note?.bookId !== TEMPLATES_BOOK_ID}
               onOpenNote={openNote}
+              onOpenImage={setViewing}
               onToggleTask={(at) =>
                 requireEditing({ op: 'task', id: noteId }, () => editor.current?.toggleTask(at))
               }
@@ -607,6 +614,11 @@ export function PhoneNote(props: {
           </div>
         </div>
       </div>
+      {viewing && (
+        <Suspense fallback={null}>
+          <Viewer image={viewing} onClose={() => setViewing(null)} />
+        </Suspense>
+      )}
       <div
         ref={band}
         aria-hidden="true"
@@ -709,3 +721,5 @@ export function PhoneNote(props: {
     </section>
   )
 }
+
+const Viewer = lazy(() => import('../ImageViewer').then((m) => ({ default: m.ImageViewer })))

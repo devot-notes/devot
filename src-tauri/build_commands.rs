@@ -45,6 +45,7 @@ const NOTES: &[&str] = &[
     "book_put",
     "books_put",
     "book_is_live",
+    "file_pdf",
     "file_put",
     "files_copy",
     "image_copy",
@@ -134,6 +135,8 @@ const SETTINGS: &[&str] = &[
     "keyboard_shortcuts_set",
     "app_language_get",
     "app_language_set",
+    "app_lock_get",
+    "app_lock_set",
 ];
 
 /// Quick capture, note windows, background running and the main windows.
@@ -233,6 +236,8 @@ const AI: &[&str] = &[
     "ai_models",
     "ai_try",
     "ai_cli_refresh",
+    "clipper_connect",
+    "clipper_disconnect",
     "http_api_get",
     "http_api_set",
     "http_api_token_rotate",

@@ -1,7 +1,4 @@
-//! Attachments: storing pasted or dropped images, and serving them to the
-//! web view at `devot://file/<id>`. The image format is detected from the
-//! bytes; the UI's claim is never trusted. SVG is refused (it can carry
-//! scripts), and so is anything that is not a known raster image.
+//! Attachments: store raster images and PDFs after checking the bytes, not the claimed type.
 
 use crate::storage::{Db, FileCopy, FileRecord, Upload, Write, store_upload, valid_note_id};
 #[cfg(test)]
@@ -65,6 +62,25 @@ fn validate_copies(note_id: &str, copies: &[FileCopy]) -> Result<(), &'static st
     Ok(())
 }
 
+pub(super) async fn attachment(db: &Db, id: String) -> Result<FileRecord, String> {
+    if !valid_note_id(&id) {
+        return Err("E_FILE_ID_INVALID".into());
+    }
+    db.call(move |store| store.get_file(&id))
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "E_FILE_NOT_FOUND".into())
+}
+
+#[tauri::command]
+pub async fn file_pdf(db: State<'_, Db>, id: String) -> Result<tauri::ipc::Response, String> {
+    let file = attachment(&db, id).await?;
+    if file.mime != "application/pdf" {
+        return Err("E_FILE_TYPE_REFUSED".into());
+    }
+    Ok(tauri::ipc::Response::new(file.data))
+}
+
 /// Copies, not shared files: purging the source must keep them.
 #[tauri::command]
 pub async fn files_copy(
@@ -96,7 +112,7 @@ pub fn file_response(file: Option<FileRecord>) -> Response<Vec<u8>> {
     let builder = Response::builder()
         .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
         .header(header::CONTENT_SECURITY_POLICY, "default-src 'none'");
-    let response = match file {
+    let response = match file.filter(|f| f.mime.starts_with("image/")) {
         Some(file) => builder
             .status(StatusCode::OK)
             .header(header::CONTENT_TYPE, file.mime)
@@ -260,6 +276,9 @@ mod tests {
             data: PNG.to_vec(),
             created_at: 1,
         };
+        let mut pdf = file.clone();
+        pdf.mime = "application/pdf".into();
+        assert_eq!(file_response(Some(pdf)).status(), StatusCode::NOT_FOUND);
         let ok = file_response(Some(file));
         assert_eq!(ok.status(), StatusCode::OK);
         assert_eq!(ok.headers()[header::CONTENT_TYPE], "image/png");

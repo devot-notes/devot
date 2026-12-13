@@ -89,6 +89,7 @@ impl Op {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Call {
+    pub clipper: Option<String>,
     pub op: Op,
     pub note: Option<String>,
     pub args: Value,
@@ -508,6 +509,7 @@ pub fn call(
         }
     };
     Ok(Call {
+        clipper: None,
         op,
         note,
         args,

@@ -130,7 +130,7 @@ describe('slashItems', () => {
       'Heading 3',
       'Heading 4',
       'Horizontal Rule',
-      'Image File',
+      'Image File or PDF',
       'Link',
       'Ordered List',
       'Remote Image',

@@ -157,6 +157,19 @@ describe('Markdown dialect', () => {
     expect(text(label)).not.toContain('code')
   })
 
+  it('keeps indented notes below a task out of its label in both tight and loose lists', async () => {
+    const tight = await render('- [x] finish report\n  check numbers\n  send to team')
+    expect(byClass(tight, 'task-label').map((label) => text(label).trim())).toEqual([
+      'finish report',
+    ])
+
+    const loose = await render('- [x] finish report\n  check numbers\n\n- [ ] follow up')
+    expect(byClass(loose, 'task-label').map((label) => text(label).trim())).toEqual([
+      'finish report',
+      'follow up',
+    ])
+  })
+
   it('shows front matter as a block of properties above the note', async () => {
     const tree = await render('---\ntitle: Hello\ntags: [a, b]\nmeta: {x: 1}\n---\n\n# Body')
     const first = tree.children[0] as Element

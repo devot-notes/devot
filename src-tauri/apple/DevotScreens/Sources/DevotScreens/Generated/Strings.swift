@@ -966,6 +966,38 @@ public enum L10n {
     fill(text("change.bookNameInvalid", "A notebook name is one line of at most {max} characters."), ["max": p0])
   }
 
+  public static func browserExtensionsClipper() -> String {
+    text("browserExtensions.clipper", "Web Clipper")
+  }
+
+  public static func browserExtensionsConnectionHint() -> String {
+    text("browserExtensions.connectionHint", "This connection works independently of the local HTTP API.")
+  }
+
+  public static func browserExtensionsDisconnect() -> String {
+    text("browserExtensions.disconnect", "Disconnect")
+  }
+
+  public static func browserExtensionsPairTitle() -> String {
+    text("browserExtensions.pairTitle", "Connect Web Clipper?")
+  }
+
+  public static func browserExtensionsPairDetail(pairingCode p0: String) -> String {
+    fill(text("browserExtensions.pairDetail", "Only connect if the extension shows {pairingCode}. It can see notebook names and save new clips, but cannot read your notes. This replaces any previous clipper connection."), ["pairingCode": p0])
+  }
+
+  public static func browserExtensionsConnect() -> String {
+    text("browserExtensions.connect", "Connect")
+  }
+
+  public static func browserExtensionsConnected() -> String {
+    text("browserExtensions.connected", "Web Clipper connected.")
+  }
+
+  public static func browserExtensionsConnectFailed() -> String {
+    text("browserExtensions.connectFailed", "Could not connect Web Clipper. Check that port 27485 is free and try again.")
+  }
+
   public static func browserExtensionsTitle() -> String {
     text("browserExtensions.title", "Browser Extensions")
   }
@@ -2095,7 +2127,7 @@ public enum L10n {
   }
 
   public static func slashImageFile() -> String {
-    text("slash.imageFile", "Image File")
+    text("slash.imageFile", "Image File or PDF")
   }
 
   public static func slashOrderedList() -> String {
@@ -2707,23 +2739,23 @@ public enum L10n {
   }
 
   public static func imagesRefusedOne(reasons p0: String) -> String {
-    fill(text("images.refusedOne", "An image could not be added. {reasons}"), ["reasons": p0])
+    fill(text("images.refusedOne", "An attachment could not be added. {reasons}"), ["reasons": p0])
   }
 
   public static func imagesRefusedOther(count p0: String, reasons p1: String) -> String {
-    fill(text("images.refusedOther", "{count} images could not be added. {reasons}"), ["count": p0, "reasons": p1])
+    fill(text("images.refusedOther", "{count} attachments could not be added. {reasons}"), ["count": p0, "reasons": p1])
   }
 
   public static func imagesReasonSize(size p0: String) -> String {
-    fill(text("images.reason.size", "An image can be at most {size} MB, and not empty."), ["size": p0])
+    fill(text("images.reason.size", "An attachment can be at most {size} MB, and not empty."), ["size": p0])
   }
 
   public static func imagesReasonType() -> String {
-    text("images.reason.type", "Images can be PNG, JPEG, GIF, WebP, AVIF or HEIC.")
+    text("images.reason.type", "Attachments can be PNG, JPEG, GIF, WebP, AVIF, HEIC or PDF.")
   }
 
   public static func imagesReasonName() -> String {
-    text("images.reason.name", "An image’s file name cannot be used.")
+    text("images.reason.name", "An attachment’s file name cannot be used.")
   }
 
   public static func imagesReasonSvg() -> String {
@@ -3100,6 +3132,30 @@ public enum L10n {
 
   public static func imageFailedNamed(alt p0: String) -> String {
     fill(text("image.failedNamed", "{alt}: image could not be loaded"), ["alt": p0])
+  }
+
+  public static func pdfLabel() -> String {
+    text("pdf.label", "PDF Preview")
+  }
+
+  public static func pdfPrevious() -> String {
+    text("pdf.previous", "Previous Page")
+  }
+
+  public static func pdfNext() -> String {
+    text("pdf.next", "Next Page")
+  }
+
+  public static func pdfSave() -> String {
+    text("pdf.save", "Save PDF…")
+  }
+
+  public static func pdfFailed() -> String {
+    text("pdf.failed", "This PDF is unavailable, locked or unreadable.")
+  }
+
+  public static func pdfSaveFailed() -> String {
+    text("pdf.saveFailed", "The PDF could not be saved.")
   }
 
   public static func imageViewerLabel() -> String {
@@ -3875,7 +3931,7 @@ public enum L10n {
   }
 
   public static func importReasonType() -> String {
-    text("import.reason.type", "Not a supported image format")
+    text("import.reason.type", "Not a supported attachment format")
   }
 
   public static func importReasonSvg() -> String {
@@ -7870,6 +7926,22 @@ public enum L10n {
     text("phone.usage.camera", "Devot uses the camera to scan documents into your notes.")
   }
 
+  public static func phoneUsageFaceID() -> String {
+    text("phone.usage.faceID", "Devot uses Face ID to unlock the app and confirm changes to App Lock.")
+  }
+
+  public static func phoneAppLockHint() -> String {
+    text("phone.appLock.hint", "Lock Devot when you leave or reopen it. Unlock with Face ID, Touch ID or your passcode. This does not encrypt notes.")
+  }
+
+  public static func phoneAppLockUnlock() -> String {
+    text("phone.appLock.unlock", "Unlock Devot")
+  }
+
+  public static func phoneAppLockChange() -> String {
+    text("phone.appLock.change", "Change App Lock in Devot")
+  }
+
   public static func phoneUsageMicrophone() -> String {
     text("phone.usage.microphone", "Devot uses the microphone to turn what you say into text in your notes, on this device.")
   }
@@ -8232,6 +8304,18 @@ public enum L10n {
 
   public static func generalSettingsPrivacy() -> String {
     text("generalSettings.privacy", "Privacy")
+  }
+
+  public static func generalSettingsAppLock() -> String {
+    text("generalSettings.appLock", "App Lock")
+  }
+
+  public static func generalSettingsAppLockHint() -> String {
+    text("generalSettings.appLockHint", "Lock Devot when you switch apps or reopen it. Unlock with Touch ID or your Mac password. This does not encrypt notes.")
+  }
+
+  public static func generalSettingsAppLockFailed() -> String {
+    text("generalSettings.appLockFailed", "Authentication failed or was canceled. Try again.")
   }
 
   public static func generalSettingsPrivacyMode() -> String {

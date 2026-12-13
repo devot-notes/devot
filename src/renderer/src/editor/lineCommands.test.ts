@@ -233,6 +233,7 @@ describe('linkForNewNote', () => {
     expect(at('Go https://x.test/a now', 6)).toBe('https://x.test/a')
     expect(at('![alt](https://x.test/a.png)', 12)).toBeUndefined()
     expect(at('[Foo](devot://note/0194e1e4-7b1c-7000-8000-000000000001)', 3)).toBeUndefined()
+    expect(at('[Foo.pdf](devot://file/0194e1e4-7b1c-7000-8000-000000000001)', 3)).toBeUndefined()
   })
 })
 

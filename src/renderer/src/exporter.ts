@@ -105,7 +105,12 @@ const renderWith =
 export async function notePage(
   render: RenderPreview,
   note: { title: string; bodyMd: string },
-  options: { simple?: boolean; print?: boolean; noteHref?: (id: string) => string | null } = {},
+  options: {
+    includeFiles?: boolean
+    simple?: boolean
+    print?: boolean
+    noteHref?: (id: string) => string | null
+  } = {},
 ): Promise<Page> {
   const title = note.title || t('note.untitled')
   if (isHtmlDocument(note.bodyMd)) return { title, html: note.bodyMd, images: [] }
@@ -122,6 +127,7 @@ export async function notePage(
   const print = options.print ?? false
   const body = pageBody(tree, {
     nonce: nonce(),
+    includeFiles: options.includeFiles ?? false,
     simple: options.simple ?? false,
     print,
     island: (kind, source) => drawings.get(JSON.stringify([kind, source])) ?? null,
@@ -203,6 +209,7 @@ async function exportHtml(core: Core, target: ExportTarget): Promise<ExportRepor
       const path = paths.get(entry.noteId)!
       try {
         const page = await notePage(renderWith(core), entry, {
+          includeFiles: true,
           noteHref: (id) => {
             const to = paths.get(id)
             return to ? relativeHref(entry.folder, to) : null

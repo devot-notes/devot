@@ -39,7 +39,7 @@ import { canvasMarkdown } from './importCanvas'
 import { folderOf, isHtmlFile } from './importTree'
 import { MAX_BOOK_NAME_CHARS, type BookDraft, type BookService } from './books'
 import { errorCode } from './errors'
-import { checkUpload, fileUri } from './files'
+import { checkUpload, fileUri, pdfLabel, pdfMarkdown } from './files'
 import { splitImageSize, withImageSize } from './images'
 import { clipTitle, MAX_TITLE_CHARS } from './noteLimits'
 import type { NoteService } from './notes'
@@ -235,7 +235,10 @@ const LEVEL_ONE_LINE = /^ {0,3}(?:#(?:[ \t]|$)|=+[ \t]*$)/m
 const HTML_IMG = /<img/i
 
 export const mayShowImages = (markdown: string) =>
-  markdown.includes('![') || HTML_IMG.test(markdown)
+  markdown.includes('![') ||
+  markdown.includes('devot://file/') ||
+  /\.pdf\b/i.test(markdown) ||
+  HTML_IMG.test(markdown)
 
 export interface MarkdownFacts {
   links: ImageLink[]
@@ -287,11 +290,19 @@ function titleOf(tree: Root, path: string): string {
   return clip(oneLine(baseName(path)), MAX_TITLE_CHARS)
 }
 
+interface PdfEmbed {
+  start: number
+  end: number
+  alt: string
+  after: number | undefined
+}
+
 export interface ImageLink {
   start: number
   end: number
   url: string
   html?: boolean
+  pdfEmbeds?: PdfEmbed[]
 }
 
 const TITLE = String.raw`(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^()\\]|\\.)*\))`
@@ -592,20 +603,35 @@ function fileLinksOf(tree: Root, markdown: string): ImageLink[] {
   return found.sort((a, b) => a.start - b.start)
 }
 
+const pdfPath = (url: string) => /\.pdf$/i.test(url.split(/[?#]/, 1)[0]!)
+const attachmentLink = (url: string) => url.startsWith('devot://file/') || pdfPath(url)
+
 function imagesOf(tree: Root, markdown: string): FoundImages {
   const inline: ImageLink[] = []
+  const linked = new Set<string>()
   const unlocated: string[] = []
-  const used = new Set<string>()
+  const used = new Map<string, PdfEmbed[]>()
   const definitions: { identifier: string; url: string; start: number; end: number }[] = []
-  const walk = (node: Nodes) => {
+  const walk = (node: Nodes, after?: number) => {
     const start = node.position?.start.offset
     const end = node.position?.end.offset
-    if (node.type === 'image' && start !== undefined && end !== undefined) {
+    if (
+      (node.type === 'image' || (node.type === 'link' && attachmentLink(node.url))) &&
+      start !== undefined &&
+      end !== undefined
+    ) {
       const link = inlineDest(markdown, start, end, node.url)
+      if (link && node.type === 'image' && pdfPath(node.url)) {
+        link.pdfEmbeds = [{ start, end, alt: node.alt || 'PDF', after }]
+      }
       if (link) inline.push(link)
       else unlocated.push(node.url)
-    } else if (node.type === 'imageReference') {
-      used.add(node.identifier)
+    } else if (node.type === 'linkReference') {
+      linked.add(node.identifier)
+    } else if (node.type === 'imageReference' && start !== undefined && end !== undefined) {
+      const embeds = used.get(node.identifier) ?? []
+      embeds.push({ start, end, alt: node.alt || 'PDF', after })
+      used.set(node.identifier, embeds)
     } else if (node.type === 'definition' && start !== undefined && end !== undefined) {
       definitions.push({ identifier: node.identifier, url: node.url, start, end })
     } else if (node.type === 'html' && start !== undefined && end !== undefined) {
@@ -613,12 +639,21 @@ function imagesOf(tree: Root, markdown: string): FoundImages {
       inline.push(...found.links)
       unlocated.push(...found.unlocated)
     }
-    if ('children' in node) for (const child of node.children) walk(child as Nodes)
+    if ('children' in node) {
+      const outerEnd = node.type === 'link' || node.type === 'linkReference' ? end : after
+      for (const child of node.children) walk(child as Nodes, outerEnd)
+    }
   }
   walk(tree)
   for (const definition of definitions) {
-    if (!used.has(definition.identifier)) continue
+    if (
+      !used.has(definition.identifier) &&
+      !(linked.has(definition.identifier) && attachmentLink(definition.url))
+    )
+      continue
     const link = definitionDest(markdown, definition.start, definition.end, definition.url)
+    const embeds = used.get(definition.identifier)
+    if (link && embeds && pdfPath(definition.url)) link.pdfEmbeds = embeds
     if (link) inline.push(link)
     else unlocated.push(definition.url)
   }
@@ -802,6 +837,7 @@ export async function importMarkdown(options: ImportOptions): Promise<ImportRepo
         return files.get(target) ?? null
       }
       const edits: TextEdit[] = []
+      const linkedPdfs = new Map<number, { start: number; id: string }[]>()
       for (const url of images.unlocated) {
         const target = resolve(path, url)
         if (target.kind === 'outside') {
@@ -821,8 +857,24 @@ export async function importMarkdown(options: ImportOptions): Promise<ImportRepo
           vaultOf(scan, path) ? (findImage(path, link.url) ?? target.path) : target.path,
         )
         if (fileId) {
-          // A size preset (`#half`) stays on the attachment's link.
-          const dest = withImageSize(fileUri(fileId), splitImageSize(link.url).size)
+          let replacedInline = false
+          for (const { start, end, alt, after } of link.pdfEmbeds ?? []) {
+            if (after !== undefined) {
+              // Markdown links cannot nest. Keep the label and put the PDF beside the outer link.
+              edits.push({ start, end, text: pdfLabel(oneLine(alt)) })
+              const group = linkedPdfs.get(after) ?? []
+              group.push({ start, id: fileId })
+              linkedPdfs.set(after, group)
+              if (start <= link.start && link.end <= end) replacedInline = true
+            } else {
+              const empty = text.startsWith('![]', start)
+              edits.push({ start, end: start + (empty ? 3 : 1), text: empty ? '[PDF]' : '' })
+            }
+          }
+          if (replacedInline) continue
+          const dest = pdfPath(link.url)
+            ? fileUri(fileId)
+            : withImageSize(fileUri(fileId), splitImageSize(link.url).size)
           edits.push({ start: link.start, end: link.end, text: dest })
         }
       }
@@ -838,7 +890,9 @@ export async function importMarkdown(options: ImportOptions): Promise<ImportRepo
           edits.push({
             start: link.start,
             end: link.end,
-            text: embeddedImage(target, fileUri(fileId)),
+            text: /\.pdf$/i.test(image)
+              ? pdfMarkdown(image.split('/').pop()!, fileId)
+              : embeddedImage(target, fileUri(fileId)),
           })
           embeds += 1
         } else if (link.embed && LOOKS_LIKE_IMAGE.test(target.path)) {
@@ -852,6 +906,13 @@ export async function importMarkdown(options: ImportOptions): Promise<ImportRepo
         if (target.kind === 'path' && importing.has(target.path)) {
           pending.push({ start: link.start, end: link.end, file: target.path })
         }
+      }
+      // Insert after replacements at the same offset, in label order (not definition order).
+      for (const [after, group] of linkedPdfs) {
+        const links = group
+          .sort((a, b) => a.start - b.start)
+          .map((file) => pdfMarkdown('PDF', file.id))
+        edits.push({ start: after, end: after, text: ' ' + links.join(' ') })
       }
       const body = replaceRanges(text, edits)
       await notes.setBody(noteId, body)
@@ -975,7 +1036,7 @@ export async function importMarkdown(options: ImportOptions): Promise<ImportRepo
   }
 }
 
-const LOOKS_LIKE_IMAGE = /\.(?:png|jpe?g|gif|webp|avif|hei[cf]|svg|bmp|tiff?)$/i
+const LOOKS_LIKE_IMAGE = /\.(?:png|jpe?g|gif|webp|avif|hei[cf]|svg|bmp|tiff?|pdf)$/i
 
 type PendingLink =
   | { start: number; end: number; target: WikiTarget }

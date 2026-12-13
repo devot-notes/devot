@@ -20,7 +20,7 @@
 
 import * as Y from 'yjs'
 import { agentWriteRows } from '../authorship'
-import { detectImage, MAX_FILE_BYTES, MAX_FILE_NAME_CHARS } from '../files'
+import { detectAttachment, MAX_FILE_BYTES, MAX_FILE_NAME_CHARS } from '../files'
 import { isHlcText, MAX_WALL } from '../hlc'
 import { UUID_V7 } from '../ids'
 import { BODY, seedClient } from '../notes'
@@ -271,7 +271,7 @@ const isFileName = (v: unknown): v is string =>
   [...v].length <= MAX_FILE_NAME_CHARS &&
   !/\p{Cc}/u.test(v)
 
-/** As a paste is checked (checkUpload, and Rust's validate_upload): a known raster image of at most 10 MiB, named as such. */
+/** As a paste is checked (checkUpload, and Rust's validate_upload): an attachment of at most 10 MiB, named as such. */
 function readFile(h: Record<string, unknown>, data: Uint8Array): FileState {
   const purged = h['purged']
   if (typeof purged !== 'boolean') throw invalid()
@@ -287,7 +287,7 @@ function readFile(h: Record<string, unknown>, data: Uint8Array): FileState {
     if (!empty) throw invalid()
     return tombstoneFile(h['id'] as string)
   }
-  const mime = detectImage(data)
+  const mime = detectAttachment(data)
   const valid =
     isId(h['noteId']) &&
     isOptionalHlc(h['noteHlc']) &&

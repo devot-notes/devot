@@ -7,6 +7,7 @@ export type HttpApiScope = 'read' | 'readWrite'
 export type HttpApiTokenState = 'set' | 'unset' | 'unknown' | 'unavailable'
 
 export interface HttpApiView {
+  clipperOrigin?: string
   enabled: boolean
   port: number
   scope: HttpApiScope
@@ -29,10 +30,8 @@ const isPort = (value: unknown): value is number =>
 
 function asHttpApiView(value: unknown): HttpApiView | undefined {
   if (typeof value !== 'object' || value === null) return undefined
-  const { enabled, port, scope, extensionOrigins, listening, problem, token } = value as Record<
-    string,
-    unknown
-  >
+  const { enabled, port, scope, extensionOrigins, listening, problem, token, clipperOrigin } =
+    value as Record<string, unknown>
   if (typeof enabled !== 'boolean' || !isPort(port) || !SCOPES.includes(scope)) return undefined
   if (listening !== null && !isPort(listening)) return undefined
   if (problem !== null && typeof problem !== 'string') return undefined
@@ -43,6 +42,7 @@ function asHttpApiView(value: unknown): HttpApiView | undefined {
   )
     return undefined
   return {
+    ...(typeof clipperOrigin === 'string' ? { clipperOrigin } : {}),
     enabled,
     port,
     scope: scope as HttpApiScope,
@@ -60,6 +60,7 @@ async function view(command: string, args?: Record<string, unknown>): Promise<Ht
 }
 
 export const loadHttpApi = () => view('http_api_get')
+export const disconnectClipper = () => view('clipper_disconnect')
 
 export const saveHttpApi = (enabled: boolean, port: number, extensionOrigins: string[]) =>
   view('http_api_set', { enabled, port, extensionOrigins })

@@ -59,6 +59,50 @@ async function createNote(page: Page, name: string): Promise<string> {
   return id
 }
 
+test('connecting a clipper needs explicit approval, not just a link', async ({ page }) => {
+  await open(page, { clipper_connect: null })
+  const id = 'cb152abe'.repeat(8) + '/chrome-extension://abcdefghijklmnopabcdefghijklmnop'
+  const connections = () =>
+    page.evaluate(() => window.devotIpcCalls.filter((c) => c.cmd === 'clipper_connect'))
+  await sendLink(page, { kind: 'clipper', id })
+  const dialog = page.getByRole('dialog', { name: 'Connect Web Clipper?' })
+  await expect(dialog).toContainText('CB152ABE')
+  await expect(dialog).toHaveCSS('background-color', /^rgb\(/)
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(await connections()).toEqual([])
+  const retry = id.replace('cb152abe', '09b7111d')
+  await sendLink(page, { kind: 'clipper', id: retry })
+  await expect(dialog).toContainText('09B7111D')
+  await dialog.getByRole('button', { name: 'Connect' }).click()
+  await expect.poll(connections).toEqual([expect.objectContaining({ args: { id: retry } })])
+  await expect(page.getByText('Web Clipper connected.')).toBeVisible()
+})
+
+test('a failed clipper connection can retry the same code without dismissing the notice', async ({
+  page,
+}) => {
+  await page.clock.install()
+  await open(page)
+  await page.evaluate(() => {
+    window.devotIpcMocks = {
+      clipper_connect: () => {
+        throw new Error('E_HTTP_API_PORT_IN_USE')
+      },
+    }
+  })
+  const id = 'cb152abe'.repeat(8) + '/chrome-extension://abcdefghijklmnopabcdefghijklmnop'
+  const dialog = page.getByRole('dialog', { name: 'Connect Web Clipper?' })
+  await sendLink(page, { kind: 'clipper', id })
+  await dialog.getByRole('button', { name: 'Connect' }).click()
+  await expect(page.getByText(/Could not connect Web Clipper/)).toBeVisible()
+  // Identical links within the first second are deliberately deduplicated.
+  await page.clock.fastForward(1001)
+  await sendLink(page, { kind: 'clipper', id })
+  await expect(dialog).toContainText('CB152ABE')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+})
+
 test('a note link opens the note', async ({ page }) => {
   await open(page)
   const alpha = await createNote(page, 'Alpha')

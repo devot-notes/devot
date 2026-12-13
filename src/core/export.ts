@@ -6,7 +6,7 @@
 //   order, with notes in no notebook at the top (never Templates or the Trash); chosen notes are files side by side. Names are made safe for the file system and
 //   numbered when two would be the same (`Plan.md`, `Plan 2.md`) as macOS takes them (`nameKey`).
 // - The body is the note's Markdown as it is, apart from two things:
-//   - attachments (`devot://file/<id>` image destinations with a UUIDv7, and the `src` of a raw HTML `<img>`) are copied once each into an `attachments` folder at the
+//   - attachments (`devot://file/<id>` destinations with a UUIDv7, and the `src` of a raw HTML `<img>`) are copied once each into an `attachments` folder at the
 //     top, and their links become relative paths, percent-encoded where a character would end or change the link (`&`, `|`, spaces, quotes in HTML). A size preset
 //     stays as the path's fragment (`attachments/shot.png#half`), which other tools ignore and import reads back. An image whose link cannot be found keeps it and is
 //     listed as a problem;
@@ -256,9 +256,8 @@ const attachmentsOf = (urls: readonly string[]) => [
   ...new Set(urls.flatMap((url) => attachmentOf(url)?.id ?? [])),
 ]
 
-/** Markdown images and raw HTML `<img>` tags, each attachment once, in order. */
+/** Markdown attachment links, images and raw HTML `<img>` tags, each attachment once, in order. */
 export function attachmentIds(markdown: string): string[] {
-  // Without a `![` or an `<img` there is no image: nothing to parse.
   if (!mayShowImages(markdown)) return []
   return attachmentsOf(markdownFacts(markdown).links.map((link) => link.url))
 }

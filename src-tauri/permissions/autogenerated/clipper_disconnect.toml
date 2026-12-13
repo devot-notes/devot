@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-clipper-disconnect"
+description = "Enables the clipper_disconnect command without any pre-configured scope."
+commands.allow = ["clipper_disconnect"]
+
+[[permission]]
+identifier = "deny-clipper-disconnect"
+description = "Denies the clipper_disconnect command without any pre-configured scope."
+commands.deny = ["clipper_disconnect"]

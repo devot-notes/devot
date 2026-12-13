@@ -5,6 +5,7 @@ use objc2::rc::autoreleasepool;
 use objc2::runtime::{AnyObject, NSObjectProtocol};
 use objc2::{AnyThread, sel};
 use objc2_foundation::{NSArray, NSData, NSDictionary, NSString};
+use objc2_pdf_kit::PDFDocument;
 use objc2_vision::{
     VNImageOption, VNImageRequestHandler, VNRecognizeTextRequest, VNRequest,
     VNRequestTextRecognitionLevel,
@@ -17,9 +18,49 @@ pub(crate) struct Recognizer;
 
 impl Reader for Recognizer {
     fn read(&mut self, image: &[u8]) -> Result<String, &'static str> {
+        if image.starts_with(b"%PDF-") {
+            return guarded("W_PDF_TEXT", || pdf_text(image)).ok_or("E_PDF_UNREADABLE");
+        }
         guarded("W_IMAGE_TEXT_VISION", || Some(recognize(image)))
             .unwrap_or(Err("E_IMAGE_TEXT_NATIVE"))
     }
+}
+
+fn pdf_text(bytes: &[u8]) -> Option<String> {
+    autoreleasepool(|_| {
+        let data = NSData::with_bytes(bytes);
+        // SAFETY: a fresh allocation, initialized with owned, immutable data.
+        let document = unsafe { PDFDocument::initWithData(PDFDocument::alloc(), &data) }?;
+        // SAFETY: this thread owns the document and never edits it.
+        let count = unsafe {
+            if document.isLocked() {
+                return None;
+            }
+            document.pageCount()
+        };
+        let mut result = String::new();
+        let mut remaining = crate::image_text::MAX_CHARS;
+        // Bound work even for a document made entirely of blank pages.
+        for index in 0..count.min(512) {
+            let text = autoreleasepool(|_| {
+                // SAFETY: the page is retained while read and index is below pageCount.
+                unsafe { document.pageAtIndex(index)?.string() }.map(|s| s.to_string())
+            });
+            if let Some(text) = text {
+                let start = result.len();
+                result.extend(text.trim().chars().take(remaining));
+                remaining -= result[start..].chars().count();
+                if remaining <= 1 {
+                    break;
+                }
+                if result.len() != start {
+                    result.push('\n');
+                    remaining -= 1;
+                }
+            }
+        }
+        Some(result)
+    })
 }
 
 fn recognize(image: &[u8]) -> Result<String, &'static str> {
@@ -75,6 +116,15 @@ mod tests {
         let text = Recognizer.read(image).unwrap().to_lowercase();
         assert!(text.contains("invoice"), "read {} chars", text.len());
         assert!(text.contains("4471"));
+    }
+
+    #[test]
+    fn reads_both_pdf_pages_in_order() {
+        let text = Recognizer
+            .read(include_bytes!("../../../tests/fixtures/report.pdf"))
+            .unwrap();
+        assert!(text.find("Wetland").unwrap() < text.find("Outlook").unwrap());
+        assert!(Recognizer.read(b"%PDF-1.4\nnot a document").is_err());
     }
 
     #[test]

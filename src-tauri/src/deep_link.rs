@@ -78,6 +78,10 @@ pub(crate) const EVENT: &str = "devot://open-url";
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Link {
+    #[cfg(desktop)]
+    Clipper {
+        id: PairingLink,
+    },
     Note {
         id: String,
     },
@@ -211,6 +215,15 @@ pub(crate) fn parse(url: &str, scheme: &str) -> Result<Link, &'static str> {
         }
         return Ok(Link::Pair {
             link: PairingLink(url.to_owned()),
+        });
+    }
+    #[cfg(desktop)]
+    if let Some(id) = rest.and_then(|r| r.strip_prefix("clipper/")) {
+        if id.len() > 128 || crate::http_api::clipper::Grant::parse(id).is_none() {
+            return Err("E_URL_CLIPPER");
+        }
+        return Ok(Link::Clipper {
+            id: PairingLink(id.into()),
         });
     }
     if url.len() > MAX_URL_LEN {
@@ -993,6 +1006,35 @@ mod tests {
         };
         assert_eq!(taken_here(pair), taken);
         assert_eq!(taken_here(Link::Today), Ok(Link::Today));
+    }
+
+    #[test]
+    #[cfg(desktop)]
+    fn clipper_links_carry_only_an_exact_extension_origin_and_a_digest() {
+        let digest = "a".repeat(64);
+        for origin in [
+            "chrome-extension://abcdefghijklmnopabcdefghijklmnop",
+            "moz-extension://12345678-1234-1234-1234-123456789012",
+        ] {
+            let id = format!("{digest}/{origin}");
+            let url = format!("devot://clipper/{id}");
+            assert!(!format!("{:?}", parse(&url, "devot")).contains(&digest));
+            assert_eq!(
+                parse(&url, "devot"),
+                Ok(Link::Clipper {
+                    id: PairingLink(id)
+                })
+            );
+            for bad in [
+                format!("{url}/"),
+                format!("{url}?x"),
+                format!("{url}#x"),
+                url.replace(&digest, "abc"),
+                url.replace(origin, "https://example.org"),
+            ] {
+                assert!(parse(&bad, "devot").is_err());
+            }
+        }
     }
 
     #[test]

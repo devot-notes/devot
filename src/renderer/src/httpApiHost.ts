@@ -17,6 +17,7 @@ export const HTTP_API_EVENT = 'devot://http-api'
 export const HTTP_API_DONE_TEST = 'devot:http-api-done'
 
 export interface HttpApiHost {
+  applyToOpenNote: (id: string, update: Uint8Array) => void
   run: (call: HttpApiCall) => Promise<unknown>
   reply: (id: number, result: unknown, error: string | null) => Promise<unknown>
   /** `notes` names the notes the write changed when it changed nothing else. */
@@ -24,7 +25,7 @@ export interface HttpApiHost {
 }
 
 /** Takes each event payload; one that is not a request is ignored. Resolves once the queue is empty. */
-export function httpApiHost({ run, reply, wrote }: HttpApiHost) {
+export function httpApiHost({ run, reply, wrote, applyToOpenNote }: HttpApiHost) {
   let queue: Promise<void> = Promise.resolve()
   return (payload: unknown): Promise<void> => {
     const request = readHttpApiRequest(payload)
@@ -33,7 +34,13 @@ export function httpApiHost({ run, reply, wrote }: HttpApiHost) {
       let result: unknown = null
       let error: string | null = null
       try {
-        result = await run(request.call)
+        const value = await run(request.call)
+        const { clipper, op, note } = request.call
+        if (clipper && op === 'notes.update' && note) {
+          if (!(value instanceof Uint8Array)) throw new Error('E_HTTP_CLIP_REFUSED')
+          applyToOpenNote(note, value)
+          result = { id: note }
+        } else result = value
       } catch (e) {
         error = errorCode(e, 'E_HTTP_API_FAILED')
       }

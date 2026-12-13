@@ -95,6 +95,10 @@ pub struct SettingsStore {
 }
 
 impl SettingsStore {
+    pub(super) fn clipper_file(&self) -> std::path::PathBuf {
+        self.file.path().with_file_name("clipper.json")
+    }
+
     pub fn new(path: &Path) -> Self {
         Self {
             file: SettingsFile::new(path, &CODES),

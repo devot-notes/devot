@@ -9,8 +9,9 @@ use objc2::runtime::{AnyObject, Bool, ProtocolObject};
 use objc2::sel;
 use objc2::{AllocAnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class};
 use objc2_app_kit::{
-    NSApplication, NSBackingStoreType, NSPaperOrientation, NSPrintInfo, NSPrintJobDisposition,
-    NSPrintJobSavingURL, NSPrintOperation, NSPrintSaveJob, NSWindow, NSWindowStyleMask,
+    NSApplication, NSBackingStoreType, NSModalResponseCancel, NSPaperOrientation, NSPrintInfo,
+    NSPrintJobDisposition, NSPrintJobSavingURL, NSPrintOperation, NSPrintSaveJob, NSWindow,
+    NSWindowStyleMask,
 };
 use objc2_foundation::{
     NSCopying, NSDate, NSError, NSLocale, NSNumber, NSObject, NSObjectProtocol, NSPoint, NSRect,
@@ -31,6 +32,10 @@ pub enum PrintTarget {
 }
 
 impl PrintTarget {
+    fn cancel_for_lock(&self, locked: bool) -> bool {
+        locked && matches!(self, Self::Printer)
+    }
+
     /// A print through the panel either printed or was cancelled there; a PDF has no panel to
     /// cancel, so a PDF that was not written failed.
     pub fn outcome(&self, success: bool) -> Result<bool, &'static str> {
@@ -182,6 +187,14 @@ impl PrintJob {
         if !self.ivars().loading.replace(false) {
             return;
         }
+        if self
+            .ivars()
+            .target
+            .cancel_for_lock(super::app_lock::locked())
+        {
+            self.finish(Ok(false));
+            return;
+        }
         let Some(window) = self.ivars().window.load() else {
             self.finish(Err("E_PRINT_NO_WINDOW"));
             return;
@@ -304,6 +317,28 @@ fn print_busy() -> bool {
     PRINT_JOBS.with(|jobs| !jobs.borrow().is_empty())
 }
 
+/// End the sheet, not the job: AppKit still needs its delegate until didRunSelector.
+pub(super) fn cancel_preview() {
+    let job = PRINT_JOBS.with_borrow(|jobs| jobs.first().cloned());
+    let Some(job) = job else { return };
+    if job.ivars().target != PrintTarget::Printer {
+        return;
+    }
+    if job.ivars().loading.get() {
+        job.finish(Ok(false));
+    } else if let Some(window) = job.ivars().window.load() {
+        cancel_sheets(&window);
+    }
+}
+
+fn cancel_sheets(window: &NSWindow) {
+    for sheet in window.sheets().iter() {
+        cancel_sheets(&sheet);
+        window.endSheet_returnCode(&sheet, NSModalResponseCancel);
+        sheet.orderOut(None);
+    }
+}
+
 /// Lays `html` out in an offscreen web view (scripts off, nothing loaded from elsewhere: see
 /// `with_print_policy`) on `paper` with `margins` and prints it to the print panel as a sheet on
 /// `window`, or to a PDF file without a panel. `done` runs once on the main thread. One job runs
@@ -382,6 +417,10 @@ fn print_pdf(
     paper: Paper,
     done: PrintDone,
 ) {
+    if PrintTarget::Printer.cancel_for_lock(super::app_lock::locked()) {
+        done(Ok(false));
+        return;
+    }
     if print_busy() {
         done(Err("E_PRINT_BUSY"));
         return;
@@ -716,6 +755,13 @@ pub fn self_test_print_jobs() -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_late_print_preview_is_canceled_but_offscreen_layout_can_finish() {
+        assert!(PrintTarget::Printer.cancel_for_lock(true));
+        assert!(!PrintTarget::Printer.cancel_for_lock(false));
+        assert!(!PrintTarget::Pdf("layout.pdf".into()).cancel_for_lock(true));
+    }
 
     #[test]
     fn a_pdf_not_written_failed_while_a_print_not_printed_was_cancelled() {

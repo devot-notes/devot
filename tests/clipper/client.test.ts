@@ -1,5 +1,7 @@
 import { createServer } from 'node:http'
-import { afterAll, beforeAll, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
+import { peer } from './peer'
+import { sha256Hex } from '../../src/core/sha256'
 import { ApiClient, MAX_IMAGE_BYTES } from '../../clipper/client'
 
 const requests: {
@@ -37,7 +39,10 @@ const server = createServer(async (req, res) => {
   } else if (req.method === 'GET' && req.url === '/v1/notes/note') {
     if (failRead) res.writeHead(404).end(JSON.stringify({ error: 'E_NOTE_NOT_FOUND' }))
     else res.end(JSON.stringify({ markdown: noteMarkdown }))
-  } else if (req.method === 'GET') {
+  } else if (
+    req.method === 'GET' ||
+    (req.method === 'POST' && req.url === '/v1/clip/destinations')
+  ) {
     res.end(
       JSON.stringify({
         notebooks: empty ? [] : [{ id: 'book', name: 'Inbox', notes: 0 }],
@@ -53,6 +58,83 @@ const server = createServer(async (req, res) => {
     if (req.method === 'POST' && req.url === '/v1/notes') noteMarkdown = JSON.parse(body).markdown
     res.writeHead(201).end(JSON.stringify({ id: 'note' }))
   }
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+it('sends only a fresh challenge to an unverified peer, even after a successful discovery', async () => {
+  const client = new ApiClient({ port, token: 'simulated-key', paired: true })
+  const verified = peer(
+    () => sha256Hex('simulated-key'),
+    () => ({ notebooks: [] }),
+  )
+  const mock = vi.fn<typeof verified>(verified)
+  vi.stubGlobal('fetch', mock)
+  await client.notebooks()
+  const replay = await verified('/v1/clip/prove', mock.mock.calls[0]![1])
+  mock.mockClear().mockResolvedValue(replay)
+  await expect(
+    client.save({ title: 'Synthetic title', markdown: 'Synthetic body', notebook: 'unfiled' }),
+  ).rejects.toThrow('E_CLIP_UNVERIFIED')
+  expect(mock).toHaveBeenCalledTimes(1)
+  const [url, init] = mock.mock.calls[0]!
+  expect(String(url)).toMatch(/\/clip\/prove$/)
+  expect(init!.body).toBeUndefined()
+  expect(new Headers(init!.headers).has('Authorization')).toBe(false)
+  expect(JSON.stringify(mock.mock.calls)).not.toMatch(/simulated-key|Synthetic/)
+})
+
+it('stops image transfers if the paired peer changes after note creation', async () => {
+  let digest = sha256Hex('synthetic')
+  const calls: string[] = []
+  vi.stubGlobal(
+    'fetch',
+    peer(
+      () => digest,
+      (path) => {
+        calls.push(path)
+        digest = sha256Hex('different')
+        return { id: 'note' }
+      },
+    ),
+  )
+  const client = new ApiClient({ port, token: 'synthetic', paired: true })
+  const markdown = `![First](http://127.0.0.1:${port}/image) ![Second](http://127.0.0.1:${port}/image-2)`
+  await expect(
+    client.save({ title: 'Sample', notebook: 'unfiled', markdown }, page),
+  ).resolves.toEqual({ id: 'note', imagesKept: true, verificationFailed: true })
+  expect(calls).toEqual(['notes'])
+})
+
+it('paired mode finishes offline images without reading the note', async () => {
+  const calls: { path: string; body: unknown }[] = []
+  vi.stubGlobal(
+    'fetch',
+    peer(
+      () => sha256Hex('secret'),
+      (path, body) => {
+        calls.push({ path, body })
+        if (path === 'clip/destinations') return { notebooks: [{ id: 'book', name: 'Inbox' }] }
+        if (path.endsWith('/files')) return { url: 'devot://file/file' }
+        return { id: 'note' }
+      },
+    ),
+  )
+  const client = new ApiClient({ port, token: 'secret', paired: true })
+  expect(await client.notebooks()).toHaveLength(1)
+  await client.save(
+    { title: 'test', notebook: 'unfiled', markdown: `![Photo](http://127.0.0.1:${port}/image)` },
+    page,
+  )
+  expect(calls.map((c) => c.path)).toEqual([
+    'clip/destinations',
+    'notes',
+    'notes/note/files',
+    'notes/note',
+  ])
+  expect(calls.at(-1)!.body).toEqual({ markdown: '![Photo](devot://file/file)' })
 })
 
 it('creates the note, downloads and uploads images, then patches local image links', async () => {

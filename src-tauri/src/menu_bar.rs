@@ -34,7 +34,7 @@ pub const CAPTURE_EVENT: &str = "devot://quick-capture";
 const TRAY_ID: &str = "devot.menuBar";
 const NEW_QUICK_NOTE_ID: &str = "devot.menuBar.quickNote";
 const OPEN_ID: &str = "devot.menuBar.open";
-const QUIT_ID: &str = "devot.menuBar.quit";
+pub(crate) const QUIT_ID: &str = "devot.menuBar.quit";
 const PAGE: &str = "quick-capture.html";
 const WIDTH: f64 = 480.0;
 const HEIGHT: f64 = 360.0;
@@ -304,6 +304,8 @@ pub fn open_quick_capture<R: Runtime>(app: &AppHandle<R>) {
         .build();
     match built {
         Ok(window) => {
+            #[cfg(target_os = "macos")]
+            crate::native::macos::app_lock::protect(&window);
             if window.set_focus().is_err() {
                 log::warn!("W_QUICK_CAPTURE_FOCUS_FAILED");
             }

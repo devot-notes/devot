@@ -1,5 +1,6 @@
-import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type RefObject, type ReactNode } from 'react'
 import type { NoteSummary, TrashedNote } from '../../../core'
+import { isAttachment, isAttachmentType } from '../attachments'
 import { firstImported, openDestination } from '../cliOpen'
 import type { CommandHandlers } from '../commands/registry'
 import type { Core } from '../core-client'
@@ -68,6 +69,8 @@ export function useAppDeepLinks({
   library?: Selection
 }) {
   const [linkNotice, setLinkNotice] = useState<DeepLinkProblem>()
+  const [clipper, setClipper] = useState<ReactNode>()
+  const pairingAttempt = useRef(0)
   const [dragging, setDragging] = useState(false)
   // Hand-offs that arrive close together run one after another, so the second finds the notebook the
   // first made instead of making another with the same name.
@@ -151,24 +154,24 @@ export function useAppDeepLinks({
   })
   const handleDrag = useEffectEvent((phase: 'over' | 'drop', event: DragEvent) => {
     const hasFiles = (drag: DragEvent) => drag.dataTransfer?.types.includes('Files')
-    const editorImages = (drag: DragEvent) => {
+    const editorAttachments = (drag: DragEvent) => {
       const editor = drag
         .composedPath()
         .some((target) => target instanceof Element && target.matches('.cm-editor'))
       const data = drag.dataTransfer
       if (!editor || !data) return false
       const files = Array.from(data.files)
-      if (files.length) return files.every((file) => file.type.startsWith('image/'))
+      if (files.length) return files.every(isAttachment)
       const items = Array.from(data.items).filter((item) => item.kind === 'file')
       return (
         drag.type === 'dragover' &&
         items.length > 0 &&
-        items.every((item) => item.type.startsWith('image/'))
+        items.every((item) => isAttachmentType(item.type))
       )
     }
     if (phase === 'over') {
       if (!hasFiles(event)) return
-      if (drops.dropsAllowed() && editorImages(event)) {
+      if (drops.dropsAllowed() && editorAttachments(event)) {
         setDragging(false)
         return
       }
@@ -179,7 +182,7 @@ export function useAppDeepLinks({
       return
     } else {
       setDragging(false)
-      if (!hasFiles(event) || (drops.dropsAllowed() && editorImages(event))) return
+      if (!hasFiles(event) || (drops.dropsAllowed() && editorAttachments(event))) return
       event.preventDefault()
       event.stopImmediatePropagation()
       setLinkNotice(undefined)
@@ -279,6 +282,20 @@ export function useAppDeepLinks({
       licenceLink.handle(link)
       return
     }
+    if (link.kind === 'clipper') {
+      return import('../ClipperLink').then(
+        ({ ClipperLink }) => {
+          setClipper(
+            <ClipperLink
+              key={++pairingAttempt.current}
+              id={link.id}
+              close={() => setClipper(null)}
+            />,
+          )
+        },
+        () => setLinkNotice('commandUnavailable'),
+      )
+    }
     if (link.kind === 'plugin') {
       void openPluginOffer(link.id).catch(() => setLinkNotice('commandUnavailable'))
       return
@@ -334,6 +351,7 @@ export function useAppDeepLinks({
           {t('import.dropHint')}
         </div>
       )}
+      {clipper}
       {linkNotice && (
         <DeepLinkNotice problem={linkNotice} onDismiss={() => setLinkNotice(undefined)} />
       )}

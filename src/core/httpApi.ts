@@ -50,6 +50,8 @@ export function notesOnlyWritten(call: HttpApiCall): string[] | undefined {
 }
 
 export interface HttpApiCall {
+  /** Only the independent clipper listener sets this, never HTTP or MCP clients. */
+  clipper?: string
   op: HttpApiOp
   /** The note a call is about (read, update, trash). */
   note: string | null
@@ -74,11 +76,16 @@ const isOp = (value: unknown): value is HttpApiOp =>
 /** The event's payload as Rust sends it, or null for any other shape. */
 export function readHttpApiRequest(payload: unknown): HttpApiRequest | null {
   if (typeof payload !== 'object' || payload === null) return null
-  const { id, op, note, args, client } = payload as Record<string, unknown>
+  const { id, op, note, args, client, clipper } = payload as Record<string, unknown>
   if (!Number.isSafeInteger(id) || (id as number) < 0 || !isOp(op)) return null
   if (note !== null && typeof note !== 'string') return null
   if (typeof args !== 'object' || args === null || Array.isArray(args)) return null
   const call: HttpApiCall = { op, note, args: args as Record<string, unknown> }
+  if (clipper !== undefined) {
+    if (client !== undefined || typeof clipper !== 'string' || !/^[0-9a-f]{64}$/.test(clipper))
+      return null
+    call.clipper = clipper
+  }
   if (client === undefined) return { id: id as number, call }
   const named = readClient(client)
   return named ? { id: id as number, call: { ...call, client: named } } : null
@@ -185,34 +192,41 @@ const noteJson = (note: AiNote) => ({
   updatedAt: iso(note.updatedAt),
 })
 
+export type UploadTarget = { storage: Pick<StorageAdapter, 'putFile'>; newId: () => string }
+
+export async function saveUpload(files: UploadTarget, note: string, args: HttpApiCall['args']) {
+  if (new TextEncoder().encode(JSON.stringify(args)).length > 2 * 1024 * 1024)
+    throw new Error('E_HTTP_BODY_TOO_LARGE')
+  const encoded = text(args, 'data')
+  if (encoded.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(encoded))
+    throw new Error('E_FILE_BODY_INVALID')
+  let data: Uint8Array
+  try {
+    data = fromBase64(encoded)
+  } catch {
+    throw new Error('E_FILE_BODY_INVALID')
+  }
+  if (toBase64(data) !== encoded) throw new Error('E_FILE_BODY_INVALID')
+  const meta = { id: files.newId(), noteId: note, name: text(args, 'name') }
+  if (checkUpload(meta, data) !== text(args, 'type')) throw new Error('E_FILE_TYPE_REFUSED')
+  await files.storage.putFile(meta, data)
+  return { id: meta.id, url: fileUri(meta.id) }
+}
+
 /** The JSON a call answers with; a failure throws its code (E_NOTE_NOT_FOUND for anything AI may not see). */
 export async function runHttpApiCall(
   ai: AiService,
   call: HttpApiCall,
-  files?: { storage: Pick<StorageAdapter, 'putFile'>; newId: () => string },
+  files?: UploadTarget,
 ): Promise<unknown> {
+  if (call.clipper !== undefined) throw invalid()
   const { args } = call
   switch (call.op) {
     case 'notes.files.create': {
       const note = noteId(call)
       await ai.read(note)
       if (!files) throw new Error('E_HTTP_API_UNAVAILABLE')
-      if (new TextEncoder().encode(JSON.stringify(args)).length > 2 * 1024 * 1024)
-        throw new Error('E_HTTP_BODY_TOO_LARGE')
-      const encoded = text(args, 'data')
-      if (encoded.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(encoded))
-        throw new Error('E_FILE_BODY_INVALID')
-      let data: Uint8Array
-      try {
-        data = fromBase64(encoded)
-      } catch {
-        throw new Error('E_FILE_BODY_INVALID')
-      }
-      if (toBase64(data) !== encoded) throw new Error('E_FILE_BODY_INVALID')
-      const meta = { id: files.newId(), noteId: note, name: text(args, 'name') }
-      if (checkUpload(meta, data) !== text(args, 'type')) throw new Error('E_FILE_TYPE_REFUSED')
-      await files.storage.putFile(meta, data)
-      return { id: meta.id, url: fileUri(meta.id) }
+      return saveUpload(files, note, args)
     }
     case 'notebooks.list':
       return { notebooks: await ai.notebooks() }

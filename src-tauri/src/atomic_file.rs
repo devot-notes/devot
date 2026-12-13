@@ -365,6 +365,25 @@ impl Folder {
     fn id(&self) -> io::Result<(u64, u64)> {
         Ok(Entry::of(&rustix::fs::fstat(&*self.fd)?).id)
     }
+
+    pub fn stamp_clock(&self) -> io::Result<StampClock> {
+        let root = Entry::of(&rustix::fs::fstat(&*self.fd)?).stamp;
+        #[cfg(target_os = "macos")]
+        let precise = rustix::fs::fstatfs(&*self.fd).is_ok_and(|volume| {
+            volume.f_flags & libc::MNT_LOCAL as u32 != 0
+                && volume
+                    .f_fstypename
+                    .starts_with(&(*b"apfs\0").map(|b| b as libc::c_char))
+        });
+        #[cfg(not(target_os = "macos"))]
+        let precise = false;
+        #[cfg(test)]
+        let precise = race::PRECISE.get().unwrap_or(precise);
+        Ok(StampClock {
+            latest: root,
+            precise,
+        })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -376,8 +395,9 @@ pub struct Entry {
     stamp: Stamp,
 }
 
-/// What a file's status says of its contents: any write to it, or a rename over it, gives another
-/// one, also when its size and modification time are kept, since the change time moves too.
+/// A rename over a file changes its identity. For an in-place edit that keeps size and
+/// modification time, only the change time distinguishes it, and writes within one
+/// filesystem clock tick can share even a subsecond change time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Stamp {
     id: (u64, u64),
@@ -386,13 +406,30 @@ pub struct Stamp {
     changed: (i64, i64),
 }
 
-impl Stamp {
-    /// A volume that keeps whole seconds only (FAT, exFAT, many network shares) can give two
-    /// writes in one second the same stamp, so such a stamp says nothing.
-    pub fn is_precise(&self) -> bool {
-        self.changed.1 != 0
+/// Local APFS keeps the no-read fast path. Elsewhere, only remember a file read
+/// after observing a later ctime on the same volume. A same-tick read can still
+/// precede another indistinguishable edit.
+#[derive(Debug, Clone, Copy)]
+pub struct StampClock {
+    pub latest: Stamp,
+    precise: bool,
+}
+
+impl StampClock {
+    pub fn observe(&mut self, stamp: Stamp) {
+        if stamp.id.0 == self.latest.id.0 && stamp.changed > self.latest.changed {
+            self.latest = stamp;
+        }
     }
 
+    pub fn can_remember(&self, stamp: &Stamp) -> bool {
+        stamp.id.0 == self.latest.id.0
+            && stamp.changed.1 != 0
+            && (self.precise || stamp.changed < self.latest.changed)
+    }
+}
+
+impl Stamp {
     fn same_contents(&self, other: &Stamp) -> bool {
         self.id == other.id && self.len == other.len && self.modified == other.modified
     }
@@ -420,6 +457,9 @@ impl Entry {
         };
         let len = u64::try_from(stat.st_size).unwrap_or(0);
         let id = (stat.st_dev as u64, stat.st_ino as u64);
+        let changed = (stat.st_ctime as i64, stat.st_ctime_nsec as i64);
+        #[cfg(test)]
+        let changed = race::CTIME.get().unwrap_or(changed);
         Self {
             kind,
             len,
@@ -429,7 +469,7 @@ impl Entry {
                 id,
                 len,
                 modified: (stat.st_mtime as i64, stat.st_mtime_nsec as i64),
-                changed: (stat.st_ctime as i64, stat.st_ctime_nsec as i64),
+                changed,
             },
         }
     }
@@ -761,6 +801,30 @@ pub(crate) mod race {
 
     thread_local! {
         static HOOK: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
+        pub(super) static CTIME: std::cell::Cell<Option<(i64, i64)>> = const { std::cell::Cell::new(None) };
+        pub(super) static PRECISE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+    }
+
+    pub struct Clock;
+
+    impl Clock {
+        pub fn set(&self, nanos: i64) {
+            CTIME.set(Some((42, nanos)));
+        }
+    }
+
+    pub fn clock(precise: bool, nanos: i64) -> Clock {
+        PRECISE.set(Some(precise));
+        let clock = Clock;
+        clock.set(nanos);
+        clock
+    }
+
+    impl Drop for Clock {
+        fn drop(&mut self) {
+            PRECISE.set(None);
+            CTIME.set(None);
+        }
     }
 
     pub fn at_check(step: impl FnOnce() + 'static) {

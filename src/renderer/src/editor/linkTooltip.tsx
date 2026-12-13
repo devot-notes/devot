@@ -11,6 +11,7 @@ import type { EditorState, Extension } from '@codemirror/state'
 import { EditorView, showTooltip, type Tooltip, type TooltipView } from '@codemirror/view'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
+import { fileIdOf } from '../../../core/files'
 import { noteIdOf } from '../../../core/links'
 import { t } from '../i18n'
 import { barsMayShow } from './barRules'
@@ -50,9 +51,11 @@ export function linkTipAt(state: EditorState): LinkTip | null {
   return { from: link.from, to: link.to, href: link.href, note, below: inTable(state) }
 }
 
-function LinkBar({ view, note }: { view: EditorView; note: boolean }) {
+function LinkBar({ view, link }: { view: EditorView; link: LinkTip }) {
   const tip = useFloatTip(view)
-  const label = t(note ? 'linkTip.openNote' : 'linkTip.openUrl')
+  const label = t(
+    fileIdOf(link.href) ? 'pdf.label' : link.note ? 'linkTip.openNote' : 'linkTip.openUrl',
+  )
   return (
     <>
       <div role="toolbar" aria-label={t('linkTip.label')} className="cm-float-buttons">
@@ -80,7 +83,7 @@ function createBar(view: EditorView): TooltipView {
   const root = createRoot(barContent(dom))
   const render = (state: EditorState) => {
     const tip = linkTipAt(state)
-    if (tip) root.render(<LinkBar view={view} note={tip.note} />)
+    if (tip) root.render(<LinkBar view={view} link={tip} />)
   }
   return {
     dom,

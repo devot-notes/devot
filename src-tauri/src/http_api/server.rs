@@ -108,6 +108,7 @@ pub enum Holder {
 /// one for each so a busy script cannot lock an AI tool out. A new token takes effect at once,
 /// without a restart.
 pub struct Gate {
+    clipper: Option<super::clipper::Access>,
     settings: Option<Arc<super::settings::SettingsStore>>,
     access: RwLock<Option<Access>>,
     mcp_access: RwLock<Option<Access>>,
@@ -121,6 +122,7 @@ pub struct Gate {
 impl Gate {
     pub fn new(limits: Limits) -> Self {
         Self {
+            clipper: None,
             settings: None,
             access: RwLock::new(None),
             mcp_access: RwLock::new(None),
@@ -136,6 +138,11 @@ impl Gate {
         if let Ok(mut access) = self.access.write() {
             *access = Some(Access { token, scope });
         }
+    }
+
+    pub(super) fn with_clipper(mut self, access: super::clipper::Access) -> Self {
+        self.clipper = Some(access);
+        self
     }
 
     pub fn with_settings(mut self, settings: Arc<super::settings::SettingsStore>) -> Self {
@@ -818,7 +825,9 @@ fn log_outcome(gate: &Gate, outcome: &Outcome) {
     match outcome.op {
         Some(op) if status < 400 => log::info!("I_HTTP_API_REQUEST {} {status}{note}", op.as_str()),
         Some(op) => log::warn!("W_HTTP_API_REQUEST {} {status}{code}{note}", op.as_str()),
-        None if gate.may_log_refusal() => log::warn!("W_HTTP_API_REFUSED {status}{code}"),
+        None if status >= 400 && gate.may_log_refusal() => {
+            log::warn!("W_HTTP_API_REFUSED {status}{code}")
+        }
         None => {}
     }
 }
@@ -855,6 +864,42 @@ fn handle(
     };
     if !host_ok {
         return Err(Refusal::new(403, "E_HTTP_HOST_REFUSED"));
+    }
+    if let Some(access) = &gate.clipper {
+        if head.method != "POST" || head.has("transfer-encoding") || head.has("authorization") {
+            return Err(BAD_REQUEST);
+        }
+        let length = head
+            .one("content-length")?
+            .unwrap_or("0")
+            .parse::<usize>()
+            .map_err(|_| BAD_REQUEST)?;
+        // The paired packet also carries the key, method, path, JSON envelope and GCM tag.
+        const PACKET_OVERHEAD: usize = 256;
+        if length > gate.limits.max_body.saturating_add(PACKET_OVERHEAD) {
+            return Err(Refusal::new(413, "E_HTTP_BODY_TOO_LARGE"));
+        }
+        read_until(stream, &mut body, deadline, |b| Ok(b.len() >= length))?;
+        if body.len() != length {
+            return Err(BAD_REQUEST);
+        }
+        let (status, value) = super::clipper::exchange(
+            access,
+            head.one("origin")?.unwrap_or_default(),
+            &head.target,
+            head.one("x-clip-nonce")?.ok_or(BAD_REQUEST)?,
+            &body,
+            |call| {
+                gate.take_rate(Holder::HttpApi)
+                    .map_err(|_| "E_HTTP_RATE_LIMITED".to_string())?;
+                dispatch.dispatch(call)
+            },
+        )?;
+        return Ok(Outcome {
+            reply: Reply::ok(status, &value),
+            op: None,
+            note: None,
+        });
     }
     let extension = head.one("origin")?.is_some_and(|origin| {
         extension_origin(origin)

@@ -12,6 +12,7 @@ const REASONS: Record<string, MessageKey> = {
   E_IMPORT_FILE_TOO_LARGE: 'import.reason.tooLarge',
   E_FILE_SIZE_INVALID: 'import.reason.size',
   E_IMPORT_NOT_UTF8: 'import.reason.notUtf8',
+  E_FILE_NOT_FOUND: 'import.reason.notFound',
   E_IMPORT_FILE_NOT_FOUND: 'import.reason.notFound',
   E_IMPORT_PATH_OUTSIDE: 'import.reason.outside',
   E_IMPORT_LINK_OUTSIDE: 'import.reason.outside',

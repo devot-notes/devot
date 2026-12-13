@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { sleep } from '../../src/core/sleep'
 import { EditorState } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
@@ -451,6 +452,62 @@ describe('Markdown folder import', () => {
     expect(report.problems).toEqual([
       { path: 'page.html', image: 'data:image/png', code: 'E_IMPORT_HTML_CONTENT_DROPPED' },
     ])
+  })
+
+  it('imports PDF embeds and links with page fragments as ordinary attachment links', async () => {
+    const { sqlite, services } = await setup()
+    const files = {
+      'Report.md':
+        '![A](file.pdf) ![B][id] [C](file.pdf#page=2) [D][id] ![](file.pdf)\n\n[id]: file.pdf?download=1\n',
+    }
+    const { source, attached } = sourceFor(sqlite, files, {
+      'file.pdf': readFileSync('src-tauri/tests/fixtures/report.pdf'),
+    })
+    const report = await importMarkdown({ ...services, scan: scanOf(files), source })
+    expect(report).toMatchObject({ attachments: 1, problems: [] })
+    const uri = `devot://file/${attached[0]!.id}`
+    expect((await noteByTitle(sqlite, 'Report')).record.bodyMd).toBe(
+      `[A](${uri}) [B][id] [C](${uri}) [D][id] [PDF](${uri})\n\n[id]: ${uri}\n`,
+    )
+  })
+
+  it('keeps the surrounding hyperlink when its label embeds a PDF', async () => {
+    const { sqlite, services } = await setup()
+    const files = {
+      'Report.md':
+        '[![A \\$5\n\\# Details](file.pdf)](https://example.org) [See *![B][id]*][site] cost $8\n\n[id]: file.pdf\n[site]: https://example.org\n',
+    }
+    const { source, attached } = sourceFor(sqlite, files, {
+      'file.pdf': readFileSync('src-tauri/tests/fixtures/report.pdf'),
+    })
+    const report = await importMarkdown({ ...services, scan: scanOf(files), source })
+    expect(report).toMatchObject({ attachments: 1, problems: [] })
+    const uri = `devot://file/${attached[0]!.id}`
+    expect((await noteByTitle(sqlite, 'Report')).record.bodyMd).toBe(
+      `[A \\$5 # Details](https://example.org) [PDF](${uri}) [See *B*][site] [PDF](${uri}) cost $8\n\n[id]: ${uri}\n[site]: https://example.org\n`,
+    )
+  })
+
+  it('keeps linked PDFs in label order before an adjacent wiki attachment', async () => {
+    const { sqlite, services } = await setup()
+    const files = {
+      'Report.md':
+        '[![A][ref] ![B](b.pdf) ![C](c.pdf)](https://example.org)![[p.png]]\n\n[ref]: a.pdf\n',
+    }
+    const pdf = readFileSync('src-tauri/tests/fixtures/report.pdf')
+    const { source, attached } = sourceFor(sqlite, files, {
+      'a.pdf': pdf,
+      'b.pdf': pdf,
+      'c.pdf': pdf,
+      'p.png': PNG,
+    })
+    const scan = scanOf(files, { images: items(['a.pdf', 'b.pdf', 'c.pdf', 'p.png']) })
+    const report = await importMarkdown({ ...services, scan, source })
+    expect(report).toMatchObject({ attachments: 4, problems: [] })
+    const uri = (path: string) => `devot://file/${attached.find((file) => file.path === path)!.id}`
+    expect((await noteByTitle(sqlite, 'Report')).record.bodyMd).toBe(
+      `[A B C](https://example.org) [PDF](${uri('a.pdf')}) [PDF](${uri('b.pdf')}) [PDF](${uri('c.pdf')})![](${uri('p.png')})\n\n[ref]: ${uri('a.pdf')}\n`,
+    )
   })
 
   it('reads a backslash in an image link as part of a file name', async () => {

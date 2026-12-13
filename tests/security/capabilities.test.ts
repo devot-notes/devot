@@ -185,6 +185,8 @@ describe('Tauri command permissions', () => {
       'settings',
     ])
     expect(windowsWith('allow-editor-settings-set')).toEqual(['main', 'settings'])
+    expect(windowsWith('allow-app-lock-get')).toEqual(['settings'])
+    expect(windowsWith('allow-app-lock-set')).toEqual(['settings'])
     const settings = capabilities().filter((c) => c.windows.includes('settings'))
     // It hears changes made in the main window (Cmd+= and Cmd+-) as events.
     expect(settings.flatMap(permissionIds).sort()).toEqual([
@@ -200,6 +202,8 @@ describe('Tauri command permissions', () => {
       // Settings > General > App Language.
       'allow-app-language-get',
       'allow-app-language-set',
+      'allow-app-lock-get',
+      'allow-app-lock-set',
       'allow-background-quit',
       'allow-background-state',
       'allow-cli-tool-install',
@@ -209,6 +213,7 @@ describe('Tauri command permissions', () => {
       'allow-clipboard-write-secret',
       // Settings > Integrations copies the MCP client configs.
       'allow-clipboard-write-text',
+      'allow-clipper-disconnect',
       'allow-editor-settings-get',
       'allow-editor-settings-set',
       'allow-font-import',
@@ -375,6 +380,7 @@ describe('Tauri command permissions', () => {
       'allow-clipboard-write-text',
       'allow-editor-menu-popup',
       'allow-editor-settings-get',
+      'allow-file-pdf',
       'allow-file-put',
       'allow-font-read',
       'allow-github-snippet',
@@ -422,7 +428,6 @@ describe('Tauri command permissions', () => {
       'allow-text-speak',
       'core:event:allow-listen',
       'core:event:allow-unlisten',
-      'core:window:allow-set-title',
     ])
     expect(windowsWith('allow-note-relay-send')).toEqual(['main', 'note-*'])
     expect(windowsWith('allow-note-window-open')).toEqual(['main', 'note-*'])
@@ -525,6 +530,11 @@ describe('Tauri command permissions', () => {
     expect(windowsWith('allow-quick-capture-done')).toEqual(['main'])
     expect(windowsWith('allow-quick-capture-claim')).toEqual(['main'])
     expect(windowsWith('allow-quick-capture-prefill-take')).toEqual(['quick-capture'])
+  })
+
+  it('only the main window can approve a clipper and only Settings can disconnect it', () => {
+    expect(windowsWith('allow-clipper-connect')).toEqual(['main'])
+    expect(windowsWith('allow-clipper-disconnect')).toEqual(['settings'])
   })
 
   it('lets only Settings see or replace the HTTP API token, and only the main window answer its calls', () => {

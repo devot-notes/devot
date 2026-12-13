@@ -3,6 +3,7 @@ import { EditorView } from '@codemirror/view'
 import type { RefObject } from 'react'
 import { yCollab, ySyncAnnotation } from 'y-codemirror.next'
 import type * as Y from 'yjs'
+import { fileIdOf } from '../../../core/files'
 import type { Suggester } from '../../../core/aiSuggest'
 import type { Core } from '../core-client'
 import { setInertFormats } from '../commands/formatMenu'
@@ -275,7 +276,9 @@ export function noteExtensions(note: ShownNote, refs: NoteEditorRefs): Extension
     newFromLinkKeys(),
     lineCommands((href) => {
       const linked = /^devot:\/\/note\/([0-9a-f-]{36})$/.exec(href)
-      if (linked?.[1]) refs.noteOpener.current?.(linked[1])
+      const pdfId = fileIdOf(href)
+      if (pdfId) refs.imageHandlers.current.open?.({ pdfId })
+      else if (linked?.[1]) refs.noteOpener.current?.(linked[1])
       else if (/^https:\/\//i.test(href)) {
         invoke('open_external', { url: href }).catch(() => console.warn('W_OPEN_EXTERNAL_FAILED'))
       }

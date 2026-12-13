@@ -113,6 +113,17 @@ describe('HTML pages', () => {
     expect(html).toContain('<a href="#user-content-fn-1">Note</a>')
   })
 
+  it('embeds downloadable files only on local HTML export', async () => {
+    const tree = await renderPreview(`[Field report.pdf](devot://file/${ID1})`, {
+      labels,
+      loadedEmbeds: [],
+    })
+    const exported = pageBody(tree, { nonce: NONCE, includeFiles: true })
+    expect(exported.images).toEqual([{ placeholder: `devot-image-${NONCE}-0`, fileId: ID1 }])
+    expect(exported.html).toContain(`href="devot-image-${NONCE}-0" download="Field report.pdf"`)
+    expect(pageBody(tree, { nonce: NONCE }).images).toEqual([])
+  })
+
   it('gives each attachment one placeholder and leaves other images and text alone', async () => {
     const { html, images } = await page()
     expect(images).toEqual([

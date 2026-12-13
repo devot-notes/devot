@@ -137,6 +137,15 @@ it.each([
   expect(openOptionsPage).toHaveBeenCalled()
 })
 
+it.each([en, zh])('warns and hides the save form when verification fails', async (catalog) => {
+  await open({
+    getMessage: (key) => (catalog as Catalog)[`clipper.${key}`] ?? '',
+    notebooks: { error: 'E_CLIP_UNVERIFIED' },
+  })
+  await vi.waitFor(() => expect(text('message-text')).toBe(catalog['clipper.E_CLIP_UNVERIFIED']))
+  expect(visible('clip')).toBe(false)
+})
+
 it('offers to try again when Devot cannot be reached', async () => {
   await open({ notebooks: { error: 'E_CLIP_CONNECTION' } })
   await vi.waitFor(() => expect(text('message-primary')).toBe('retry'))
@@ -224,6 +233,22 @@ it('says when images stayed remote, and how to keep them', async () => {
   document.querySelector<HTMLFormElement>('#clip')!.requestSubmit()
   await vi.waitFor(() => expect(text('message-note')).toBe('imagesFailed'))
 })
+
+it.each([en, zh])(
+  'keeps the title editable after an authenticated validation error',
+  async (catalog) => {
+    await open({
+      getMessage: (key) => (catalog as Catalog)[`clipper.${key}`] ?? '',
+      saveUpdates: [{ kind: 'failed', code: 'E_NOTE_TITLE_INVALID' }],
+    })
+    await vi.waitFor(() => expect(visible('clip')).toBe(true))
+    document.querySelector<HTMLFormElement>('#clip')!.requestSubmit()
+    await vi.waitFor(() =>
+      expect(text('problem-text')).toBe(catalog['clipper.E_NOTE_TITLE_INVALID']),
+    )
+    expect(visible('clip')).toBe(true)
+  },
+)
 
 it('keeps the form with the problem when the page has nothing to clip', async () => {
   await open({ extracted: { error: 'E_CLIP_EMPTY' } })

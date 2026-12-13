@@ -36,19 +36,32 @@ it('builds both locales from the app catalogs and starts both backgrounds withou
       )
     }
     let listener: unknown
+    let installed: ((event: { reason: string }) => void) | undefined
+    const opened: string[] = []
     runInNewContext(readFileSync(join(root, browser, 'background.js'), 'utf8'), {
+      TextEncoder,
       chrome: {
+        tabs: { create: ({ url }: { url: string }) => opened.push(url) },
         runtime: {
+          getURL: (path: string) => path,
           onMessage: {
             addListener: (value: unknown) => {
               listener = value
             },
           },
           onConnect: { addListener: () => {} },
-          onInstalled: { addListener: () => {} },
+          onInstalled: {
+            addListener: (fn: typeof installed) => {
+              installed = fn
+            },
+          },
         },
       },
     })
     expect(listener).toBeTypeOf('function')
+    installed?.({ reason: 'update' })
+    expect(opened).toEqual([])
+    installed?.({ reason: 'install' })
+    expect(opened).toEqual(['options.html#connect'])
   }
 })

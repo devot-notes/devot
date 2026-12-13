@@ -31,7 +31,7 @@ import { t } from '../i18n'
 import { ToolIcon } from '../icons/Icon'
 import type { useImageMenu } from '../imageMenu'
 import type { ViewedImage } from '../ImageViewer'
-import { isImeKey } from '../ime'
+import { NoteTitle } from '../NoteTitle'
 import { ModeControl, editorOnly, type Mode } from '../ModeControl'
 import { shownMode } from '../viewModes'
 import type { useNoteActions } from '../noteActions'
@@ -145,7 +145,7 @@ export function NotePane({
   authorshipNotice: ReactNode
   quickTagNote: string | undefined
   setQuickTagNote: Dispatch<SetStateAction<string | undefined>>
-  titleRef: RefObject<HTMLInputElement | null>
+  titleRef: RefObject<HTMLTextAreaElement | null>
   tagInputRef: RefObject<HTMLInputElement | null>
   panesRef: RefObject<HTMLDivElement | null>
   editorRef: RefObject<EditorHandle | null>
@@ -326,26 +326,15 @@ export function NotePane({
       ) : null}
       {core && selected && !inTrash && !multiIds ? (
         <>
-          <input
-            ref={titleRef}
-            className="title"
-            aria-label={t('note.titleLabel')}
+          <NoteTitle
+            inputRef={titleRef}
+            ariaLabel={t('note.titleLabel')}
             placeholder={displayTitle('', headline)}
             value={title}
             readOnly={switching || !editing}
-            onChange={(e) => rename(e.target.value)}
-            onKeyDown={(e) => {
-              // Return finishes the title and goes on to the tags (the body,
-              // for a template); Down Arrow goes to the start of the body.
-              // Not the keys that pick a candidate of an input method.
-              if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
-              if (isImeKey(e.nativeEvent)) return
-              if (e.key === 'ArrowDown') {
-                e.preventDefault()
-                return void editNote('body', selected, true)
-              }
-              if (e.key !== 'Enter') return
-              e.preventDefault()
+            onChange={rename}
+            onArrowDown={() => void editNote('body', selected, true)}
+            onEnter={() => {
               const tagField = tagInputRef.current
               if (tagField && !selectedIsTemplate) return tagField.focus()
               void editNote('body', selected)

@@ -10,10 +10,30 @@ function host(run: (call: HttpApiCall) => Promise<unknown>) {
     async () => {},
   )
   const wrote = vi.fn<(notes: readonly string[] | undefined) => void>()
-  return { take: httpApiHost({ run, reply, wrote }), reply, wrote }
+  const applyToOpenNote = vi.fn<(id: string, update: Uint8Array) => void>()
+  return {
+    take: httpApiHost({ run, reply, wrote, applyToOpenNote }),
+    reply,
+    wrote,
+    applyToOpenNote,
+  }
 }
 
 describe('httpApiHost', () => {
+  it('applies a clip image update locally and replies with the ID only', async () => {
+    const update = new Uint8Array([1, 2])
+    const h = host(async () => update)
+    await h.take({
+      id: 1,
+      op: 'notes.update',
+      clipper: 'a'.repeat(64),
+      note: 'n1',
+      args: { markdown: 'new' },
+    })
+    expect(h.applyToOpenNote).toHaveBeenCalledWith('n1', update)
+    expect(h.reply).toHaveBeenCalledWith(1, { id: 'n1' }, null)
+  })
+
   it("runs the call and answers its ID with the core's JSON", async () => {
     const h = host(async (call) => ({ id: call.note, title: 'Plan' }))
     await h.take(READ)
@@ -86,7 +106,12 @@ describe('httpApiHost', () => {
     const reply = vi.fn<() => Promise<unknown>>(() =>
       Promise.reject(new Error('E_HTTP_API_UNKNOWN')),
     )
-    const take = httpApiHost({ run: async () => ({}), reply, wrote: () => {} })
+    const take = httpApiHost({
+      run: async () => ({}),
+      reply,
+      wrote: () => {},
+      applyToOpenNote: () => {},
+    })
     await take(READ)
     await take(TRASH)
     expect(reply).toHaveBeenCalledTimes(2)

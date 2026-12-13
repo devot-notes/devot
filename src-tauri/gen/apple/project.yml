@@ -74,6 +74,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         # The English prompts; scripts/i18n/apple.ts writes devot_iOS/InfoPlist.xcstrings with every language.
         NSCameraUsageDescription: Devot uses the camera to scan documents into your notes.
+        NSFaceIDUsageDescription: Devot uses Face ID to unlock the app and confirm changes to App Lock.
         NSMicrophoneUsageDescription: Devot uses the microphone to turn what you say into text in your notes, on this device.
         DevotCloudKitContainer: $(DEVOT_CLOUDKIT_CONTAINER)
         CFBundleURLTypes:

@@ -29,6 +29,7 @@ import {
 } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
+import { fileIdOf } from '../../../core/files'
 import { noteIdOf } from '../../../core/links'
 import { compareKeys } from '../../../core/order'
 import { editorCommandKeys, type CommandId } from '../commands/registry'
@@ -44,7 +45,8 @@ export const linkOpener = Facet.define<
 >({ combine: (all) => all[0] })
 
 /** The links the app opens: a note, or a web page over https. */
-export const opensLink = (href: string) => noteIdOf(href) !== undefined || /^https:\/\//i.test(href)
+export const opensLink = (href: string) =>
+  fileIdOf(href) !== undefined || noteIdOf(href) !== undefined || /^https:\/\//i.test(href)
 
 export interface SortOptions {
   caseSensitive: boolean
@@ -159,15 +161,15 @@ export function linkAt(state: EditorState, pos: number): LinkAt | undefined {
   return undefined
 }
 
-const NOTE_URI = /^devot:\/\/note\//
+const INTERNAL_URI = /^devot:\/\/(?:note|file)\//
 
 /**
  * The link at `pos` that New Note from Link can turn into a note: not the
- * address of an image, and not a link to a note already.
+ * address of an image, and not an existing internal link.
  */
 export function linkForNewNote(state: EditorState, pos: number): LinkAt | undefined {
   const link = linkAt(state, pos)
-  if (!link || NOTE_URI.test(link.href)) return undefined
+  if (!link || INTERNAL_URI.test(link.href)) return undefined
   for (
     let node: SyntaxNode | null = syntaxTree(state).resolveInner(link.from, 1);
     node;

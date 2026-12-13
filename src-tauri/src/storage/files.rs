@@ -54,6 +54,18 @@ pub fn validate_upload(
     if data.is_empty() || data.len() > MAX_FILE_BYTES {
         return Err("E_FILE_SIZE_INVALID");
     }
+    if data.starts_with(b"%PDF-") {
+        return match data.get(5..8) {
+            Some([b'1', b'.', b'0'..=b'7'] | [b'2', b'.', b'0'])
+                if data[data.len().saturating_sub(1024)..]
+                    .windows(5)
+                    .any(|s| s == b"%%EOF") =>
+            {
+                Ok("application/pdf")
+            }
+            _ => Err("E_FILE_TYPE_REFUSED"),
+        };
+    }
     detect_image(data).ok_or("E_FILE_TYPE_REFUSED")
 }
 

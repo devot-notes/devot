@@ -81,6 +81,181 @@ fn start(scope: Scope) -> Api {
     start_with(scope, Limits::DEFAULT)
 }
 
+#[test]
+fn paired_calls_use_the_same_worker_when_focus_moves() {
+    for front in ["main", "main-2"] {
+        assert_eq!(
+            dispatch_window(true, || Some(front.into())).as_deref(),
+            Some("main")
+        );
+        assert_eq!(
+            dispatch_window(false, || Some(front.into())).as_deref(),
+            Some(front)
+        );
+    }
+}
+
+#[test]
+fn clipper_respects_manual_ports_and_only_reports_a_live_listener() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut api, _, _) = api(&dir);
+    let taken = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = taken.local_addr().unwrap().port();
+    let origin = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
+    let grant = format!("{}/{origin}", "a".repeat(64));
+    std::fs::write(api.settings.clipper_file(), json!({"id":grant}).to_string()).unwrap();
+    api.clipper = clipper::Service::new(api.settings.clone(), port);
+    api.restore_clipper();
+    assert_eq!(api.view().clipper_origin, None);
+    api.settings
+        .set(HttpApiSettings {
+            enabled: true,
+            port,
+            ..Default::default()
+        })
+        .unwrap();
+    drop(taken);
+    api.restore_clipper();
+    assert_eq!(api.view().clipper_origin, None);
+    assert!(api.clipper.connect(&grant, api.dispatch.clone()).is_err());
+    api.apply();
+    assert_eq!(api.view().listening, Some(port));
+    api.set(false, port, vec![]).unwrap();
+    api.restore_clipper();
+    assert_eq!(api.view().clipper_origin.as_deref(), Some(origin));
+    assert_eq!(api.set(true, port, vec![]), Err("E_HTTP_API_PORT_IN_USE"));
+    assert!(!api.view().enabled);
+}
+
+#[test]
+fn clipper_requires_approval_exact_origin_and_secret_and_cannot_read_notes() {
+    let dir = tempfile::tempdir().unwrap();
+    let (api, tokens, core) = api(&dir);
+    let origin = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
+    let secret = "a".repeat(64);
+    let digest = crate::hash::sha256_hex(secret.as_bytes());
+    let grant = format!("{digest}/{origin}");
+    let file = dir.path().join("clipper.json");
+    let service = clipper::Service::new(api.settings.clone(), 0);
+    assert_eq!(service.origin(), None);
+    let port = service.connect(&grant, api.dispatch.clone()).unwrap();
+    assert_eq!(service.origin().as_deref(), Some(origin));
+    assert!(!api.view().enabled && !tokens.has().unwrap());
+    assert!(!std::fs::read_to_string(&file).unwrap().contains(&secret));
+    use std::os::unix::fs::PermissionsExt;
+    assert_eq!(
+        std::fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    let send = |port, path: &str, origin: &str, key: &str, body: &str| {
+        use aes_gcm::{Aes256Gcm, KeyInit, Nonce, aead::Aead};
+        use base64::{Engine, engine::general_purpose::STANDARD};
+        use hmac::{Hmac, Mac};
+        let post = |endpoint: &str, nonce: &str, data: &[u8]| {
+            let mut request=format!("POST /v1/clip/{endpoint} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: {origin}\r\nX-Clip-Nonce: {nonce}\r\nContent-Length: {}\r\n\r\n",data.len()).into_bytes();
+            request.extend_from_slice(data);
+            send_raw(port, &request)
+        };
+        let challenge = "c".repeat(64);
+        let proof = post("prove", &challenge, &[]);
+        if proof.status != 200 {
+            return proof;
+        }
+        let id = proof.body["id"].as_str().unwrap();
+        let derive = |label: &str| {
+            let mut mac = <Hmac<sha2::Sha256> as Mac>::new_from_slice(digest.as_bytes()).unwrap();
+            mac.update(format!("devot-clip-v1:{label}:{challenge}:{id}").as_bytes());
+            mac.finalize().into_bytes()
+        };
+        assert_eq!(proof.body["proof"], STANDARD.encode(derive("server")));
+        let (method, path) = path.split_once(" /v1/").unwrap();
+        let mut call = json!({"key":key,"method":method,"path":path});
+        if !body.is_empty() {
+            call["body"] = serde_json::from_str(body).unwrap();
+        }
+        let cipher = |label| Aes256Gcm::new_from_slice(&derive(label)).unwrap();
+        let nonce = Nonce::from([0; 12]);
+        let request = cipher("request")
+            .encrypt(&nonce, call.to_string().as_bytes())
+            .unwrap();
+        let mut reply = post("send", id, &request);
+        if reply.status < 300 {
+            let bytes = STANDARD
+                .decode(reply.body["sealed"].as_str().unwrap())
+                .unwrap();
+            let plain = cipher("response")
+                .decrypt(&nonce, bytes.as_slice())
+                .unwrap();
+            reply.body = serde_json::from_slice(&plain).unwrap();
+            assert!(reply.body.get("value").is_some() || reply.body.get("error").is_some());
+            assert_eq!(post("send", id, &request).status, 401);
+        }
+        reply
+    };
+    let list = "POST /v1/clip/destinations";
+    for bad in [
+        "",
+        "null",
+        "https://example.org",
+        "chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    ] {
+        assert_eq!(send(port, list, bad, &secret, "").status, 403);
+    }
+    // Rejected calls do not count towards the paired browser's burst.
+    for _ in 0..=Limits::DEFAULT.burst as usize {
+        assert_eq!(send(port, list, origin, &digest, "").status, 401);
+    }
+    for path in [
+        format!("GET /v1/notes/{NOTE}"),
+        format!("DELETE /v1/notes/{NOTE}"),
+        "GET /v1/tags".into(),
+        "POST /v1/notebooks".into(),
+    ] {
+        assert_eq!(send(port, &path, origin, &secret, "").status, 403);
+    }
+    assert_eq!(core.reached(), 0);
+    let invalid = json!({"title":"x".repeat(4001),"markdown":"test","notebook":"unfiled"});
+    let reply = send(
+        port,
+        "POST /v1/notes",
+        origin,
+        &secret,
+        &invalid.to_string(),
+    );
+    assert_eq!(reply.status, 200);
+    assert_eq!(reply.code(), "E_NOTE_TITLE_INVALID");
+    assert_eq!(core.reached(), 0);
+    assert_eq!(send(port, list, origin, &secret, "").status, 200);
+    assert_eq!(
+        send(
+            port,
+            "POST /v1/notes",
+            origin,
+            &secret,
+            r#"{"title":"Test","markdown":"Hello","notebook":"unfiled"}"#
+        )
+        .status,
+        201
+    );
+    assert_eq!(
+        core.calls.lock().unwrap()[1].clipper.as_ref(),
+        Some(&digest)
+    );
+    let large = json!({"title":"X","markdown":"\\".repeat(1_048_520),"notebook":"unfiled"});
+    assert_eq!(
+        send(port, "POST /v1/notes", origin, &secret, &large.to_string()).status,
+        201
+    );
+    drop(service);
+    let restored = clipper::Service::new(api.settings.clone(), 0);
+    let port = restored.restore(api.dispatch.clone()).unwrap().unwrap();
+    assert_eq!(send(port, list, origin, &secret, "").status, 200);
+    restored.disconnect().unwrap();
+    assert_eq!(restored.origin(), None);
+    assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_err());
+    assert_eq!(restored.restore(api.dispatch.clone()).unwrap(), None);
+}
+
 struct Response {
     status: u16,
     head: String,
@@ -1079,6 +1254,7 @@ fn decodes_query_values_as_forms_send_them() {
 
 fn call(op: Op) -> Call {
     Call {
+        clipper: None,
         op,
         note: Some(NOTE.into()),
         args: json!({}),
@@ -1293,6 +1469,7 @@ fn once_the_trial_is_over_writes_are_refused_before_the_window_is_asked() {
         inner: Core::default(),
     };
     let call = |op| Call {
+        clipper: None,
         op,
         note: Some(NOTE.into()),
         args: Value::Null,
@@ -1651,6 +1828,7 @@ fn a_call_with_a_client_hands_it_to_the_window_and_one_without_sends_none() {
         session: "AAAAAAAAAAA".into(),
     };
     let request = Request {
+        clipper: None,
         id: 1,
         op: "notes.read",
         note: None,

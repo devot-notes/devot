@@ -278,7 +278,7 @@ export const messages = {
   'slash.groupPlugins': 'Plugins',
   'slash.blockquote': 'Blockquote',
   'slash.codeblock': 'Codeblock',
-  'slash.imageFile': 'Image File',
+  'slash.imageFile': 'Image File or PDF',
   'slash.orderedList': 'Ordered List',
   'slash.remoteImage': 'Remote Image',
   'slash.unorderedList': 'Unordered List',

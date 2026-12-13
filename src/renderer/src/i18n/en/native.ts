@@ -4,6 +4,8 @@ export const prefixes = ['native']
 export const messages = {
   'native.menuFile': 'File',
   'native.taskDue': 'Task due now',
+  'native.unlockDevot': 'Unlock Devot',
+  'native.changeAppLock': 'Change App Lock in Devot',
   'native.newWindow': 'New Window',
   'native.openToday': 'Open Today\u2019s Note',
   'native.menuImport': 'Import',

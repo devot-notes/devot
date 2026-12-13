@@ -76,9 +76,13 @@ describe('editor line styles', () => {
     ])
   })
 
-  it('strikes through the text of a done task only, not the space after its box', () => {
+  it('strikes through the text of a done task only, not the space after its box or indented lines below', () => {
     expect(marked('- [x] shipped\n- [ ] open\n', 'cm-md-task-done')).toEqual(['shipped'])
     expect(marked('- [x]\t two words\n', 'cm-md-task-done')).toEqual(['two words'])
+    expect(
+      marked('- [x] shipped\n  details about the release\n  extra context\n', 'cm-md-task-done'),
+    ).toEqual(['shipped'])
+    expect(marked('- [x]\n  details only\n', 'cm-md-task-done')).toEqual([])
   })
 
   it('marks due dates only at the end of an open task line', () => {

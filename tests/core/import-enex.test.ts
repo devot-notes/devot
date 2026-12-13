@@ -309,6 +309,23 @@ it('rewrites only HTML image destinations, not attachment-like text or link URLs
   expect(note?.bodyMd).not.toContain('devot.invalid')
 })
 
+it('converts a PDF resource to a file link instead of a broken image', async () => {
+  const data = readFileSync('src-tauri/tests/fixtures/report.pdf')
+  const { report, storage } = await run('', {
+    converted: {
+      title: 'Report',
+      html: '<p><img src="attachment:0"/></p>',
+      attachments: [
+        { name: 'Field report.pdf', mime: 'application/pdf', data: data.toString('base64') },
+      ],
+    },
+  })
+  expect(report.problems).toEqual([])
+  expect(report.attachments).toBe(1)
+  const note = await storage.getNote(Object.values(report.noteIds)[0]!)
+  expect(note?.bodyMd).toMatch(/^\[Field report\.pdf\]\(devot:\/\/file\//)
+})
+
 it('removes rejected reference images and unused definitions, preserving ordinary links', async () => {
   const { report, storage } = await run('', {
     converted: {

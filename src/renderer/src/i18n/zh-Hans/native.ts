@@ -3,6 +3,8 @@ import type { messages as en } from '../en/native'
 export const messages: Record<keyof typeof en, string> = {
   'native.menuFile': '文件',
   'native.taskDue': '任务已到期',
+  'native.unlockDevot': '解锁 Devot',
+  'native.changeAppLock': '更改 Devot 的应用锁设置',
   'native.newWindow': '新建窗口',
   'native.openToday': '打开今日笔记',
   'native.menuImport': '导入',
