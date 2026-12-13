@@ -6,6 +6,7 @@ import type { Tree } from '@lezer/common'
 export const DUE_SUFFIX = /[ \t]@due\((\d{4}-\d\d-\d\d)(?: (\d\d:\d\d))?\)$/
 
 export function beforeTaskBreak(line: Line, tree: Tree) {
+  if (line.text.includes('`') && tree.resolve(line.to, 1).name === 'InlineCode') return null
   const text = line.text.trimEnd()
   if (!text.endsWith('\\')) return text
   const before = text.slice(0, -1).trimEnd()

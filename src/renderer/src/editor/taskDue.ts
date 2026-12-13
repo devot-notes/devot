@@ -11,6 +11,7 @@ export function taskAtCaret(state: EditorState) {
   const mark = taskMarkOn(state, line)
   if (mark === null || state.sliceDoc(mark, mark + 1) !== ' ') return null
   const text = beforeTaskBreak(line, syntaxTree(state))
+  if (text === null) return null
   const due = DUE_SUFFIX.exec(text)
   const to = line.from + text.length
   return { from: to - (due?.[0].length ?? 0), to, date: due?.[1] ?? '', time: due?.[2] ?? '' }

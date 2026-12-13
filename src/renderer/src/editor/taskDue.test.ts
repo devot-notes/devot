@@ -37,6 +37,14 @@ it('leaves a backslash break at the end and respects escaped backslashes', () =>
   expect(set('- [ ] Path\\\\', '2030-05-01')).toBe('- [ ] Path\\\\ @due(2030-05-01)')
 })
 
+it('never edits or appends inside a multiline code sample', () => {
+  const sample = '- [ ] Demo `show @due(2035-01-01 17:00)'
+  for (const end of ['', '\\']) {
+    expect(taskAtCaret(state(sample + end + '\n  here`'))).toBeNull()
+  }
+  expect(set('- [ ] Demo `show`', '2035-01-01')).toBe('- [ ] Demo `show` @due(2035-01-01)')
+})
+
 it('does not offer reminders on read-only notes, completed tasks or examples', () => {
   expect(taskAtCaret(state('- [ ] task', true))).toBeNull()
   for (const doc of ['- [X] done', '    - [ ] example', 'Text [ ]', '- item']) {

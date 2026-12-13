@@ -114,20 +114,33 @@ fn matching_task<'a>(body: &'a str, term: &str, state: i32) -> Option<&'a str> {
     }) {
         return None;
     }
-    task_lines(body).find_map(|(done, line)| {
+    task_lines(body).find_map(|(done, line, _)| {
         ((state == -1 || i32::from(done) == state) && fold_text(line).contains(&needle))
             .then_some(line)
     })
 }
 
-fn task_lines(body: &str) -> impl Iterator<Item = (bool, &str)> {
+fn task_lines(body: &str) -> impl Iterator<Item = (bool, &str, bool)> {
     use pulldown_cmark::{Event, Options, Parser};
     let parser = Parser::new_ext(body, Options::ENABLE_TASKLISTS | Options::ENABLE_FOOTNOTES);
-    parser.into_offset_iter().filter_map(|(event, range)| {
-        let Event::TaskListMarker(done) = event else {
-            return None;
-        };
-        Some((done, body[range.end..].split(['\r', '\n']).next()?.trim()))
+    let mut events = parser.into_offset_iter().peekable();
+    std::iter::from_fn(move || {
+        let (done, start) = events.find_map(|(event, range)| match event {
+            Event::TaskListMarker(done) => Some((done, range.end)),
+            _ => None,
+        })?;
+        let line = body[start..].split(['\r', '\n']).next()?;
+        let end = start + line.len();
+        let mut ends_in_code = false;
+        if line.contains('`') {
+            while let Some((event, range)) = events.next_if(|(_, range)| range.start < end) {
+                if matches!(event, Event::Code(_)) && range.end > end {
+                    ends_in_code = true;
+                    break;
+                }
+            }
+        }
+        Some((done, line.trim(), ends_in_code))
     })
 }
 
@@ -135,8 +148,8 @@ fn task_lines(body: &str) -> impl Iterator<Item = (bool, &str)> {
 pub(crate) fn timed_tasks(body: &str) -> Vec<(String, [isize; 5])> {
     use crate::time::{civil_from_days, days_from_civil};
     task_lines(&body[after_front_matter(body)..])
-        .filter_map(|(done, line)| {
-            if done {
+        .filter_map(|(done, line, ends_in_code)| {
+            if done || ends_in_code {
                 return None;
             }
             let line = line.strip_suffix('\\').unwrap_or(line).trim_end();
