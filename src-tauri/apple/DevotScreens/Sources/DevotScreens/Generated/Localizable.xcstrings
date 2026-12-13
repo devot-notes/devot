@@ -14236,13 +14236,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Turns off and locks remote images, remote video embeds, automatic update downloads, and iCloud auto-join. Turning it off restores your previous settings."
+            "value" : "Hides task text in reminders. Turns off and locks remote images, remote video embeds, automatic update downloads, and iCloud auto-join. Turning it off restores your previous settings."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "关闭并锁定网络图片、远程视频嵌入、自动下载更新与 iCloud 自动加入。关闭后恢复之前的设置。"
+            "value" : "隐藏提醒中的待办内容，关闭并锁定网络图片、远程视频嵌入、自动下载更新与 iCloud 自动加入。关闭后恢复之前的设置。"
           }
         }
       }

@@ -8239,7 +8239,7 @@ public enum L10n {
   }
 
   public static func generalSettingsPrivacyModeHint() -> String {
-    text("generalSettings.privacyModeHint", "Turns off and locks remote images, remote video embeds, automatic update downloads, and iCloud auto-join. Turning it off restores your previous settings.")
+    text("generalSettings.privacyModeHint", "Hides task text in reminders. Turns off and locks remote images, remote video embeds, automatic update downloads, and iCloud auto-join. Turning it off restores your previous settings.")
   }
 
   public static func generalSettingsPrivacyModeLockedHint() -> String {

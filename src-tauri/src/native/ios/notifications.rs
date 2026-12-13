@@ -124,22 +124,82 @@ fn components(
     date
 }
 
-pub(crate) fn refresh(notes: Vec<(String, String)>) -> Option<Option<tokio::time::Instant>> {
+// A refresh that started before Privacy Mode was enabled must not restore
+// previews after the setting has taken effect.
+static QUEUE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn pending_ids(center: &UNUserNotificationCenter) -> Option<Vec<String>> {
+    let (send, answer) = channel();
+    let done = RcBlock::new(move |pending: NonNull<NSArray<UNNotificationRequest>>| {
+        // SAFETY: the callback's immutable array remains valid until the block returns.
+        let pending = unsafe { pending.as_ref() };
+        let _ = send.send(pending.iter().map(|r| r.identifier().to_string()).collect());
+    });
+    center.getPendingNotificationRequestsWithCompletionHandler(&done);
+    answer.recv_timeout(WAIT).ok()
+}
+
+pub(crate) fn remove_previews() {
+    let _queue = crate::locks::lock(&QUEUE);
+    if guarded("W_TASK_PRIVACY", || {
+        autoreleasepool(|_| {
+            let center = center()?;
+            let ids: Vec<_> = pending_ids(&center)?
+                .into_iter()
+                .filter(|id| reminders::has_preview(id))
+                .map(|id| NSString::from_str(&id))
+                .collect();
+            if !ids.is_empty() {
+                center.removePendingNotificationRequestsWithIdentifiers(
+                    &NSArray::from_retained_slice(&ids),
+                );
+            }
+            let (send, answer) = channel();
+            let done = RcBlock::new(move |delivered: NonNull<NSArray<UNNotification>>| {
+                // SAFETY: the center owns the immutable array throughout this callback.
+                let delivered = unsafe { delivered.as_ref() };
+                let ids: Vec<_> = delivered
+                    .iter()
+                    .map(|n| n.request().identifier().to_string())
+                    .filter(|id| reminders::has_preview(id))
+                    .collect();
+                let _ = send.send(ids);
+            });
+            center.getDeliveredNotificationsWithCompletionHandler(&done);
+            let ids: Vec<_> = answer
+                .recv_timeout(WAIT)
+                .ok()?
+                .iter()
+                .map(|id| NSString::from_str(id))
+                .collect();
+            if !ids.is_empty() {
+                center.removeDeliveredNotificationsWithIdentifiers(&NSArray::from_retained_slice(
+                    &ids,
+                ));
+            }
+            Some(())
+        })
+    })
+    .is_none()
+    {
+        log::warn!("W_TASK_PRIVACY");
+    }
+}
+
+pub(crate) fn refresh(
+    notes: Vec<(String, String)>,
+    settings: &crate::editor_settings::EditorSettingsStore,
+) -> Option<Option<tokio::time::Instant>> {
+    let _queue = crate::locks::lock(&QUEUE);
+    let private = settings.reminder_privacy(cfg!(target_os = "ios")).1;
     guarded("W_TASK_QUEUE", || {
         autoreleasepool(|_| {
             let center = center()?;
-            let (send, answer) = channel();
-            let done = RcBlock::new(move |pending: NonNull<NSArray<UNNotificationRequest>>| {
-                // SAFETY: the callback's immutable array remains valid until the block returns.
-                let pending = unsafe { pending.as_ref() };
-                let _ = send.send(pending.iter().map(|r| r.identifier().to_string()).collect());
-            });
-            center.getPendingNotificationRequestsWithCompletionHandler(&done);
-            let pending = answer.recv_timeout(WAIT).ok()?;
+            let pending = pending_ids(&center)?;
             // SAFETY: an immutable Foundation constant, available on both supported OS versions.
             let calendar =
                 NSCalendar::calendarWithIdentifier(unsafe { NSCalendarIdentifierGregorian })?;
-            let (stale, add, refill) = reminders::plan(notes, pending, |when| {
+            let (stale, add, refill) = reminders::plan(notes, pending, private, |when| {
                 let date = components(&calendar, when);
                 date.isValidDate() && date.date().is_some_and(|d| d.timeIntervalSinceNow() > 0.)
             });
@@ -156,7 +216,9 @@ pub(crate) fn refresh(notes: Vec<(String, String)>) -> Option<Option<tokio::time
             for task in &add {
                 let content = UNMutableNotificationContent::new();
                 content.setTitle(&NSString::from_str(strings::native().task_due));
-                content.setBody(&NSString::from_str(&task.text));
+                if !task.text.is_empty() {
+                    content.setBody(&NSString::from_str(&task.text));
+                }
                 content.setSound(Some(&UNNotificationSound::defaultSound()));
                 let trigger =
                     UNCalendarNotificationTrigger::triggerWithDateMatchingComponents_repeats(

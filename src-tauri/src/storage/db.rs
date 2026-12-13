@@ -223,6 +223,11 @@ impl Db {
         self.writes.changed.notified().await
     }
 
+    #[cfg(target_os = "macos")]
+    pub(crate) fn refresh_reminders(&self) {
+        self.writes.changed.notify_one();
+    }
+
     /// The writes asked for so far, and how long ago the last one was (none: never).
     pub fn writes(&self) -> (u64, Option<Duration>) {
         let last = *crate::locks::lock(&self.writes.last);

@@ -675,7 +675,10 @@ fn launch(
     backups::start(app.handle());
     watch::start(app.handle());
     #[cfg(any(target_os = "macos", target_os = "ios"))]
-    reminders::start(app.state::<storage::Db>().inner().clone());
+    reminders::start(
+        app.state::<storage::Db>().inner().clone(),
+        editor_settings.clone(),
+    );
     #[cfg(desktop)]
     install_desktop(app)?;
     #[cfg(desktop)]
