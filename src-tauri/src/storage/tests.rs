@@ -2150,6 +2150,24 @@ fn task_search_agrees_with_shared_markdown_cases() {
 }
 
 #[test]
+fn reminders_keep_dollar_amounts_before_display_math() {
+    for tail in [
+        "$$x$$",
+        "See $$x$$",
+        "See $$ x $$",
+        "x$$x$$",
+        "See $$x$$ here",
+    ] {
+        let body = format!("- [ ] Pay $20 @due(2035-01-01 17:00)\n  {tail}");
+        assert_eq!(
+            timed_tasks(&body),
+            [("Pay $20".into(), [2035, 1, 1, 17, 0])],
+            "{tail}"
+        );
+    }
+}
+
+#[test]
 fn reminders_keep_backticks_inside_math_separate_from_code() {
     let body = "- [ ] Demo $a`b$ @due(2035-01-01 17:00)\n  Run `show`\n\
                 - [ ] Demo $a @due(2035-01-01 17:00)\n  b$";

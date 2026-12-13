@@ -137,14 +137,24 @@ fn task_lines(body: &str) -> impl Iterator<Item = (bool, &str, bool)> {
         let mut ends_in_span = false;
         if line.contains(['`', '$']) {
             while let Some((event, range)) = events.next_if(|(_, range)| range.start < end) {
-                if matches!(
-                    event,
-                    Event::Code(_) | Event::InlineMath(_) | Event::DisplayMath(_)
-                ) && range.end > end
-                {
-                    ends_in_span = true;
-                    break;
+                if range.end <= end {
+                    continue;
                 }
+                ends_in_span = match event {
+                    Event::Code(_) => true,
+                    // The editor only pairs equal runs, not a price with the first $ of $$.
+                    Event::InlineMath(_) | Event::DisplayMath(_) => {
+                        let open = body[range.start..]
+                            .bytes()
+                            .take_while(|&b| b == b'$')
+                            .count();
+                        let close = body[..range.end].trim_end_matches('$').len();
+                        let count = body[close..].bytes().take_while(|&b| b == b'$').count();
+                        open == count
+                    }
+                    _ => continue,
+                };
+                break;
             }
         }
         Some((done, line.trim(), ends_in_span))
