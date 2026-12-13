@@ -139,7 +139,10 @@ fn content(text: &str) -> Retained<UNMutableNotificationContent> {
 }
 
 fn has_body(request: &UNNotificationRequest) -> bool {
-    !request.content().body().is_empty()
+    // SAFETY: -body returns NSString *, but title-only requests can return nil
+    // on both Apple platforms despite the SDK's nonnull annotation.
+    let body: Option<Retained<NSString>> = unsafe { msg_send![&*request.content(), body] };
+    body.is_some_and(|text| !text.is_empty())
 }
 
 fn pending_ids(center: &UNUserNotificationCenter) -> Option<Vec<(String, bool)>> {
@@ -303,4 +306,35 @@ pub(crate) fn refresh(
             }))
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reopening_with_a_title_only_request_preserves_it_until_previews_are_enabled() {
+        autoreleasepool(|_| {
+            let notes = || vec![("id".into(), "- [ ] Call Sam @due(2030-06-05 09:30)".into())];
+            let (_, scheduled, _) = reminders::plan(notes(), vec![], true, |_| true);
+            let task = &scheduled[0];
+            let request = |text| {
+                UNNotificationRequest::requestWithIdentifier_content_trigger(
+                    &NSString::from_str(&task.id),
+                    &content(text),
+                    None,
+                )
+            };
+            let existing = request(&task.text);
+            let pending = || vec![(existing.identifier().to_string(), has_body(&existing))];
+            assert_eq!(
+                reminders::plan(notes(), pending(), true, |_| true),
+                (vec![], vec![], None)
+            );
+            let (remove, visible, _) = reminders::plan(notes(), pending(), false, |_| true);
+            assert!(remove.is_empty());
+            assert_eq!(visible[0].id, task.id);
+            assert!(has_body(&request(&visible[0].text)));
+        });
+    }
 }
