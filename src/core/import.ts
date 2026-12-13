@@ -861,7 +861,7 @@ export async function importMarkdown(options: ImportOptions): Promise<ImportRepo
           for (const { start, end, alt, after } of link.pdfEmbeds ?? []) {
             if (after !== undefined) {
               // Markdown links cannot nest. Keep the label and put the PDF beside the outer link.
-              edits.push({ start, end, text: pdfLabel(alt) })
+              edits.push({ start, end, text: pdfLabel(oneLine(alt)) })
               const group = linkedPdfs.get(after) ?? []
               group.push({ start, id: fileId })
               linkedPdfs.set(after, group)

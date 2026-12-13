@@ -475,7 +475,7 @@ describe('Markdown folder import', () => {
     const { sqlite, services } = await setup()
     const files = {
       'Report.md':
-        '[![A \\$5](file.pdf)](https://example.org) [See *![B][id]*][site] cost $8\n\n[id]: file.pdf\n[site]: https://example.org\n',
+        '[![A \\$5\n\\# Details](file.pdf)](https://example.org) [See *![B][id]*][site] cost $8\n\n[id]: file.pdf\n[site]: https://example.org\n',
     }
     const { source, attached } = sourceFor(sqlite, files, {
       'file.pdf': readFileSync('src-tauri/tests/fixtures/report.pdf'),
@@ -484,7 +484,7 @@ describe('Markdown folder import', () => {
     expect(report).toMatchObject({ attachments: 1, problems: [] })
     const uri = `devot://file/${attached[0]!.id}`
     expect((await noteByTitle(sqlite, 'Report')).record.bodyMd).toBe(
-      `[A \\$5](https://example.org) [PDF](${uri}) [See *B*][site] [PDF](${uri}) cost $8\n\n[id]: ${uri}\n[site]: https://example.org\n`,
+      `[A \\$5 # Details](https://example.org) [PDF](${uri}) [See *B*][site] [PDF](${uri}) cost $8\n\n[id]: ${uri}\n[site]: https://example.org\n`,
     )
   })
 
