@@ -73,8 +73,10 @@ export function lineStyles(
         case 'Task': {
           const box = node.getChild('TaskMarker')
           if (!box || !/x/i.test(text(box))) return
-          const start = box.to + (/^[ \t]*/.exec(doc.sliceString(box.to, node.to))?.[0].length ?? 0)
-          mark(start, node.to, 'cm-md-task-done')
+          // Keep the strike on the task's own line so indented notes below stay readable.
+          const end = Math.min(node.to, doc.lineAt(box.to).to)
+          const start = box.to + (/^[ \t]*/.exec(doc.sliceString(box.to, end))?.[0].length ?? 0)
+          mark(start, end, 'cm-md-task-done')
           return
         }
         case 'InlineCode': {

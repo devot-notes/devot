@@ -22,7 +22,7 @@ export function useFocusRequest({
   selected,
 }: {
   editorRef: RefObject<EditorHandle | null>
-  titleRef: RefObject<HTMLInputElement | null>
+  titleRef: RefObject<HTMLTextAreaElement | null>
   selected: string | undefined
 }) {
   // State, not a ref: an earlier render's effect that React runs late must not see the request.

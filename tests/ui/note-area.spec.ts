@@ -298,7 +298,7 @@ test('the title field waits while another note opens, so typing never lands on t
     target?.closest('[role=option]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     // React commits the click's state in a microtask; the open itself waits on the core.
     await new Promise<void>((resolve) => queueMicrotask(resolve))
-    const field = document.querySelector<HTMLInputElement>('input.title')
+    const field = document.querySelector<HTMLTextAreaElement>('textarea.title')
     return field?.readOnly
   })
   expect(readOnlyAtClick).toBe(true)

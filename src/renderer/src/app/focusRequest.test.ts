@@ -18,7 +18,7 @@ function focusing(props: Parameters<typeof useFocusRequest>[0]) {
 }
 
 function titleField(value: string) {
-  const field = document.createElement('input')
+  const field = document.createElement('textarea')
   field.value = value
   document.body.append(field)
   return field
@@ -50,7 +50,7 @@ describe('useFocusRequest', () => {
   })
 
   it('leaves a request to the render that carries it, not to an earlier render whose effect runs late', () => {
-    const titleRef = { current: null as HTMLInputElement | null }
+    const titleRef = { current: null as HTMLTextAreaElement | null }
     const hook = renderHook(focusing, {
       props: { editorRef: noEditor, titleRef, selected: 'n1' },
     })
@@ -76,7 +76,7 @@ describe('useFocusRequest', () => {
   })
 
   it('acts on the latest of two quick requests only', () => {
-    const titleRef = { current: null as HTMLInputElement | null }
+    const titleRef = { current: null as HTMLTextAreaElement | null }
     const hook = renderHook(focusing, {
       props: { editorRef: noEditor, titleRef, selected: 'n1' },
     })
@@ -92,7 +92,7 @@ describe('useFocusRequest', () => {
   })
 
   it('drops a title request its render could not carry out, so a later title does not take the keyboard', () => {
-    const titleRef = { current: null as HTMLInputElement | null }
+    const titleRef = { current: null as HTMLTextAreaElement | null }
     const props = { editorRef: noEditor, titleRef, selected: 'n1' }
     const hook = renderHook(focusing, { props })
     act(() => hook.current.requestFocus({ kind: 'title', id: 'n1' }))

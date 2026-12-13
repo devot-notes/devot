@@ -431,14 +431,15 @@
   accent-color: var(--color-accent-fill);
 }
 
-/* Only the task's own text: a line on the item would run through its subtasks, and no child can turn it off. */
+/* Only the task's own line: a line on the item or paragraph would run through its notes or subtasks, and no child can turn it off. */
 .preview li:has(> input[type='checkbox']:checked) > .task-label,
-.preview li > p:has(> input[type='checkbox']:checked) {
+.preview li > p:has(> input[type='checkbox']:checked) > .task-label {
   color: var(--color-text-secondary);
   text-decoration: line-through;
 }
 
-.preview li > :is(.task-label, p:has(> input[type='checkbox'])) {
+.preview li > .task-label,
+.preview li > p:has(> input[type='checkbox']) > .task-label {
   transition: color var(--motion-duration-toggle) var(--motion-easing-standard);
 }
 

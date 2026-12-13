@@ -109,7 +109,7 @@ export function usePaletteKeyboard({
     if (now instanceof HTMLElement && now !== document.body && visible(now)) return
     const row = document.querySelector<HTMLElement>('.list [role="option"][tabindex="0"]')
     const editor = document.querySelector<HTMLElement>('[data-devot-part="editor-body"]')
-    const titleField = document.querySelector<HTMLElement>('input.title')
+    const titleField = document.querySelector<HTMLElement>('.title')
     if (visible(row)) row.focus()
     else if (visible(editor) && editorRef.current) editorRef.current.focus()
     else if (visible(titleField)) titleField.focus()
