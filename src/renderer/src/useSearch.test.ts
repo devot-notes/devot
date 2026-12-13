@@ -7,7 +7,7 @@ import type { Core } from './core-client'
 import { renderHook, unmountAll } from '../../../tests/support/render-hook'
 import { useSearch, useSearchRuns } from './useSearch'
 
-vi.hoisted(() => vi.stubGlobal('DEVOT_UI_TEST', false))
+vi.hoisted(() => vi.stubGlobal('DEVOT_UI_TEST', true))
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => {
@@ -34,6 +34,30 @@ function fakeCore(answer = (query: string) => Promise.resolve([{ id: query } as 
 }
 
 describe('useSearch', () => {
+  it('refreshes an empty scoped search when PDF text finishes indexing without retyping', async () => {
+    let notes: NoteSummary[] = []
+    const { search, core } = fakeCore(async () => notes)
+    const scope: SearchScope = { bookId: 'receipts', filter: null }
+    const hook = renderHook((view) => searching(core, view), { props: scope })
+    act(() => hook.current.setQuery('4471'))
+    await advance(120)
+    expect(hook.current.results?.found).toEqual([])
+
+    notes = [{ id: 'invoice' } as NoteSummary]
+    const indexed = () => window.dispatchEvent(new Event('devot:attachment-text-changed'))
+    indexed()
+    indexed()
+    await advance(500)
+    expect(search).toHaveBeenCalledTimes(2)
+    expect(search).toHaveBeenLastCalledWith('4471', scope)
+    expect(hook.current.results?.found).toEqual(notes)
+
+    act(() => hook.current.setQuery(''))
+    indexed()
+    await advance(500)
+    expect(search).toHaveBeenCalledTimes(2)
+  })
+
   it('runs the query on the core once typing pauses', async () => {
     const { search, core } = fakeCore()
     const hook = renderHook(searching, { props: core })

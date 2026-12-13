@@ -59,11 +59,16 @@ pub(crate) struct ImageText {
 }
 
 impl ImageText {
-    pub(crate) fn start(db: Db, make: MakeReader, pace: Pace) -> Self {
+    pub(crate) fn start(
+        db: Db,
+        make: MakeReader,
+        pace: Pace,
+        changed: impl Fn() + Send + 'static,
+    ) -> Self {
         let (stop, stopped) = mpsc::channel();
         let spawned = std::thread::Builder::new()
             .name("devot-image-text".into())
-            .spawn(move || Worker { db, pace }.run(make, &stopped));
+            .spawn(move || Worker { db, pace, changed }.run(make, &stopped));
         if spawned.is_err() {
             log::warn!("W_IMAGE_TEXT_THREAD_SPAWN");
         }
@@ -71,12 +76,13 @@ impl ImageText {
     }
 }
 
-struct Worker {
+struct Worker<F> {
     db: Db,
     pace: Pace,
+    changed: F,
 }
 
-impl Worker {
+impl<F: Fn()> Worker<F> {
     fn run(self, make: MakeReader, stopped: &mpsc::Receiver<()>) {
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         crate::native::ios::embedding::lower_thread_priority();
@@ -149,10 +155,12 @@ impl Worker {
                         .write_derived(move |store| store.put_file_hash(&file, &hash)),
                 )?;
             }
-            block_on(
+            if block_on(
                 self.db
                     .write_derived(move |store| store.refresh_image_text(note)),
-            )?;
+            )? {
+                (self.changed)();
+            }
         }
         Ok(true)
     }

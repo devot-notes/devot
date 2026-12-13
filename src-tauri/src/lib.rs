@@ -595,10 +595,19 @@ fn launch(
         licence::Gate::of(&licence),
         semantic::Pace::default(),
     )));
+    let index_app = app.handle().clone();
     app.manage(image_text::ImageText::start(
         app.state::<storage::Db>().inner().clone(),
         image_text::system(),
         image_text::Pace::default(),
+        move || {
+            if index_app
+                .emit("devot://attachment-text-changed", ())
+                .is_err()
+            {
+                log::warn!("W_ATTACHMENT_TEXT_EMIT_FAILED");
+            }
+        },
     ));
     let ai = ai::Ai::new(
         ai::settings::SettingsStore::new(&data_dir.join(ai::settings::FILE)),

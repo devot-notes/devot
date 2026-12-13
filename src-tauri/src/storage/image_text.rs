@@ -68,7 +68,7 @@ impl Store {
 
     /// Writes the note's row from the text of its hashed images and takes it off the stale list.
     /// An image not read yet keeps the note stale, so its text joins on a later pass.
-    pub fn refresh_image_text(&mut self, note: i64) -> Result<()> {
+    pub fn refresh_image_text(&mut self, note: i64) -> Result<bool> {
         let tx = self.conn.transaction()?;
         let text: String = tx.query_row(
             "SELECT coalesce(group_concat(t.text, char(10) ORDER BY f.created_at, f.id), '')
@@ -87,7 +87,8 @@ impl Store {
                 |row| row.get(0),
             )
             .optional()?;
-        if held.as_deref() != Some(text.as_str()).filter(|t| !t.is_empty()) {
+        let changed = held.as_deref() != Some(text.as_str()).filter(|t| !t.is_empty());
+        if changed {
             tx.execute("DELETE FROM note_image_text WHERE rowid = ?1", [note])?;
             if !text.is_empty() {
                 let version: i64 = tx.query_row(
@@ -113,7 +114,7 @@ impl Store {
             tx.execute("DELETE FROM image_text_stale WHERE rowid = ?1", [note])?;
         }
         tx.commit()?;
-        Ok(())
+        Ok(changed)
     }
 
     /// The version of each live note's image text, for the notes whose images hold some.

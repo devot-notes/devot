@@ -4,8 +4,10 @@ import { indexable, parseSearch, type SearchScope } from '../../core/search'
 import { countBucket } from '../../core/usage'
 import type { Core } from './core-client'
 import { keepUnchanged } from './listUpdates'
+import { coalesced } from './mainWindows'
 import { latestOnly } from './preview/latest'
 import { track } from './usage'
+import { bridgeEvent } from './windowEvents'
 
 export interface Search {
   query: string
@@ -100,8 +102,22 @@ export function useSearch(core: Core | undefined) {
       : undefined
     if (held) void held.then(arm)
     else arm()
+    // Indexing commits derived text without changing the note or reloading the lists.
+    const refresh = coalesced(rerunSearch, DEFAULT_SEARCH_DELAY_MS)
+    const indexed = bridgeEvent(
+      {
+        event: 'devot://attachment-text-changed',
+        pageEvent: 'devot:attachment-text-changed',
+        failed: () => console.warn('W_ATTACHMENT_TEXT_LISTEN_FAILED'),
+      },
+      () => {
+        if (!pending.current && latestSearch.current.query.trim()) refresh()
+      },
+    )
     return () => {
       alive = false
+      indexed.stop()
+      refresh.cancel()
       runSearch.current = undefined
     }
   }, [core, rerunSearch])
