@@ -3,6 +3,7 @@ import { detectImage } from '../src/core/files'
 import { sleep } from '../src/core/sleep'
 import { hasRemoteImages, storeImageLinks } from './images'
 import { mayDownload } from './network'
+import { pairedRequest } from './paired'
 
 export const MAX_IMAGE_BYTES = Math.floor((2 * 1024 * 1024 - 4096) / 4) * 3
 
@@ -57,6 +58,7 @@ export interface Note {
   notebook: string
 }
 export interface Saved {
+  verificationFailed?: boolean
   id: string
   imagesKept: boolean
 }
@@ -86,6 +88,7 @@ export class ApiClient {
     const { port, token } = this.settings
     if (!Number.isInteger(port) || port < 1 || port > 65535 || !token.trim())
       throw new Error('E_CLIP_SETTINGS')
+    if (this.settings.paired) return pairedRequest(port, token, this.origin, method, path, body)
     let response: Response
     try {
       response = await fetch(`http://127.0.0.1:${port}/v1/${path}`, {
@@ -172,7 +175,13 @@ export class ApiClient {
         await this.request(path, { markdown }, 'PATCH')
       }
       return { id: made.id, imagesKept: hasRemoteImages(markdown) }
-    } catch {
+    } catch (error) {
+      if (
+        this.settings.paired &&
+        error instanceof Error &&
+        ['E_CLIP_UNVERIFIED', 'E_CLIP_CONNECTION'].includes(error.message)
+      )
+        return { id: made.id, imagesKept: true, verificationFailed: true }
       return { id: made.id, imagesKept: true }
     }
   }

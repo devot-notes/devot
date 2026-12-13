@@ -825,7 +825,9 @@ fn log_outcome(gate: &Gate, outcome: &Outcome) {
     match outcome.op {
         Some(op) if status < 400 => log::info!("I_HTTP_API_REQUEST {} {status}{note}", op.as_str()),
         Some(op) => log::warn!("W_HTTP_API_REQUEST {} {status}{code}{note}", op.as_str()),
-        None if gate.may_log_refusal() => log::warn!("W_HTTP_API_REFUSED {status}{code}"),
+        None if status >= 400 && gate.may_log_refusal() => {
+            log::warn!("W_HTTP_API_REFUSED {status}{code}")
+        }
         None => {}
     }
 }
@@ -863,35 +865,58 @@ fn handle(
     if !host_ok {
         return Err(Refusal::new(403, "E_HTTP_HOST_REFUSED"));
     }
-    let (holder, scope, clipper) = if let Some(access) = &gate.clipper {
-        let grant = access.read().map_err(|_| BAD_REQUEST)?;
-        let digest = grant
-            .as_ref()
-            .ok_or(Refusal::new(403, "E_HTTP_ORIGIN_REFUSED"))?
-            .admit(head.one("origin")?, head.one("authorization")?)?;
-        (Holder::HttpApi, Scope::ReadWrite, Some(digest))
-    } else {
-        let extension = head.one("origin")?.is_some_and(|origin| {
-            extension_origin(origin)
-                && gate.settings.as_ref().is_some_and(|settings| {
-                    settings
-                        .get()
-                        .extension_origins
-                        .iter()
-                        .any(|registered| registered == origin)
-                })
+    if let Some(access) = &gate.clipper {
+        if head.method != "POST" || head.has("transfer-encoding") || head.has("authorization") {
+            return Err(BAD_REQUEST);
+        }
+        let length = head
+            .one("content-length")?
+            .unwrap_or("0")
+            .parse::<usize>()
+            .map_err(|_| BAD_REQUEST)?;
+        if length > gate.limits.max_body {
+            return Err(Refusal::new(413, "E_HTTP_BODY_TOO_LARGE"));
+        }
+        if head.target == "/v1/clip/send" && gate.take_rate(Holder::HttpApi).is_err() {
+            return Err(Refusal::new(429, "E_HTTP_RATE_LIMITED"));
+        }
+        read_until(stream, &mut body, deadline, |b| Ok(b.len() >= length))?;
+        if body.len() != length {
+            return Err(BAD_REQUEST);
+        }
+        let (status, value) = super::clipper::exchange(
+            access,
+            head.one("origin")?.unwrap_or_default(),
+            &head.target,
+            head.one("x-clip-nonce")?.ok_or(BAD_REQUEST)?,
+            &body,
+            dispatch,
+        )?;
+        return Ok(Outcome {
+            reply: Reply::ok(status, &value),
+            op: None,
+            note: None,
         });
-        if head.has("origin") && !extension {
-            return Err(Refusal::new(403, "E_HTTP_ORIGIN_REFUSED"));
-        }
-        // Browsers always send these and no page script can set them; Node's fetch sends only
-        // Sec-Fetch-Mode, so that one alone is no sign of a browser.
-        if !extension && (head.has("sec-fetch-site") || head.has("sec-fetch-dest")) {
-            return Err(Refusal::new(403, "E_HTTP_BROWSER_REFUSED"));
-        }
-        let (holder, scope) = gate.admit(head.one("authorization")?)?;
-        (holder, scope, None)
-    };
+    }
+    let extension = head.one("origin")?.is_some_and(|origin| {
+        extension_origin(origin)
+            && gate.settings.as_ref().is_some_and(|settings| {
+                settings
+                    .get()
+                    .extension_origins
+                    .iter()
+                    .any(|registered| registered == origin)
+            })
+    });
+    if head.has("origin") && !extension {
+        return Err(Refusal::new(403, "E_HTTP_ORIGIN_REFUSED"));
+    }
+    // Browsers always send these and no page script can set them; Node's fetch sends only
+    // Sec-Fetch-Mode, so that one alone is no sign of a browser.
+    if !extension && (head.has("sec-fetch-site") || head.has("sec-fetch-dest")) {
+        return Err(Refusal::new(403, "E_HTTP_BROWSER_REFUSED"));
+    }
+    let (holder, scope) = gate.admit(head.one("authorization")?)?;
     // The bridge's token never travels over TCP, so one that does was not sent by it.
     match (via, holder) {
         (Via::Tcp(_), Holder::HttpApi) => {}
@@ -908,22 +933,7 @@ fn handle(
         Some((path, query)) => (path, Some(query)),
         None => (head.target.as_str(), None),
     };
-    // POST even for discovery: browsers may omit Origin on a GET.
-    let (op, note) =
-        if clipper.is_some() && head.method == "POST" && path == "/v1/clip/destinations" {
-            (Op::NotebooksList, None)
-        } else {
-            let route = routes::route(&head.method, path)?;
-            if clipper.is_some()
-                && !matches!(
-                    route.0,
-                    Op::NotesCreate | Op::NotesFilesCreate | Op::NotesUpdate
-                )
-            {
-                return Err(Refusal::new(403, "E_HTTP_CLIP_REFUSED"));
-            }
-            route
-        };
+    let (op, note) = routes::route(&head.method, path)?;
     let fail = |refusal: Refusal, note: &Option<String>| Outcome {
         reply: Reply::refused(refusal),
         op: Some(op),
@@ -974,7 +984,6 @@ fn handle(
         Ok(call) => call,
         Err(refusal) => return Ok(fail(refusal, &note)),
     };
-    call.clipper = clipper;
     if holder == Holder::McpBridge {
         match routes::client(head.one("x-devot-client")?, head.one("x-devot-session")?) {
             Ok(client) => call.client = Some(client),

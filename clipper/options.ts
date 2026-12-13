@@ -3,7 +3,7 @@ import { toHex } from '../src/core/hex'
 import { sha256Hex } from '../src/core/sha256'
 import { sleep } from '../src/core/sleep'
 import { ApiClient, pairedSettings } from './client'
-import { check, type Check, type CheckResult } from './setup'
+import { check as checkManual, type Check, type CheckResult } from './setup'
 import { field, localize, message, show } from './ui'
 import { extension as chrome } from './platform'
 
@@ -66,7 +66,10 @@ async function pair() {
     if (current !== attempt) return
     try {
       await api.notebooks()
-    } catch {
+    } catch (error) {
+      if (current !== attempt) return
+      if (error instanceof Error && error.message === 'E_CLIP_UNVERIFIED')
+        display('E_CLIP_UNVERIFIED', digest.slice(0, 8).toUpperCase())
       await sleep(1000)
       continue
     }
@@ -203,8 +206,13 @@ void chrome.storage.local.get(['port', 'token', 'pairedKey']).then(
         () => {
           if (current === attempt) display('connected')
         },
-        () => {
-          if (current === attempt) display('E_CLIP_OFFLINE')
+        (error: unknown) => {
+          if (current === attempt)
+            display(
+              error instanceof Error && error.message === 'E_CLIP_UNVERIFIED'
+                ? 'E_CLIP_UNVERIFIED'
+                : 'E_CLIP_OFFLINE',
+            )
         },
       )
     } else if (token.value) manual.open = true
@@ -238,7 +246,7 @@ field<HTMLFormElement>('settings').addEventListener('submit', (event) => {
       await chrome.storage.local.set(settings)
       return chrome.runtime.sendMessage({ kind: 'check' } satisfies Request)
     }
-    const value = await check(new ApiClient(settings, origin))
+    const value = await checkManual(new ApiClient(settings, origin))
     if (!value.failed) {
       await chrome.storage.local.set({ ...settings, pairedKey: null })
       paired = false

@@ -47,7 +47,12 @@ export async function storeImageLinks(
   for (const [index, url] of urls.entries()) {
     try {
       stored.set(url, await upload(url))
-    } catch {
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        ['E_CLIP_UNVERIFIED', 'E_CLIP_CONNECTION'].includes(error.message)
+      )
+        throw error
       /* A refused image stays remote. */
     }
     progress(index + 1, urls.length)

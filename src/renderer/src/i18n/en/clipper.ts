@@ -33,6 +33,10 @@ export const messages = {
   'clipper.cancel': 'Cancel',
   'clipper.manual': 'Manual setup with a local API token',
   'clipper.unfiled': 'No Notebook',
+  'clipper.E_CLIP_UNVERIFIED':
+    'Could not verify Devot. Sending stopped. Open Devot and confirm the matching code to reconnect.',
+  'clipper.imagesUnverified':
+    'The note was saved, but Devot could not be verified again. Image transfer stopped.',
   'clipper.E_CLIP_RECONNECT': 'Reconnect this browser in Clipper Settings.',
   'clipper.E_CLIP_OFFLINE':
     'Open Devot on this Mac and try again. If the connection was removed, reconnect in Clipper Settings.',

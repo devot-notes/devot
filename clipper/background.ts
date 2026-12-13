@@ -45,6 +45,7 @@ chrome.runtime.onMessage.addListener((request: Request, sender, respond) => {
       const books = await api.notebooks()
       return [{ id: 'unfiled', name: chrome.i18n.getMessage('unfiled') }, ...books]
     } catch (error) {
+      if (code(error) === 'E_CLIP_UNVERIFIED') throw error
       throw new Error(code(error) === 'E_CLIP_CONNECTION' ? 'E_CLIP_OFFLINE' : 'E_CLIP_RECONNECT', {
         cause: error,
       })

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { CheckResult } from '../../clipper/setup'
 import { sha256Hex } from '../../src/core/sha256'
+import { peer } from './peer'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -29,7 +30,12 @@ async function open(
     async () => options.check ?? { error: 'E_CLIP_CONNECTION' },
   )
   const update = vi.fn<(change: { url: string }) => Promise<void>>(async () => {})
-  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ notebooks: [] }))
+  const fetch = vi.fn<typeof globalThis.fetch>(
+    peer(
+      () => update.mock.calls.at(-1)?.[0].url.split('/')[3] ?? '',
+      () => ({ notebooks: [] }),
+    ),
+  )
   vi.stubGlobal('fetch', fetch)
   vi.stubGlobal('navigator', {
     clipboard: { writeText: options.writeText ?? (async () => {}) },
@@ -94,10 +100,21 @@ it('pairs with one confirmation, sending only a digest and this origin in the li
   const digest = sha256Hex(key)
   expect(update).toHaveBeenCalledWith({ url: `devot://clipper/${digest}/${ORIGIN}` })
   expect(fetch).toHaveBeenCalledWith(
-    'http://127.0.0.1:27485/v1/clip/destinations',
+    'http://127.0.0.1:27485/v1/clip/prove',
     expect.objectContaining({ method: 'POST', redirect: 'error' }),
   )
   expect($<HTMLInputElement>('#token').value).toBe('')
+})
+
+it('warns instead of trusting a listener that only returns successful JSON', async () => {
+  const { fetch, stored } = await open()
+  fetch.mockResolvedValue(Response.json({ notebooks: [] }))
+  await vi.waitFor(() => expect($<HTMLButtonElement>('#connect').disabled).toBe(false))
+  $('#connect').click()
+  await vi.waitFor(() => expect($('#pair-state').textContent).toBe('E_CLIP_UNVERIFIED'))
+  expect(stored).toEqual({})
+  expect(fetch).toHaveBeenCalledTimes(1)
+  $('#cancel-pair').click()
 })
 
 it('reopens the same approval link until the user cancels', async () => {

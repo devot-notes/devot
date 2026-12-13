@@ -137,6 +137,15 @@ it.each([
   expect(openOptionsPage).toHaveBeenCalled()
 })
 
+it.each([en, zh])('warns and hides the save form when verification fails', async (catalog) => {
+  await open({
+    getMessage: (key) => (catalog as Catalog)[`clipper.${key}`] ?? '',
+    notebooks: { error: 'E_CLIP_UNVERIFIED' },
+  })
+  await vi.waitFor(() => expect(text('message-text')).toBe(catalog['clipper.E_CLIP_UNVERIFIED']))
+  expect(visible('clip')).toBe(false)
+})
+
 it('offers to try again when Devot cannot be reached', async () => {
   await open({ notebooks: { error: 'E_CLIP_CONNECTION' } })
   await vi.waitFor(() => expect(text('message-primary')).toBe('retry'))

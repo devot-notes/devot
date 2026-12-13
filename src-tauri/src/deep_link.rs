@@ -80,7 +80,7 @@ pub(crate) const EVENT: &str = "devot://open-url";
 pub enum Link {
     #[cfg(desktop)]
     Clipper {
-        id: String,
+        id: PairingLink,
     },
     Note {
         id: String,
@@ -222,7 +222,9 @@ pub(crate) fn parse(url: &str, scheme: &str) -> Result<Link, &'static str> {
         if id.len() > 128 || crate::http_api::clipper::Grant::parse(id).is_none() {
             return Err("E_URL_CLIPPER");
         }
-        return Ok(Link::Clipper { id: id.into() });
+        return Ok(Link::Clipper {
+            id: PairingLink(id.into()),
+        });
     }
     if url.len() > MAX_URL_LEN {
         return Err("E_URL_TOO_LONG");
@@ -1016,7 +1018,13 @@ mod tests {
         ] {
             let id = format!("{digest}/{origin}");
             let url = format!("devot://clipper/{id}");
-            assert_eq!(parse(&url, "devot"), Ok(Link::Clipper { id }));
+            assert!(!format!("{:?}", parse(&url, "devot")).contains(&digest));
+            assert_eq!(
+                parse(&url, "devot"),
+                Ok(Link::Clipper {
+                    id: PairingLink(id)
+                })
+            );
             for bad in [
                 format!("{url}/"),
                 format!("{url}?x"),

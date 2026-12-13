@@ -30,6 +30,9 @@ export const messages: Record<keyof typeof en, string> = {
   'clipper.cancel': '取消',
   'clipper.manual': '用本地 API 令牌手动设置',
   'clipper.unfiled': '无笔记本',
+  'clipper.E_CLIP_UNVERIFIED':
+    '无法验证 Devot 的身份，已停止发送。请打开 Devot，确认配对码一致后重新连接。',
+  'clipper.imagesUnverified': '笔记已保存，但无法再次验证 Devot 的身份，已停止传输图片。',
   'clipper.E_CLIP_RECONNECT': '请在剪藏设置中重新连接此浏览器。',
   'clipper.E_CLIP_OFFLINE':
     '请在这台 Mac 上打开 Devot 后重试。如果已断开连接，请在剪藏设置中重新连接。',

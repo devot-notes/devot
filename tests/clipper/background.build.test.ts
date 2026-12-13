@@ -39,6 +39,7 @@ it('builds both locales from the app catalogs and starts both backgrounds withou
     let installed: ((event: { reason: string }) => void) | undefined
     const opened: string[] = []
     runInNewContext(readFileSync(join(root, browser, 'background.js'), 'utf8'), {
+      TextEncoder,
       chrome: {
         tabs: { create: ({ url }: { url: string }) => opened.push(url) },
         runtime: {

@@ -7,6 +7,7 @@ import { extension as chrome } from './platform'
 const IMAGE_ORIGINS = ['http://*/*', 'https://*/*']
 const SETUP_CODES = new Set([
   'E_CLIP_OFFLINE',
+  'E_CLIP_UNVERIFIED',
   'E_CLIP_RECONNECT',
   'E_CLIP_SETTINGS',
   'E_CLIP_CONNECTION',
@@ -146,7 +147,13 @@ function render(next: View): void {
         text: title.value.trim(),
         ...(next.saved.imagesKept
           ? {
-              note: message(next.imagesAllowed ? 'imagesFailed' : 'imagesKept'),
+              note: message(
+                next.saved.verificationFailed
+                  ? 'imagesUnverified'
+                  : next.imagesAllowed
+                    ? 'imagesFailed'
+                    : 'imagesKept',
+              ),
             }
           : {}),
         primary: [message('openNote'), () => openNote(next.saved.id)],

@@ -110,8 +110,59 @@ fn clipper_requires_approval_exact_origin_and_secret_and_cannot_read_notes() {
     assert_eq!(service.origin().as_deref(), Some(origin));
     assert!(!api.view().enabled && !tokens.has().unwrap());
     assert!(!std::fs::read_to_string(&file).unwrap().contains(&secret));
+    use std::os::unix::fs::PermissionsExt;
+    assert_eq!(
+        std::fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
     let send = |port, path: &str, origin: &str, key: &str, body: &str| {
-        send_raw(port, format!("{path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: {origin}\r\nAuthorization: Bearer {key}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",body.len()).as_bytes())
+        use aes_gcm::{Aes256Gcm, KeyInit, Nonce, aead::Aead};
+        use base64::{Engine, engine::general_purpose::STANDARD};
+        use hmac::{Hmac, Mac};
+        let post = |endpoint: &str, nonce: &str, data: &[u8]| {
+            let mut request=format!("POST /v1/clip/{endpoint} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: {origin}\r\nX-Clip-Nonce: {nonce}\r\nContent-Length: {}\r\n\r\n",data.len()).into_bytes();
+            request.extend_from_slice(data);
+            send_raw(port, &request)
+        };
+        let challenge = "c".repeat(64);
+        let proof = post("prove", &challenge, &[]);
+        if proof.status != 200 {
+            return proof;
+        }
+        let id = proof.body["id"].as_str().unwrap();
+        let derive = |label: &str| {
+            let mut mac = <Hmac<sha2::Sha256> as Mac>::new_from_slice(digest.as_bytes()).unwrap();
+            mac.update(format!("devot-clip-v1:{label}:{challenge}:{id}").as_bytes());
+            mac.finalize().into_bytes()
+        };
+        assert_eq!(proof.body["proof"], STANDARD.encode(derive("server")));
+        let (method, path) = path.split_once(" /v1/").unwrap();
+        let mut call = json!({"key":key,"method":method,"path":path});
+        if !body.is_empty() {
+            call["body"] = serde_json::from_str(body).unwrap();
+        }
+        let cipher = |label| Aes256Gcm::new_from_slice(&derive(label)).unwrap();
+        let nonce = Nonce::from([0; 12]);
+        let request = cipher("request")
+            .encrypt(&nonce, call.to_string().as_bytes())
+            .unwrap();
+        let reply = post("send", id, &request);
+        if reply.status < 300 {
+            let bytes = STANDARD
+                .decode(reply.body["sealed"].as_str().unwrap())
+                .unwrap();
+            let plain = cipher("response")
+                .decrypt(&nonce, bytes.as_slice())
+                .unwrap();
+            assert!(
+                serde_json::from_slice::<Value>(&plain)
+                    .unwrap()
+                    .get("value")
+                    .is_some()
+            );
+            assert_eq!(post("send", id, &request).status, 401);
+        }
+        reply
     };
     let list = "POST /v1/clip/destinations";
     for bad in [
