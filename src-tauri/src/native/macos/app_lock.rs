@@ -116,6 +116,7 @@ fn leave() {
     }
     if locked() {
         refresh();
+        super::print::cancel_preview();
     }
 }
 
