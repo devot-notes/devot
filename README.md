@@ -16,6 +16,8 @@ English | [简体中文](README.zh-CN.md)
 [![CI](https://github.com/devot-notes/devot/actions/workflows/ci.yml/badge.svg)](https://github.com/devot-notes/devot/actions/workflows/ci.yml)
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/devot-notes/devot)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-devot-notes-devot-4d025a1f/badge.svg)](https://www.tensorblock.co/mcp/servers/github-devot-notes-devot-4d025a1f)
+
 [Website](https://devot.online) · [Docs](https://devot.online/docs) · [Download](#download) · [Why Devot](#why-devot) · [Performance](#performance) · [Features](#features) · [AI & MCP](#claude-and-other-mcp-clients) · [Limitations](#limitations-and-boundaries) · [Contributing](#contributing)
 
 </div>
