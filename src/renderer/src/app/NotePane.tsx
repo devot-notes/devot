@@ -426,6 +426,7 @@ export function NotePane({
             data-outline={outlineShown || undefined}
           >
             <NoteEditor
+              isTemplate={selectedIsTemplate}
               core={core}
               noteId={selected}
               takePreopened={takePreopened}

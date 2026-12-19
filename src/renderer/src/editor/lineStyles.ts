@@ -18,6 +18,7 @@ import type { SyntaxNode, Tree } from '@lezer/common'
 import { ALERT_KINDS, type AlertKind } from './blocks'
 import { markerField, scanMarkers, type MarkerScan } from './gutterMarkers'
 import { BOX_INSET, BOX_MARGIN, BOX_PAD } from './boxes'
+import { beforeTaskBreak, DUE_SUFFIX } from './tasks'
 
 export interface LineStyle {
   from: number
@@ -72,7 +73,15 @@ export function lineStyles(
           return
         case 'Task': {
           const box = node.getChild('TaskMarker')
-          if (!box || !/x/i.test(text(box))) return
+          if (!box) return
+          if (!/x/i.test(text(box))) {
+            const line = doc.lineAt(box.from)
+            const task = beforeTaskBreak(line, tree)
+            if (task === null) return
+            const due = DUE_SUFFIX.exec(task)
+            if (due) mark(line.from + due.index + 1, line.from + task.length, 'cm-md-due')
+            return
+          }
           // Keep the strike on the task's own line so indented notes below stay readable.
           const end = Math.min(node.to, doc.lineAt(box.to).to)
           const start = box.to + (/^[ \t]*/.exec(doc.sliceString(box.to, end))?.[0].length ?? 0)
@@ -325,6 +334,11 @@ const theme = EditorView.theme({
   },
   '.cm-md-list-alt, .cm-md-list-alt *': { color: token('syntax-list-alt') },
   '.cm-md-task-done, .cm-md-task-done *': { textDecoration: 'line-through' },
+  '.cm-md-due': {
+    color: token('accent-text'),
+    backgroundColor: token('accent-selection'),
+    borderRadius: 'var(--radius-inline-code)',
+  },
   '.cm-md-code': {
     fontFamily: 'var(--code-font-family, var(--font-family-mono))',
     border: '0',

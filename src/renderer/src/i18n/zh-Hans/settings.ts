@@ -107,7 +107,7 @@ export const messages: Record<keyof typeof en, string> = {
   'generalSettings.appLockFailed': '验证失败或已取消，请重试。',
   'generalSettings.privacyMode': '隐私模式',
   'generalSettings.privacyModeHint':
-    '关闭并锁定网络图片、远程视频嵌入、自动下载更新与 iCloud 自动加入。关闭后恢复之前的设置。',
+    '隐藏提醒中的待办内容，关闭并锁定网络图片、远程视频嵌入、自动下载更新与 iCloud 自动加入。关闭后恢复之前的设置。',
   'generalSettings.privacyModeLockedHint': '隐私模式开启时已关闭并锁定。',
   'generalSettings.autoDownloadUpdates': '自动下载更新',
   'generalSettings.autoDownloadUpdatesHint':

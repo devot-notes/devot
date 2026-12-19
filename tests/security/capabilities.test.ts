@@ -423,6 +423,7 @@ describe('Tauri command permissions', () => {
       'allow-system-accent',
       'allow-tag-put',
       'allow-tags-list',
+      'allow-task-reminders-allow',
       'allow-text-look-up',
       'allow-text-speak',
       'core:event:allow-listen',

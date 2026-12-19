@@ -18,6 +18,19 @@ export const editorTheme = EditorView.theme({
     lineHeight: 'var(--editor-line-height, 1.5)',
   },
   '&.cm-focused': { outline: 'none' },
+  '.cm-task-due': {
+    marginInlineStart: 'var(--space-4)',
+    padding: '0 var(--space-3)',
+    font: 'var(--font-size-caption) var(--font-family-ui)',
+    border: 'none',
+    borderRadius: 'var(--radius-capsule)',
+    background: 'var(--color-accent-selection)',
+    color: 'var(--color-accent-text)',
+    cursor: 'pointer',
+  },
+  '.cm-task-due::before': { content: 'attr(aria-label)' },
+  '.cm-task-due:hover': { color: 'var(--color-text-primary)' },
+  '.cm-task-due:focus-visible': { outline: 'var(--size-focus-ring) solid var(--color-focus-ring)' },
   // The line's padding is the note's text column, and a box sits on it (editor/boxes.ts).
   '.cm-content': {
     '--box-edge': BOX_PAD,

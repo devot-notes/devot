@@ -52,6 +52,7 @@ function editorOver(bodies: Record<string, string | Promise<string>>) {
         createElement(NoteEditor, {
           core,
           noteId,
+          isTemplate: false,
           autoFocus: false,
           hidden: false,
           onText: () => {},

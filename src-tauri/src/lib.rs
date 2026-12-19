@@ -70,6 +70,8 @@ mod note_window;
 pub mod page_setup;
 mod pending;
 mod plugins;
+#[cfg(any(target_os = "macos", target_os = "ios", test))]
+mod reminders;
 #[cfg(desktop)]
 mod revise_session;
 #[cfg(any(target_os = "ios", test))]
@@ -123,6 +125,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             native::symbol_png,
             native::system_accent,
+            native::task_reminders_allow,
             native::clipboard_write_text,
             native::clipboard_read_text,
             native::clipboard_write_secret,
@@ -449,6 +452,15 @@ pub fn run() {
             cli_append::on_window_event(window, event);
             import::on_window_event(window, event);
             sync::on_window_event(window, event);
+            // Notification access may have changed in system Settings.
+            #[cfg(target_os = "macos")]
+            if matches!(event, tauri::WindowEvent::Focused(true)) {
+                native::ios::notifications::CHECK_ACCESS.notify_one();
+            }
+            #[cfg(target_os = "ios")]
+            if matches!(event, tauri::WindowEvent::Resumed) {
+                native::ios::notifications::CHECK_ACCESS.notify_one();
+            }
             #[cfg(desktop)]
             updates::on_window_event(window, event);
             #[cfg(target_os = "macos")]
@@ -681,6 +693,11 @@ fn launch(
     }
     backups::start(app.handle());
     watch::start(app.handle());
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    reminders::start(
+        app.state::<storage::Db>().inner().clone(),
+        editor_settings.clone(),
+    );
     #[cfg(desktop)]
     install_desktop(app)?;
     #[cfg(desktop)]

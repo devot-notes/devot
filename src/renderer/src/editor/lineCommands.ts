@@ -354,7 +354,7 @@ export function changeCase(upper: boolean) {
   }
 }
 
-function taskMarkOn(state: EditorState, line: { from: number; to: number }): number | null {
+export function taskMarkOn(state: EditorState, line: { from: number; to: number }): number | null {
   let mark: number | null = null
   syntaxTree(state).iterate({
     from: line.from,

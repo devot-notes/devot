@@ -710,6 +710,23 @@ impl EditorSettingsStore {
         Ok(self.held(&mut current).snapshot.clone())
     }
 
+    #[cfg(any(target_os = "macos", target_os = "ios", test))]
+    pub(crate) fn reminder_privacy(&self, phone: bool) -> (u64, bool) {
+        // iPhone has no local Privacy Mode switch. Don't expose note text there
+        // or while a Mac's saved settings are unavailable.
+        if phone {
+            return (0, true);
+        }
+        let Ok(mut current) = self.current.lock() else {
+            return (0, true);
+        };
+        let held = self.held(&mut current);
+        (
+            held.snapshot.revision,
+            held.stored.is_none() || held.snapshot.settings.privacy_mode,
+        )
+    }
+
     /// The snapshot, and whether it holds settings recovered since the windows were last told;
     /// the caller announces them then, so the windows read meanwhile leave the defaults.
     fn get_to_announce(&self) -> Result<(Snapshot, bool), &'static str> {
@@ -827,7 +844,15 @@ pub async fn editor_settings_set(
         #[cfg(desktop)]
         crate::menu::sync_scroll_set_by_page(&app);
     }
-    Ok(editor_settings_set_inner(&store, patch, |next| announce(&app, next)).await?)
+    #[cfg(target_os = "macos")]
+    let privacy_changed = patch.contains_key("privacyMode");
+    let next = editor_settings_set_inner(&store, patch, |next| announce(&app, next)).await?;
+    #[cfg(target_os = "macos")]
+    if privacy_changed {
+        use tauri::Manager;
+        app.state::<crate::storage::Db>().refresh_reminders();
+    }
+    Ok(next)
 }
 
 /// The bodies of the commands, which the iPhone's native Settings call too
@@ -850,8 +875,15 @@ pub(crate) async fn editor_settings_set_inner(
     patch: Map<String, Value>,
     announce: impl FnOnce(&Snapshot),
 ) -> Result<Snapshot, &'static str> {
-    let next =
-        crate::task::coded_with(store, TASK_FAILED, move |store| store.update(&patch)).await?;
+    let next = crate::task::coded_with(store, TASK_FAILED, move |store| {
+        let next = store.update(&patch)?;
+        #[cfg(target_os = "macos")]
+        if patch.contains_key("privacyMode") && next.settings.privacy_mode {
+            crate::native::ios::notifications::remove_previews();
+        }
+        Ok(next)
+    })
+    .await?;
     announce(&next);
     Ok(next)
 }
@@ -871,6 +903,24 @@ mod tests {
 
     fn store(dir: &tempfile::TempDir) -> EditorSettingsStore {
         EditorSettingsStore::new(&dir.path().join(FILE))
+    }
+
+    #[test]
+    fn reminders_respect_device_privacy_without_an_edit() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings = store(&dir);
+        assert_eq!(settings.reminder_privacy(false), (0, false));
+        assert!(settings.reminder_privacy(true).1);
+        settings
+            .update(&patch(json!({"privacyMode": true})))
+            .unwrap();
+        assert_eq!(settings.reminder_privacy(false), (1, true));
+        assert!(store(&dir).reminder_privacy(false).1);
+        settings
+            .update(&patch(json!({"privacyMode": false})))
+            .unwrap();
+        assert_eq!(settings.reminder_privacy(false), (2, false));
+        assert!(settings.reminder_privacy(true).1);
     }
 
     #[test]

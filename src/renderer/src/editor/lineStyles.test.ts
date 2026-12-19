@@ -85,6 +85,13 @@ describe('editor line styles', () => {
     expect(marked('- [x]\n  details only\n', 'cm-md-task-done')).toEqual([])
   })
 
+  it('marks due dates only at the end of an open task line', () => {
+    const doc =
+      '- [ ] Send @due(2035-05-12 09:30)  \n- [x] Draft @due(2035-05-11)\n- [ ] Example @due(2035-05-10) today'
+    expect(marked(doc, 'cm-md-due')).toEqual(['@due(2035-05-12 09:30)'])
+    expect(marked('- [ ] Demo `test @due(2035-05-12 09:30)\\\n  here`', 'cm-md-due')).toEqual([])
+  })
+
   it('highlights the text between mark tags and shrinks the tags', () => {
     const doc = 'A <mark>key</mark> word'
     expect(marked(doc, 'cm-md-mark')).toEqual(['key'])
