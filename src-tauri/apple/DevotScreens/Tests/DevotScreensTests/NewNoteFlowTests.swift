@@ -341,7 +341,12 @@ final class NewNoteFlowTests: XCTestCase {
     func testALicenceChangeThatUnlocksUnderTheSheetClosesItAndMakesTheNoteOnce() throws {
         try adopt(keyBuildEnded)
         deliver(#"{"v":1,"notice":"note.new"}"#)
-        settle(until: { self.screens.root.tabs.presentedViewController is ContentSheetController })
+        settle(until: {
+            guard let sheet = self.screens.root.tabs.presentedViewController as? ContentSheetController else {
+                return false
+            }
+            return !sheet.isBeingPresented && sheet.transitionCoordinator == nil
+        })
         XCTAssertTrue(screens.root.tabs.presentedViewController is ContentSheetController)
         deliver(#"{"v":1,"notice":"licence.changed"}"#)
         try answerLicenceRead(["gated": true, "state": "valid", "id": "lic_1"])
