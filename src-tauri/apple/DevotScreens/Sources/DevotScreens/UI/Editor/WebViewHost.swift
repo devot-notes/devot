@@ -100,6 +100,15 @@ class WebHolderScreen: UIViewController {
         if !started { take() }
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if host.holder !== self, navigationController?.topViewController === self,
+            transitionCoordinator == nil, view.window != nil
+        {
+            take()
+        }
+    }
+
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         guard host.holder === self, !isMovingFromParent, !isBeingCovered else { return }

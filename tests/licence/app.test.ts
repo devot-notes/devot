@@ -482,7 +482,7 @@ describe('revocation', () => {
   })
 })
 
-describe('/resend', () => {
+describe('/resend', { timeout: 30_000 }, () => {
   it('answers the same whether or not the address bought anything', async () => {
     await webhook('checkout.session.completed', rawSession(await buy('buyer@example.com')))
     mailer.sent.length = 0

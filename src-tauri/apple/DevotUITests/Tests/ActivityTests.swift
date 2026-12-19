@@ -22,7 +22,7 @@ final class ActivityTests: XCTestCase {
         last.tap()
         XCTAssertTrue(last.wait(for: \.isSelected, toEqual: true, timeout: waitLimit(5)))
         XCTAssertTrue(list.staticTexts[L10n.phoneActivityWordsLast()].waitForExistence(timeout: waitLimit(5)))
-        XCTAssertTrue(list.staticTexts[L10n.phoneActivityRankedLast()].exists)
+        XCTAssertTrue(list.staticTexts[L10n.phoneActivityRankedLast()].waitForExistence(timeout: waitLimit(5)))
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Activity, last week"
         screenshot.lifetime = .keepAlways

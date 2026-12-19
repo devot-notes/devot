@@ -305,7 +305,9 @@ describe('Preview', () => {
         ])
         copied.push({ text, html })
       })
-      const markdown = `${note(40_000, 'copy')}\n\nTAIL_NEEDLE`
+      const filler =
+        'Plain filler words to cross the long-note head threshold without hundreds of fenced code blocks.\n\n'
+      const markdown = `${section(1, 'copy')}\n\n${filler.repeat(360)}TAIL_NEEDLE`
       const renderer = createPieceRenderer()
       const head = await renderer.head(markdown, { labels, loadedEmbeds: [] }, [], 8000)
       const full = await renderer(
