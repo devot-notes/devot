@@ -15,6 +15,8 @@
 [![devot.online](https://img.shields.io/badge/site-devot.online-black)](https://devot.online)
 [![CI](https://github.com/devot-notes/devot/actions/workflows/ci.yml/badge.svg)](https://github.com/devot-notes/devot/actions/workflows/ci.yml)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-devot-notes-devot-4d025a1f/badge.svg)](https://www.tensorblock.co/mcp/servers/github-devot-notes-devot-4d025a1f)
+
 [官网](https://devot.online) · [文档](https://devot.online/docs) · [下载](#下载) · [为什么选择 Devot](#为什么选择-devot) · [功能](#功能) · [AI 与 MCP](#claude-与其他-mcp-客户端) · [限制与边界](#限制与边界) · [参与贡献](#参与贡献)
 
 </div>
