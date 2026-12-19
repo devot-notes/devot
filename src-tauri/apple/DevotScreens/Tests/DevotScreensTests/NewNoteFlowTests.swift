@@ -302,7 +302,7 @@ final class NewNoteFlowTests: XCTestCase {
     func testABackSwipeTurnedBackWhileTheCreateAnswersKeepsTheNewNote() throws {
         deliver(#"{"v":1,"notice":"note.new"}"#)
         let screen = try XCTUnwrap(navigation.topViewController as? EditorScreen)
-        settle(1)
+        settleTransition()
         let swipe = HeldPop()
         navigation.delegate = swipe
         navigation.popViewController(animated: true)
@@ -312,7 +312,7 @@ final class NewNoteFlowTests: XCTestCase {
         try answer(.noteCreate, .ok(.object(["id": .string(made), "rev": .number(3)])))
         settle()
         swipe.interaction.cancel()
-        settle(1)
+        settleTransition()
         navigation.delegate = nil
         XCTAssertTrue(navigation.topViewController === screen)
         XCTAssertEqual(try discards, [])
@@ -341,12 +341,17 @@ final class NewNoteFlowTests: XCTestCase {
     func testALicenceChangeThatUnlocksUnderTheSheetClosesItAndMakesTheNoteOnce() throws {
         try adopt(keyBuildEnded)
         deliver(#"{"v":1,"notice":"note.new"}"#)
-        settle(1)
+        settle(until: { self.screens.root.tabs.presentedViewController is ContentSheetController })
         XCTAssertTrue(screens.root.tabs.presentedViewController is ContentSheetController)
         deliver(#"{"v":1,"notice":"licence.changed"}"#)
         try answerLicenceRead(["gated": true, "state": "valid", "id": "lic_1"])
-        settle(1.5)
+        settle(until: { self.screens.root.tabs.presentedViewController == nil })
         XCTAssertNil(screens.root.tabs.presentedViewController, "the sheet closes on its own")
+        try settle(until: {
+            try self.sent().contains { id, message in
+                if case .direct(_, .licenceGet, _) = message { !self.answered.contains(id) } else { false }
+            }
+        })
         try answerLicenceRead(["gated": true, "state": "valid", "id": "lic_1"])
         XCTAssertEqual(try requests().filter { $0.op == .noteCreate }.count, 1)
         XCTAssertTrue(navigation.topViewController is EditorScreen)

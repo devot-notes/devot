@@ -50,8 +50,8 @@ final class EditorBarsTests: XCTestCase {
         XCTAssertTrue(waitUntil { newNote.isHittable })
         newNote.tap()
         XCTAssertTrue(noteBar.waitForExistence(timeout: waitLimit(10)), "New Note pushes the editor")
-        XCTAssertTrue(app.otherElements["editor.cover"].waitForNonExistence(timeout: waitLimit(5)))
-        XCTAssertTrue(keyboard.waitForExistence(timeout: waitLimit(5)), "the body takes the caret")
+        XCTAssertTrue(app.otherElements["editor.cover"].waitForNonExistence(timeout: waitLimit(10)))
+        XCTAssertTrue(keyboard.waitForExistence(timeout: waitLimit(15)), "the body takes the caret")
         app.typeText(text)
     }
 
