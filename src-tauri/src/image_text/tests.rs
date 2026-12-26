@@ -232,3 +232,34 @@ fn long_text_is_clipped_on_a_character() {
     assert_eq!(clipped(&text).chars().count(), MAX_CHARS);
     assert_eq!(clipped("  short \n"), "short");
 }
+
+#[test]
+fn a_recognition_result_cannot_land_in_a_replacement_library() {
+    struct ReplaceWhileReading(Db);
+    impl Reader for ReplaceWhileReading {
+        fn read(&mut self, _: &[u8]) -> Result<String, &'static str> {
+            block_on(self.0.replace_library(|_| Ok(()))).unwrap();
+            Ok("old result".into())
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::spawn(&dir.path().join("devot.sqlite")).unwrap();
+    put_image(&db, A, "f1", b"new result");
+    let worker = Worker {
+        db: db.clone(),
+        pace: Pace {
+            quiet: Duration::ZERO,
+            ..fast()
+        },
+        changed: || {},
+    };
+    let stale = worker
+        .pass(&mut ReplaceWhileReading(db.clone()))
+        .unwrap_err();
+    assert_eq!(stale.code(), "E_STORAGE_BUSY");
+    let hash = Sha256::digest(b"new result").to_vec();
+    assert!(!block_on(db.call(move |store| store.has_image_text(&hash))).unwrap());
+    assert!(worker.pass(&mut Fake::default()).unwrap());
+    let texts = block_on(db.call(|store| store.image_texts(&[A.to_owned()]))).unwrap();
+    assert_eq!(texts[0].1, "new result");
+}

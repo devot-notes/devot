@@ -121,6 +121,7 @@ impl<F: Fn()> Worker<F> {
 
     /// Reads up to a batch of images: whether any may be left.
     fn pass(&self, reader: &mut dyn Reader) -> crate::storage::Result<bool> {
+        let output = self.db.derived_writer()?;
         let notes = block_on(self.db.call(|store| store.stale_image_notes(8)))?;
         if notes.is_empty() {
             return Ok(false);
@@ -143,22 +144,13 @@ impl<F: Fn()> Worker<F> {
                         |text| clipped(&text),
                     );
                     let key = hash.clone();
-                    block_on(
-                        self.db
-                            .write_derived(move |store| store.put_image_text(&key, &text)),
-                    )?;
+                    block_on(output.write(move |store| store.put_image_text(&key, &text)))?;
                     read += 1;
                 }
                 let file = image.file_id;
-                block_on(
-                    self.db
-                        .write_derived(move |store| store.put_file_hash(&file, &hash)),
-                )?;
+                block_on(output.write(move |store| store.put_file_hash(&file, &hash)))?;
             }
-            if block_on(
-                self.db
-                    .write_derived(move |store| store.refresh_image_text(note)),
-            )? {
+            if block_on(output.write(move |store| store.refresh_image_text(note)))? {
                 (self.changed)();
             }
         }

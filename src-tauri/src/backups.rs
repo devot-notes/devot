@@ -632,29 +632,29 @@ impl Backups {
         let _held = self.lock.lock().await;
         let source = self.source(id)?;
         let (db_path, dir) = (self.db_path.clone(), self.dir.clone());
-        let checked = tauri::async_runtime::spawn_blocking(move || {
+        db.replace_library(move |store| {
             tidy(&dir);
-            take_checked(&db_path, &dir, now, Kind::Safety)
-        })
-        .await
-        .map_err(|_| "E_BACKUP_TASK")?;
-        match checked {
-            Ok(_) => {}
-            Err(Taken::Failed(code)) => return Err(code),
-            Err(Taken::CheckFailed) => {
-                log::warn!("W_BACKUP_SAFETY_RAW E_STORAGE_SNAPSHOT_CHECK_FAILED");
-                let (db_path, dir) = (self.db_path.clone(), self.dir.clone());
-                // On the database's thread, so no write lands between the file and its WAL.
-                db.call(move |_| Ok(take_raw(&db_path, &dir, now)))
-                    .await
-                    .map_err(|_| "E_BACKUP_SNAPSHOT_FAILED")??;
+            match take_checked(&db_path, &dir, now, Kind::Safety) {
+                Ok(_) => {}
+                Err(Taken::Failed(code)) => return Ok(Err(code)),
+                Err(Taken::CheckFailed) => {
+                    log::warn!("W_BACKUP_SAFETY_RAW E_STORAGE_SNAPSHOT_CHECK_FAILED");
+                    if let Err(code) = take_raw(&db_path, &dir, now) {
+                        return Ok(Err(code));
+                    }
+                }
             }
-        }
-        db.write(storage::Write::Content, move |store| {
-            store.restore_from(&source)?;
-            // Read by the sync engine when sync is next turned on: it asks whether this copy
-            // wins over other devices' later changes (src/core/sync/engine.ts, #515).
-            store.sync_set_state(RESTORED_AT, &now.to_string())
+            let Ok(staging) = TempDir::new_in(&dir) else {
+                return Ok(Err("E_BACKUP_DIR"));
+            };
+            let _writing = lock_folder(staging.path());
+            store.restore_marked(
+                &source,
+                &staging.path().join(PARTIAL),
+                RESTORED_AT,
+                &now.to_string(),
+            )?;
+            Ok(Ok(()))
         })
         .await
         .map_err(|e| {
@@ -664,7 +664,7 @@ impl Backups {
                 .into_iter()
                 .find(|shown| *shown == code)
                 .unwrap_or("E_BACKUP_RESTORE_FAILED")
-        })?;
+        })??;
         log::info!("I_BACKUP_RESTORED");
         Ok(())
     }
@@ -1136,6 +1136,42 @@ mod tests {
         let restored = tauri::async_runtime::block_on(backups.restore(&db, &id, NOW));
         assert_eq!(restored, Err("E_BACKUP_SNAPSHOT_FAILED"));
         assert!(!quit.exists());
+    }
+
+    #[test]
+    fn a_failed_restore_marker_or_migration_preserves_the_live_library() {
+        use tauri::async_runtime::block_on;
+        for damage in [
+            "CREATE TRIGGER refuse_restore BEFORE INSERT ON sync_state
+                WHEN new.key = 'restoredAt' BEGIN SELECT RAISE(ABORT, 'failed'); END;",
+            "CREATE TRIGGER ignore_restore BEFORE INSERT ON sync_state
+                WHEN new.key = 'restoredAt' BEGIN SELECT RAISE(IGNORE); END;",
+            // Reapplying a migration whose table already exists must only affect staging.
+            "PRAGMA user_version = 1;",
+        ] {
+            let (_dir, backups, db) = app_data();
+            let backup = backups.back_up(NOW).unwrap();
+            let path = backups.dir.join(&backup.id);
+            rusqlite::Connection::open(&path)
+                .unwrap()
+                .execute_batch(damage)
+                .unwrap();
+            block_on(db.write(storage::Write::Bookkeeping, |store| {
+                store.sync_set_state("since", "after-backup")
+            }))
+            .unwrap();
+            assert_eq!(
+                block_on(backups.restore(&db, &backup.id, NOW + HOUR)),
+                Err("E_BACKUP_RESTORE_FAILED")
+            );
+            let state = block_on(db.call(|store| store.sync_state())).unwrap();
+            assert_eq!(state, vec![("since".into(), "after-backup".into())]);
+            assert!(block_on(db.call(|store| store.integrity_ok())).unwrap());
+            block_on(db.write(storage::Write::Bookkeeping, |store| {
+                store.sync_set_state("since", "retry")
+            }))
+            .unwrap();
+        }
     }
 
     #[test]

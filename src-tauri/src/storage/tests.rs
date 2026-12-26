@@ -3294,6 +3294,39 @@ fn filled_store() -> (tempfile::TempDir, Store) {
 }
 
 #[test]
+fn a_full_destination_rolls_back_the_entire_replacement_including_the_restore_marker() {
+    let (source_dir, source) = filled_store();
+    let backup = source_dir.path().join("snapshot.sqlite");
+    super::snapshot(&source_dir.path().join("devot.sqlite"), &backup).unwrap();
+    drop(source);
+    let (dir, mut live) = temp_store();
+    live.put_note(&note("live", "Still here", 10), &[]).unwrap();
+    live.conn
+        .execute_batch("PRAGMA max_page_count = 1;")
+        .unwrap();
+    let failure = live
+        .restore_marked(
+            &backup,
+            &dir.path().join("staging.sqlite"),
+            "restoredAt",
+            "123",
+        )
+        .unwrap_err();
+    assert_eq!(failure.code(), "E_STORAGE_FULL");
+    drop(live);
+    let reopened = Store::open(&dir.path().join("devot.sqlite")).unwrap();
+    assert!(reopened.integrity_ok().unwrap());
+    assert_eq!(reopened.list_notes().unwrap()[0].title, "Still here");
+    assert!(
+        !reopened
+            .sync_state()
+            .unwrap()
+            .iter()
+            .any(|(key, _)| key == "restoredAt")
+    );
+}
+
+#[test]
 fn restoring_a_snapshot_brings_back_every_record() {
     let (dir, mut store) = filled_store();
     let before = contents(&store);
