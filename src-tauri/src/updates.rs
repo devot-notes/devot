@@ -291,8 +291,7 @@ fn change(app: &AppHandle, state: State) {
 
 fn auto_download(app: &AppHandle) -> bool {
     app.try_state::<Arc<crate::editor_settings::EditorSettingsStore>>()
-        .and_then(|store| store.get().ok())
-        .is_none_or(|snapshot| snapshot.settings.auto_download_updates)
+        .is_some_and(|store| store.allows_automatic(|settings| settings.auto_download_updates))
 }
 
 async fn check(app: AppHandle, asked_by: Option<String>) {

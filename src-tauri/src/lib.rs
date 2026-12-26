@@ -641,6 +641,10 @@ fn launch(
             sync_emitter(app.handle().clone()),
             licence::Gate::of(&licence),
         )
+        .with_auto_join_policy({
+            let editor_settings = std::sync::Arc::clone(&editor_settings);
+            move || editor_settings.allows_automatic(|_| true)
+        })
         .with_icloud(sync::cloudkit::platform())
         .with_handover(std::sync::Arc::new(sync::handover::platform())),
     );

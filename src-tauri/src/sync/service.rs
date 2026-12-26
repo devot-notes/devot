@@ -93,6 +93,7 @@ pub(crate) struct SyncService {
     status: Mutex<StatusView>,
     emit: Emit,
     licence: Gate,
+    auto_join_allowed: Box<dyn Fn() -> bool + Send + Sync>,
     hosting: Mutex<Option<Arc<Hosting>>>,
     kit: Arc<dyn CloudKit>,
     staging: Arc<Staging>,
@@ -170,6 +171,7 @@ impl SyncService {
             status: Mutex::new(StatusView::default()),
             emit,
             licence,
+            auto_join_allowed: Box::new(|| true),
             hosting: Mutex::new(None),
             staging: Arc::new(Staging::new(&settings_dir.join(cloudkit::staging::DIR))),
             kit: Arc::new(cloudkit::kit::Unavailable),
@@ -195,6 +197,14 @@ impl SyncService {
             #[cfg(test)]
             quits_at: Mutex::new(None),
         }
+    }
+
+    pub(crate) fn with_auto_join_policy(
+        mut self,
+        allow: impl Fn() -> bool + Send + Sync + 'static,
+    ) -> Self {
+        self.auto_join_allowed = Box::new(allow);
+        self
     }
 
     pub(crate) fn with_handover(mut self, store: Secrets) -> Self {
