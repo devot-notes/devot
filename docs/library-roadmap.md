@@ -17,7 +17,7 @@ Work locally on the MacBook Pro in devot, branch codex/library-reliability, star
 
 ## Product features
 
-- [ ] K1. Build rebuildable task, property and link indexes with shared Markdown examples, scoped queries, stable source references and freshness checks. Integrate search, graph, AI and MCP.
+- [x] K1. Build rebuildable task, property and link indexes with shared Markdown examples, scoped queries, stable source references and freshness checks. Integrate search, graph, AI and MCP.
 - [ ] K2. Ship global tasks and saved dynamic views on the query layer. Verify live changes, access filtering, navigation and cross-device behavior.
 - [ ] A1. Track agent operations, actor, scope, affected revisions and outcome. Ship batch preview, approval, diff, scoped grants and conflict-safe undo. Test partial failures and intervening human edits.
 - [x] H1. Ship localized Library Health with save, backup, sync, search, OCR, semantic and mirror status, diagnostics and targeted repair. Verify offline, locked, read-only and degraded states.
@@ -187,3 +187,11 @@ A regression test reproduced a truncated YAML line looking like a closing fence 
 The index currently serves requested note IDs. K1 still needs a property predicate that runs before result limits across library, graph and scoped external searches. Avoid scanning ungranted bodies or parsing YAML with divergent rules.
 
 One fast test was skipped during the concurrent Rust build. The isolated repeat passed all 9,120 fast tests. All 1,914 Rust library tests passed with ten ignored. Native main-thread checks, Clippy, formatting, lint and type checks passed.
+
+### K1 · Property filters across the library
+
+The library, graph, saved searches, HTTP and MCP now share the table's property decoder and index. A property query matches key presence or an exact scalar or list item. Native SQLite applies the source scope and all other conditions first. The core reads ranked pages of up to 201 sources, checks their bounded heads and keeps paging until the requested number of matches survives. A changed revision or notebook invalidates the head. External searches narrow their original grants before reading heads, after reading them and before returning results. Positive hits can carry the YAML key offset and local revision. Embedding suggestions are disabled for this predicate because they cannot enforce it.
+
+Verified matches past a full candidate page, order across pages, duplicate YAML keys, task combinations, lists, negative and alternative clauses, saved counts, graph scope, a concurrent edit, denied notebooks and revocation during the read. All 9,123 fast tests and 1,916 Rust library tests passed, ten ignored. Native main-thread checks, Clippy, formatting, lint and type checks passed. All four 10,000-note table benchmarks passed, including a whole-library miss within the existing 800 ms median read budget on the SQLite test adapter.
+
+The property index is bounded and rebuilt lazily per storage instance. Deep queries may need multiple native round trips. Pages do not share a snapshot, so a concurrent reorder can cause a temporary omission until the next search. No new database migration is needed.

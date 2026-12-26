@@ -301,6 +301,23 @@ describe('the API sees only what AI may', () => {
     const body = '---\ntitle: 🚢\nscore: 1\nscore: 3\nready: true\n---\nBody'
     await w.notes.setBody(w.note, body)
     await w.notes.flush()
+    const search = await w.run({
+      op: 'notes.search',
+      note: null,
+      args: { query: 'property:score=3' },
+    })
+    expect(search).toMatchObject({
+      results: [
+        {
+          id: w.note,
+          property: {
+            key: 'score',
+            at: body.lastIndexOf('score'),
+            bodyVersion: (await w.adapter.getNote(w.note))!.bodyVersion,
+          },
+        },
+      ],
+    })
     expect(await w.run({ op: 'notes.read', note: w.note, args: {} })).toMatchObject({
       bodyVersion: (await w.adapter.getNote(w.note))!.bodyVersion,
       properties: [

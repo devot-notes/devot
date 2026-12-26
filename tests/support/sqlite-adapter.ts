@@ -1256,15 +1256,19 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
       AND instr(CAST(n.body_md AS BLOB), x'00') = 0
       AND NOT EXISTS (SELECT 1 FROM note_image_text i WHERE i.rowid = n.rowid
                       AND instr(CAST(i.text AS BLOB), x'00') > 0)`)
-  const readMatches = (query: NoteQuery, limit: number, row?: number) => {
+  const readMatches = (query: NoteQuery, limit: number, row?: number, offset = 0) => {
     const { sql, params } = searchStatement(query, limit, row)
+    if (offset)
+      return db
+        .prepare<[Record<string, string | number>], SummaryRow>(sql + ' OFFSET @offset')
+        .all({ ...params, offset })
     return db.prepare<[Record<string, string | number>], SummaryRow>(sql).all(params)
   }
   const scanCandidate = db.transaction((query: NoteQuery, limit: number, value: string) => {
     const candidate = loneCandidate.get({ phrase: ftsQuery([{ field: 'any', value }]) })
     return candidate && readMatches(query, limit, candidate.rowid)
   })
-  const search = (query: NoteQuery, limit: number) => {
+  const search = (query: NoteQuery, limit: number, offset = 0) => {
     if (
       query.text.some(
         (t) =>
@@ -1283,11 +1287,11 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
         scanFolding(term.value) !== 'fold'
       ) {
         const matches = scanCandidate(query, limit, term.value)
-        if (matches) return matches
+        if (matches) return matches.slice(offset)
       }
       catchUpSearchIndex()
     }
-    return readMatches(query, limit)
+    return readMatches(query, limit, undefined, offset)
   }
   // Bodies are read for the notes returned only, never for every match.
   const bodyOf = (id: string) => bodyMd.get(id)?.body_md ?? ''
@@ -1426,12 +1430,12 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
         if (agentWrites) replaceAgentWrites(note.id, agentWrites)
       }).immediate()
     },
-    async searchNotes(query, limit) {
+    async searchNotes(query, limit, offset) {
       const terms = excerptTerms(query)
       const groups = rangeGroups(query)
       const hasLink = query.sets.some((s) => !s.negate && s.kind === 'link')
       const hasTask = query.text.some((t) => !t.negate && t.field.startsWith('task'))
-      return search(query, limit).map((row) => {
+      return search(query, limit, offset).map((row) => {
         if (!terms.length && !hasLink) return toSummary(row)
         let link: ReturnType<typeof linkPosition>
         let excerpt: string | undefined

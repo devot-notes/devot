@@ -862,6 +862,10 @@ impl Store {
     }
 
     pub(crate) fn search_matches(&self, query: &NoteQuery, limit: u32) -> Result<Vec<NoteSummary>> {
+        self.matches_page(query, limit, 0)
+    }
+
+    fn matches_page(&self, query: &NoteQuery, limit: u32, offset: u32) -> Result<Vec<NoteSummary>> {
         if query.text.iter().any(|t| {
             (!t.negate || (t.field.task_state().is_none() && !t.field.is_range()))
                 && indexable(&t.value)
@@ -879,6 +883,9 @@ impl Store {
                     .query_row([TextField::Any.fts(&term.value)], |r| r.get(0))
                     .optional()?;
                 if let Some(row) = row {
+                    if offset != 0 {
+                        return Ok(vec![]);
+                    }
                     return bounded_matches(
                         &tx,
                         query,
@@ -892,11 +899,24 @@ impl Store {
             catch_up(&tx, None)?;
             tx.commit()?;
         }
-        bounded_matches(&self.conn, query, search_sql(query, limit))
+        let mut sql = search_sql(query, limit);
+        if offset != 0 {
+            sql.0.push_str(&format!(" OFFSET {offset}"));
+        }
+        bounded_matches(&self.conn, query, sql)
     }
 
     pub fn search_notes(&self, query: &NoteQuery, limit: u32) -> Result<Vec<NoteSummary>> {
-        let mut found = self.search_matches(query, limit)?;
+        self.search_notes_page(query, limit, 0)
+    }
+
+    pub fn search_notes_page(
+        &self,
+        query: &NoteQuery,
+        limit: u32,
+        offset: u32,
+    ) -> Result<Vec<NoteSummary>> {
+        let mut found = self.matches_page(query, limit, offset)?;
         let terms: Vec<&str> = query
             .text
             .iter()

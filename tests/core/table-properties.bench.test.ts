@@ -115,6 +115,24 @@ describe(`the table over ${NOTES} notes of 8 KB`, () => {
     expectWithinBudget(context, median(times), READ_BUDGET_MS)
   })
 
+  it('checks all scoped heads for a missing property within the table read budget', async (context) => {
+    const notes = createNoteService({
+      storage,
+      clock: createClock('bench'),
+      newId: createIdGenerator(),
+    })
+    const search = () => notes.search('property:rating=11')
+    expect((await search()).found).toEqual([])
+    const times: number[] = []
+    for (let i = 0; i < 3; i += 1) {
+      const start = performance.now()
+      const page = await search()
+      times.push(performance.now() - start)
+      expect(page.found).toEqual([])
+    }
+    expectWithinBudget(context, median(times), READ_BUDGET_MS)
+  })
+
   it(`types, filters and sorts its rows in under ${ROWS_BUDGET_MS} ms`, async (context) => {
     const properties = await readAll()
     const notes: NoteSummary[] = ids.map((id, i) => ({

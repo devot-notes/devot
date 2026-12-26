@@ -231,10 +231,10 @@ function compileBranch(
   }))
   const pinned = resolved.pinned
   // The graph may omit edges (caps, unresolved or hidden targets). Only the
-  // scoped source query can decide a link condition, including a negated one.
-  const needsLinks = sets.some((s) => s.kind === 'link')
-  if (needsLinks && !searchMatchIds) return () => false
-  const useSearchIds = searchMatchIds !== undefined && (text.length > 0 || needsLinks)
+  // scoped source query can decide link and property conditions, including exclusions.
+  const needsIndex = Boolean(resolved.properties?.length) || sets.some((s) => s.kind === 'link')
+  if (needsIndex && !searchMatchIds) return () => false
+  const useSearchIds = searchMatchIds !== undefined && (text.length > 0 || needsIndex)
 
   return (note: LinkGraphNote): boolean => {
     if (pinned !== null && Boolean(note.pinned) !== pinned) return false

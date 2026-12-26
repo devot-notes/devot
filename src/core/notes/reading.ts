@@ -24,7 +24,6 @@ export function readingMethods(
   | 'frontMatterHeads'
   | 'properties'
 > {
-  let index: ReturnType<typeof import('../properties').createPropertyIndex> | undefined
   const { live, holds } = ctx
   const { bodies, heads, getStored, letGo, trim, using } = k.memory
   return {
@@ -94,12 +93,11 @@ export function readingMethods(
     frontMatterHeads: async (ids) => Object.fromEntries(await heads(ids)),
 
     async properties(ids) {
-      const [{ createPropertyIndex }, current] = await Promise.all([
+      const [{ propertyIndexFor }, current] = await Promise.all([
         import('../properties'),
         heads(ids),
       ])
-      index ??= createPropertyIndex()
-      return index.read(Object.fromEntries(current))
+      return propertyIndexFor(ctx.storage).read(Object.fromEntries(current))
     },
 
     async cardExcerpts(ids) {

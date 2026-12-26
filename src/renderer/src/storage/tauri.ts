@@ -44,7 +44,8 @@ export const tauriWire: WireStorage = {
   putNote: ({ frame }) => invoke('note_put', frame),
   putNoteMeta: ({ agentWrites, ...note }) =>
     invoke('note_put_meta', { note, writes: agentWrites ?? null }),
-  searchNotes: (query, limit) => invoke<NoteSummary[]>('notes_search', { query, limit }),
+  searchNotes: (query, limit, offset) =>
+    invoke<NoteSummary[]>('notes_search', { query, limit, ...(offset ? { offset } : {}) }),
   listLinkGraph: (excludeBookId, limit) =>
     invoke<LinkGraph>('note_link_graph', { excludeBookId, limit }),
   semanticSearch: (query) => invoke<SemanticHit[]>('semantic_search', { query }),

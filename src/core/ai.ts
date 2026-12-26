@@ -14,6 +14,7 @@
 // recorded with its writer in the note's document (authorship.ts).
 
 import { allowedOf, currentSources, narrowAccess } from './aiAccess'
+import { queryNotes } from './propertySearch'
 import { appendedBody, type AppendOptions } from './append'
 import type { Log, WriteField, Writer } from './authorship'
 import { buildBookTree, createBookService, flattenBookTree } from './books'
@@ -91,14 +92,17 @@ export function aiStorageOver(storage: StorageAdapter): AiStorage {
       if (asked === 0) return []
       const allowed = allowedOf(await storage.listBooks())
       const idsAtStart = new Set(bookIds.filter((id) => allowed.has(id)))
+      for (const id of allowed.keys()) if (!idsAtStart.has(id)) allowed.delete(id)
       if (!idsAtStart.size) return []
       const found = (
-        await storage.searchNotes(
+        await queryNotes(
+          storage,
           {
             ...query,
             sets: [...query.sets, { kind: 'book', ids: [...idsAtStart], negate: false }],
           },
           asked,
+          allowed,
         )
       ).slice(0, asked)
       const bodies = new Map<string, string>()
@@ -178,6 +182,7 @@ export interface AiSearchHit {
   snippet: string
   task?: TaskPosition & { bodyVersion: number }
   link?: LinkPosition & { bodyVersion: number }
+  property?: { key: string; at: number; bodyVersion: number }
 }
 
 export interface AiNote {
@@ -484,7 +489,8 @@ export function createAiService(options: AiServiceOptions): AiService {
       for (const branch of branches) {
         const resolved = resolveSearch(branch, { books: all, tags, nameable: [...books.values()] })
         if (!resolved) continue
-        const page = await aiStorage.searchNotesInBooks(resolved, [...books.keys()], count)
+        const reader = resolved.properties?.length ? over : aiStorage
+        const page = await reader.searchNotesInBooks(resolved, [...books.keys()], count)
         // A switch can change during a read. Only shrink this request's access,
         // before starting the next branch and before returning any earlier hits.
         all = await storage.listBooks()
@@ -500,7 +506,7 @@ export function createAiService(options: AiServiceOptions): AiService {
       for (const summary of await currentSources(storage, books, found)) {
         const book = books.get(summary.bookId)
         if (!book) continue
-        const { task, link, bodyMd, bodyVersion } = summary
+        const { task, link, property, bodyMd, bodyVersion } = summary
         const line = task
           ? bodyMd
               .slice(task.at + 2)
@@ -515,6 +521,7 @@ export function createAiService(options: AiServiceOptions): AiService {
           snippet: snippet(line, terms),
           ...(task ? { task: { ...task, bodyVersion } } : {}),
           ...(link ? { link: { ...link, bodyVersion } } : {}),
+          ...(property ? { property: { ...property, bodyVersion } } : {}),
         })
       }
       return hits

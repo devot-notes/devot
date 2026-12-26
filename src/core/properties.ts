@@ -99,7 +99,8 @@ export function propertyEntries(markdown: string): PropertyEntry[] {
 /** Per library. Always re-read the requested heads, including unsaved edits.
  * Body versions alone cannot distinguish two edits before the next save. */
 export function createPropertyIndex(maxUnits = 1_048_576) {
-  const rows = new Map<string, { head: string; values: Properties }>()
+  type Row = { head: string; values: Properties; offsets: ReadonlyMap<string, number> }
+  const rows = new Map<string, Row>()
   let units = 0
   function remove(id: string) {
     const row = rows.get(id)
@@ -109,29 +110,35 @@ export function createPropertyIndex(maxUnits = 1_048_576) {
     }
     return row
   }
-  function lookup(id: string, head: string): Properties {
+  function lookup(id: string, head: string): Row {
     const prior = remove(id)
     if (prior?.head === head) {
       rows.set(id, prior)
       units += head.length
-      return prior.values
+      return prior
     }
     // A slice can otherwise keep the entire editor document alive in the index.
     const copy = Array.from(head).join('')
-    const values = Object.freeze(readProperties(copy))
+    const entries = propertyEntries(copy)
+    const values = Object.freeze(Object.fromEntries(entries.map(({ key, value }) => [key, value])))
+    const offsets = new Map(entries.map(({ key, at }) => [key, at]))
+    const row = { head: copy, values, offsets }
     for (const value of Object.values(values)) if (Array.isArray(value)) Object.freeze(value)
     if (head.length <= maxUnits) {
       while (rows.size >= 10_000 || units + head.length > maxUnits) {
         remove(rows.keys().next().value!)
       }
-      rows.set(id, { head: copy, values })
+      rows.set(id, row)
       units += head.length
     }
-    return values
+    return row
   }
   return {
+    lookup,
     read(heads: Record<string, string>): Record<string, Properties> {
-      return Object.fromEntries(Object.entries(heads).map(([id, head]) => [id, lookup(id, head)]))
+      return Object.fromEntries(
+        Object.entries(heads).map(([id, head]) => [id, lookup(id, head).values]),
+      )
     },
     clear() {
       rows.clear()
@@ -194,4 +201,15 @@ export function withProperty(markdown: string, key: string, value: PropertyValue
   }
   if (!parsedMap(next)) throw new Error('E_FRONT_MATTER_INVALID')
   return head.slice(0, inner.start) + next + head.slice(inner.end) + markdown.slice(head.length)
+}
+
+const indexes = new WeakMap<object, ReturnType<typeof createPropertyIndex>>()
+
+export function propertyIndexFor(library: object) {
+  let index = indexes.get(library)
+  if (!index) {
+    index = createPropertyIndex()
+    indexes.set(library, index)
+  }
+  return index
 }

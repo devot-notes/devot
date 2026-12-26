@@ -834,6 +834,49 @@ describe('qualifiers combined with full-text search on SQLite', () => {
     ).toEqual(['Relay plan'])
   })
 
+  it('matches typed properties and their last key, with scope, alternatives and exclusions', async () => {
+    const { notes, books } = setup()
+    const book = await books.create('Allowed', null)
+    const body =
+      '---\ntitle: 🚢\nx: 1\nx: 2\nready: false\nowner: [A, Bo]\nstart date: 2026-01-01\nempty:\n---\n- [ ] Plan'
+    const id = await note(notes, 'One', body, book)
+    await note(notes, 'Two', '---\nx: 2\n---\n')
+    await note(notes, 'Three', 'x: 2\n')
+    const found = await notes.search('property:x=2 task-todo:plan')
+    expect(found.found).toMatchObject([
+      { id, property: { key: 'x', at: body.lastIndexOf('x:') }, task: { checked: false } },
+    ])
+    expect(await titles(notes, 'property:ready=false property:owner=Bo property:empty')).toEqual([
+      'One',
+    ])
+    expect(await titles(notes, 'property:"start date=2026-01-01" OR title:Three')).toEqual([
+      'One',
+      'Three',
+    ])
+    expect(await titles(notes, 'property:x -property:owner')).toEqual(['Two'])
+    expect(await titles(notes, '-property:x')).toEqual(['Three'])
+    expect(await titles(notes, 'property:x=1 OR property:title')).toEqual([])
+    expect(await titles(notes, 'property:x', { bookId: book, filter: null })).toEqual(['One'])
+    await notes.setBody(id, '---\nx: 3\n---')
+    expect(await titles(notes, 'property:x=2')).toEqual(['Two'])
+    expect(parseSearch('property:=bad')).toEqual([any('property:=bad')])
+  })
+
+  it('drops a source changed between reading its properties and checking the revision', async () => {
+    const { notes, storage } = setup()
+    const id = await note(notes, 'Plan', '---\nx: old\n---')
+    const heads = storage.getHeads.bind(storage)
+    storage.getHeads = async (ids) => {
+      const result = await heads(ids)
+      await notes.setBody(id, '---\nx: new\n---')
+      await notes.flush()
+      return result
+    }
+    expect(await titles(notes, 'property:x=old')).toEqual([])
+    storage.getHeads = heads
+    expect(await titles(notes, 'property:x=new')).toEqual(['Plan'])
+  })
+
   it('applies qualifiers before the result limit, so no match is dropped', async () => {
     const { notes, storage, books } = await world()
     // More notes than the limit match "plan"; only the qualifier tells them apart.
@@ -849,6 +892,12 @@ describe('qualifiers combined with full-text search on SQLite', () => {
       }
     })
     insert()
+    const oldest = await note(notes, 'Rare', '---\npriority: high\n---\nplan')
+    expect((await notes.search('property:priority=high')).found.map((n) => n.id)).toEqual([oldest])
+    expect((await notes.search('plan property:priority=high')).found.map((n) => n.id)).toEqual([
+      oldest,
+    ])
+    expect((await notes.search('-property:priority')).capped).toBe(true)
     const capped = await notes.search('plan')
     expect(capped.found).toHaveLength(SEARCH_LIMIT)
     expect(capped.capped).toBe(true)

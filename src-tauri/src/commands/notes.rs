@@ -491,12 +491,16 @@ pub async fn notes_search(
     db: State<'_, Db>,
     query: NoteQuery,
     limit: u32,
+    offset: Option<u32>,
 ) -> Result<Vec<NoteSummary>, String> {
     validate_query(&query).map_err(String::from)?;
     validate_search_limit(limit).map_err(String::from)?;
-    db.call(move |store| store.search_notes(&query, limit))
-        .await
-        .map_err(|e| e.to_string())
+    db.call(move |store| match offset {
+        Some(start) => store.search_notes_page(&query, limit, start),
+        None => store.search_notes(&query, limit),
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 /// Matches MAX_GRAPH_NOTES in src/core/graph.ts: graph filtering may keep that many notes, more

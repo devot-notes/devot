@@ -232,7 +232,13 @@ describe('counting what a saved search matches', () => {
     const todo = savedSearchQuery({ query: 'task-todo:ship' }, context)
     expect(todo?.text).toEqual([{ field: 'task-todo', value: 'ship', negate: false }])
     expect(countMatches(await storage.listNotes(), todo)).toBeNull()
-    for (const query of ['link:' + plan, '-link:' + plan, 'link:' + plan + ' OR tag:work']) {
+    for (const query of [
+      'property:x',
+      '-property:owner=Bo OR tag:work',
+      'link:' + plan,
+      '-link:' + plan,
+      'link:' + plan + ' OR tag:work',
+    ]) {
       expect(
         countMatches(await storage.listNotes(), savedSearchBranches({ query }, context)),
       ).toBeNull()

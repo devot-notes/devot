@@ -289,6 +289,39 @@ describe('what AI can see', () => {
     expect((await s.ai.search('line:(publish -"[x]")')).map((hit) => hit.id)).toEqual([next])
   })
 
+  it('filters properties before the AI limit, reading only granted heads and checking revocation', async () => {
+    const s = setup()
+    const shared = await s.books.create('Public', null, { aiAccess: true })
+    const hidden = await s.books.create('Private', null)
+    const body = '---\nphase: active\n---\nPlan'
+    const source = await note(s, 'Visible', body, shared)
+    await note(s, 'Newer', '---\nphase: draft\n---', shared)
+    const other = await note(s, 'Hidden', body, hidden)
+    const getHeads = s.storage.getHeads.bind(s.storage)
+    const queried: string[] = []
+    let revoke = false
+    s.storage.getHeads = async (ids) => {
+      queried.push(...ids)
+      const result = await getHeads(ids)
+      if (revoke) await s.books.setAiAccess(shared, false)
+      return result
+    }
+    expect(await s.ai.search('property:phase=active', 1)).toMatchObject([
+      {
+        id: source,
+        property: {
+          key: 'phase',
+          at: 4,
+          bodyVersion: (await s.storage.getNote(source))!.bodyVersion,
+        },
+      },
+    ])
+    expect(queried).not.toContain(other)
+    expect(queried).toContain(source)
+    revoke = true
+    expect(await s.ai.search('property:phase=active')).toEqual([])
+  })
+
   it('searches links in granted sources without resolving hidden destinations', async () => {
     const s = setup()
     const shared = await s.books.create('Public', null, { aiAccess: true })

@@ -11,6 +11,7 @@ import {
   type SearchClause,
   type SearchScope,
 } from '../search'
+import { queryNotes } from '../propertySearch'
 import { semanticQuery } from '../semantic'
 import type { NoteQuery, NoteSummary } from '../storage'
 import type { NoteContext } from './context'
@@ -54,7 +55,7 @@ export function searchMethods(
       const pages: NoteSummary[][] = []
       for (const branch of queries) {
         const asked = lookup?.shortInTitles ? shortInTitles(branch) : branch
-        pages.push(await storage.searchNotes(excludeTemplates(asked), SEARCH_LIMIT + 1))
+        pages.push(await queryNotes(storage, excludeTemplates(asked), SEARCH_LIMIT + 1))
       }
       const hits = mergeSearchHits(pages, SEARCH_LIMIT + 1)
       const found = hits.slice(0, SEARCH_LIMIT).map(({ excerpt, ...note }) => {

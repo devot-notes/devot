@@ -50,6 +50,7 @@ const queryText = fc.string({
         'bookId:',
         'tagId:',
         'link:',
+        'property:',
         '0192a6f0-0000-7000-8000-0000000000b1',
         '\t',
         '\n',
@@ -272,6 +273,7 @@ function matches(n: ModelNote, c: SearchClause): boolean {
     case 'bookId':
     case 'tagId':
     case 'link':
+    case 'property':
     case 'line':
     case 'block':
     case 'section':

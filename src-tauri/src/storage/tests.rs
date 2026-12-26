@@ -6128,3 +6128,24 @@ fn link_query_matches_before_limit_and_locates_only_valid_uris() {
         .unwrap();
     assert!(store.search_notes(&q, 1).unwrap().is_empty());
 }
+
+#[test]
+fn property_candidate_pages_preserve_ranking_scope_and_excerpts() {
+    let (_dir, mut store) = temp_store();
+    for i in 1..=8 {
+        let mut n = note(&i.to_string(), "Plan", i);
+        n.body_md = format!("---\nscore: {i}\n---\n- [ ] ship plan {i}");
+        n.book_id = Some(if i == 6 { "outside" } else { "inside" }.into());
+        store.put_note(&n, &[]).unwrap();
+    }
+    for mut query in [words(&[]), words(&["plan"]), words(&["sh"])] {
+        query.sets.push(set(SetKind::Book, &["inside"], false));
+        let all = store.search_notes(&query, 20).unwrap();
+        assert_eq!(all.len(), 7);
+        let mut paged = Vec::new();
+        for offset in [0, 3, 6, 9] {
+            paged.extend(store.search_notes_page(&query, 3, offset).unwrap());
+        }
+        assert_eq!(paged, all);
+    }
+}

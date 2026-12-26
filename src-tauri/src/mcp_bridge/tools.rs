@@ -786,6 +786,19 @@ mod tests {
     }
 
     #[test]
+    fn search_preserves_versioned_property_positions() {
+        let reply =
+            json!({"results": [{"id":"n","property":{"at":4,"key":"phase","bodyVersion":3}}]});
+        let script = Script::answering(vec![Ok(reply.clone())]);
+        let answer = ok(&call(
+            &script,
+            "search_notes",
+            json!({"query":"property:phase=active"}),
+        ));
+        assert_eq!(answer, reply);
+    }
+
+    #[test]
     fn search_preserves_versioned_link_positions() {
         let id = "0192a6f0-0000-7000-8000-00000000000a";
         let reply = json!({"results": [{"id":"n","link":{"at":8,"targetId":id,"bodyVersion":3}}]});

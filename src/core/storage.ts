@@ -88,6 +88,7 @@ export interface NoteSummary {
   excerpt?: string
   task?: TaskPosition
   link?: LinkPosition
+  property?: { key: string; at: number }
 }
 
 export interface TextCondition {
@@ -151,7 +152,15 @@ export interface SemanticGraphEdge {
   score: number
 }
 
+export interface PropertyCondition {
+  key: string
+  value?: string
+  negate: boolean
+}
+
 export interface NoteQuery {
+  /** Applied by the core over scoped, ranked storage pages before taking the requested limit. */
+  properties?: PropertyCondition[]
   text: TextCondition[]
   sets: SetCondition[]
   /** null: either. */
@@ -339,7 +348,7 @@ export interface StorageAdapter {
   /** The heads of `ids` (at most MAX_BODY_IDS) whose body opens with `---`, in their order, trashed notes included; purged and unknown IDs are left out. */
   getHeads(ids: readonly string[]): Promise<NoteHead[]>
   /** Live notes meeting every condition, best matches first, each with its excerpt; at most `limit`. */
-  searchNotes(query: NoteQuery, limit: number): Promise<NoteSummary[]>
+  searchNotes(query: NoteQuery, limit: number, offset?: number): Promise<NoteSummary[]>
   /**
    * Live notes meeting `query.filter` whose passages read most like `query.text`, best first
    * (semantic.ts). Rejects with E_SEMANTIC_UNAVAILABLE where the system has no sentence model;

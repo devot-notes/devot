@@ -87,6 +87,7 @@ describe('keepUnchanged', () => {
       { tagIds: ['t'] },
       { excerpt: 'e' },
       { link: { at: 0, targetId: 'b' } },
+      { property: { key: 'priority', at: 4 } },
       { bodyVersion: 2 },
     ]) {
       expect(keepUnchanged(prev, [note('a', change)])[0]).not.toBe(prev[0])

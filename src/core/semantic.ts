@@ -42,6 +42,7 @@ export function semanticQuery(
   limit: number,
   passages = false,
 ): SemanticQuery | null {
+  if (query.properties?.length) return null
   // Embeddings cannot enforce checkbox state or task-line boundaries.
   if (query.text.some((t) => t.field.startsWith('task') || isRangeField(t.field))) return null
   const words = query.text.filter((t) => !t.negate).map((t) => t.value.trim())

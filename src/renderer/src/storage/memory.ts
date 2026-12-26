@@ -340,7 +340,8 @@ export const memoryStorage: StorageAdapter = {
       return [{ id, head, continued: next !== undefined && next !== '\r' && next !== '\n' }]
     })
   },
-  async searchNotes(query, limit) {
+  async searchNotes(query, limit, offset = 0) {
+    let skipped = 0
     const cache = cachedNotes()
     const live = await memoryStorage.listNotes()
     const terms = excerptTerms(query)
@@ -406,6 +407,7 @@ export const memoryStorage: StorageAdapter = {
         }
       }
       if (!textOk) continue
+      if (skipped++ < offset) continue
       const link = linkPosition(bodyMd, query)
       const match = taskMatch(bodyMd, query)
       const excerpt = match?.excerpt ?? rangeExcerpt(bodyMd, groups) ?? bodyExcerpt(bodyMd, terms)

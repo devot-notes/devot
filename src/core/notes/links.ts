@@ -10,6 +10,7 @@ import {
   MAX_SEMANTIC_GRAPH_EDGES,
 } from '../graph'
 import { findBacklinks, linkText, noteLinks, noteUri } from '../links'
+import { queryNotes } from '../propertySearch'
 import { findMention, mentionable, mentionExcerpt } from '../mentions'
 import type { NoteLinkTarget } from '../preview/registry'
 import {
@@ -137,8 +138,8 @@ export function linkMethods(
           : [],
       ])
 
-      // When a graph filter includes text or link clauses, evaluate against the full-text index so
-      // graph filtering matches library search (e.g. body: clauses search note bodies, not titles).
+      // Body, link and property predicates need the same scoped results as the list.
+      // A graph snapshot alone may omit edges or the underlying Markdown.
       let searchMatchIds: ReadonlySet<string> | undefined
       if (req.query?.trim()) {
         const { branches } = searchPlan(req.query)
@@ -155,9 +156,11 @@ export function linkMethods(
           // Scope every alternative before its result limit.
           if (scopeIds.length) resolved.sets.push({ kind: 'book', ids: scopeIds, negate: false })
           const query = excludeTemplates(resolved)
-          const ids = storage.searchGraphNoteIds
-            ? await storage.searchGraphNoteIds(query, MAX_GRAPH_NOTES)
-            : (await storage.searchNotes(query, SEARCH_LIMIT)).map((h) => h.id)
+          const ids = query.properties?.length
+            ? (await queryNotes(storage, query, MAX_GRAPH_NOTES)).map((h) => h.id)
+            : storage.searchGraphNoteIds
+              ? await storage.searchGraphNoteIds(query, MAX_GRAPH_NOTES)
+              : (await storage.searchNotes(query, SEARCH_LIMIT)).map((h) => h.id)
           for (const id of ids) matches.add(id)
         }
       }

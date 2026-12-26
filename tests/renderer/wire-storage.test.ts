@@ -263,6 +263,8 @@ describe('the page’s side', () => {
     vi.mocked(invoke).mockResolvedValueOnce([])
     await tauriStorage.searchNotes(query, 201)
     expect(invoke).toHaveBeenLastCalledWith('notes_search', { query, limit: 201 })
+    await tauriStorage.searchNotes(query, 201, 201)
+    expect(invoke).toHaveBeenLastCalledWith('notes_search', { query, limit: 201, offset: 201 })
   })
 
   it('costs the UI thread no work for each byte of a 4 MiB state', async (context) => {

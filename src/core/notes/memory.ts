@@ -2,7 +2,7 @@ import * as Y from 'yjs'
 import { receiveStored } from '../hlc'
 import { clipTitle } from '../noteLimits'
 import { REVISION_PAUSE_MS } from '../revisions'
-import { boundedHead, frontMatterHead } from '../frontMatterHead'
+import { boundedHead, storedHead } from '../frontMatterHead'
 import {
   MAX_BODY_IDS,
   MAX_HEAD_CHARS,
@@ -129,9 +129,9 @@ export function createMemory(ctx: NoteContext, k: Pick<Kernel, 'versions' | 'pro
       batches.push(storage.getHeads(stored.slice(i, i + MAX_BODY_IDS)))
     }
     for (const batch of await Promise.all(batches)) {
-      for (const { id, head, continued } of batch) {
-        const fenced = frontMatterHead(head)
-        if (fenced !== null && (!continued || fenced.length < head.length)) found.set(id, fenced)
+      for (const row of batch) {
+        const fenced = storedHead(row)
+        if (fenced !== null) found.set(row.id, fenced)
       }
     }
     return found
