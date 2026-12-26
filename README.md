@@ -232,6 +232,8 @@ Notes in the Trash and unfiled notes are never visible.
 
 Use `propose_edits` or `POST /v1/proposals` with write access to request review on Mac. Send `{"edits":[{"id":"NOTE_ID","patches":[{"find":"Draft","replace":"Ready"}]}]}`. Each note may appear once. Original and proposed texts together must fit in 1 MiB. The pending ID acknowledges receipt only. The owner has five minutes to review and approve in Devot. Each note is checked independently. A changed revision or revoked grant skips that note. The result sheet offers Undo for five minutes and skips notes edited since approval.
 
+In the primary Mac window, choose **Show Agent Activity** in the Command Palette to inspect the most recent 100 direct write attempts and batch results in this session. Expand a row to see the affected notes, notebook changes and revision numbers. A partially applied edit may have saved the note before a later tag change failed. The activity list clears when the library worker restarts.
+
 The other editing tools apply changes directly. Devot saves previous versions in Revision History.
 
 ### Set it up

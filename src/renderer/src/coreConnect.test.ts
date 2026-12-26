@@ -19,6 +19,7 @@ const NOTE_ID = '01920000-0000-7000-8000-000000000001'
 
 function handlers() {
   return {
+    onPartialApiWrite: vi.fn<() => void>(),
     onSaveProblems: vi.fn<(problems: SaveProblem[]) => void>(),
     onLog: vi.fn<(entry: LogEntry) => void>(),
     onFailure: vi.fn<(code: string) => void>(),
@@ -117,4 +118,13 @@ describe('connectCore', () => {
     expect(onRelay.mock.calls).toEqual([[relayed]])
     expect(onTakenIn.mock.calls).toEqual([[taken]])
   })
+})
+
+it('forwards only an explicit partial API change to the host', async () => {
+  const worker = new FakeWorker()
+  const { core, onPartialApiWrite } = connect(worker, async () => undefined)
+  await core
+  worker.send('message', { data: { partialApiWrite: 'yes' } })
+  worker.send('message', { data: { partialApiWrite: true } })
+  expect(onPartialApiWrite).toHaveBeenCalledTimes(1)
 })

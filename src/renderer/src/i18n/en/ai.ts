@@ -1,6 +1,25 @@
 export const prefixes = ['agentReview', 'aiSettings', 'aiEdit', 'aiSuggest', 'aiAccess', 'askNotes']
 
 export const messages = {
+  'agentReview.history': 'Agent Activity',
+  'agentReview.showHistory': 'Show Agent Activity',
+  'agentReview.historyDetail':
+    'Up to 100 recent writes and review results from this session. Note and notebook names reflect the current library.',
+  'agentReview.historyEmpty': 'No agent activity this session.',
+  'agentReview.historyError': 'Could not load agent activity.',
+  'agentReview.loading': 'Loading activity…',
+  'agentReview.partial': 'Partly applied',
+  'agentReview.unchanged': 'No changes',
+  'agentReview.create': 'Create note',
+  'agentReview.update': 'Update note',
+  'agentReview.append': 'Append text',
+  'agentReview.trash': 'Move to Trash',
+  'agentReview.file': 'Add attachment',
+  'agentReview.book': 'Create notebook',
+  'agentReview.tag': 'Create tag',
+  'agentReview.purge': 'Remove note',
+  'agentReview.addTag': 'Add tag',
+  'agentReview.removeTag': 'Remove tag',
   'agentReview.title': 'Review proposed edits',
   'agentReview.many':
     '{actor} proposed changes to {count} notes. Notes changed since the preview will be skipped. Approval expires in five minutes.',

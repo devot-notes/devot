@@ -1,3 +1,4 @@
+import { dbChanged } from './externalChanges'
 import { historyChanged } from './historyChanges'
 import * as Comlink from 'comlink'
 import type { SaveProblem, StorageAdapter, TakenIn } from '../../core'
@@ -83,6 +84,7 @@ export async function startCore(
     onSaveProblems,
     ...(windowed.onRelay ? { onRelay: windowed.onRelay } : {}),
     ...(windowed.onTakenIn ? { onTakenIn: windowed.onTakenIn } : {}),
+    onPartialApiWrite: () => window.dispatchEvent(dbChanged(undefined, 'api')),
     onLog: logFromWorker,
     onFailure,
   })

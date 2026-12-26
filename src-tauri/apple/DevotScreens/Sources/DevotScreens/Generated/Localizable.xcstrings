@@ -341,6 +341,40 @@
         }
       }
     },
+    "agentReview.addTag" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add tag"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加标签"
+          }
+        }
+      }
+    },
+    "agentReview.append" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Append text"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "追加文本"
+          }
+        }
+      }
+    },
     "agentReview.applied" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -371,6 +405,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "批准修改"
+          }
+        }
+      }
+    },
+    "agentReview.book" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create notebook"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "创建笔记本"
           }
         }
       }
@@ -443,6 +494,23 @@
         }
       }
     },
+    "agentReview.create" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create note"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "创建笔记"
+          }
+        }
+      }
+    },
     "agentReview.denied" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -511,6 +579,91 @@
         }
       }
     },
+    "agentReview.file" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add attachment"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加附件"
+          }
+        }
+      }
+    },
+    "agentReview.history" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent Activity"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "智能体活动"
+          }
+        }
+      }
+    },
+    "agentReview.historyDetail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up to 100 recent writes and review results from this session. Note and notebook names reflect the current library."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示本次会话最近 100 条写入和审核结果。笔记和笔记本名称以当前资料库为准。"
+          }
+        }
+      }
+    },
+    "agentReview.historyEmpty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No agent activity this session."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本次会话暂无智能体活动。"
+          }
+        }
+      }
+    },
+    "agentReview.historyError" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not load agent activity."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法载入智能体活动。"
+          }
+        }
+      }
+    },
     "agentReview.http" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -524,6 +677,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "本地 HTTP API"
+          }
+        }
+      }
+    },
+    "agentReview.loading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading activity…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在载入活动…"
           }
         }
       }
@@ -596,6 +766,23 @@
         }
       }
     },
+    "agentReview.partial" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partly applied"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "部分已应用"
+          }
+        }
+      }
+    },
     "agentReview.previous" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -613,6 +800,74 @@
         }
       }
     },
+    "agentReview.purge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove note"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除笔记"
+          }
+        }
+      }
+    },
+    "agentReview.removeTag" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove tag"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除标签"
+          }
+        }
+      }
+    },
+    "agentReview.showHistory" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Agent Activity"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示智能体活动"
+          }
+        }
+      }
+    },
+    "agentReview.tag" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create tag"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "创建标签"
+          }
+        }
+      }
+    },
     "agentReview.title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -626,6 +881,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "审核修改提案"
+          }
+        }
+      }
+    },
+    "agentReview.trash" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move to Trash"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移至废纸篓"
+          }
+        }
+      }
+    },
+    "agentReview.unchanged" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No changes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无改动"
           }
         }
       }
@@ -660,6 +949,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已撤销"
+          }
+        }
+      }
+    },
+    "agentReview.update" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update note"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新笔记"
           }
         }
       }

@@ -10,6 +10,78 @@ private let catalog = Bundle(for: CatalogAnchor.self)
 #endif
 
 public enum L10n {
+  public static func agentReviewHistory() -> String {
+    text("agentReview.history", "Agent Activity")
+  }
+
+  public static func agentReviewShowHistory() -> String {
+    text("agentReview.showHistory", "Show Agent Activity")
+  }
+
+  public static func agentReviewHistoryDetail() -> String {
+    text("agentReview.historyDetail", "Up to 100 recent writes and review results from this session. Note and notebook names reflect the current library.")
+  }
+
+  public static func agentReviewHistoryEmpty() -> String {
+    text("agentReview.historyEmpty", "No agent activity this session.")
+  }
+
+  public static func agentReviewHistoryError() -> String {
+    text("agentReview.historyError", "Could not load agent activity.")
+  }
+
+  public static func agentReviewLoading() -> String {
+    text("agentReview.loading", "Loading activity…")
+  }
+
+  public static func agentReviewPartial() -> String {
+    text("agentReview.partial", "Partly applied")
+  }
+
+  public static func agentReviewUnchanged() -> String {
+    text("agentReview.unchanged", "No changes")
+  }
+
+  public static func agentReviewCreate() -> String {
+    text("agentReview.create", "Create note")
+  }
+
+  public static func agentReviewUpdate() -> String {
+    text("agentReview.update", "Update note")
+  }
+
+  public static func agentReviewAppend() -> String {
+    text("agentReview.append", "Append text")
+  }
+
+  public static func agentReviewTrash() -> String {
+    text("agentReview.trash", "Move to Trash")
+  }
+
+  public static func agentReviewFile() -> String {
+    text("agentReview.file", "Add attachment")
+  }
+
+  public static func agentReviewBook() -> String {
+    text("agentReview.book", "Create notebook")
+  }
+
+  public static func agentReviewTag() -> String {
+    text("agentReview.tag", "Create tag")
+  }
+
+  public static func agentReviewPurge() -> String {
+    text("agentReview.purge", "Remove note")
+  }
+
+  public static func agentReviewAddTag() -> String {
+    text("agentReview.addTag", "Add tag")
+  }
+
+  public static func agentReviewRemoveTag() -> String {
+    text("agentReview.removeTag", "Remove tag")
+  }
+
   public static func agentReviewTitle() -> String {
     text("agentReview.title", "Review proposed edits")
   }

@@ -66,6 +66,7 @@ export function useAppCommands({
   changeLayout,
   startSearch,
   saveSearch,
+  showAgentHistory,
   showTasks,
   askNotes,
   showBackups,
@@ -114,6 +115,7 @@ export function useAppCommands({
   changeLayout: (layout: ListLayout) => void
   startSearch: (where: 'all' | 'view') => void
   saveSearch: () => void
+  showAgentHistory: (() => void) | undefined
   showTasks: () => void
   askNotes: () => void
   showBackups: () => void
@@ -215,6 +217,7 @@ export function useAppCommands({
         startSearch(where)
       },
       saveSearch,
+      showAgentHistory,
       showTasks,
       askNotes,
       toggleFocus: () => {

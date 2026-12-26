@@ -18,8 +18,8 @@ Work locally on the MacBook Pro in devot, branch codex/library-reliability, star
 ## Product features
 
 - [x] K1. Build rebuildable task, property and link indexes with shared Markdown examples, scoped queries, stable source references and freshness checks. Integrate search, graph, AI and MCP.
-- [ ] K2. Ship global tasks and saved dynamic views on the query layer. Verify live changes, access filtering, navigation and cross-device behavior.
-- [ ] A1. Track agent operations, actor, scope, affected revisions and outcome. Ship batch preview, approval, diff, scoped grants and conflict-safe undo. Test partial failures and intervening human edits.
+- [x] K2. Ship global tasks and saved dynamic views on the query layer. Verify live changes, access filtering, navigation and cross-device behavior.
+- [x] A1. Track agent operations, actor, scope, affected revisions and outcome. Ship batch preview, approval, diff, scoped grants and conflict-safe undo. Test partial failures and intervening human edits.
 - [x] H1. Ship localized Library Health with save, backup, sync, search, OCR, semantic and mirror status, diagnostics and targeted repair. Verify offline, locked, read-only and degraded states.
 - [ ] V1. Run formatting, lint, type checks, fast tests, Rust checks, relevant Apple and UI coverage and benchmarks. Record remaining platform limits and review the final diff.
 
@@ -241,3 +241,17 @@ All 1,919 Rust library tests passed with ten ignored. Native main-thread checks,
 ### V1 · Apple test build
 
 Xcode 27.3 successfully built the DevotScreens test host and tests from a temporary copy for a generic iOS simulator with signing disabled. The build emitted existing Swift warnings including concurrency annotations and deprecated APIs. The simulator SDK is installed, but CoreSimulator reported no runtimes or devices. No simulator tests ran and no simulator runtime was installed. Native device acceptance remains open.
+
+### A1 · Direct operation receipts and partial completion
+
+The main worker records direct HTTP and MCP writes alongside local approval and undo results. Each direct call gets its own writer and storage observer. A failed save of pending editor changes blocks a new external mutation. A body or metadata commit records the actual input and next revision, note and notebook IDs. File, notebook, tag, association and cleanup steps are recorded only after storage acknowledges them. The worker sends a dedicated invalidation if the call fails after committing a step, so the originating editor sees the same saved changes as other windows. An error before any commit does not cause that reload.
+
+Show Agent Activity in the primary Mac window displays the most recent 100 session entries. Names resolve against the current library. Receipts keep the writer identity, IDs, outcomes and error codes but no note titles, body text, filenames or tag names. They clear on worker restart. The view is a snapshot on open. Calls rejected before reaching the worker do not appear. This is a local review aid, not a durable audit trail.
+
+Temporary SQLite tests force a tag association failure after a successful body and tag save, merge that body into a held editor, distinguish revoked access from partial writes and exercise moves, attachments and a failed local flush followed by a successful retry. All 9,157 fast tests passed across 778 files. Formatting, lint, type checks, generated catalog checks and the in-memory UI build passed. Vite reported large chunks.
+
+### K2 and A1 · Browser acceptance
+
+Used ego-browser on a fresh loopback origin serving the in-memory build. The second of two identically named tasks opened the fourth Markdown line after an emoji. A new task appended while the sheet was open appeared immediately. Switching to completed tasks showed only the checked item. Previous temporary two-device tests covered saved searches, sync and restart.
+
+The simulated HTTP event returned only the pending ID and status. The review sheet focused Cancel and showed the source notebook, note and diff. Approval changed the stored Markdown and Undo restored it. A second proposal followed by a separate append reported a conflict and preserved the append. Show Agent Activity displayed the six corresponding results including the conflicted revision. Closed the test space and stopped the server. Native sockets and the browser event path were verified separately. Packaged native interaction remains part of V1.

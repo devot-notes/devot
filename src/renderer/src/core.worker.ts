@@ -4,7 +4,6 @@ import type { RootContent } from 'hast'
 import type {
   AppendOptions,
   DailyNotesSettings,
-  AiService,
   Writer,
   WriterKind,
   BatchChange,
@@ -87,7 +86,12 @@ const logInfo = (code: string, ...ids: string[]) =>
 const loadImport = () => import('./importWorker')
 const loadExport = () => import('../../core/export')
 const loadMirror = () => import('../../core/mirror')
-const loadHttpApi = () => Promise.all([import('../../core/ai'), import('../../core/httpApi')])
+const loadHttpApi = () =>
+  Promise.all([
+    import('../../core/ai'),
+    import('../../core/httpApi'),
+    import('../../core/directWrites'),
+  ])
 const loadSync = () => Promise.all([import('../../core/sync/engine'), import('./storage/syncWire')])
 
 let service: NoteService | undefined
@@ -106,9 +110,7 @@ function mainReviews() {
   if (!reviews) throw new Error('E_CORE_NOT_READY')
   return reviews
 }
-let httpApi: AiService | undefined
 let httpWriter: Writer | null = null
-let callWriter: Writer | null = null
 const sync = lazyEngine<Awaited<ReturnType<typeof loadSync>>, SyncEngine>(loadSync)
 let coreParts:
   | {
@@ -254,7 +256,6 @@ const coreApi = {
     // (the page merges them, see httpApiHost).
     // One writer for each start of the core, which answers the HTTP API for as long as the app runs.
     httpWriter = newWriter('http', '', node)
-    httpApi = undefined
     reviews = options.lean ? undefined : agentReviews(() => required().flush())
     if (options.lean) return
     // Notebooks from before sort keys get theirs, in the order they show.
@@ -286,7 +287,7 @@ const coreApi = {
   cancelAgentBatch: (id: string) => mainReviews().cancel(id),
   approveAgentBatch: (id: string) => mainReviews().approve(id),
   undoAgentBatch: (id: string) => mainReviews().undo(id),
-  agentBatchHistory: () => mainReviews().history(),
+  agentOperationHistory: () => mainReviews().history(),
   /** A local HTTP API call (see httpApiHost), after pending edits are saved, so it reads and changes what the editor shows. */
   httpApi: async (call: HttpApiCall) => {
     const notes = required()
@@ -296,20 +297,37 @@ const coreApi = {
       const { runClipperCall } = await import('../../core/clipper')
       return runClipperCall(call, notes, requiredBooks(), parts)
     }
-    const [{ createAiService }, { runHttpApiCall, writerOfCall }] = await loadHttpApi()
-    httpApi ??= createAiService({
-      ...parts,
-      writer: () => callWriter ?? httpWriter!,
-      log: logInfo,
-    })
-    if (call.op !== 'notes.propose') await notes.flush().catch(() => {})
-    // The window runs calls one at a time (httpApiHost), so this names the one running.
-    callWriter = httpWriter ? writerOfCall(call, httpWriter) : null
-    try {
-      return await runHttpApiCall(httpApi, call, parts, (prepare) => mainReviews().stage(prepare))
-    } finally {
-      callWriter = null
+    const [
+      { createAiService },
+      { runHttpApiCall, writerOfCall, HTTP_API_WRITES },
+      { directWrite },
+    ] = await loadHttpApi()
+    if (!httpWriter) throw new Error('E_CORE_NOT_READY')
+    const actor = writerOfCall(call, httpWriter)
+    const run = (storage: StorageAdapter) => {
+      const ai = createAiService({ ...parts, storage, writer: () => actor, log: logInfo })
+      return runHttpApiCall(ai, call, { ...parts, storage }, (prepare) =>
+        mainReviews().stage(prepare),
+      )
     }
+    if (call.op === 'notes.propose') return run(parts.storage)
+    if (!HTTP_API_WRITES.includes(call.op)) {
+      await notes.flush().catch(() => {})
+      return run(parts.storage)
+    }
+    const history = mainReviews()
+    return directWrite(
+      parts.storage,
+      { id: parts.newId(), actor, operation: call.op },
+      async (storage) => {
+        await notes.flush()
+        return run(storage)
+      },
+      (receipt) => {
+        history.direct(receipt)
+        if (receipt.outcome === 'partial') self.postMessage({ partialApiWrite: true })
+      },
+    )
   },
   open: (id: string, known?: Uint8Array) => required().open(id, known),
   title: (id: string) => required().title(id),

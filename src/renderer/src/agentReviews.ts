@@ -1,12 +1,14 @@
+import type { DirectReceipt } from '../../core/directWrites'
 import type { BatchProposal, BatchReceipt } from '../../core/aiBatch'
 
 export const REVIEW_WINDOW_MS = 5 * 60 * 1000
 type Action = 'approve' | 'undo'
-interface Entry {
+interface BatchEntry {
   action: Action
   at: number
   receipt: BatchReceipt
 }
+export type AgentOperation = BatchEntry | { action: 'direct'; at: number; receipt: DirectReceipt }
 interface Pending {
   id: string
   expires: number
@@ -26,7 +28,7 @@ export function agentReviews(flush: () => Promise<void>, now: () => number = Dat
   let pending: Pending | undefined
   let undo: Undo | undefined
   let busy = false
-  const entries: Entry[] = []
+  const entries: AgentOperation[] = []
   let timer: ReturnType<typeof setTimeout> | undefined
   function schedule() {
     clearTimeout(timer)
@@ -52,12 +54,16 @@ export function agentReviews(flush: () => Promise<void>, now: () => number = Dat
       schedule()
     }
   }
-  const record = (action: Action, receipt: BatchReceipt) => {
-    entries.unshift({ action, receipt, at: now() })
+  const remember = (entry: AgentOperation) => {
+    entries.unshift(entry)
     if (entries.length > 100) entries.pop()
+  }
+  const record = (action: Action, receipt: BatchReceipt) => {
+    remember({ action, receipt, at: now() })
     return receipt
   }
   return {
+    direct: (receipt: DirectReceipt) => remember({ action: 'direct', receipt, at: now() }),
     stage: (prepare: () => Promise<BatchProposal>) =>
       exclusive(async () => {
         if (pending) throw new Error('E_AI_BATCH_BUSY')

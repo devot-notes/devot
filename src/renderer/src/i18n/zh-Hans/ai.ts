@@ -1,6 +1,25 @@
 import type { messages as en } from '../en/ai'
 
 export const messages: Record<keyof typeof en, string> = {
+  'agentReview.history': '智能体活动',
+  'agentReview.showHistory': '显示智能体活动',
+  'agentReview.historyDetail':
+    '显示本次会话最近 100 条写入和审核结果。笔记和笔记本名称以当前资料库为准。',
+  'agentReview.historyEmpty': '本次会话暂无智能体活动。',
+  'agentReview.historyError': '无法载入智能体活动。',
+  'agentReview.loading': '正在载入活动…',
+  'agentReview.partial': '部分已应用',
+  'agentReview.unchanged': '无改动',
+  'agentReview.create': '创建笔记',
+  'agentReview.update': '更新笔记',
+  'agentReview.append': '追加文本',
+  'agentReview.trash': '移至废纸篓',
+  'agentReview.file': '添加附件',
+  'agentReview.book': '创建笔记本',
+  'agentReview.tag': '创建标签',
+  'agentReview.purge': '移除笔记',
+  'agentReview.addTag': '添加标签',
+  'agentReview.removeTag': '移除标签',
   'agentReview.title': '审核修改提案',
   'agentReview.many':
     '{actor} 提议修改 {count} 篇笔记。版本发生变化的笔记将跳过。请在五分钟内审核。',

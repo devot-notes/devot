@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { bookWithDescendants } from '../../core/books'
 import { useActivityMenu } from './Activity'
+import { AgentHistoryDialog } from './AgentHistoryDialog'
 import { AgentReviewDialog } from './AgentReviewDialog'
 import { TasksDialog } from './TasksDialog'
 import type { LibraryTask } from '../../core/storage'
@@ -308,6 +309,7 @@ export function App() {
     setGraphOpen(false)
   })
   useGraphCommand(openGraph)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [tasksOpen, setTasksOpen] = useState(false)
   const [target, setTarget] = useState<LibraryTask>()
   const openTask = async (row: LibraryTask) => {
@@ -615,6 +617,7 @@ export function App() {
     changeLayout: listProps.changeLayout,
     startSearch: viewChanges.startSearch,
     saveSearch: savedSearch.saveSearch,
+    showAgentHistory: primary ? () => setHistoryOpen(true) : undefined,
     showTasks: () => setTasksOpen(true),
     askNotes: ai.askNotes,
     showBackups,
@@ -731,6 +734,14 @@ export function App() {
           core={core}
           editing={editing}
           onClose={review.close}
+        />
+      )}
+      {historyOpen && core && (
+        <AgentHistoryDialog
+          core={core}
+          notes={notes}
+          books={books}
+          onClose={() => setHistoryOpen(false)}
         />
       )}
       {tasksOpen && core && (
