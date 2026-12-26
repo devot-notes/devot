@@ -14,7 +14,7 @@ export function restorePause(
     active = undefined
     if (sweeping) notes().resumeCompaction()
     sweeping = false
-    imports.resume()
+    imports.resume('restore')
     // stop forgets the manifest generation. Reopen against the current folder setting.
     mirror()?.reconcile()
   }
@@ -23,7 +23,7 @@ export function restorePause(
       if (active !== undefined) throw new Error('E_BACKUP_RESTORE_BUSY')
       active = ticket
       try {
-        await Promise.all([imports.hold(), mirror()?.stop()])
+        await Promise.all([imports.hold('restore'), mirror()?.stop()])
         if (active !== ticket) return
         await notes().flush()
         if (active !== ticket) return

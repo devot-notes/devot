@@ -29,6 +29,24 @@ function setup() {
 }
 
 describe('restorePause', () => {
+  it.each(['quit', 'restore'])('retains the other hold when %s is cancelled', async (owner) => {
+    const { imports, pause } = setup()
+    await pause.hold(1)
+    await imports.hold()
+    if (owner === 'quit') imports.resume()
+    else pause.resume(1)
+    const copied = vi.fn<() => void>()
+    const task = imports.run(async (stopped) => {
+      if (!(await stopped())) copied()
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(copied).not.toHaveBeenCalled()
+    if (owner === 'quit') pause.resume(1)
+    else imports.resume()
+    await task
+    expect(copied).toHaveBeenCalledOnce()
+  })
+
   it('drains the mirror before saving and holds new imports until cancellation', async () => {
     const { imports, steps, mirror, notes, pause } = setup()
     await pause.hold(1)

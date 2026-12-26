@@ -255,3 +255,9 @@ Temporary SQLite tests force a tag association failure after a successful body a
 Used ego-browser on a fresh loopback origin serving the in-memory build. The second of two identically named tasks opened the fourth Markdown line after an emoji. A new task appended while the sheet was open appeared immediately. Switching to completed tasks showed only the checked item. Previous temporary two-device tests covered saved searches, sync and restart.
 
 The simulated HTTP event returned only the pending ID and status. The review sheet focused Cancel and showed the source notebook, note and diff. Approval changed the stored Markdown and Undo restored it. A second proposal followed by a separate append reported a conflict and preserved the append. Show Agent Activity displayed the six corresponding results including the conflicted revision. Closed the test space and stopped the server. Native sockets and the browser event path were verified separately. Packaged native interaction remains part of V1.
+
+### R2 · Concurrent imports during quit and restore
+
+Reproduced early acknowledgement when the last import finished while another file was still being written. A worker now waits for every active folder or converted import to finish or reach its own file boundary. Quit and restore hold imports independently, so cancelling either leaves the other pause intact. A new pause immediately after release is checked again before work resumes. Repeated stop requests share one drain and new imports receive E_STORAGE_BUSY until it ends.
+
+All six new regressions failed before the changes. The 50 focused worker, session and backup tests passed after the fix, along with formatting, lint, type and Swift literal checks. The packaged multi-window restore check remains open.

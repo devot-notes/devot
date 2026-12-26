@@ -53,17 +53,19 @@ export function lazyOnce<M, T>(load: () => Promise<M>) {
   }
 }
 
-/** Remembers the last task run, so a stop can wait for it whatever its outcome. */
+/** A stop waits for all tasks in flight, whatever their outcomes. */
 export function trackedRuns() {
-  let last: Promise<unknown> = Promise.resolve()
+  const active = new Set<Promise<unknown>>()
   return {
     run<T>(task: () => Promise<T>): Promise<T> {
       const run = task()
-      last = run.catch(() => undefined)
+      active.add(run)
+      const finish = () => active.delete(run)
+      void run.then(finish, finish)
       return run
     },
     settled: async (): Promise<void> => {
-      await last
+      await Promise.allSettled(active)
     },
   }
 }
