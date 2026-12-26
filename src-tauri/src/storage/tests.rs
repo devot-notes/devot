@@ -5683,6 +5683,12 @@ fn measure_large_library_pipeline() {
         (initial.notes, initial.pending_sync, initial.search),
         (100000, 100000, 100000)
     );
+    let task_scan = |store: &Store| {
+        let start = Instant::now();
+        assert!(found(store, vec![text(TextField::TaskTodo, "qx", false)], vec![]).is_empty());
+        start.elapsed()
+    };
+    let pending_scan = task_scan(&store);
     let start = Instant::now();
     let mut slices = 1;
     while store
@@ -5692,6 +5698,16 @@ fn measure_large_library_pipeline() {
         slices += 1;
     }
     let index = start.elapsed();
+    let indexed_scan = task_scan(&store);
+    assert_eq!(
+        store
+            .conn
+            .query_row("SELECT count(*) FROM note_tasks", [], |r| r
+                .get::<_, i64>(0))
+            .unwrap(),
+        100000
+    );
+    println!("100k short task miss pending={pending_scan:?} indexed={indexed_scan:?}");
     assert_eq!(store.library_health().unwrap().search, 0);
     let start = Instant::now();
     assert_eq!(store.list_notes().unwrap().len(), 100000);
@@ -5847,4 +5863,170 @@ fn ai_scope_checks_live_grants_and_membership_in_each_write_transaction() {
             .as_deref(),
         Some(target)
     );
+}
+
+#[test]
+fn task_index_follows_edits_restarts_scope_and_purges() {
+    let (dir, mut store) = temp_store();
+    let mut row = note("one", "Tasks", 10);
+    row.body_md = "\u{1f600}\r\n\r\n- [ ] Release\r\n- [X] Release".into();
+    row.book_id = Some("visible".into());
+    row.book_hlc = "0000000000000001-0000-a".into();
+    store.put_note(&row, &[]).unwrap();
+    let results = |store: &Store, field, term, book| {
+        found(
+            store,
+            vec![text(field, term, false)],
+            vec![set(SetKind::Book, &[book], false)],
+        )
+    };
+    let rows = |store: &Store| {
+        let mut q = store
+            .conn
+            .prepare("SELECT at,checked,line FROM note_tasks WHERE note_id='one' ORDER BY at")
+            .unwrap();
+        q.query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, bool>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        })
+        .unwrap()
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .unwrap()
+    };
+    assert_eq!(
+        results(&store, TextField::TaskTodo, "re", "visible"),
+        ["one"]
+    );
+    assert!(rows(&store).is_empty());
+    drop(store);
+    let mut store = Store::open(&dir.path().join("devot.sqlite")).unwrap();
+    assert!(!store.catch_up_search_index(None).unwrap());
+    let expected = vec![(9, false, "Release".into()), (24, true, "Release".into())];
+    assert_eq!(rows(&store), expected);
+    assert_eq!(
+        results(&store, TextField::TaskDone, "RELEASE", "visible"),
+        ["one"]
+    );
+    assert!(results(&store, TextField::TaskTodo, "re", "hidden").is_empty());
+    assert!(found(&store, vec![text(TextField::TaskDone, "re", true)], vec![]).is_empty());
+    store.conn.execute("DELETE FROM note_tasks", []).unwrap();
+    store.rebuild_search_index(|| false).unwrap();
+    assert_eq!(rows(&store), expected);
+    let mut edit = store.get_note("one", false).unwrap().unwrap();
+    edit.body_md = "- [x] ship".into();
+    store.put_note(&edit, &[]).unwrap();
+    assert!(rows(&store).is_empty());
+    assert!(results(&store, TextField::Task, "re", "visible").is_empty());
+    assert_eq!(
+        results(&store, TextField::TaskDone, "sh", "visible"),
+        ["one"]
+    );
+    store.catch_up_search_index(None).unwrap();
+    assert_eq!(rows(&store), [(3, true, "ship".into())]);
+    let mut trashed = store.get_note("one", false).unwrap().unwrap();
+    trashed.deleted_at = Some(29);
+    trashed.deleted_hlc = Some("0000000000000029-0000-a".into());
+    store.put_note_meta(&meta_of(&trashed), None).unwrap();
+    assert!(rows(&store).is_empty());
+    store
+        .purge_note("one", 30, "0000000000000030-0000-a")
+        .unwrap();
+    assert!(rows(&store).is_empty());
+}
+
+#[test]
+fn task_index_bounds_batches_and_falls_back_for_dense_notes() {
+    let (_dir, mut store) = temp_store();
+    for id in ["a", "b", "c"] {
+        let mut row = note(id, "dense", 10);
+        row.body_md = "- [ ] short\n".repeat(2050) + "- [x] end";
+        store.put_note(&row, &[]).unwrap();
+    }
+    assert!(store.catch_up_search_index(Some(Duration::ZERO)).unwrap());
+    assert_eq!(
+        store
+            .conn
+            .query_row(
+                "SELECT count(*) FROM task_pending WHERE overflow=0",
+                [],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap(),
+        2
+    );
+    assert!(!store.catch_up_search_index(None).unwrap());
+    assert_eq!(
+        store
+            .conn
+            .query_row("SELECT count(*) FROM note_tasks", [], |r| r
+                .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        found(
+            &store,
+            vec![text(TextField::TaskDone, "end", false)],
+            vec![]
+        ),
+        ["a", "b", "c"]
+    );
+    assert_eq!(store.library_health().unwrap().search, 0);
+}
+
+#[test]
+fn task_index_migrates_v34_and_rolls_back_a_failed_repair() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("v34.sqlite");
+    {
+        let old = Connection::open(&path).unwrap();
+        for sql in MIGRATIONS.iter().take(34) {
+            old.execute_batch(sql).unwrap();
+        }
+        old.pragma_update(None, "user_version", 34).unwrap();
+        old.execute_batch("INSERT INTO notes(id,title,title_hlc,body_md,ydoc,created_at,updated_at) VALUES
+            ('legacy','Old','','- [x] old',x'01',1,1),
+            ('plain','Plain','','ordinary',x'02',1,1);
+            INSERT INTO notes(id,title,title_hlc,body_md,ydoc,created_at,updated_at,deleted_at) VALUES
+            ('bin','Gone','','- [x] old',x'03',1,1,2);").unwrap();
+    }
+    let mut store = Store::open(&path).unwrap();
+    assert_eq!(
+        store
+            .conn
+            .query_row("SELECT count(*) FROM task_pending", [], |r| r
+                .get::<_, i64>(0))
+            .unwrap(),
+        1
+    );
+    assert_eq!(store.library_health().unwrap().search, 3);
+    store.catch_up_search_index(None).unwrap();
+    let tasks = |store: &Store| found(store, vec![text(TextField::TaskDone, "ol", false)], vec![]);
+    assert_eq!(tasks(&store), ["legacy"]);
+    store.conn.execute_batch("CREATE TEMP TRIGGER fail_task BEFORE INSERT ON note_tasks BEGIN SELECT RAISE(ABORT, 'fixture'); END;").unwrap();
+    assert!(store.rebuild_search_index(|| false).is_err());
+    assert_eq!(tasks(&store), ["legacy"]);
+    assert_eq!(store.library_health().unwrap().search, 0);
+    store
+        .conn
+        .execute_batch("DROP TRIGGER fail_task; UPDATE notes SET deleted_at=NULL WHERE id='bin';")
+        .unwrap();
+    assert_eq!(store.library_health().unwrap().search, 1);
+    assert_eq!(tasks(&store), ["bin", "legacy"]);
+    store.catch_up_search_index(None).unwrap();
+    // A clean task search must no longer need to parse the Markdown.
+    store.conn.remove_function("devot_task", 3).unwrap();
+    store
+        .conn
+        .create_scalar_function(
+            "devot_task",
+            3,
+            rusqlite::functions::FunctionFlags::SQLITE_UTF8,
+            |_| Ok(false),
+        )
+        .unwrap();
+    assert_eq!(tasks(&store), ["bin", "legacy"]);
 }

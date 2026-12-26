@@ -1,4 +1,5 @@
 mod ranges;
+mod tasks;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior};
 use std::ffi::c_int;
 use std::sync::Arc;
@@ -549,7 +550,13 @@ fn build_search_sql(
             let body = t.field.column(!ranked.is_empty());
             let value = param(t.value.clone());
             let not = if t.negate { "NOT " } else { "" };
-            scans.push(format!("{not}devot_task({body}, {value}, {state})"));
+            scans.push(format!(
+                "{not}(CASE WHEN EXISTS(SELECT 1 FROM task_pending p WHERE p.note_id=n.id)
+                THEN devot_task({body}, {value}, {state})
+                ELSE EXISTS(SELECT 1 FROM note_tasks t WHERE t.note_id=n.id
+                    AND ({state}=-1 OR t.checked={state})
+                    AND instr(devot_fold(t.line), devot_fold({value}))>0) END)"
+            ));
         } else if scan_row.is_some() || !indexable(&t.value) {
             let value = param(t.value.clone());
             scans.push(scan_clause(t, !ranked.is_empty(), &value));
@@ -711,6 +718,7 @@ fn rebuild_checked(conn: &Connection) -> rusqlite::Result<u32> {
          DELETE FROM search_stale;
          INSERT INTO notes_fts (notes_fts) VALUES ('integrity-check');",
     )?;
+    tasks::rebuild(conn)?;
     let counts_match: bool = conn.query_row(
         "SELECT (SELECT count(*) FROM notes_fts) = (SELECT count(*) FROM notes)",
         [],
@@ -830,13 +838,21 @@ impl Store {
     /// `catch_up`). Takes the write lock only when one did, so a search with nothing to catch up
     /// never waits on another writer.
     pub fn catch_up_search_index(&self, budget: Option<Duration>) -> Result<bool> {
-        if !self.conn.prepare_cached(NEXT_STALE_SQL)?.exists([])? {
+        let full_text = self.conn.prepare_cached(NEXT_STALE_SQL)?.exists([])?;
+        let tasks = tasks::pending(&self.conn)?;
+        if !full_text && !tasks {
             return Ok(false);
         }
         let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
-        let more = catch_up(&tx, budget)?;
+        let slice = if full_text && tasks {
+            budget.map(|d| d / 2)
+        } else {
+            budget
+        };
+        let more_text = full_text && catch_up(&tx, slice)?;
+        let more_tasks = tasks && tasks::catch_up(&tx, slice)?;
         tx.commit()?;
-        Ok(more)
+        Ok(more_text || more_tasks)
     }
 
     pub(crate) fn search_matches(&self, query: &NoteQuery, limit: u32) -> Result<Vec<NoteSummary>> {
@@ -864,7 +880,11 @@ impl Store {
                     );
                 }
             }
-            self.catch_up_search_index(None)?;
+            // Only ranking requires synchronous catch-up. Task predicates can
+            // answer against pending Markdown without draining an entire import.
+            let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+            catch_up(&tx, None)?;
+            tx.commit()?;
         }
         bounded_matches(&self.conn, query, search_sql(query, limit))
     }

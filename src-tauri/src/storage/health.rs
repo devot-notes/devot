@@ -15,7 +15,9 @@ impl Store {
     pub fn library_health(&self) -> Result<LibraryHealth> {
         Ok(self.conn.query_row(
             "SELECT (SELECT count(*) FROM notes WHERE deleted_at IS NULL),
-                    (SELECT count(*) FROM search_stale),
+                    (SELECT count(*) FROM search_stale) + (SELECT count(*) FROM task_pending p
+                        JOIN notes n ON n.id=p.note_id WHERE p.overflow=0 AND NOT EXISTS
+                        (SELECT 1 FROM search_stale s WHERE s.rowid=n.rowid)),
                     (SELECT count(*) FROM image_text_stale),
                     (SELECT count(*) FROM sync_records WHERE edits <> synced)",
             [],

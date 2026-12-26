@@ -151,3 +151,11 @@ Tests reproduced a revoked parent during insertion planning and missing upload g
 Rust and TypeScript task search now use reusable line visitors. The shared 18-case Markdown fixture defines every task's text, checked state and mark position in editor UTF-16 units, including duplicate labels, emoji, CRLF, front matter, fenced code, HTML and footnotes. The native parser keeps byte positions into the original body. The contract test converts each to editor coordinates and compares every occurrence. The position is valid for that revision only. Indexed references still need a note ID, version check and stale-row fallback before navigation or edits.
 
 All 157 focused TypeScript tests and three native search and marker tests passed. Formatting, type checks, lint and Clippy passed. No migration is included in this slice.
+
+### K1 · Durable task index and scoped search
+
+Migration 35 adds derived task rows keyed by note ID and UTF-16 mark offset. Body changes and trash or purge remove old rows inside the originating transaction. A durable FIFO queue feeds the same budgeted worker as full-text search. Notes over 2 MiB or 2,048 tasks remain searchable through the live Markdown predicate. Pending notes use the same fallback, so querying a task does not require draining the queue. The ordinary notebook, tag, status, rank and negation conditions still apply. Library Health counts outstanding notes once across both queues. Search repair rebuilds both indexes in one transaction.
+
+Verified v34 migration, restart, edit, scope, purge, restoration, one-note budget, dense-note fallback and rollback of an injected repair failure. Disabling the Markdown predicate after catch-up still returned the matching tasks. All 9,104 fast tests and 1,910 Rust library tests passed, with ten ignored. Main-thread checks, Clippy, lint, formatting and type checks passed.
+
+The debug 100k fixture has a task in every note. The short task query with no hits took 474 ms pending and 173 ms indexed. All 100,000 rows were indexed. Combined catch-up took 9.47 s and repair 4.00 s, up from the earlier full-text-only 7.54 s and 2.23 s. The database grew from 108.3 to 117.6 MB. Ordinary search p95 was 20.34 ms. These costs are local measurements and the fixture is intentionally dense.
