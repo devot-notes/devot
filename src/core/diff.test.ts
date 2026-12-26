@@ -112,7 +112,7 @@ describe('textEdits', () => {
   })
 
   it('keeps unchanged lines around sparse edits in long Unicode notes', () => {
-    const block = '记录😀'.repeat(100) + '\n\n'
+    const block = '\u8bb0\u5f55😀'.repeat(100) + '\n\n'
     const from = block.repeat(4000) + 'last'
     const to = 'new\n' + block.repeat(2000) + 'middle\n' + block.repeat(2000) + 'last!'
     const edits = textEdits(from, to)
