@@ -86,6 +86,7 @@ describe('keepUnchanged', () => {
       { pinned: true },
       { tagIds: ['t'] },
       { excerpt: 'e' },
+      { link: { at: 0, targetId: 'b' } },
       { bodyVersion: 2 },
     ]) {
       expect(keepUnchanged(prev, [note('a', change)])[0]).not.toBe(prev[0])

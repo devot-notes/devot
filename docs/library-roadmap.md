@@ -169,3 +169,11 @@ Search repair also rebuilds the existing links table from Markdown in the same t
 K1 remains open for typed property indexing, source locations for links and properties, and further integration with queries and graph navigation. Global task navigation and saved views remain in K2.
 
 All 9,108 fast tests and 1,912 Rust library tests passed, with ten ignored. Native main-thread checks, formatting, lint, type checks and Clippy passed. No new migration was required for this slice.
+
+### K1 · Scoped link queries and source offsets
+
+The link qualifier accepts a target UUIDv7 or copied note URI. It filters the indexed sources before limiting results. It never looks up a destination or implies read access to it. A deleted or unknown destination still matches its literal URI in an allowed source. Negative queries, alternatives, workspace restrictions, saved searches and graph filtering use the same condition. Summary-only sidebar counts defer to storage for link predicates. Search results can include the UTF-16 offset of the first valid URI in that source revision. As with task positions, re-read the source and verify the local body version before using it.
+
+Tests cover malformed prefixes, duplicate links after emoji, unresolved targets, edits, templates, hidden sources and destinations, negative queries, graph-only filters and combinations with tasks. SQLite, the memory adapter, native storage, HTTP and MCP are covered.
+
+All 9,112 fast and 1,914 Rust library tests passed, ten ignored. Native main-thread checks, Clippy, type checks, formatting and lint passed.

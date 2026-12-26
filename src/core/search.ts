@@ -12,6 +12,7 @@
 //   tag:Name               the note has that tag
 //   #Name                  the note has that tag, or if no tag has that name, contains the text #Name
 //   status:Name  is:Name   the note has that status (an ID such as on_hold, or a name such as "On Hold")
+//   link:ID or link:devot://note/ID   sources linking to this ID, even if unresolved
 //   bookId:ID  tagId:ID    like book: and tag:, by ID (a malformed ID is searched as text)
 //   pinned:true|false      the note is pinned (or not); yes, no, 1 and 0 also work
 //   -anything              excludes what the clause matches
@@ -55,6 +56,7 @@ export type SearchField =
   | 'status'
   | 'bookId'
   | 'tagId'
+  | 'link'
   | 'pinned'
 
 export interface SearchClause {
@@ -86,6 +88,7 @@ const NAMED_FIELDS = [
   'pinned',
   'bookId',
   'tagId',
+  'link',
 ] as const
 const QUALIFIERS = new Map<string, SearchField>([
   ...NAMED_FIELDS.map((field) => [field.toLowerCase(), field] as const),
@@ -293,8 +296,10 @@ function tokenize(
     if (field === 'status') {
       const status = statusFromName(clean)
       clean = status ?? ''
-    } else if (field === 'bookId' || field === 'tagId') {
+    } else if (field === 'bookId' || field === 'tagId' || field === 'link') {
       clean = clean.toLowerCase()
+      if (field === 'link' && clean.startsWith('devot://note/'))
+        clean = clean.slice('devot://note/'.length)
       if (!UUID_V7.test(clean)) clean = ''
     } else if (field === 'pinned') {
       clean = pinnedFromValue(clean) ?? ''
@@ -754,7 +759,7 @@ export function resolveSearch(
       continue
     }
     let ids: string[]
-    if (c.field === 'status') ids = [c.value]
+    if (c.field === 'status' || c.field === 'link') ids = [c.value]
     else if (c.field === 'tag') ids = tags.filter((t) => sameName(t.name, c.value)).map((t) => t.id)
     else if (c.field === 'tagId') ids = tags.some((t) => t.id === c.value) ? [c.value] : []
     else if (c.field === 'bookId') {
@@ -773,6 +778,11 @@ export function resolveSearch(
     else if (!c.negate) return null
   }
   return { text, sets, pinned }
+}
+
+// These conditions cannot be evaluated from the list's summaries alone.
+export function needsSearchIndex(query: NoteQuery) {
+  return query.text.length > 0 || query.sets.some((set) => set.kind === 'link')
 }
 
 /** Search never finds Templates. A query a notebook narrows already excludes them; any other gets one more condition, so the longest query stays within the conditions storage accepts. */

@@ -450,6 +450,13 @@ pub struct NoteHead {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkPosition {
+    pub at: i64,
+    pub target_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TaskPosition {
     /// UTF-16 mark offset within the summary's note ID and body version.
     pub at: i64,
@@ -475,6 +482,8 @@ pub struct NoteSummary {
     pub excerpt: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task: Option<TaskPosition>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<LinkPosition>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -522,6 +531,7 @@ pub struct SetCondition {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SetKind {
+    Link,
     Book,
     Tag,
     Status,
@@ -544,7 +554,7 @@ pub fn validate_query(query: &NoteQuery) -> std::result::Result<(), &'static str
     }
     for set in &query.sets {
         let valid = |id: &String| match set.kind {
-            SetKind::Book | SetKind::Tag => valid_note_id(id),
+            SetKind::Link | SetKind::Book | SetKind::Tag => valid_note_id(id),
             SetKind::Status => NOTE_STATUSES.contains(&id.as_str()),
         };
         if set.ids.is_empty() || set.ids.len() > MAX_SEARCH_IDS || !set.ids.iter().all(valid) {

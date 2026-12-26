@@ -92,6 +92,7 @@ pub(super) fn summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<NoteSummary> 
         body_version: row.get(8)?,
         excerpt: None,
         task: None,
+        link: None,
     })
 }
 

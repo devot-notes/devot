@@ -11,7 +11,7 @@ import type { AgentWriteRow } from '../../src/core/authorship'
 import { checkUpload } from '../../src/core/files'
 import { matchingRange, rangeExcerpt, rangeGroups } from '../../src/core/rangeSearch'
 import { matchingTask, taskMatch } from '../../src/core/taskSearch'
-import { noteLinks } from '../../src/core/links'
+import { linkPosition, noteLinks } from '../../src/core/links'
 import { checkNote, checkNoteMeta } from '../../src/core/noteLimits'
 import {
   checkDrawings,
@@ -474,6 +474,10 @@ export function searchStatement(
     if (set.kind === 'book') {
       where.push(
         set.negate ? `(n.book_id IS NULL OR n.book_id NOT IN ${ids})` : `n.book_id IN ${ids}`,
+      )
+    } else if (set.kind === 'link') {
+      where.push(
+        `n.id ${set.negate ? 'NOT IN' : 'IN'} (SELECT source_id FROM links WHERE target_id IN ${ids})`,
       )
     } else if (set.kind === 'status') {
       where.push(`n.status ${set.negate ? 'NOT IN' : 'IN'} ${ids}`)
@@ -1417,12 +1421,14 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
     async searchNotes(query, limit) {
       const terms = excerptTerms(query)
       const groups = rangeGroups(query)
+      const hasLink = query.sets.some((s) => !s.negate && s.kind === 'link')
       const hasTask = query.text.some((t) => !t.negate && t.field.startsWith('task'))
       return search(query, limit).map((row) => {
-        if (!terms.length) return toSummary(row)
+        if (!terms.length && !hasLink) return toSummary(row)
+        let link: ReturnType<typeof linkPosition>
         let excerpt: string | undefined
         let match: ReturnType<typeof taskMatch>
-        if (!hasTask && groups.length === 0) {
+        if (!hasLink && !hasTask && groups.length === 0) {
           const prefix = bodyHead.get(EXCERPT_HEAD_CHARS, row.id)
           if (prefix) {
             if (prefix.bytes <= EXCERPT_HEAD_CHARS) {
@@ -1433,12 +1439,14 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
           }
         } else {
           const body = bodyOf(row.id)
+          link = linkPosition(body, query)
           match = taskMatch(body, query)
           excerpt = match?.excerpt ?? rangeExcerpt(body, groups) ?? bodyExcerpt(body, terms)
         }
         excerpt ??= bodyExcerpt(imageTextOf.get(row.id)?.text ?? '', terms)
         return {
           ...toSummary(row),
+          ...(link ? { link } : {}),
           ...(match ? { task: match.task } : {}),
           ...(excerpt === undefined ? {} : { excerpt }),
         }
@@ -1457,7 +1465,13 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
           ).map((row) => {
             const body = bodyOf(row.id)
             const match = taskMatch(body, query)
-            return { ...toSummary(row), bodyMd: body, ...(match ? { task: match.task } : {}) }
+            const link = linkPosition(body, query)
+            return {
+              ...toSummary(row),
+              bodyMd: body,
+              ...(link ? { link } : {}),
+              ...(match ? { task: match.task } : {}),
+            }
           }),
     countNotesInBooks: async (bookIds) =>
       new Map(countInBooks.all(JSON.stringify(bookIds)).map((r) => [r.bookId, r.notes])),

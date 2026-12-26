@@ -6092,3 +6092,37 @@ fn link_repair_recovers_scoped_graph_and_rolls_back_on_failure() {
         assert_eq!(backlinks[0].body_version, 1);
     }
 }
+
+#[test]
+fn link_query_matches_before_limit_and_locates_only_valid_uris() {
+    let (_dir, mut store) = temp_store();
+    let target = "0192a6f0-0000-7000-8000-00000000000a";
+    let query = |id: &str| {
+        serde_json::from_value::<NoteQuery>(serde_json::json!({
+            "sets":[{"kind":"link","ids":[id],"negate":false}],"text":[],"pinned":null
+        }))
+        .unwrap()
+    };
+    assert!(validate_query(&query("bad")).is_err());
+    let q = query(target);
+    validate_query(&q).unwrap();
+    let prefix = format!("🚢 devot://note/{target}-invalid\r\n");
+    let mut source = note("source", "Source", 1);
+    source.body_md = format!("{prefix}devot://note/{target}");
+    store.put_note(&source, &[target.into()]).unwrap();
+    store.put_note(&note("other", "Other", 2), &[]).unwrap();
+    let hits = store.search_notes(&q, 1).unwrap();
+    assert_eq!(hits.len(), 1);
+    let hit = serde_json::to_value(&hits[0]).unwrap();
+    assert_eq!(
+        hit["link"],
+        serde_json::json!({"at":prefix.encode_utf16().count(),"targetId":target})
+    );
+    let mut inverse = q.clone();
+    inverse.sets[0].negate = true;
+    assert_eq!(found(&store, vec![], inverse.sets), ["other"]);
+    store
+        .put_note(&based_on(1, note("source", "Source", 3)), &[])
+        .unwrap();
+    assert!(store.search_notes(&q, 1).unwrap().is_empty());
+}

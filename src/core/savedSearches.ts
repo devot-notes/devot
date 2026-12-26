@@ -9,6 +9,7 @@ import { receiveStored, type Clock } from './hlc'
 import { compareKeys, keyBetween } from './order'
 import {
   excludeTemplates,
+  needsSearchIndex,
   searchPlan,
   pinTagNames,
   renameTagInQuery,
@@ -253,7 +254,7 @@ function conditionsOf(query: NoteQuery): (note: NoteSummary) => boolean {
 
 /**
  * How many of the listed notes a query matches, from their fields alone: null
- * when the query has text, which only storage can look for (the count then
+ * when the query has text or links, which only storage can look for (the count then
  * comes from running the search).
  */
 export function countMatches(
@@ -262,14 +263,14 @@ export function countMatches(
 ): number | null {
   if (Array.isArray(query)) {
     if (query.length < 2) return countMatches(notes, query[0] ?? null)
-    if (query.some((branch) => branch.text.length)) return null
+    if (query.some(needsSearchIndex)) return null
     const matches = query.map(conditionsOf)
     let count = 0
     for (const note of notes) if (matches.some((match) => match(note))) count += 1
     return count
   }
   if (query === null) return 0
-  if (query.text.length > 0) return null
+  if (needsSearchIndex(query)) return null
   const meets = conditionsOf(query)
   let count = 0
   for (const note of notes) if (meets(note)) count += 1

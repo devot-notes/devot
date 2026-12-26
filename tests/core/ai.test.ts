@@ -289,6 +289,29 @@ describe('what AI can see', () => {
     expect((await s.ai.search('line:(publish -"[x]")')).map((hit) => hit.id)).toEqual([next])
   })
 
+  it('searches links in granted sources without resolving hidden destinations', async () => {
+    const s = setup()
+    const shared = await s.books.create('Public', null, { aiAccess: true })
+    const hidden = await s.books.create('Private', null)
+    const target = await note(s, 'Secret destination', 'Secret body', hidden)
+    const body = '🚢 devot://note/' + target
+    const source = await note(s, 'Visible', body, shared)
+    await note(s, 'Hidden source', body, hidden)
+    const hits = await s.ai.search('link:' + target)
+    expect(hits).toMatchObject([
+      {
+        id: source,
+        link: {
+          at: 3,
+          targetId: target,
+          bodyVersion: (await s.ai.read(source)).bodyVersion,
+        },
+      },
+    ])
+    expect(JSON.stringify(hits)).not.toContain('Secret')
+    expect(await s.ai.search('link:' + target + ' title:Hidden')).toEqual([])
+  })
+
   it('anchors an external task result to the matched checkbox and stored revision', async () => {
     const s = setup()
     const shared = await s.books.create('Public', null, { aiAccess: true })

@@ -127,6 +127,7 @@ This list follows the current source; see the [release notes](https://github.com
 </p>
 
 - Full-text search with query qualifiers (notebook, tag, status, pinned, title, body and `-` exclusions) and saved searches in the sidebar.
+- Paste a copied note URI after `link:` to find notes that reference it. You can also use `link:ID` or exclude sources with `-link:ID`. This works in saved searches and graph filters, even if the destination was deleted. Quote the whole term to search for it literally.
 - Search Markdown task lines with `task:release`, `task-todo:(design OR review)` or `task-done:"send report"`. Combine them with notebook, tag and exclusion filters. The operators also apply to saved searches. To find literal text, quote the entire term, e.g. `"task-todo:release"`.
 - Use `line:(red blue)`, `block:(red blue)` or `section:(red blue)` to require both terms on one line, in one Markdown block or between consecutive headings (including the opening heading). `line:(blue -red)` allows red elsewhere in the note. These filters skip front matter.
 - **Related by Meaning** shows semantic matches below keyword results using the system's on-device sentence model where available, without an AI provider or internet connection.

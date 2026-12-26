@@ -67,6 +67,12 @@ export interface TaskPosition {
   checked: boolean
 }
 
+/** Start of the first matching note URI, in UTF-16 units of this body version. */
+export interface LinkPosition {
+  at: number
+  targetId: string
+}
+
 export interface NoteSummary {
   id: string
   title: string
@@ -81,6 +87,7 @@ export interface NoteSummary {
   /** Search results only: the body around the first searched word, if any is found. */
   excerpt?: string
   task?: TaskPosition
+  link?: LinkPosition
 }
 
 export interface TextCondition {
@@ -101,7 +108,7 @@ export interface TextCondition {
 }
 
 export interface SetCondition {
-  kind: 'book' | 'tag' | 'status'
+  kind: 'book' | 'tag' | 'status' | 'link'
   /** Never empty. */
   ids: string[]
   negate: boolean

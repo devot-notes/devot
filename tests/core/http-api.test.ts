@@ -296,6 +296,30 @@ describe('every routed call answers its JSON', () => {
 })
 
 describe('the API sees only what AI may', () => {
+  it('identifies link locations in the granted source revision', async () => {
+    const w = await world()
+    const body = '🚢 [plan](devot://note/' + w.hidden + ')'
+    await w.notes.setBody(w.note, body)
+    await w.notes.flush()
+    const reply = await w.run({
+      op: 'notes.search',
+      note: null,
+      args: { query: 'link:' + w.hidden },
+    })
+    expect(reply).toMatchObject({
+      results: [
+        {
+          id: w.note,
+          link: {
+            at: body.indexOf('devot:'),
+            targetId: w.hidden,
+            bodyVersion: (await w.adapter.getNote(w.note))!.bodyVersion,
+          },
+        },
+      ],
+    })
+  })
+
   it('returns the current task position only for an accessible note', async () => {
     const w = await world()
     const body = '🚢 Ship in prose.\n- [ ] Ship today\nUnrelated text.'

@@ -40,6 +40,40 @@ async function write(notes: ReturnType<typeof setup>['notes'], id: string, text:
   await notes.flush()
 }
 
+describe('link: search', () => {
+  it.each(['sqlite', 'memory'])(
+    'finds indexed sources and locates the first valid URI in %s',
+    async (kind) => {
+      useMemoryLocalStorage()
+      const { notes, templates } = setup(
+        kind === 'sqlite'
+          ? sqlite()
+          : (await import('../../src/renderer/src/storage/memory')).memoryStorage,
+      )
+      const target = await notes.create('Destination')
+      const source = await notes.create('Source')
+      const other = await notes.create('Other')
+      const uri = 'devot://note/' + target
+      const prefix = '🚢 ' + uri + '0\n🔗 '
+      await write(notes, source, prefix + uri + ' and ' + uri)
+      await write(notes, other, uri + '-invalid')
+      await write(notes, await templates.create('T'), uri)
+      await notes.trash(target)
+      for (const term of [target.toUpperCase(), uri]) {
+        const result = await notes.search('link:' + term)
+        expect(result.found).toMatchObject([
+          { id: source, link: { at: prefix.length, targetId: target } },
+        ])
+      }
+      const excluded = await notes.search('-link:' + target)
+      expect(excluded.found.map((n) => n.id)).toEqual([other])
+      expect(excluded.found[0]).not.toHaveProperty('link')
+      await notes.setBody(source, 'No link now')
+      expect((await notes.search('link:' + target)).found).toEqual([])
+    },
+  )
+})
+
 describe('findBacklinks', () => {
   it('finds the live notes linking to a note, never the note itself or one in the Trash', async () => {
     const { storage, notes } = setup()

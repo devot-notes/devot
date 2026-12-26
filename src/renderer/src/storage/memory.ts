@@ -33,7 +33,7 @@ import type {
 import { fromBase64, toBase64 } from '../../../core/base64'
 import { MAX_HEAD_CHARS } from '../../../core/storage'
 import { checkUpload, fileUri, type FileMeta } from '../../../core/files'
-import { noteLinks } from '../../../core/links'
+import { linkPosition, noteLinks } from '../../../core/links'
 import { checkNote } from '../../../core/noteLimits'
 import { sleep } from '../../../core/sleep'
 import { bodyExcerpt, excerptTerms, isRangeField } from '../../../core/search'
@@ -354,6 +354,8 @@ export const memoryStorage: StorageAdapter = {
     const found: NoteSummary[] = []
     for (const note of live) {
       if ((query.pinned ?? null) !== null && query.pinned !== note.pinned) continue
+      const row = cache.byId.get(note.id)
+      const bodyMd = row?.bodyMd ?? ''
       let setsOk = true
       for (const set of query.sets) {
         const matched =
@@ -361,16 +363,16 @@ export const memoryStorage: StorageAdapter = {
             ? note.bookId !== null && set.ids.includes(note.bookId)
             : set.kind === 'tag'
               ? note.tagIds.some((v) => set.ids.includes(v))
-              : set.ids.includes(note.status)
+              : set.kind === 'link'
+                ? noteLinks(bodyMd).some((id) => set.ids.includes(id))
+                : set.ids.includes(note.status)
         if (matched === set.negate) {
           setsOk = false
           break
         }
       }
       if (!setsOk) continue
-      const row = cache.byId.get(note.id)
       const title = row?.title ?? ''
-      const bodyMd = row?.bodyMd ?? ''
       if (
         groups.length > 0 &&
         !groups.every((g) => (matchingRange(bodyMd, g) !== undefined) !== g.exclude)
@@ -402,10 +404,12 @@ export const memoryStorage: StorageAdapter = {
         }
       }
       if (!textOk) continue
+      const link = linkPosition(bodyMd, query)
       const match = taskMatch(bodyMd, query)
       const excerpt = match?.excerpt ?? rangeExcerpt(bodyMd, groups) ?? bodyExcerpt(bodyMd, terms)
       found.push({
         ...note,
+        ...(link ? { link } : {}),
         ...(match ? { task: match.task } : {}),
         ...(excerpt === undefined ? {} : { excerpt }),
       })

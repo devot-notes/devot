@@ -582,6 +582,10 @@ fn build_search_sql(
             (SetKind::Book, true) => format!("(n.book_id IS NULL OR n.book_id NOT IN {ids})"),
             (SetKind::Status, false) => format!("n.status IN {ids}"),
             (SetKind::Status, true) => format!("n.status NOT IN {ids}"),
+            (SetKind::Link, negate) => format!(
+                "n.id {}IN (SELECT source_id FROM links WHERE target_id IN {ids})",
+                if negate { "NOT " } else { "" }
+            ),
             (SetKind::Tag, negate) => format!(
                 "{}EXISTS (SELECT 1 FROM note_tags nt
                    WHERE nt.note_id = n.id AND nt.present = 1 AND nt.tag_id IN {ids})",
@@ -899,7 +903,12 @@ impl Store {
             .filter(|t| !t.negate && t.field != TextField::Title)
             .map(|t| t.value.as_str())
             .collect();
-        if !terms.is_empty() {
+        let targets = query
+            .sets
+            .iter()
+            .find(|s| s.kind == SetKind::Link && !s.negate)
+            .map(|s| s.ids.iter().map(String::as_str).collect());
+        if !terms.is_empty() || targets.is_some() {
             let ranges = ranges::groups(query);
             let mut body = self
                 .conn
@@ -912,7 +921,7 @@ impl Store {
             for note in &mut found {
                 // Excerpts are optional. Keep all matching notes when the
                 // additional work would hold the library worker too long.
-                if !ranges.is_empty() && start.elapsed() >= RANGE_BUDGET {
+                if (!ranges.is_empty() || targets.is_some()) && start.elapsed() >= RANGE_BUDGET {
                     break;
                 }
                 // The candidate and the excerpt can straddle another writer's commit.
@@ -925,7 +934,7 @@ impl Store {
                 {
                     note.task = Some(task);
                     note.excerpt = body_excerpt(&line, &[&term.value]);
-                    if note.excerpt.is_some() {
+                    if note.excerpt.is_some() && targets.is_none() {
                         continue;
                     }
                 }
@@ -937,6 +946,12 @@ impl Store {
                 else {
                     continue;
                 };
+                if let Some(ids) = &targets {
+                    note.link = links::position(&text, ids);
+                }
+                if terms.is_empty() || note.excerpt.is_some() {
+                    continue;
+                }
                 note.excerpt = query
                     .text
                     .iter()
