@@ -6,6 +6,7 @@
 //   line:(x y)             x and y occur on one line of Markdown
 //   block:(x y)            within one Markdown block
 //   section:(x y)          between consecutive headings, including the opening heading
+//   has:task  has:todo  has:done   any checkbox, unchecked or checked
 //   task:word              an unchecked or checked Markdown task line contains it
 //   task-todo:  task-done: only unchecked or only checked task lines
 //   book:Name  in:Name     the note is in that notebook or one of its sub-notebooks
@@ -51,7 +52,8 @@ export const MAX_TERM_CHARS = 100
 export const SEARCH_LIMIT = 200
 
 export type SearchField =
-  | TextCondition['field']
+  | Exclude<TextCondition['field'], 'task-state'>
+  | 'has'
   | 'book'
   | 'tag'
   | 'hashtag'
@@ -93,6 +95,7 @@ const NAMED_FIELDS = [
   'tagId',
   'link',
   'property',
+  'has',
 ] as const
 const QUALIFIERS = new Map<string, SearchField>([
   ...NAMED_FIELDS.map((field) => [field.toLowerCase(), field] as const),
@@ -305,6 +308,9 @@ function tokenize(
       if (field === 'link' && clean.startsWith('devot://note/'))
         clean = clean.slice('devot://note/'.length)
       if (!UUID_V7.test(clean)) clean = ''
+    } else if (field === 'has') {
+      const state = clean.toLowerCase()
+      clean = ['task', 'todo', 'done'].includes(state) ? state : ''
     } else if (field === 'property') {
       if (clean.startsWith('=')) clean = ''
     } else if (field === 'pinned') {
@@ -711,7 +717,9 @@ export function bodyExcerpt(
 }
 
 export const excerptTerms = (query: NoteQuery) =>
-  query.text.filter((t) => !t.negate && t.field !== 'title').map((t) => t.value)
+  query.text
+    .filter((t) => !t.negate && t.field !== 'title' && t.field !== 'task-state')
+    .map((t) => t.value)
 
 export interface ResolveContext {
   books: readonly Pick<BookRecord, 'id' | 'name' | 'parentId'>[]
@@ -755,6 +763,12 @@ export function resolveSearch(
       isRangeField(c.field)
     ) {
       text.push({ ...c, field: c.field })
+      continue
+    }
+    if (c.field === 'has') {
+      // A single character avoids sending a state name to the trigram ranker.
+      const value = c.value === 'todo' ? '0' : c.value === 'done' ? '1' : '*'
+      text.push({ field: 'task-state', value, negate: c.negate })
       continue
     }
     if (c.field === 'property') {

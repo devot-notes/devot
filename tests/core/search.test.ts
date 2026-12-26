@@ -834,6 +834,25 @@ describe('qualifiers combined with full-text search on SQLite', () => {
     ).toEqual(['Relay plan'])
   })
 
+  it('finds tasks by state without a keyword and follows live checkbox edits', async () => {
+    const { notes } = setup()
+    const a = await note(notes, 'A', '🚢\n- [ ] Review\n- [x] Ship')
+    await note(notes, 'B', '- [X] Done')
+    await note(notes, 'C', '~~~\n- [ ] code\n~~~\n0 1 *')
+    expect(await titles(notes, 'has:task')).toEqual(['A', 'B'])
+    expect(await titles(notes, 'has:done')).toEqual(['A', 'B'])
+    expect(await titles(notes, 'has:todo -has:done')).toEqual([])
+    expect(await titles(notes, '-has:todo')).toEqual(['B', 'C'])
+    expect((await notes.search('has:TODO')).found).toMatchObject([
+      { id: a, excerpt: 'Review', task: { at: 6, checked: false } },
+    ])
+    expect(await titles(notes, 'task:*')).toEqual([])
+    expect(parseSearch('has:other')).toEqual([any('has:other')])
+    await notes.setBody(a, '🚢\n- [x] Review\n- [x] Ship')
+    expect(await titles(notes, 'has:todo')).toEqual([])
+    expect(await titles(notes, 'has:done -title:B')).toEqual(['A'])
+  })
+
   it('matches typed properties and their last key, with scope, alternatives and exclusions', async () => {
     const { notes, books } = setup()
     const book = await books.create('Allowed', null)

@@ -6149,3 +6149,49 @@ fn property_candidate_pages_preserve_ranking_scope_and_excerpts() {
         assert_eq!(paged, all);
     }
 }
+
+#[test]
+fn task_state_search_handles_pending_indexed_and_negated_rows() {
+    let (_dir, mut store) = temp_store();
+    for (id, body) in [
+        ("a", "🚢\n- [ ] Review\n- [x] Ship"),
+        ("b", "- [X] Done"),
+        ("c", "~~~\n- [ ] code\n~~~"),
+        ("d", "0 1 *"),
+    ] {
+        let mut n = note(id, id, 1);
+        n.body_md = body.into();
+        store.put_note(&n, &[]).unwrap();
+    }
+    let query = |value: &str| {
+        serde_json::from_value::<NoteQuery>(serde_json::json!({
+            "sets":[], "pinned":null, "text":[{"field":"task-state","value":value,"negate":false}]
+        }))
+        .unwrap()
+    };
+    assert_eq!(validate_query(&query("bad")), Err("E_SEARCH_TERM_INVALID"));
+    for _ in 0..2 {
+        for (code, expected) in [
+            ("*", vec!["a", "b"]),
+            ("0", vec!["a"]),
+            ("1", vec!["a", "b"]),
+        ] {
+            let q = query(code);
+            validate_query(&q).unwrap();
+            assert_eq!(found(&store, q.text, vec![]), expected);
+        }
+        let mut q = query("0");
+        let hits = store.search_notes(&q, 1).unwrap();
+        assert_eq!(hits[0].excerpt.as_deref(), Some("Review"));
+        assert_eq!(
+            hits[0].task,
+            Some(TaskPosition {
+                at: 6,
+                checked: false
+            })
+        );
+        q.text[0].negate = true;
+        assert_eq!(found(&store, q.text, vec![]), ["b", "c", "d"]);
+        store.catch_up_search_index(None).unwrap();
+    }
+}

@@ -1436,7 +1436,7 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
       const hasLink = query.sets.some((s) => !s.negate && s.kind === 'link')
       const hasTask = query.text.some((t) => !t.negate && t.field.startsWith('task'))
       return search(query, limit, offset).map((row) => {
-        if (!terms.length && !hasLink) return toSummary(row)
+        if (!terms.length && !hasLink && !hasTask) return toSummary(row)
         let link: ReturnType<typeof linkPosition>
         let excerpt: string | undefined
         let match: ReturnType<typeof taskMatch>

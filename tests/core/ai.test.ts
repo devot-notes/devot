@@ -350,6 +350,9 @@ describe('what AI can see', () => {
     const shared = await s.books.create('Public', null, { aiAccess: true })
     const body = 'Ship in prose.\n- [x] ship old\n- [ ] Ship today\nUnrelated text.'
     const id = await note(s, 'Plan', body, shared)
+    expect(await s.ai.search('has:todo')).toMatchObject([
+      { id, snippet: 'Ship today', task: { checked: false } },
+    ])
     const [hit] = await s.ai.search('task-todo:ship')
     expect(hit).toMatchObject({
       id,

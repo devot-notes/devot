@@ -519,6 +519,8 @@ pub enum TextField {
     TaskTodo,
     #[serde(rename = "task-done")]
     TaskDone,
+    #[serde(rename = "task-state")]
+    TaskState,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -549,7 +551,10 @@ pub fn validate_query(query: &NoteQuery) -> std::result::Result<(), &'static str
     }
     if query.text.iter().any(|t| {
         let n = t.value.chars().count();
-        n == 0 || n > MAX_TERM_CHARS || (t.group.is_some() && !t.field.is_range())
+        n == 0
+            || n > MAX_TERM_CHARS
+            || (t.group.is_some() && !t.field.is_range())
+            || (t.field == TextField::TaskState && !matches!(t.value.as_str(), "*" | "0" | "1"))
     }) {
         return Err("E_SEARCH_TERM_INVALID");
     }

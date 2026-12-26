@@ -195,3 +195,11 @@ The library, graph, saved searches, HTTP and MCP now share the table's property 
 Verified matches past a full candidate page, order across pages, duplicate YAML keys, task combinations, lists, negative and alternative clauses, saved counts, graph scope, a concurrent edit, denied notebooks and revocation during the read. All 9,123 fast tests and 1,916 Rust library tests passed, ten ignored. Native main-thread checks, Clippy, formatting, lint and type checks passed. All four 10,000-note table benchmarks passed, including a whole-library miss within the existing 800 ms median read budget on the SQLite test adapter.
 
 The property index is bounded and rebuilt lazily per storage instance. Deep queries may need multiple native round trips. Pages do not share a snapshot, so a concurrent reorder can cause a temporary omission until the next search. No new database migration is needed.
+
+### K2 · Saved queries for task states
+
+Search and saved views accept `has:task`, `has:todo` and `has:done` without a keyword. A note can have both checked and unchecked tasks. Conditions combine with exclusions and the existing notebook, property and graph filters. A keyword condition takes precedence when selecting a source position for a combined search. The syntax keeps `task:*` literal. Native storage validates the three state codes and uses the existing task index or its live Markdown fallback.
+
+A two-device test with temporary SQLite libraries and a local test relay synced a saved view, checked a box on the second device, changed a property on the first and verified the restored result and new source offset after another sync and engine restart. This is software integration coverage. The dedicated per-task view, navigation and device UI verification remain open.
+
+All 9,125 fast tests and 1,917 Rust library tests passed, ten ignored. Native main-thread checks, Clippy, formatting, lint and type checks passed.

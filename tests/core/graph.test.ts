@@ -314,6 +314,8 @@ describe('the link graph of a library', () => {
     const graph = await notes.linkGraph({ query: 'body:quantum' })
     expect(graph.notes.map((n) => n.title)).toEqual(['Summary'])
     await write(bodyMatch, '- [x] ship\n')
+    const states = await notes.linkGraph({ query: 'has:done' })
+    expect(states.notes.map((n) => n.id)).toEqual([bodyMatch])
     const tasks = await notes.linkGraph({ query: 'task-done:ship' })
     expect(tasks.notes.map((n) => n.id)).toEqual([bodyMatch])
     expect((await notes.linkGraph({ query: 'line:(ship physics)' })).notes).toEqual([])

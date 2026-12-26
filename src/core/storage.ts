@@ -99,6 +99,7 @@ export interface TextCondition {
     | 'task'
     | 'task-todo'
     | 'task-done'
+    | 'task-state'
     | 'line'
     | 'block'
     | 'section'

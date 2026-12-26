@@ -14,6 +14,30 @@ use super::{
     TextField,
 };
 
+impl TextCondition {
+    fn task_filter(&self) -> Option<(i32, &str)> {
+        match self.field {
+            TextField::Task => Some((-1, &self.value)),
+            TextField::TaskTodo => Some((0, &self.value)),
+            TextField::TaskDone => Some((1, &self.value)),
+            TextField::TaskState => match self.value.as_str() {
+                "*" => Some((-1, "")),
+                "0" => Some((0, "")),
+                "1" => Some((1, "")),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    fn task_excerpt(&self, line: &str) -> Option<String> {
+        if self.field == TextField::TaskState {
+            return Some(line.chars().take(EXCERPT_CHARS).collect());
+        }
+        body_excerpt(line, &[&self.value])
+    }
+}
+
 impl TextField {
     pub(super) fn is_range(self) -> bool {
         matches!(self, Self::Line | Self::Block | Self::Section)
@@ -42,15 +66,6 @@ impl TextField {
 
     fn in_images(self) -> bool {
         matches!(self, Self::Any | Self::Body)
-    }
-
-    fn task_state(self) -> Option<i32> {
-        match self {
-            Self::Task => Some(-1),
-            Self::TaskTodo => Some(0),
-            Self::TaskDone => Some(1),
-            _ => None,
-        }
     }
 
     pub(super) fn fts(self, value: &str) -> String {
@@ -147,13 +162,13 @@ fn matching_task<'a>(body: &'a str, term: &str, state: i32) -> Option<TaskLine<'
     if !body.split(['\r', '\n']).any(|line| {
         ((state != 1 && line.contains("[ ]"))
             || (state != 0 && (line.contains("[x]") || line.contains("[X]"))))
-            && fold_text(line).contains(&needle)
+            && (needle.is_empty() || fold_text(line).contains(&needle))
     }) {
         return None;
     }
     task_lines(body)
         .filter(|task| state == -1 || i32::from(task.checked) == state)
-        .find(|task| fold_text(task.text()).contains(&needle))
+        .find(|task| needle.is_empty() || fold_text(task.text()).contains(&needle))
 }
 
 pub(super) fn register_fold(conn: &Connection) -> rusqlite::Result<()> {
@@ -545,18 +560,18 @@ fn build_search_sql(
         scans.push(format!("{not}devot_range({body}, {spec})"));
     }
     for t in query.text.iter().filter(|t| !t.field.is_range()) {
-        if let Some(state) = t.field.task_state() {
+        if let Some((state, needle)) = t.task_filter() {
             // Positive long terms already narrow candidates through body FTS. A
             // negative must only exclude a matching task, never ordinary prose.
             let body = t.field.column(!ranked.is_empty());
-            let value = param(t.value.clone());
+            let value = param(needle.to_owned());
             let not = if t.negate { "NOT " } else { "" };
             scans.push(format!(
                 "{not}(CASE WHEN EXISTS(SELECT 1 FROM task_pending p WHERE p.note_id=n.id)
                 THEN devot_task({body}, {value}, {state})
                 ELSE EXISTS(SELECT 1 FROM note_tasks t WHERE t.note_id=n.id
                     AND ({state}=-1 OR t.checked={state})
-                    AND instr(devot_fold(t.line), devot_fold({value}))>0) END)"
+                    AND ({value}='' OR instr(devot_fold(t.line), devot_fold({value}))>0)) END)"
             ));
         } else if scan_row.is_some() || !indexable(&t.value) {
             let value = param(t.value.clone());
@@ -867,8 +882,7 @@ impl Store {
 
     fn matches_page(&self, query: &NoteQuery, limit: u32, offset: u32) -> Result<Vec<NoteSummary>> {
         if query.text.iter().any(|t| {
-            (!t.negate || (t.field.task_state().is_none() && !t.field.is_range()))
-                && indexable(&t.value)
+            (!t.negate || (t.task_filter().is_none() && !t.field.is_range())) && indexable(&t.value)
         }) && self.conn.prepare_cached(NEXT_STALE_SQL)?.exists([])?
         {
             if let [term] = query.text.as_slice()
@@ -920,7 +934,7 @@ impl Store {
         let terms: Vec<&str> = query
             .text
             .iter()
-            .filter(|t| !t.negate && t.field != TextField::Title)
+            .filter(|t| !t.negate && !matches!(t.field, TextField::Title | TextField::TaskState))
             .map(|t| t.value.as_str())
             .collect();
         let targets = query
@@ -928,7 +942,12 @@ impl Store {
             .iter()
             .find(|s| s.kind == SetKind::Link && !s.negate)
             .map(|s| s.ids.iter().map(String::as_str).collect());
-        if !terms.is_empty() || targets.is_some() {
+        let primary_task = query
+            .text
+            .iter()
+            .filter(|t| !t.negate && t.task_filter().is_some())
+            .min_by_key(|t| t.field == TextField::TaskState);
+        if !terms.is_empty() || targets.is_some() || primary_task.is_some() {
             let ranges = ranges::groups(query);
             let mut body = self
                 .conn
@@ -946,14 +965,11 @@ impl Store {
                 }
                 // The candidate and the excerpt can straddle another writer's commit.
                 // Only expose a position belonging to this exact revision.
-                if let Some(term) = query
-                    .text
-                    .iter()
-                    .find(|t| !t.negate && t.field.task_state().is_some())
+                if let Some(term) = primary_task
                     && let Some((task, line)) = tasks::indexed(&self.conn, note, term)?
                 {
                     note.task = Some(task);
-                    note.excerpt = body_excerpt(&line, &[&term.value]);
+                    note.excerpt = term.task_excerpt(&line);
                     if note.excerpt.is_some() && targets.is_none() {
                         continue;
                     }
@@ -969,20 +985,18 @@ impl Store {
                 if let Some(ids) = &targets {
                     note.link = links::position(&text, ids);
                 }
-                if terms.is_empty() || note.excerpt.is_some() {
+                if (terms.is_empty() && primary_task.is_none()) || note.excerpt.is_some() {
                     continue;
                 }
-                note.excerpt = query
-                    .text
-                    .iter()
-                    .filter(|t| !t.negate)
-                    .find_map(|t| {
-                        let task = matching_task(&text, &t.value, t.field.task_state()?)?;
+                note.excerpt = primary_task
+                    .and_then(|t| {
+                        let (state, needle) = t.task_filter()?;
+                        let task = matching_task(&text, needle, state)?;
                         note.task = Some(TaskPosition {
                             at: text[..task.at].encode_utf16().count() as i64,
                             checked: task.checked,
                         });
-                        body_excerpt(task.text(), &[&t.value])
+                        t.task_excerpt(task.text())
                     })
                     .or_else(|| {
                         ranges
