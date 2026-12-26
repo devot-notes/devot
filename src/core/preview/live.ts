@@ -63,11 +63,6 @@ export function createSplitFacts(
     const start = frontMatterEnd(markdown)
     const last = blocks.at(-1)!
     const lines = last.line + newlines(last.text)
-    // List and code indentation can depend on containers started before a piece.
-    if (hasIndentedTask(markdown)) {
-      before = []
-      return { tasks: taskProgress(markdown), lines }
-    }
     const counted: (BlockTasks | undefined)[] = []
     let fence: Fence | undefined
     let done = 0
@@ -81,7 +76,14 @@ export function createSplitFacts(
       const kept = start <= offset ? before[was[i]!] : undefined
       let found = kept && sameFence(kept.fence, fence) ? kept : undefined
       if (!found) {
-        const read = tasksIn(start > offset ? text.slice(start - offset) : text, fence)
+        const body = start > offset ? text.slice(start - offset) : text
+        // Cuts fall on line boundaries. Only pieces without ambiguous indentation
+        // are cached, since a nested list may need context from an earlier piece.
+        if (hasIndentedTask(body)) {
+          before = []
+          return { tasks: taskProgress(markdown), lines }
+        }
+        const read = tasksIn(body, fence)
         found = { done: read.done, total: read.total, fence, after: read.fence }
       }
       counted.push(start <= offset ? found : undefined)

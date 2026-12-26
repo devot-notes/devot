@@ -21,7 +21,7 @@ Work locally on the MacBook Pro in devot, branch codex/library-reliability, star
 - [x] K2. Ship global tasks and saved dynamic views on the query layer. Verify live changes, access filtering, navigation and cross-device behavior.
 - [x] A1. Track agent operations, actor, scope, affected revisions and outcome. Ship batch preview, approval, diff, scoped grants and conflict-safe undo. Test partial failures and intervening human edits.
 - [x] H1. Ship localized Library Health with save, backup, sync, search, OCR, semantic and mirror status, diagnostics and targeted repair. Verify offline, locked, read-only and degraded states.
-- [ ] V1. Run formatting, lint, type checks, fast tests, Rust checks, relevant Apple and UI coverage and benchmarks. Record remaining platform limits and review the final diff.
+- [x] V1. Run formatting, lint, type checks, fast tests, Rust checks, relevant Apple and UI coverage and benchmarks. Record remaining platform limits and review the final diff.
 
 ## Verification log
 
@@ -275,3 +275,14 @@ Rust formatting, Clippy with warnings denied, 1,919 library tests and the macOS 
 ### C3 · Apple runtime acceptance
 
 No iOS simulator runtime was installed. In a disposable copy of the same XcodeGen test host, enabled SUPPORTS_MACCATALYST on the two test targets and built for the local Mac Catalyst destination with ad hoc signing. Ran AppLockTests, ProGateTests, MessageTests, AiDraftsTests and LicencePaneModelTests with test-without-building and parallel testing disabled. All 32 passed. This covers stale authentication replies, foreground transitions, licence gating, bridge fixtures and provider settings using test data. The host emitted system service warnings. The previously compiled iOS simulator target and this Mac run do not verify physical iPhone biometrics, real purchases, iCloud or a production provider.
+
+### V1 · Final verification on the MacBook Pro
+
+The 5 MB live preview edit failed its 30 ms budget at 34.43 ms in the full run and 31.13 ms serially. A focused regression reproduced the indentation scan of the entire note after a one-character edit. Reuse the previous task count only for unchanged pieces with the same incoming fence. A changed piece with ambiguous indentation still triggers whole-document parsing for list context. The new regression, 3,750 randomized edits compared with a full parse and the existing performance checks passed. The 5 MB median was 20.8 ms in the focused run and 20.2 ms in the final full run. The sparse Yjs edit growth check passed at 3.25 against a limit of 9. No budgets changed.
+
+- Vitest passed 9,166 fast tests, 29 build checks and 148 performance tests in one 253 s run. Four optional measurements stayed disabled by default (large-note report, legacy FTS migration and two purge reports). No default timing check was skipped.
+- The 1,000 agent edits with 100 concurrent owner insertions converged in 296 ms. The per-edit p95 was 0.41 ms. The temporary 1,000-note initial sync took 253 ms to push and 595 ms to pull. Both queues settled.
+- Ran both opted-in Rust measurements separately from Vitest. The 100,000-note debug fixture took 2.64 s to seed, 8.93 s over 159 slices to index and 3.81 s to rebuild. Listing took 154 ms. Search p50/p95 was 17.23/18.52 ms. A short task miss took 465 ms pending and 170 ms indexed. Preparing all sync records took 4.06 s. The database was 117,641,216 bytes and WAL was 67,108,864 bytes. The 1,000 attachments with 100 distinct inputs drained in 251 passes over 1.51 s using the fake reader. Together the two measurements took 23.41 s wall time with 66,256,896 bytes peak RSS.
+- Formatting, lint, TypeScript projects, Swift literal checks, generated tokens, icons and Apple and Rust catalogs passed. The Rust suite and native window and Swift runtime results are recorded above. Reviewed the branch diff from 630dc16c including migration invalidation, write preconditions, restore voting, capability grants, worker boundaries and the session-only review history. The detached note window's exact permission list now includes only the additional revision sample it consumes. The other two grants remain main-only. The whitespace check passed.
+
+UI acceptance used the in-memory browser scenarios above and the isolated Tauri host. The full Playwright suite was not run under the browser workflow for this workspace. No production library, cloud account, paid provider or signed release was used. Physical iPhone and signed distribution checks remain release-environment limits. All changes are local to codex/library-reliability.
