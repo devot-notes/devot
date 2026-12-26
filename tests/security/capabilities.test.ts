@@ -478,6 +478,7 @@ describe('Tauri command permissions', () => {
       'note_drawings_put',
       'note_graph_search',
       'notes_heads',
+      'notes_tasks',
       'notes_purge',
       'notes_trash_list',
       'revisions_compact',

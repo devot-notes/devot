@@ -261,6 +261,12 @@ describe('the page’s side', () => {
   it('sends the asked search limit to the Rust command', async () => {
     const query = { text: [], sets: [], pinned: false }
     vi.mocked(invoke).mockResolvedValueOnce([])
+    await tauriStorage.getTaskRows(['a'], 'todo', 201)
+    expect(invoke).toHaveBeenLastCalledWith('notes_tasks', {
+      ids: ['a'],
+      filter: 'todo',
+      limit: 201,
+    })
     await tauriStorage.searchNotes(query, 201)
     expect(invoke).toHaveBeenLastCalledWith('notes_search', { query, limit: 201 })
     await tauriStorage.searchNotes(query, 201, 201)

@@ -6195,3 +6195,34 @@ fn task_state_search_handles_pending_indexed_and_negated_rows() {
         store.catch_up_search_index(None).unwrap();
     }
 }
+
+#[test]
+fn task_rows_preserve_offsets_limits_and_order_before_and_after_indexing() {
+    let (_dir, mut store) = temp_store();
+    let mut n = note("a", "A", 1);
+    n.body_md = format!("🚢\n- [ ] {}\n- [X] Done\n- [ ] Last", "🚢".repeat(180));
+    store.put_note(&n, &[]).unwrap();
+    let mut b = note("b", "B", 2);
+    b.body_md = "- [ ] First".into();
+    store.put_note(&b, &[]).unwrap();
+    let ids = ["b".to_owned(), "a".to_owned()];
+    for _ in 0..2 {
+        let rows = store.task_rows(&ids, TaskState::Todo, 2).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].text, "First");
+        assert_eq!(rows[1].at, 6);
+        assert_eq!(rows[1].text, "🚢".repeat(160));
+        assert_eq!(rows[1].body_version, 1);
+        let done = store.task_rows(&ids, TaskState::Done, 5).unwrap();
+        assert_eq!(done.len(), 1);
+        assert_eq!(done[0].text, "Done");
+        assert!(done[0].checked);
+        assert_eq!(store.task_rows(&ids, TaskState::Task, 5).unwrap().len(), 4);
+        store.catch_up_search_index(None).unwrap();
+    }
+    let mut trashed = based_on(1, b);
+    trashed.deleted_at = Some(3);
+    trashed.deleted_hlc = Some("0000000000000003-0000-a".into());
+    store.put_note(&trashed, &[]).unwrap();
+    assert_eq!(store.task_rows(&ids, TaskState::Task, 5).unwrap().len(), 3);
+}

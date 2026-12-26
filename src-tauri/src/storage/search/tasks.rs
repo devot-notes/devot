@@ -1,4 +1,5 @@
 //! Derived task lines. Search can use live Markdown while this queue drains.
+use super::super::{Store, TaskRow, TaskState};
 use rusqlite::{Connection, OptionalExtension, Result, params};
 use std::time::{Duration, Instant};
 
@@ -88,4 +89,77 @@ pub(super) fn indexed(
         ))
     })
     .optional()
+}
+
+impl Store {
+    pub fn task_rows(
+        &self,
+        ids: &[String],
+        filter: TaskState,
+        limit: u32,
+    ) -> super::Result<Vec<TaskRow>> {
+        let state = match filter {
+            TaskState::Task => -1,
+            TaskState::Todo => 0,
+            TaskState::Done => 1,
+        };
+        let mut result = Vec::new();
+        // Keep the source cursor open so both reads see the same revision.
+        let mut notes = self.conn.prepare_cached(
+            "SELECT n.id,n.body_version,p.note_id IS NOT NULL
+             FROM json_each(?1) j JOIN notes n ON n.id=j.value
+             LEFT JOIN task_pending p ON p.note_id=n.id
+             WHERE n.deleted_at IS NULL AND n.purged_at IS NULL ORDER BY j.key",
+        )?;
+        let mut fallback = self
+            .conn
+            .prepare_cached("SELECT body_md FROM notes WHERE id=?1")?;
+        let mut indexed = self.conn.prepare_cached(
+            "SELECT at,checked,substr(line,1,?3) FROM note_tasks
+             WHERE note_id=?1 AND (?2=-1 OR checked=?2) ORDER BY at LIMIT ?4",
+        )?;
+        let mut rows = notes.query([serde_json::to_string(ids).expect("string IDs")])?;
+        while let Some(row) = rows.next()? {
+            let remaining = limit as usize - result.len();
+            if remaining == 0 {
+                break;
+            }
+            let note_id: String = row.get(0)?;
+            let body_version = row.get(1)?;
+            let make = |at, checked, text| TaskRow {
+                note_id: note_id.clone(),
+                body_version,
+                at,
+                checked,
+                text,
+            };
+            if row.get::<_, bool>(2)? {
+                let body = fallback.query_row([&note_id], |r| r.get::<_, String>(0))?;
+                let (mut byte, mut at) = (0, 0);
+                for task in super::task_lines(&body)
+                    .filter(|t| state == -1 || i32::from(t.checked) == state)
+                    .take(remaining)
+                {
+                    at += body[byte..task.at].encode_utf16().count();
+                    byte = task.at;
+                    result.push(make(
+                        at as i64,
+                        task.checked,
+                        task.text().chars().take(super::EXCERPT_CHARS).collect(),
+                    ));
+                }
+            } else {
+                let mut tasks = indexed.query(params![
+                    note_id,
+                    state,
+                    super::EXCERPT_CHARS as i64,
+                    remaining as i64
+                ])?;
+                while let Some(t) = tasks.next()? {
+                    result.push(make(t.get(0)?, t.get(1)?, t.get(2)?));
+                }
+            }
+        }
+        Ok(result)
+    }
 }

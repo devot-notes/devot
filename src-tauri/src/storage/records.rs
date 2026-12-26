@@ -464,6 +464,24 @@ pub struct TaskPosition {
     pub checked: bool,
 }
 
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TaskState {
+    Task,
+    Todo,
+    Done,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskRow {
+    pub note_id: String,
+    pub body_version: i64,
+    pub at: i64,
+    pub checked: bool,
+    pub text: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NoteSummary {

@@ -24,6 +24,7 @@ import type {
   PreviewOptions,
   RenderPluginBlock,
   SearchScope,
+  TaskState,
   StatusUndo,
   StorageAdapter,
   TagColor,
@@ -370,6 +371,7 @@ const coreApi = {
     scope?: SearchScope,
     options?: { flush?: boolean; shortInTitles?: boolean },
   ) => required().search(query, scope, options),
+  taskRows: (state: TaskState, scope?: SearchScope) => required().taskRows(state, scope),
   searchByMeaning: (query: string, scope?: SearchScope) => required().searchByMeaning(query, scope),
   semanticStatus: () =>
     coreParts?.storage.semanticStatus

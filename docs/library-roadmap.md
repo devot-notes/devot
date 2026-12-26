@@ -203,3 +203,9 @@ Search and saved views accept `has:task`, `has:todo` and `has:done` without a ke
 A two-device test with temporary SQLite libraries and a local test relay synced a saved view, checked a box on the second device, changed a property on the first and verified the restored result and new source offset after another sync and engine restart. This is software integration coverage. The dedicated per-task view, navigation and device UI verification remain open.
 
 All 9,125 fast tests and 1,917 Rust library tests passed, ten ignored. Native main-thread checks, Clippy, formatting, lint and type checks passed.
+
+### K2 · Indexed task rows
+
+The main window can ask the worker for up to 200 individual tasks and an overflow flag. The query applies workspace descendants and excludes templates and trash before reading positions. SQLite reads the index in source order and falls back to live Markdown for pending or overflowing notes. Labels stop at 160 Unicode code points. The worker checks the source revision and notebook again before returning rows. A concurrent change can still omit a row until refresh.
+
+Verified duplicate labels, fenced examples, Unicode offsets, source moves, edits, state filters, clipping, task limits and navigation revalidation. All 9,128 fast tests and 1,918 Rust library tests passed, ten ignored. Native main-thread checks, Clippy, formatting, lint and type checks passed. Window integration and device checks remain open.

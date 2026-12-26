@@ -33,6 +33,7 @@ const NOTES: &[&str] = &[
     "note_open",
     "notes_bodies",
     "notes_heads",
+    "notes_tasks",
     "notes_summaries",
     "note_put",
     "note_put_meta",

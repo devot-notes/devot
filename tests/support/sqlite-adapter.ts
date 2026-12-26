@@ -10,7 +10,7 @@ import type { AiStorage } from '../../src/core/ai'
 import type { AgentWriteRow } from '../../src/core/authorship'
 import { checkUpload } from '../../src/core/files'
 import { matchingRange, rangeExcerpt, rangeGroups } from '../../src/core/rangeSearch'
-import { matchingTask, taskMatch } from '../../src/core/taskSearch'
+import { matchingTask, taskMatch, taskRowsFromBodies } from '../../src/core/taskSearch'
 import { linkPosition, noteLinks } from '../../src/core/links'
 import { checkNote, checkNoteMeta } from '../../src/core/noteLimits'
 import {
@@ -1385,6 +1385,7 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
       return row ? toOpened(row) : null
     },
     getBodies: async (ids) => bodyRows.all({ ids: JSON.stringify(ids) }),
+    getTaskRows: (ids, filter, limit) => taskRowsFromBodies(adapter, ids, filter, limit),
     getHeads: async (ids) =>
       headRows
         .all({ ids: JSON.stringify(ids), chars: MAX_HEAD_CHARS })

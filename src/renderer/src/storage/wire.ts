@@ -135,6 +135,7 @@ export function fromWire(wire: WireStorage): StorageAdapter {
     openNote: async (id) => openedNote(await wire.openNote(id)),
     getBodies: (ids) => wire.getBodies(ids),
     getHeads: (ids) => wire.getHeads(ids),
+    getTaskRows: (ids, filter, limit) => wire.getTaskRows(ids, filter, limit),
     searchNotes: (query, limit, offset) => wire.searchNotes(query, limit, offset),
     semanticSearch: async (query) => {
       if (!wire.semanticSearch) throw new Error('E_SEMANTIC_UNAVAILABLE')

@@ -15,7 +15,7 @@
 // one in `devot.test.failRevisions`, and the listing of notes (the first load
 // of the lists) with one in `devot.test.failList`.
 import { matchingRange, rangeExcerpt, rangeGroups } from '../../../core/rangeSearch'
-import { matchingTask, taskMatch } from '../../../core/taskSearch'
+import { matchingTask, taskMatch, taskRowsFromBodies } from '../../../core/taskSearch'
 import { isNotebookIcon } from '../../../core/notebookIcons'
 import { writeWelcomeSeed } from '../../../core/welcome'
 import type {
@@ -330,6 +330,7 @@ export const memoryStorage: StorageAdapter = {
       return n && n.purgedAt === undefined ? [{ id, title: n.title, bodyMd: n.bodyMd }] : []
     })
   },
+  getTaskRows: (ids, filter, limit) => taskRowsFromBodies(memoryStorage, ids, filter, limit),
   async getHeads(ids) {
     return ids.flatMap((id) => {
       const n = storedNote(id)

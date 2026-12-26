@@ -67,6 +67,19 @@ export interface TaskPosition {
   checked: boolean
 }
 
+export type TaskState = 'task' | 'todo' | 'done'
+
+export interface TaskRow extends TaskPosition {
+  noteId: string
+  bodyVersion: number
+  text: string
+}
+
+export interface LibraryTask extends TaskRow {
+  title: string
+  bookId: string | null
+}
+
 /** Start of the first matching note URI, in UTF-16 units of this body version. */
 export interface LinkPosition {
   at: number
@@ -348,6 +361,7 @@ export interface StorageAdapter {
   getBodies(ids: readonly string[]): Promise<NoteBody[]>
   /** The heads of `ids` (at most MAX_BODY_IDS) whose body opens with `---`, in their order, trashed notes included; purged and unknown IDs are left out. */
   getHeads(ids: readonly string[]): Promise<NoteHead[]>
+  getTaskRows(ids: readonly string[], filter: TaskState, limit: number): Promise<TaskRow[]>
   /** Live notes meeting every condition, best matches first, each with its excerpt; at most `limit`. */
   searchNotes(query: NoteQuery, limit: number, offset?: number): Promise<NoteSummary[]>
   /**

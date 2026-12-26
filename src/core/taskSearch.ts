@@ -1,7 +1,7 @@
 import { tasksIn } from './extract'
 import { frontMatterEnd } from './frontMatterHead'
 import { bodyExcerpt, EXCERPT_CHARS, foldText } from './search'
-import type { NoteQuery, TaskPosition } from './storage'
+import type { NoteQuery, TaskPosition, TaskRow, TaskState, StorageAdapter } from './storage'
 
 export interface TaskLine extends TaskPosition {
   text: string
@@ -51,4 +51,42 @@ export function taskMatch(body: string, query: NoteQuery) {
       ? [...text].slice(0, EXCERPT_CHARS).join('')
       : bodyExcerpt(text, [first.value])
   return { task: { at, checked }, excerpt }
+}
+
+/** Browser and test storage only. Native storage reads the bounded labels from its index. */
+export async function taskRowsFromBodies(
+  storage: Pick<StorageAdapter, 'getNote'>,
+  ids: readonly string[],
+  state: TaskState,
+  limit: number,
+) {
+  const rows: TaskRow[] = []
+  for (const noteId of ids) {
+    if (rows.length >= limit) break
+    const note = await storage.getNote(noteId)
+    if (!note) continue
+    visitTaskLines(note.bodyMd, ({ at, checked, text }) => {
+      if (state !== 'task' && checked !== (state === 'done')) return false
+      rows.push({ noteId, bodyVersion: note.bodyVersion, at, checked, text: taskLabel(text) })
+      return rows.length >= limit
+    })
+  }
+  return rows
+}
+
+const taskLabel = (text: string) =>
+  [...text.slice(0, EXCERPT_CHARS * 2)].slice(0, EXCERPT_CHARS).join('')
+
+/** Revalidate against the editor replica before navigating to a 1-based line. */
+export function taskLocation(row: TaskRow, markdown: string): number | undefined {
+  let line: number | undefined
+  visitTaskLines(markdown, (task) => {
+    if (task.at < row.at) return false
+    if (task.at === row.at && task.checked === row.checked && taskLabel(task.text) === row.text) {
+      line = 1
+      for (let i = 0; i < row.at; i++) if (markdown.charCodeAt(i) === 10) line++
+    }
+    return true
+  })
+  return line
 }

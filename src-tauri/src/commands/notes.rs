@@ -4,7 +4,7 @@ use crate::storage::MAX_SEARCH_IDS;
 use crate::storage::{
     AgentWriteRow, Db, LinkGraph, MAX_BODY_BYTES, MAX_BODY_VERSION, MAX_LINKS, MAX_TITLE_CHARS,
     MAX_YDOC_BYTES, NOTE_STATUSES, NoteBody, NoteHead, NoteMeta, NoteQuery, NoteRecord,
-    NoteSummary, TrashedNote, Write, valid_hlc, valid_note_id, validate_query,
+    NoteSummary, TaskRow, TaskState, TrashedNote, Write, valid_hlc, valid_note_id, validate_query,
 };
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -357,6 +357,21 @@ pub(crate) fn validate_body_ids(ids: &[String]) -> Result<(), &'static str> {
 pub async fn notes_bodies(db: State<'_, Db>, ids: Vec<String>) -> Result<Vec<NoteBody>, String> {
     validate_body_ids(&ids).map_err(String::from)?;
     db.call(move |store| store.get_bodies(&ids))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Task markers in search order. Only bounded labels cross to the window.
+#[tauri::command]
+pub async fn notes_tasks(
+    db: State<'_, Db>,
+    ids: Vec<String>,
+    filter: TaskState,
+    limit: u32,
+) -> Result<Vec<TaskRow>, String> {
+    validate_body_ids(&ids).map_err(String::from)?;
+    validate_search_limit(limit).map_err(String::from)?;
+    db.call(move |store| store.task_rows(&ids, filter, limit))
         .await
         .map_err(|e| e.to_string())
 }

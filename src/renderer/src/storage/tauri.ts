@@ -21,6 +21,7 @@ import type {
   SemanticStatus,
   StorageAdapter,
   TagRecord,
+  TaskRow,
   TrashedNote,
 } from '../../../core'
 import type { NoteDrawingsRecord } from '../../../core/plugins/drawings'
@@ -40,6 +41,7 @@ export const tauriWire: WireStorage = {
     invoke<ArrayBuffer>('note_open', { id }).then((frame) => Comlink.transfer(frame, [frame])),
   getBodies: (ids) => invoke<NoteBody[]>('notes_bodies', { ids }),
   getHeads: (ids) => invoke<NoteHead[]>('notes_heads', { ids }),
+  getTaskRows: (ids, filter, limit) => invoke<TaskRow[]>('notes_tasks', { ids, filter, limit }),
   // The worker found the links and checked the note and its agent_writes rows (what note_put refuses).
   putNote: ({ frame }) => invoke('note_put', frame),
   putNoteMeta: ({ agentWrites, ...note }) =>
