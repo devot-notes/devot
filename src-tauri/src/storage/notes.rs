@@ -428,10 +428,17 @@ impl Store {
     /// Track local writes, other connections' commits, and database restores (SQLite's
     /// backup API increments the schema version on the destination connection).
     pub(crate) fn graph_storage_version(&self) -> Result<(u64, u32, i64)> {
-        let schema = self
+        Ok((
+            self.conn.total_changes(),
+            self.data_version()?,
+            self.schema_cookie()?,
+        ))
+    }
+
+    pub(crate) fn schema_cookie(&self) -> Result<i64> {
+        Ok(self
             .conn
-            .pragma_query_value(None, "schema_version", |row| row.get(0))?;
-        Ok((self.conn.total_changes(), self.data_version()?, schema))
+            .pragma_query_value(None, "schema_version", |row| row.get(0))?)
     }
 
     pub(crate) fn graph_eligibility(

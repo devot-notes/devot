@@ -319,6 +319,10 @@ impl Db {
         .await
     }
 
+    pub(crate) fn library_generation(&self) -> std::result::Result<u64, &'static str> {
+        self.writes.generation().map_err(|e| e.code())
+    }
+
     /// Opaque within this connection's lifetime. The same queue observes writes and
     /// samples their revision, even if the client dropped a write's reply.
     pub(crate) async fn library_revision(&self) -> Result<String> {

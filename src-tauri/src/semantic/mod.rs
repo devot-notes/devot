@@ -97,6 +97,15 @@ enum Request {
     },
 }
 
+fn refuse(request: Request, code: &'static str) {
+    match request {
+        Request::Search { reply, .. } => {
+            let _ = reply.send(Err(code));
+        }
+        Request::GraphEdges { replies, .. } => broadcast(replies, &Err(code)),
+    }
+}
+
 /// Whether two graph requests ask for the same edges: the same focus, scoring and eligibility.
 fn same_graph(a: &Request, b: &Request) -> bool {
     match (a, b) {
@@ -273,7 +282,7 @@ struct Worker {
 /// What is left to index, from the last time every note's version was read.
 #[derive(Default)]
 struct Queue {
-    stale: VecDeque<(String, i64)>,
+    stale: VecDeque<String>,
     total: u64,
     scanned_at: Option<Instant>,
     writes_seen: Option<u64>,
@@ -282,6 +291,18 @@ struct Queue {
 impl Worker {
     fn set(&self, status: Status) {
         *crate::locks::lock(&self.status) = status;
+    }
+
+    fn bind(&self, index: &mut Index) -> Result<(u64, HashMap<String, Indexed>), &'static str> {
+        let generation = self.db.library_generation()?;
+        let cookie =
+            tauri::async_runtime::block_on(self.db.call_quietly(|store| store.schema_cookie()))
+                .map_err(|e| e.code())?;
+        if self.db.library_generation()? != generation {
+            return Err("E_STORAGE_BUSY");
+        }
+        index.bind_source(cookie).map_err(|_| FAILED)?;
+        Ok((generation, index.known().map_err(|_| FAILED)?))
     }
 
     fn run(self, path: PathBuf, make: MakeEmbedder, inbox: &mpsc::Receiver<Request>) {
@@ -301,7 +322,8 @@ impl Worker {
         if let Err(error) = forget_old_models(&mut index, embedder.as_mut()) {
             log::warn!("W_SEMANTIC_INDEX_MODELS {error}");
         }
-        let mut known = index.known().unwrap_or_default();
+        let mut known = HashMap::new();
+        let mut bound = None;
         let mut queue = Queue::default();
         let mut pending = VecDeque::new();
         let mut next = Instant::now() + self.pace.quiet;
@@ -311,7 +333,32 @@ impl Worker {
             } else {
                 Duration::ZERO
             };
-            match next_request(&mut pending, inbox, wait) {
+            let request = next_request(&mut pending, inbox, wait);
+            if matches!(request, Err(mpsc::RecvTimeoutError::Disconnected)) {
+                return;
+            }
+            if bound.is_none() || self.db.library_generation().ok() != bound {
+                queue = Queue::default();
+                self.set(Status::Starting);
+                match self.bind(&mut index) {
+                    Ok((generation, entries)) => {
+                        if bound.is_some() {
+                            next = Instant::now();
+                        }
+                        bound = Some(generation);
+                        known = entries;
+                    }
+                    Err(code) => {
+                        if let Ok(req) = request {
+                            refuse(req, code);
+                        }
+                        self.set(Status::Unavailable);
+                        next = Instant::now() + self.pace.poll;
+                        continue;
+                    }
+                }
+            }
+            match request {
                 Ok(Request::Search { text, limit, reply }) => {
                     let answer = answer(embedder.as_mut(), &index, &text, limit);
                     let _ = reply.send(answer);
@@ -341,11 +388,14 @@ impl Worker {
             }
             let (writes, since) = (self.activity)(&self.db);
             if let Some(since) = since.filter(|since| *since < self.pace.quiet) {
-                queue.stale.clear();
+                if !queue.stale.is_empty() {
+                    queue = Queue::default();
+                }
                 next = Instant::now() + (self.pace.quiet - since);
                 continue;
             }
             if self.licence.require().is_err() {
+                queue = Queue::default();
                 self.set(Status::Locked);
                 next = Instant::now() + self.pace.poll;
                 continue;
@@ -357,7 +407,10 @@ impl Worker {
             };
             if let Err(error) = outcome {
                 log::warn!("W_SEMANTIC_PASS_FAILED {error}");
-                queue.stale.clear();
+                queue = Queue::default();
+                self.set(Status::Unavailable);
+                next = Instant::now() + self.pace.poll;
+                continue;
             }
             if queue.stale.is_empty() {
                 next = Instant::now() + self.pace.poll;
@@ -376,14 +429,7 @@ impl Worker {
     fn refuse_all(&self, inbox: &mpsc::Receiver<Request>) {
         self.set(Status::Unavailable);
         for req in inbox {
-            match req {
-                Request::Search { reply, .. } => {
-                    let _ = reply.send(Err(UNAVAILABLE));
-                }
-                Request::GraphEdges { replies, .. } => {
-                    broadcast(replies, &Err(UNAVAILABLE));
-                }
-            }
+            refuse(req, UNAVAILABLE);
         }
     }
 
@@ -408,13 +454,6 @@ impl Worker {
         )
         .map_err(|e| e.to_string())?;
         let images: HashMap<String, i64> = images.into_iter().collect();
-        let live: Vec<(String, i64)> = live
-            .into_iter()
-            .map(|(id, body)| {
-                let version = version(body, images.get(&id).copied().unwrap_or(0));
-                (id, version)
-            })
-            .collect();
         let live_ids: std::collections::HashSet<&str> =
             live.iter().map(|(id, _)| id.as_str()).collect();
         let gone: Vec<String> = known
@@ -430,7 +469,13 @@ impl Worker {
         }
         queue.stale = live
             .into_iter()
-            .filter(|(id, version)| known.get(id).is_none_or(|k| k.body_version != *version))
+            .filter(|(id, body)| {
+                known.get(id).is_none_or(|k| {
+                    k.body_version != *body
+                        || k.image_version != images.get(id).copied().unwrap_or(0)
+                })
+            })
+            .map(|(id, _)| id)
             .collect();
         queue.total = queue.stale.len() as u64;
         queue.scanned_at = Some(Instant::now());
@@ -446,8 +491,7 @@ impl Worker {
         queue: &mut Queue,
     ) -> Result<(), String> {
         let take = self.pace.batch.min(queue.stale.len());
-        let batch: Vec<(String, i64)> = queue.stale.drain(..take).collect();
-        let ids: Vec<String> = batch.iter().map(|(id, _)| id.clone()).collect();
+        let ids: Vec<String> = queue.stale.drain(..take).collect();
         let (bodies, images) = tauri::async_runtime::block_on(
             self.db
                 .call(move |store| Ok((store.live_bodies(&ids)?, store.image_texts(&ids)?))),
@@ -459,7 +503,6 @@ impl Worker {
             .collect();
         for (mut body, body_version) in bodies {
             let (image_text, image_version) = images.remove(&body.id).unwrap_or_default();
-            let body_version = version(body_version, image_version);
             let mut digest = Sha256::new()
                 .chain_update(body.title.as_bytes())
                 .chain_update([0])
@@ -473,11 +516,12 @@ impl Worker {
             let digest: [u8; 32] = digest.finalize().into();
             let indexed = Indexed {
                 body_version,
+                image_version,
                 digest,
             };
             if known.get(&body.id).is_some_and(|k| k.digest == digest) {
                 index
-                    .touch(&body.id, body_version)
+                    .touch(&body.id, body_version, image_version)
                     .map_err(|e| e.to_string())?;
             } else {
                 let embedded = embed_note(embedder, &body.title, &body.body_md);
@@ -489,12 +533,6 @@ impl Worker {
         }
         Ok(())
     }
-}
-
-/// A note's version for the index: its body's, moved on by the text in its images, which a note
-/// without any leaves as it was.
-fn version(body: i64, images: i64) -> i64 {
-    body.wrapping_add(images << 32)
 }
 
 fn forget_old_models(index: &mut Index, embedder: &mut dyn Embedder) -> rusqlite::Result<()> {
@@ -638,6 +676,7 @@ mod graph_queue_tests {
             };
             let indexed = Indexed {
                 body_version: 1,
+                image_version: 0,
                 digest: [1; 32],
             };
             index.put(id, &indexed, &[passage]).unwrap();

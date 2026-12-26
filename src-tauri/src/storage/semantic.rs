@@ -2,6 +2,23 @@ use super::search::{bounded_matches, search_sql_within};
 use super::{NoteBody, NoteQuery, NoteSummary, Result, Store};
 
 impl Store {
+    /// Only candidates whose stored image text is still current. A removed attachment
+    /// can leave its old excerpt behind until the recognition worker runs.
+    pub(crate) fn semantic_image_versions(
+        &self,
+        ids: &[String],
+    ) -> Result<std::collections::HashMap<String, i64>> {
+        let mut statement = self.conn.prepare_cached(
+            "SELECT n.id, coalesce(i.version,0) FROM json_each(?1) j
+               JOIN notes n ON n.id = j.value LEFT JOIN note_image_text i ON i.rowid=n.rowid
+              WHERE n.deleted_at IS NULL AND n.purged_at IS NULL
+                AND (i.rowid IS NULL OR NOT EXISTS (SELECT 1 FROM image_text_stale s WHERE s.rowid=n.rowid))"
+        )?;
+        let ids = serde_json::to_string(ids).unwrap_or_else(|_| "[]".into());
+        let rows = statement.query_map([ids], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Every live note's ID and stored body version, read from the list index alone.
     pub fn live_body_versions(&self) -> Result<Vec<(String, i64)>> {
         let mut statement = self.conn.prepare_cached(

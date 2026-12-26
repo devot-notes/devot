@@ -11,7 +11,7 @@ Work locally on the MacBook Pro in devot, branch codex/library-reliability, star
 ## Shared infrastructure
 
 - [x] C1. Connect editor, other windows, sync, import, mirror, API, CLI, agents, plugins and history to typed library changes. Preserve transactional dirty tracking, handle duplicates, restart and missing events. Verify downstream UI, sync, mirror, history and indexes.
-- [ ] C2. Standardize index versions, invalidation, catch-up and rebuild. Unify background status, bounded scheduling and recovery. Verify attachment ordering and interrupted rebuilds.
+- [x] C2. Standardize index versions, invalidation, catch-up and rebuild. Unify background status, bounded scheduling and recovery. Verify attachment ordering and interrupted rebuilds.
 - [ ] C3. Enforce an operation matrix for actors, lock transitions, notebook access, licence, privacy and platform capabilities. Exercise revocation during work. Keep native enforcement and test TS, Rust and Swift contracts.
 - [ ] C4. Benchmark 100k notes, long-lived Yjs edits, attachment backlog, concurrent edits, initial sync and 1k agent writes. Record resource usage and address measured regressions.
 
@@ -84,3 +84,11 @@ The full fast suite passed 9,080 tests across 769 files, covering UI state, sync
 ### C2 · Background scheduling
 
 Two failing tests exposed unbounded behavior. A continuously full database inbox could prevent overdue full-text indexing indefinitely. The server now makes room for a 50 ms slice at most once per second while busy, allowing one slow note to finish. A recognition cache hit still loads and hashes every byte, so each cached attachment now consumes one batch slot. The worker yields before loading the next file. The regression tests first observed a stale queue under continuous reads and seven identical attachments processed in a two-file pass. After the fixes all 48 database and attachment tests passed.
+
+### C2 · Index freshness and recovery
+
+A reproducible restore with the same note ID and body version but different content returned the old semantic excerpt. A separate test reproduced an obsolete AI passage while a normal edit awaited indexing. Semantic cache v2 now stores separate body and image versions, checks candidates against live notes and withholds stale OCR excerpts. It binds its derived database to the destination SQLite schema cookie, which advances when SQLite publishes a backup. The worker also checks the application generation before serving a request. Graph and search discard results crossing a replacement or a revoked grant. The first start with v2 rebuilds the local vectors. Schema changes can also cause a conservative rebuild. This supports in-app restore, without a guarantee for arbitrary external replacement of the database file.
+
+A failed embedding batch previously cleared work and published Ready. It now reports unavailable, drops the stale scan checkpoint and retries on the next poll even with no other edit. Losing the licence releases queued work instead of spinning. Full-text and OCR use the main schema migrations and durable stale rows. Semantic vectors use their separate disposable format. The Library Health panel combines the two queue depths with semantic progress. A full-text repair is transactional, OCR retries missing results, and an incompatible vector cache regenerates from local data.
+
+Verified live and restarted restore, withheld excerpts after an edit or attachment deletion, an injected index write failure and subsequent recovery, model changes, attachment ordering, interrupted search repair and graph scoping. Full native checks passed with 1,895 library tests and eight ignored, plus Clippy and formatting. No user data, system language model or production relay was needed.
