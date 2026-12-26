@@ -96,6 +96,45 @@ impl Bucket {
 struct Access {
     token: Token,
     scope: Scope,
+    lifetime: Arc<()>,
+}
+
+const ACCESS_CHANGED: Refusal = Refusal::new(403, "E_HTTP_ACCESS_CHANGED");
+
+/// Only the active configuration holds a strong reference. A request retains no copy
+/// of the token and cannot extend a grant across disable / re-enable.
+struct Grant {
+    holder: Holder,
+    scope: Scope,
+    lifetime: std::sync::Weak<()>,
+}
+
+impl Grant {
+    fn guarded<T>(&self, dispatch: impl FnOnce() -> T) -> Result<T, Refusal> {
+        if self.lifetime.strong_count() == 0 {
+            return Err(ACCESS_CHANGED);
+        }
+        let result = dispatch();
+        if self.lifetime.strong_count() == 0 {
+            return Err(ACCESS_CHANGED);
+        }
+        Ok(result)
+    }
+}
+
+fn configure(slot: &RwLock<Option<Access>>, token: Token, scope: Scope) {
+    if let Ok(mut access) = slot.write() {
+        if access.as_ref().is_some_and(|a| {
+            a.scope == scope && bool::from(a.token.as_bytes().ct_eq(token.as_bytes()))
+        }) {
+            return;
+        }
+        *access = Some(Access {
+            token,
+            scope,
+            lifetime: Arc::new(()),
+        });
+    }
 }
 
 /// Whose token a request carries. The kind a write is recorded as follows it, never the request.
@@ -136,9 +175,7 @@ impl Gate {
     }
 
     pub fn allow(&self, token: Token, scope: Scope) {
-        if let Ok(mut access) = self.access.write() {
-            *access = Some(Access { token, scope });
-        }
+        configure(&self.access, token, scope);
     }
 
     pub(super) fn with_clipper(mut self, access: super::clipper::Access) -> Self {
@@ -158,9 +195,7 @@ impl Gate {
     }
 
     pub fn allow_mcp(&self, token: Token, scope: Scope) {
-        if let Ok(mut access) = self.mcp_access.write() {
-            *access = Some(Access { token, scope });
-        }
+        configure(&self.mcp_access, token, scope);
     }
 
     pub fn close_mcp(&self) {
@@ -175,14 +210,14 @@ impl Gate {
     }
 
     /// Who holds the token a request carries in its `Authorization` header, and its scope.
-    fn admit(&self, authorization: Option<&str>) -> Result<(Holder, Scope), Refusal> {
+    fn admit(&self, authorization: Option<&str>) -> Result<Grant, Refusal> {
         let sent = authorization
             .and_then(|value| {
                 let (scheme, rest) = value.split_once(' ')?;
                 scheme.eq_ignore_ascii_case("bearer").then(|| rest.trim())
             })
             .ok_or(Refusal::new(401, "E_HTTP_TOKEN_MISSING"))?;
-        let matches = |access: &RwLock<Option<Access>>| {
+        let matches = |access: &RwLock<Option<Access>>, holder| {
             access
                 .read()
                 .map_err(|_| Refusal::new(503, "E_HTTP_API_UNAVAILABLE"))
@@ -190,16 +225,17 @@ impl Gate {
                     access
                         .as_ref()
                         .filter(|a| bool::from(a.token.as_bytes().ct_eq(sent.as_bytes())))
-                        .map(|a| a.scope)
+                        .map(|a| Grant {
+                            holder,
+                            scope: a.scope,
+                            lifetime: Arc::downgrade(&a.lifetime),
+                        })
                 })
         };
-        let http = matches(&self.access)?;
-        let mcp = matches(&self.mcp_access)?;
-        match (http, mcp) {
-            (Some(scope), _) => Ok((Holder::HttpApi, scope)),
-            (None, Some(scope)) => Ok((Holder::McpBridge, scope)),
-            (None, None) => Err(Refusal::new(401, "E_HTTP_TOKEN_INVALID")),
-        }
+        let http = matches(&self.access, Holder::HttpApi)?;
+        let mcp = matches(&self.mcp_access, Holder::McpBridge)?;
+        http.or(mcp)
+            .ok_or(Refusal::new(401, "E_HTTP_TOKEN_INVALID"))
     }
 
     fn mcp_called(&self) {
@@ -979,7 +1015,8 @@ fn handle(
     if !extension && (head.has("sec-fetch-site") || head.has("sec-fetch-dest")) {
         return Err(Refusal::new(403, "E_HTTP_BROWSER_REFUSED"));
     }
-    let (holder, scope) = gate.admit(head.one("authorization")?)?;
+    let grant = gate.admit(head.one("authorization")?)?;
+    let holder = grant.holder;
     // The bridge's token never travels over TCP, so one that does was not sent by it.
     match (via, holder) {
         (Via::Tcp(_), Holder::HttpApi) => {}
@@ -1002,7 +1039,7 @@ fn handle(
         op: Some(op),
         note: note.clone(),
     };
-    if op.writes() && scope == Scope::Read {
+    if op.writes() && grant.scope == Scope::Read {
         return Ok(fail(Refusal::new(403, "E_HTTP_READ_ONLY"), &note));
     }
     if head.has("transfer-encoding") {
@@ -1054,7 +1091,12 @@ fn handle(
         }
     }
     drop(body);
-    Ok(match dispatch.dispatch(&call) {
+    // Reading a body and waiting for a worker can each outlive the authorization.
+    let answer = match grant.guarded(|| dispatch.dispatch(&call)) {
+        Ok(answer) => answer,
+        Err(refusal) => return Ok(fail(refusal, &note)),
+    };
+    Ok(match answer {
         Ok(value) => {
             let made = if op.creates() {
                 value
@@ -1082,6 +1124,60 @@ fn handle(
 #[cfg(test)]
 mod probe_tests {
     use super::*;
+
+    #[test]
+    fn an_old_grant_cannot_dispatch_after_a_scope_change_or_reenable() {
+        let gate = Gate::new(Limits::DEFAULT);
+        let key = super::super::token::generate().unwrap();
+        let auth = format!("Bearer {}", key.as_str());
+        for holder in [Holder::HttpApi, Holder::McpBridge] {
+            let allow = |scope| match holder {
+                Holder::HttpApi => gate.allow(key.clone(), scope),
+                Holder::McpBridge => gate.allow_mcp(key.clone(), scope),
+            };
+            let close = || match holder {
+                Holder::HttpApi => gate.close(),
+                Holder::McpBridge => gate.close_mcp(),
+            };
+            allow(Scope::ReadWrite);
+            let grant = gate.admit(Some(&auth)).unwrap();
+            assert_eq!(grant.holder, holder);
+            allow(Scope::ReadWrite);
+            assert_eq!(grant.guarded(|| 1), Ok(1));
+            allow(Scope::Read);
+            allow(Scope::ReadWrite);
+            assert_eq!(
+                grant.guarded(|| panic!("revoked work started")),
+                Err(ACCESS_CHANGED)
+            );
+            let fresh = gate.admit(Some(&auth)).unwrap();
+            let answer = fresh.guarded(|| {
+                close();
+                allow(Scope::ReadWrite);
+                42
+            });
+            assert_eq!(answer, Err(ACCESS_CHANGED));
+            close();
+        }
+    }
+
+    #[test]
+    fn rotating_one_holder_does_not_cancel_the_other() {
+        let gate = Gate::new(Limits::DEFAULT);
+        let http = super::super::token::generate().unwrap();
+        let mcp = super::super::token::generate().unwrap();
+        gate.allow(http.clone(), Scope::Read);
+        gate.allow_mcp(mcp.clone(), Scope::Read);
+        let first = gate
+            .admit(Some(&format!("Bearer {}", http.as_str())))
+            .unwrap();
+        let second = gate
+            .admit(Some(&format!("Bearer {}", mcp.as_str())))
+            .unwrap();
+        gate.allow(super::super::token::generate().unwrap(), Scope::Read);
+        assert_eq!(first.guarded(|| 1), Err(ACCESS_CHANGED));
+        assert_eq!(second.guarded(|| 1), Ok(1));
+    }
 
     /// A peer that closed before sending: macOS then refuses the read timeout, and a read ends at once.
     struct Closed;

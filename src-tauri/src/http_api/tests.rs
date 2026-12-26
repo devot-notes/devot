@@ -20,11 +20,16 @@ const NOTE: &str = "01890a5d-ac96-774b-bcce-b302099a8057";
 struct Core {
     calls: Mutex<Vec<Call>>,
     fail: Mutex<Option<String>>,
+    close_before_reply: Mutex<Option<Arc<Gate>>>,
 }
 
 impl Dispatch for Core {
     fn dispatch(&self, call: &Call) -> Result<Value, String> {
         self.calls.lock().unwrap().push(call.clone());
+        if let Some(gate) = self.close_before_reply.lock().unwrap().take() {
+            gate.close();
+            return Ok(json!({"private":"fixture"}));
+        }
         if let Some(code) = self.fail.lock().unwrap().clone() {
             return Err(code);
         }
@@ -2150,4 +2155,17 @@ fn a_keychain_that_waits_never_holds_up_quitting_or_settings_and_the_socket_open
     let api = Arc::try_unwrap(api).ok().unwrap();
     api.stop_bridge();
     assert!(!socket.exists(), "and goes when it stops");
+}
+
+#[test]
+fn closing_access_while_the_core_reads_withholds_its_answer() {
+    let api = start(Scope::Read);
+    *api.core.close_before_reply.lock().unwrap() = Some(api.gate.clone());
+    let response = authorized(&api, "GET", "/v1/notebooks", None);
+    assert_eq!(api.core.reached(), 1);
+    assert_eq!(
+        (response.status, response.code()),
+        (403, "E_HTTP_ACCESS_CHANGED")
+    );
+    assert!(!response.body.to_string().contains("fixture"));
 }
