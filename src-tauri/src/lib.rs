@@ -131,6 +131,7 @@ pub fn run() {
             native::editor_menu_popup,
             commands::notes::notes_list,
             commands::notes::library_health,
+            commands::notes::library_revision,
             commands::notes::note_get,
             commands::notes::note_open,
             commands::notes::notes_bodies,

@@ -59,7 +59,8 @@ export function useMarkdownMirror(core: Core | undefined, ready: boolean): Markd
     if (!core || !ready || started) return
     let alive = true
     const logMirrorFailure = (code: string) => console.warn('W_MIRROR_FAILED', code)
-    const broughtBack = (noteIds: readonly string[]) => window.dispatchEvent(dbChanged(noteIds))
+    const broughtBack = (noteIds: readonly string[]) =>
+      window.dispatchEvent(dbChanged(noteIds, 'mirror'))
     core
       .startMirror(
         Comlink.proxy(mirrorHost),

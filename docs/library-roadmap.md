@@ -70,3 +70,11 @@ The full fast run passed 9,073 tests. Full cargo test passed with 1,888 library 
 ### C1 · Recovering failed external reloads
 
 A failed narrow patch previously consumed the event. The external listener now retains a full reload, combines later events and retries after 250 ms, one second and four seconds. Once those attempts are exhausted, focus or a new event can start another read. Teardown cancels the timer and ignores pending completions. The focused suite passed 22 tests including two new recovery cases after the full run. All TS configurations and lint passed. Remaining work includes recovering a completely lost notification and checking the typed path for native and plugin writers.
+
+### C1 · Catching a lost notification
+
+Peer windows, sync, host API calls and mirror read-back now share a typed invalidation. Old unscoped WAL events remain valid. Duplicate IDs coalesce, and batches beyond the 500-ID summary limit trigger a full comparison. CLI, imports and agent edits pass through the observed note service. Local plugin drawings use the drawing-specific write route. Revisions have a separate local callback, so compaction and snapshots can update visible history and comparisons without waking sync or rewriting Markdown. An external merge also refreshes matching history even if the note's update timestamp stayed fixed.
+
+The native database queue samples a session-local revision, restore generation and SQLite data_version. The revision includes seen receipts and conditional saves, excluding derived OCR and sync bookkeeping. It can conservatively move on rollback. A visible renderer samples once a minute and on return. A changed sample or failed baseline triggers a full merge, including when the original event disappeared completely. A healthy event can therefore be followed by a redundant reload. No revision is persisted. On restart the app lists the database anew and resumes its transactional queues.
+
+Checks passed for unannounced writes on two SQLite connections, replacement, refused writes, repeated samples, teardown, history-only changes, matching comparisons and oversized scope. Native Clippy and cargo test passed with 1,889 library tests and eight ignored. Frontend focused runs passed 48 and 35 tests, plus lint and type checks.

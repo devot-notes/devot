@@ -6,6 +6,10 @@
 // notes it changed (an HTTP API append, say) names them, and only their rows
 // are read again.
 import { useEffect, useInsertionEffect, useRef } from 'react'
+import { MAX_BODY_IDS } from '../../core/storage'
+import { historyChanged } from './historyChanges'
+import { invoke } from './ipc'
+import { followLibraryRevision } from './libraryRevision'
 import { bridgeEvent } from './windowEvents'
 
 export const DB_CHANGED = 'devot:db-changed'
@@ -17,8 +21,18 @@ export const DB_CHANGED = 'devot:db-changed'
 export const NOTES_LOADED = 'devot:notes-loaded'
 
 /** A DB_CHANGED event; `notes` names the notes a write changed when it changed nothing else. */
-export const dbChanged = (notes?: readonly string[]) =>
-  new CustomEvent(DB_CHANGED, notes ? { detail: { notes } } : undefined)
+export interface LibraryInvalidation {
+  origin: 'outside' | 'peer' | 'sync' | 'api' | 'mirror' | 'recovery'
+  notes?: readonly string[]
+}
+
+export const dbChanged = (
+  notes?: readonly string[],
+  origin: LibraryInvalidation['origin'] = 'outside',
+) =>
+  new CustomEvent<LibraryInvalidation>(DB_CHANGED, {
+    detail: notes ? { origin, notes } : { origin },
+  })
 
 export const notesLoaded = (notes?: readonly string[]) =>
   new CustomEvent(NOTES_LOADED, notes ? { detail: notes } : undefined)
@@ -31,8 +45,14 @@ export function widened(scope: ChangeScope | undefined, detail: unknown): Change
   if (scope === 'all') return scope
   const notes: unknown =
     typeof detail === 'object' && detail !== null && 'notes' in detail ? detail.notes : undefined
-  if (!Array.isArray(notes) || !notes.every((id) => typeof id === 'string')) return 'all'
-  return new Set([...(scope ?? []), ...notes])
+  if (!Array.isArray(notes) || notes.length > MAX_BODY_IDS) return 'all'
+  const merged = new Set(scope)
+  for (const id of notes) {
+    if (typeof id !== 'string' || !id) return 'all'
+    merged.add(id)
+    if (merged.size > MAX_BODY_IDS) return 'all'
+  }
+  return merged
 }
 
 /** Whether a NOTES_LOADED event may concern any of `ids`. */
@@ -52,7 +72,7 @@ export function useExternalChanges(
   useEffect(() => {
     if (onChange && missed.current) {
       missed.current = false
-      window.dispatchEvent(dbChanged())
+      window.dispatchEvent(dbChanged(undefined, 'recovery'))
     }
   }, [onChange])
 
@@ -75,7 +95,9 @@ export function useExternalChanges(
       pending = undefined
       running = true
       try {
-        await run(scope === 'all' ? undefined : [...scope])
+        const notes = scope === 'all' ? undefined : [...scope]
+        await run(notes)
+        if (!stopped) historyChanged(notes)
         failures = 0
       } catch {
         if (stopped) return
@@ -116,7 +138,14 @@ export function useExternalChanges(
       },
       reload,
     )
+    const stopSampling = DEVOT_UI_TEST
+      ? undefined
+      : followLibraryRevision(
+          () => invoke<string>('library_revision'),
+          () => window.dispatchEvent(dbChanged(undefined, 'recovery')),
+        )
     return () => {
+      stopSampling?.()
       stopped = true
       clearTimeout(retry)
       window.removeEventListener('focus', resume)

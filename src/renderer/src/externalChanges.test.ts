@@ -25,3 +25,15 @@ describe('loadedAny', () => {
     expect(loadedAny(loaded(), ['c'])).toBe(true)
   })
 })
+
+it('combines duplicate notifications across producers and bounds the patch scope', () => {
+  const first = widened(undefined, dbChanged(['a', 'a'], 'api').detail)
+  const second = widened(first, dbChanged(['a', 'b'], 'mirror').detail)
+  expect(second).toEqual(new Set(['a', 'b']))
+  expect(widened(second, dbChanged(undefined, 'peer').detail)).toBe('all')
+  expect(widened(second, dbChanged(undefined, 'sync').detail)).toBe('all')
+  expect(widened(second, { notes: [''] })).toBe('all')
+  const batch = Array.from({ length: 500 }, (_, i) => String(i))
+  expect(widened(second, { notes: batch })).toBe('all')
+  expect(widened(undefined, { notes: batch })).toEqual(new Set(batch))
+})

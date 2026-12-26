@@ -143,6 +143,8 @@ pub enum Write {
     Content,
     /// What holds no user content: sync's own state, the search index.
     Bookkeeping,
+    /// Local read receipts affect other windows' lists even in a read-only library.
+    Seen,
     /// The first-launch notes this build bundles, into a library that has never held them
     /// (`commands::welcome`): written whatever the licence, so a new library is never empty.
     Welcome,
@@ -163,6 +165,7 @@ pub struct Db {
 struct Writes {
     // Odd only during the database thread's exclusive replacement job.
     generation: AtomicU64,
+    revision: AtomicU64,
     count: AtomicU64,
     last: Mutex<Option<Instant>>,
 }
@@ -205,7 +208,7 @@ impl DerivedWriter<'_> {
         F: FnOnce(&mut Store) -> Result<T> + Send + 'static,
     {
         self.db.writes.count.fetch_add(1, Ordering::Relaxed);
-        logged(self.db.run_write(self.generation, work).await)
+        logged(self.db.run_write(self.generation, false, work).await)
     }
 }
 
@@ -284,7 +287,7 @@ impl Db {
         .await
     }
 
-    async fn run_write<T, F>(&self, generation: u64, work: F) -> Result<T>
+    async fn run_write<T, F>(&self, generation: u64, visible: bool, work: F) -> Result<T>
     where
         T: Send + 'static,
         F: FnOnce(&mut Store) -> Result<T> + Send + 'static,
@@ -294,7 +297,26 @@ impl Db {
             if writes.generation()? != generation {
                 return Err(StorageError::Refused("E_STORAGE_BUSY"));
             }
-            work(store)
+            let before = store.conn.total_changes();
+            let result = work(store);
+            // A rolled-back transaction can move total_changes. A redundant refresh is safe.
+            if visible && before != store.conn.total_changes() {
+                writes.revision.fetch_add(1, Ordering::Relaxed);
+            }
+            result
+        })
+        .await
+    }
+
+    /// Opaque within this connection's lifetime. The same queue observes writes and
+    /// samples their revision, even if the client dropped a write's reply.
+    pub(crate) async fn library_revision(&self) -> Result<String> {
+        let writes = self.writes.clone();
+        self.call_quietly(move |store| {
+            let revision = writes.revision.load(Ordering::Relaxed);
+            let generation = writes.generation()?;
+            let outside = store.data_version()?;
+            Ok(format!("{generation}/{revision}/{outside}"))
         })
         .await
     }
@@ -310,7 +332,10 @@ impl Db {
             gate(what).map_err(StorageError::Refused)?;
         }
         self.writes.asked();
-        logged(self.run_write(generation, work).await)
+        logged(
+            self.run_write(generation, !matches!(what, Write::Bookkeeping), work)
+                .await,
+        )
     }
 
     /// A write of what this device derives from the notes and nothing else holds (the text in
@@ -348,7 +373,7 @@ impl Db {
             .collect();
         self.writes.asked();
         let done = self
-            .run_write(generation, move |store| {
+            .run_write(generation, true, move |store| {
                 let what = judge(store)?;
                 match answers.into_iter().find(|(kind, _)| *kind == what) {
                     Some((_, Ok(()))) => work(store).map(Ok),
@@ -430,6 +455,43 @@ mod tests {
             deleted_at: None,
             deleted_hlc: None,
         }
+    }
+
+    #[test]
+    fn library_revision_covers_local_and_outside_changes_without_maintenance_noise() {
+        use tauri::async_runtime::block_on;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("devot.sqlite");
+        let db = Db::spawn(&path).unwrap();
+        let read = || block_on(db.library_revision()).unwrap();
+        let start = read();
+        block_on(db.write(Write::Bookkeeping, |s| s.sync_set_state("since", "2"))).unwrap();
+        block_on(db.write_derived(|s| s.put_image_text(&[1], "derived"))).unwrap();
+        block_on(db.write(Write::Content, |_| Ok(()))).unwrap();
+        assert_eq!(read(), start);
+        block_on(db.write(Write::Content, |s| s.put_note(&note("one"), &[]))).unwrap();
+        let first = read();
+        assert_ne!(first, start);
+        block_on(db.write_judged(
+            &[Write::Content],
+            |_| Ok(Write::Content),
+            |s| s.put_note(&note("two"), &[]),
+        ))
+        .unwrap();
+        let second = read();
+        assert_ne!(second, first);
+        Store::open(&path)
+            .unwrap()
+            .put_note(&note("three"), &[])
+            .unwrap();
+        let third = read();
+        assert_ne!(third, second);
+        block_on(db.replace_library(|_| Ok(()))).unwrap();
+        assert_ne!(read(), third);
+        let stable = read();
+        db.guard(Arc::new(|_| Err("E_TEST_REFUSED")));
+        assert!(block_on(db.write(Write::Content, |s| s.put_note(&note("four"), &[]))).is_err());
+        assert_eq!(read(), stable);
     }
 
     #[test]

@@ -158,6 +158,7 @@ fn nothing_held_is_read_only() {
         "no grace without a purchase that went away"
     );
     assert!(setup.licence.require_write(Write::Bookkeeping).is_ok());
+    assert!(setup.licence.require_write(Write::Seen).is_ok());
     let snapshot = setup.licence.snapshot();
     let trial = snapshot.trial.expect("trial");
     assert_eq!(

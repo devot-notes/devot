@@ -1,3 +1,4 @@
+import { useHistoryRefresh } from './historyChanges'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { BookRecord, DiffBlock, HistoryEntry } from '../../core'
 import { NOTE_STATUSES, type NoteStatus } from '../../core/storage'
@@ -62,7 +63,7 @@ export function RevisionHistory(props: {
   const shown = props.shown ?? true
   const prefix = useId()
   const entryId = (i: number) => `${prefix}-entry-${i}`
-  const [revision, refresh] = useState(0)
+  const [revision, refresh] = useHistoryRefresh(shown ? noteId : undefined)
   const restoreRequest = useRef({ sequence: 0 })
   const listRequest = useRef({ sequence: 0 })
   const diffRequest = useRef({ sequence: 0 })

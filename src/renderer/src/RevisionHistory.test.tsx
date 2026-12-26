@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DiffBlock, HistoryEntry } from '../../core'
 import { settle } from '../../../tests/support/render-hook'
 import type { Core } from './core-client'
+import { historyChanged } from './historyChanges'
 import { RevisionHistory } from './RevisionHistory'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -156,4 +157,25 @@ describe('the inline revision history', () => {
     await settle()
     expect(onClose).not.toHaveBeenCalled()
   })
+})
+
+it('updates history and comparison after a matching merge even when updatedAt is unchanged', async () => {
+  const { core, lists, diffs } = fakeCore()
+  render(base(core, { updatedAt: 1 }))
+  lists[0]!.resolve([version('previous', 1)])
+  await settle()
+  act(() => historyChanged(['another']))
+  expect(lists).toHaveLength(1)
+  act(() => historyChanged(['n']))
+  expect(lists).toHaveLength(2)
+  expect(diffs).toHaveLength(2)
+  diffs[1]!.answer.resolve([{ kind: 'added', text: 'after merge' }])
+  diffs[0]!.answer.resolve([{ kind: 'added', text: 'outdated' }])
+  await settle()
+  expect(diffText()).toContain('after merge')
+  act(() => historyChanged())
+  expect(lists).toHaveLength(3)
+  render(base(core, { shown: false }))
+  act(() => historyChanged())
+  expect(lists).toHaveLength(3)
 })

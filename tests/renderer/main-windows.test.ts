@@ -154,3 +154,27 @@ describe('listsLink in the app build', () => {
     expect(stop).toHaveBeenCalledOnce()
   })
 })
+
+it('notifies history alone after successful revision writes and compaction', async () => {
+  const wrote = vi.fn<() => void>()
+  const history = vi.fn<(notes?: readonly string[]) => void>()
+  const wire = toWire(storage())
+  const observed = reportingWrites(
+    {
+      ...wire,
+      putRevision: async () => {},
+      compactRevisions: async () => {},
+      deleteRevisions: async () => {
+        throw new Error('E_TEST')
+      },
+    },
+    wrote,
+    history,
+  )
+  await observed.putRevision({ noteId: 'n' } as Parameters<typeof wire.putRevision>[0])
+  await expect(observed.deleteRevisions('n', ['r'])).rejects.toThrow('E_TEST')
+  await observed.compactRevisions([], 123)
+  await observed.compactRevisions(['r'], null)
+  expect(history.mock.calls).toEqual([[['n']], []])
+  expect(wrote).not.toHaveBeenCalled()
+})

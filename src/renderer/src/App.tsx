@@ -13,7 +13,7 @@ import { refuseTextDrops } from './dragData'
 import { useAlertMenu } from './editor/alertMenu'
 import type { EditorHandle } from './editor/handle'
 import { changeEditorSettings, editorSettings, useEditorSetting } from './editorSettings'
-import { DB_CHANGED } from './externalChanges'
+import { dbChanged } from './externalChanges'
 import type { FindTarget } from './find/target'
 import { useFind } from './find/useFind'
 import { currentWindowLabel, isSecondaryLabel } from './focus'
@@ -237,7 +237,7 @@ export function App() {
   // The other main windows wrote to the library: this one loads its lists and the notes it holds again, as for a change from another process.
   useEffect(() => {
     const reload = coalesced(
-      () => window.dispatchEvent(new CustomEvent(DB_CHANGED)),
+      () => window.dispatchEvent(dbChanged(undefined, 'peer')),
       LISTS_RELOAD_MS,
     )
     const listening = windowLists.link.listen(reload)

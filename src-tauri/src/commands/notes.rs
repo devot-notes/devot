@@ -205,6 +205,17 @@ fn validate_list_page(exclude_book_id: Option<&str>) -> Result<(), &'static str>
 }
 
 #[tauri::command]
+pub async fn library_revision(db: State<'_, Db>) -> Result<String, String> {
+    let access = crate::app_lock::Access::grant()?;
+    let revision = db
+        .library_revision()
+        .await
+        .map_err(|error| error.to_string())?;
+    access.check()?;
+    Ok(revision)
+}
+
+#[tauri::command]
 pub async fn library_health(db: State<'_, Db>) -> Result<crate::storage::LibraryHealth, String> {
     let access = crate::app_lock::Access::grant()?;
     let snapshot = db

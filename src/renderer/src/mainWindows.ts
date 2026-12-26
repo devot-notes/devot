@@ -39,9 +39,25 @@ export function coalesced(
 }
 
 /** Calls `onWrote` after each write that changes what the lists show; `storage` is otherwise as it was. */
-export function reportingWrites(storage: WireStorage, onWrote: () => void): WireStorage {
+export function reportingWrites(
+  storage: WireStorage,
+  onWrote: () => void,
+  onHistory?: (notes?: readonly string[]) => void,
+): WireStorage {
   return {
     ...storage,
+    async putRevision(record) {
+      await storage.putRevision(record)
+      onHistory?.([record.noteId])
+    },
+    async deleteRevisions(noteId, ids) {
+      await storage.deleteRevisions(noteId, ids)
+      if (ids.length) onHistory?.([noteId])
+    },
+    async compactRevisions(ids, sweptAt) {
+      await storage.compactRevisions(ids, sweptAt)
+      if (ids.length) onHistory?.()
+    },
     ...libraryWrites(storage, (change) => {
       if (change.operation !== 'putNoteDrawings') onWrote()
     }),

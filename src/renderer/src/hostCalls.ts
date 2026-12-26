@@ -59,7 +59,7 @@ export function useHttpApi(
             new CustomEvent(HTTP_API_DONE_TEST, { detail: { id, result, error } }),
           )
         },
-        wrote: (notes) => window.dispatchEvent(dbChanged(notes)),
+        wrote: (notes) => window.dispatchEvent(dbChanged(notes, 'api')),
       })
       const onCall = (e: Event) => void take((e as CustomEvent<unknown>).detail)
       window.addEventListener(HTTP_API_EVENT, onCall)
@@ -69,7 +69,7 @@ export function useHttpApi(
       applyToOpenNote,
       run: (call) => hostRequest(core, () => core.httpApi(call)),
       reply: (id, result, error) => invoke('http_api_done', { id, result, error }),
-      wrote: (notes) => window.dispatchEvent(dbChanged(notes)),
+      wrote: (notes) => window.dispatchEvent(dbChanged(notes, 'api')),
     })
     const listening = listenHere<unknown>(HTTP_API_EVENT, (e) => void take(e.payload))
     void listening.ready.then(() => {
