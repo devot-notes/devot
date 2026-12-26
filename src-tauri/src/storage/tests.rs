@@ -5711,3 +5711,98 @@ fn measure_large_library_pipeline() {
         wal_len(&path)
     );
 }
+
+#[test]
+fn ai_scope_checks_live_grants_and_membership_in_each_write_transaction() {
+    let (dir, mut store) = temp_store();
+    let mut peer = Store::open(&dir.path().join("devot.sqlite")).unwrap();
+    let source = "00000000-0000-7000-8000-000000000002";
+    let target = "00000000-0000-7000-8000-000000000003";
+    let stamp = "0000000000000001-0000-a";
+    let later = "0000000000000002-0000-b";
+    let allowed = |id| BookRecord {
+        ai_access: true,
+        ai_access_hlc: stamp.into(),
+        ..book(id, id, stamp)
+    };
+    for id in [source, target, welcome::TEMPLATES_BOOK_ID] {
+        store.put_book(&allowed(id)).unwrap();
+    }
+    let grant = |id: &str| serde_json::json!({"id":id,"aiAccessHlc":stamp,"deletedHlc":null});
+    let scope = |from: &str, to: &str, insert: bool| -> AiWriteScope {
+        serde_json::from_value(
+            serde_json::json!({"source":grant(from),"target":grant(to),"insert":insert}),
+        )
+        .unwrap()
+    };
+    let mut row = note("a", "before", 1);
+    row.book_id = Some(source.into());
+    row.book_hlc = stamp.into();
+    let create = scope(source, source, true);
+    store
+        .put_scoped_note(&row, &[], None, Some(&create))
+        .unwrap();
+    assert!(
+        store
+            .put_scoped_note(&row, &[], None, Some(&create))
+            .is_err()
+    );
+    let original = store.get_note("a", false).unwrap().unwrap();
+    row.body_version = original.body_version;
+    row.body_md = "uncommitted".into();
+    let moving = scope(source, target, false);
+    assert!(
+        store
+            .put_scoped_note(&row, &[], None, Some(&scope(target, target, false)))
+            .is_err()
+    );
+    assert!(
+        store
+            .put_scoped_note(
+                &row,
+                &[],
+                None,
+                Some(&scope(source, welcome::TEMPLATES_BOOK_ID, false))
+            )
+            .is_err()
+    );
+    let mut changed = allowed(target);
+    changed.ai_access_hlc = later.into();
+    peer.put_book(&changed).unwrap();
+    assert!(matches!(
+        store.put_scoped_note(&row, &[], None, Some(&moving)),
+        Err(StorageError::Refused("E_BOOK_NOT_FOUND"))
+    ));
+    let mut moved = meta_of(&row);
+    moved.book_id = Some(target.into());
+    moved.book_hlc = later.into();
+    assert!(store.put_scoped_meta(&moved, None, Some(&moving)).is_err());
+    let mut revoked = allowed(source);
+    revoked.ai_access = false;
+    revoked.ai_access_hlc = later.into();
+    peer.put_book(&revoked).unwrap();
+    let old = scope(source, source, false);
+    let link = NoteTagRecord {
+        note_id: "a".into(),
+        tag_id: "b".into(),
+        present: true,
+        hlc: later.into(),
+    };
+    assert!(store.put_scoped_tag_link(&link, &old).is_err());
+    assert!(store.get_note_tag("a", "b").unwrap().is_none());
+    assert!(matches!(
+        store.put_scoped_note(&row, &[], None, Some(&old)),
+        Err(StorageError::Refused("E_NOTE_NOT_FOUND"))
+    ));
+    assert_eq!(store.get_note("a", false).unwrap().unwrap(), original);
+    store.put_note_meta(&moved, None).unwrap();
+    assert_eq!(
+        store
+            .get_note("a", false)
+            .unwrap()
+            .unwrap()
+            .book_id
+            .as_deref(),
+        Some(target)
+    );
+}

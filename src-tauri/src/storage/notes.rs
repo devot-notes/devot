@@ -260,13 +260,22 @@ impl Store {
     /// refused with `StorageError::Purged` so its writer hears it is gone rather than a false success.
     /// With `writes`, the note's agent_writes rows are replaced in the same transaction, each
     /// keeping whether it was seen; `None` leaves them as they are.
-    pub fn put_note_with_writes(
+    pub fn put_scoped_note(
         &mut self,
         note: &NoteRecord,
         links: &[String],
         writes: Option<&[AgentWriteRow]>,
+        scope: Option<&super::AiWriteScope>,
     ) -> Result<()> {
         let tx = self.conn.transaction()?;
+        if let Some(scope) = scope {
+            scope.check(
+                &tx,
+                &note.id,
+                note.book_id.as_deref(),
+                note.body_version == 0,
+            )?;
+        }
         let written = tx.execute(
             "INSERT INTO notes (id, title, title_hlc, body_md, ydoc, book_id, book_hlc,
                                 status, status_hlc, pinned, pinned_hlc,
@@ -336,12 +345,16 @@ impl Store {
     /// as any write does (another process reads a moved version as a write to take in), while the
     /// body, its Yjs state and the link index stay as stored. A note with no row is refused with
     /// `E_NOTE_NOT_FOUND`, so its writer writes it whole.
-    pub fn put_note_meta(
+    pub fn put_scoped_meta(
         &mut self,
         note: &NoteMeta,
         writes: Option<&[AgentWriteRow]>,
+        scope: Option<&super::AiWriteScope>,
     ) -> Result<()> {
         let tx = self.conn.transaction()?;
+        if let Some(scope) = scope {
+            scope.check(&tx, &note.id, note.book_id.as_deref(), false)?;
+        }
         let written = tx.execute(
             "UPDATE notes SET
                title = CASE WHEN ?3 > title_hlc THEN ?2 ELSE title END,
@@ -401,6 +414,25 @@ impl Store {
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    #[cfg(test)]
+    pub fn put_note_with_writes(
+        &mut self,
+        note: &NoteRecord,
+        links: &[String],
+        writes: Option<&[AgentWriteRow]>,
+    ) -> Result<()> {
+        self.put_scoped_note(note, links, writes, None)
+    }
+
+    #[cfg(test)]
+    pub fn put_note_meta(
+        &mut self,
+        note: &NoteMeta,
+        writes: Option<&[AgentWriteRow]>,
+    ) -> Result<()> {
+        self.put_scoped_meta(note, writes, None)
     }
 
     /// `put_note_with_writes` leaving the agent_writes rows alone.

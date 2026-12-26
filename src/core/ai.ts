@@ -308,21 +308,44 @@ export function createAiService(options: AiServiceOptions): AiService {
   }
   const now = options.now ?? Date.now
   const atomically = options.atomically ?? (<T>(work: () => Promise<T>) => work())
-  // Notes are released after every write, so nothing is cached between
-  // calls: the app may change any note meanwhile. History is the app's to
-  // compact: a sweep here would run inside the write transaction, holding
-  // the database from the app, bucket days in this process's time zone and
-  // thin notes AI may not see.
-  const notes = createNoteService({
-    storage,
-    clock,
-    newId,
-    now,
-    compact: false,
-    ...(options.log ? { log: options.log } : {}),
-  })
-  /** Every call that brings a note into memory goes through here, so the next call reads it from storage whether this one failed or not. */
-  const touching = async <T>(id: string, work: () => Promise<T>): Promise<T> => {
+  // A call owns its adapter. The grant travels with each write across the
+  // worker boundary and never enters the note document or sync payload.
+  const scoped = (book: BookRecord, destination = book, insert = false) => {
+    const grant = ({ id, aiAccessHlc, deletedHlc }: BookRecord) => ({ id, aiAccessHlc, deletedHlc })
+    let source = grant(book)
+    const target = grant(destination)
+    const wrap = <T extends object>(row: T) => ({
+      ...row,
+      aiScope: { source, target, insert },
+    })
+    const adapter = Object.create(storage) as StorageAdapter
+    adapter.putNote = async (note) => {
+      await storage.putNote(wrap(note))
+      insert = false
+      if (note.bookId === target.id) source = target
+    }
+    adapter.putNoteMeta = async (note) => {
+      await storage.putNoteMeta(wrap(note))
+      if (note.bookId === target.id) source = target
+    }
+    adapter.putNoteTag = (link) => storage.putNoteTag(wrap(link))
+    return adapter
+  }
+  // History compaction belongs to the app, outside the writer's transaction.
+  const notesFor = (adapter: StorageAdapter) =>
+    createNoteService({
+      storage: adapter,
+      clock,
+      newId,
+      now,
+      compact: false,
+      ...(options.log ? { log: options.log } : {}),
+    })
+  const touching = async <T>(
+    notes: ReturnType<typeof notesFor>,
+    id: string,
+    work: () => Promise<T>,
+  ): Promise<T> => {
     try {
       return await work()
     } finally {
@@ -397,20 +420,21 @@ export function createAiService(options: AiServiceOptions): AiService {
   }
 
   /** A name an existing visible tag has, in any case, puts that tag on the note (tag names are unique). */
-  const setTags = async (noteId: string, wanted: readonly string[]) => {
+  const setTags = async (noteId: string, wanted: readonly string[], book: BookRecord) => {
+    const scopedTags = createTagService({ storage: scoped(book), clock, newId, now })
     const current = await aiStorage.noteTags(noteId)
     const books = await allowed()
     const visibleTags = await aiStorage.tagsInBooks([...books.keys()])
     const missing = wanted.filter((name) => !current.some((tag) => sameName(tag.name, name)))
     for (const tag of current) {
       if (!wanted.some((name) => sameName(name, tag.name))) {
-        await tagService.removeFromNote(noteId, tag.id)
+        await scopedTags.removeFromNote(noteId, tag.id)
       }
     }
     for (const name of missing) {
       const existing = visibleTags.find((tag) => sameName(tag.name, name))
-      const tagId = existing?.id ?? (await tagService.ensure(name))
-      await tagService.putOnNote(noteId, tagId)
+      const tagId = existing?.id ?? (await scopedTags.ensure(name))
+      await scopedTags.putOnNote(noteId, tagId)
     }
   }
 
@@ -496,9 +520,10 @@ export function createAiService(options: AiServiceOptions): AiService {
       checkBody(body)
       return atomically(async () => {
         const book = await resolveBook(notebook, notebookMatch)
+        const notes = notesFor(scoped(book, book, true))
         const id = await notes.create(clean, book.id)
         try {
-          await touching(id, () =>
+          await touching(notes, id, () =>
             notes.agentWrite(id, { writer: options.writer(), markdown: body, created: true }),
           )
         } catch (error) {
@@ -532,7 +557,8 @@ export function createAiService(options: AiServiceOptions): AiService {
       await atomically(async () => {
         const { record, book } = await visible(id)
         const target = notebook === undefined ? book : await resolveBook(notebook)
-        await touching(id, async () => {
+        const notes = notesFor(scoped(book, target))
+        await touching(notes, id, async () => {
           let markdown: string | undefined
           if (body !== undefined) {
             if ('markdown' in body) {
@@ -565,7 +591,7 @@ export function createAiService(options: AiServiceOptions): AiService {
           if (moved) await notes.setBook(id, target.id)
           if (restatused) await notes.setStatus(id, status)
         })
-        if (wantedTags !== undefined) await setTags(id, wantedTags)
+        if (wantedTags !== undefined) await setTags(id, wantedTags, target)
       })
       return service.read(id)
     },
@@ -574,12 +600,13 @@ export function createAiService(options: AiServiceOptions): AiService {
       checkBody(lineFeeds(text))
       await atomically(async () => {
         const source = await visible(id)
+        const notes = notesFor(scoped(source.book))
         const where: AppendOptions = {
           position,
           ...(heading === undefined ? {} : { heading }),
           ...(separator === undefined ? {} : { separator }),
         }
-        await touching(id, async () => {
+        await touching(notes, id, async () => {
           // Placed in the text as the note's document holds it, which the edit is the difference from.
           const markdown = appendedBody((await notes.read(id)).bodyMd, text, where)
           checkBody(markdown, MAX_BODY_BYTES)
@@ -592,8 +619,9 @@ export function createAiService(options: AiServiceOptions): AiService {
 
     async trash(id) {
       return atomically(async () => {
-        const { record } = await visible(id)
-        await touching(id, async () => {
+        const { record, book } = await visible(id)
+        const notes = notesFor(scoped(book))
+        await touching(notes, id, async () => {
           await notes.agentWrite(id, { writer: options.writer(), fields: ['trash'] })
           await notes.trash(id)
         })

@@ -296,6 +296,13 @@ export const MAX_BODY_IDS = 500
 /** A note as its editor opens it: the body is left out, as the Yjs state holds it. */
 export type OpenedRecord = Omit<NoteRecord, 'bodyMd' | 'agentWrites'>
 
+type NotebookGrant = Pick<BookRecord, 'id' | 'aiAccessHlc' | 'deletedHlc'>
+
+/** Preconditions for an external write only. Kept off stored records and sync payloads. */
+interface ScopedWrite {
+  aiScope?: { source: NotebookGrant; target: NotebookGrant; insert: boolean }
+}
+
 export interface StorageAdapter {
   /** Notes not in the trash, most recently updated first; outside `excludeBookId` and at most `limit` when given. */
   listNotes(page?: ListPage): Promise<NoteSummary[]>
@@ -335,9 +342,9 @@ export interface StorageAdapter {
   /** As purgeNote, atomically for every ID, compacting the search index once. */
   purgeNotes(ids: readonly string[], at: number, hlc: string): Promise<void>
   /** A compare-and-set on the body: written only while the stored body is at `note.bodyVersion`, then moved to the next version. Otherwise refused with E_NOTE_BODY_STALE; the writer merges the stored body (Yjs) and writes again. Metadata merges per field (newer HLC wins). Records outside the limits are refused (checkNote in noteLimits.ts). A purged note is left alone. */
-  putNote(note: NoteRecord): Promise<void>
+  putNote(note: NoteRecord & ScopedWrite): Promise<void>
   /** putNote for a note whose body and Yjs state are the ones stored at `note.bodyVersion`: the fields alone are written, merged and compared as putNote does, and the version moves on (another process reads a moved version as a write to take in). The body, its state and its links stay as stored. E_NOTE_NOT_FOUND for a note storage does not have. */
-  putNoteMeta(note: NoteFields): Promise<void>
+  putNoteMeta(note: NoteFields & ScopedWrite): Promise<void>
   /** For a note not in the trash. Throws an error code for an unknown note, a refused format or a size out of range. */
   putFile(meta: FileMeta, data: Uint8Array): Promise<void>
   /** A file that does not exist is skipped. Throws E_NOTE_NOT_FOUND for an unknown or trashed note. */
@@ -357,7 +364,7 @@ export interface StorageAdapter {
   /** Live ones, in key order (then by ID). */
   listSavedSearches(): Promise<SavedSearchRecord[]>
   putSavedSearch(search: SavedSearchRecord): Promise<void>
-  putNoteTag(link: NoteTagRecord): Promise<void>
+  putNoteTag(link: NoteTagRecord & ScopedWrite): Promise<void>
   /** On or off, with its HLC; null when never written. */
   getNoteTag(noteId: string, tagId: string): Promise<NoteTagRecord | null>
   /** The plugin drawings a note keeps; null for a note that never kept one. */

@@ -189,6 +189,45 @@ describe('what AI can see', () => {
     },
   )
 
+  it('carries notebook clocks on external writes without marking ordinary edits', async () => {
+    const seen: unknown[] = []
+    const s = setup((sqlite) => ({
+      ...sqlite,
+      async putNote(row) {
+        seen.push(row)
+        await sqlite.putNote(row)
+      },
+      async putNoteMeta(row) {
+        seen.push(row)
+        await sqlite.putNoteMeta(row)
+      },
+      async putNoteTag(row) {
+        seen.push(row)
+        await sqlite.putNoteTag(row)
+      },
+    }))
+    const first = await s.books.create('First', null, { aiAccess: true })
+    const second = await s.books.create('Second', null, { aiAccess: true })
+    const [source, target] = [first, second].map((id) => ({ id }))
+    await note(s, 'Human', 'body', first)
+    expect(seen.every((row) => !Object.hasOwn(row as object, 'aiScope'))).toBe(true)
+    seen.length = 0
+    const { id } = await s.ai.create({ title: 'Title', markdown: 'Body', notebook: first })
+    const clock = (await s.storage.listBooks()).find((b) => b.id === first)!.aiAccessHlc
+    expect(seen[0]).toMatchObject({
+      aiScope: { source: { id: first, aiAccessHlc: clock, deletedHlc: null }, insert: true },
+    })
+    expect(seen.at(-1)).toMatchObject({ aiScope: { source, insert: false } })
+    seen.length = 0
+    await s.ai.update({ id, notebook: second, title: 'Moved', tags: ['tag'], status: 'active' })
+    expect(seen[0]).toMatchObject({ aiScope: { source, target } })
+    expect(seen.at(-1)).toMatchObject({ noteId: id, aiScope: { source: target } })
+    await s.ai.append({ id, text: 'more', position: 'append' })
+    await s.ai.trash(id)
+    expect(seen.every((row) => Object.hasOwn(row as object, 'aiScope'))).toBe(true)
+    expect(seen.at(-1)).toMatchObject({ aiScope: { source: target } })
+  })
+
   it('drops earlier hits and stops querying a notebook revoked between alternatives', async () => {
     const calls: string[][] = []
     let revoke: () => Promise<void> = async () => {}

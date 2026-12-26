@@ -133,3 +133,9 @@ Regression tests reproduced stale AI reads, revoked edit targets, outdated quest
 ### C3 · Streaming notebook grants
 
 The generator now serializes live notebook checks before delivering queued stream batches. Pieces received while a read is pending use the next check. Revocation cancels the native stream, retains the access error, and suppresses queued or late channel messages. The transport cannot recall text already delivered. A burst shares one read and keeps callback order. Three regression tests failed before this change. All 47 provider, edit, suggestion and Ask Your Notes tests passed afterward, together with lint and type checks.
+
+### C3 · Transaction-time external note checks
+
+HTTP and MCP calls now use separate note services per operation. Binary note writes, metadata updates and note-tag links carry the source and destination notebook IDs and access and deletion clocks through the worker. SQLite checks them in the write transaction, rejects Templates, refuses insert collisions, and verifies live membership before an existing note can change. Grant metadata stays out of the document and sync rows. The owner and sync continue using the ordinary write path. Scope is supplied by the trusted worker, so this is a race check and does not authenticate an arbitrary renderer. It also does not turn multiple writes into a single transaction.
+
+Verified worker and native frame handling, malformed grants, revocation by a separate connection, stale destination clocks, membership mismatch, duplicate insertion and unchanged note and tag state after refusal. All 9,101 fast tests passed. Native tests passed with 1,905 library cases and ten ignored. Formatting, Clippy with warnings denied, lint and type checks passed.

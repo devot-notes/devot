@@ -87,12 +87,24 @@ pub async fn tag_rename(
     .map_err(|e| e.to_string())
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkWrite {
+    #[serde(flatten)]
+    link: NoteTagRecord,
+    ai_scope: Option<crate::storage::AiWriteScope>,
+}
+
 #[tauri::command]
-pub async fn note_tag_put(db: State<'_, Db>, link: NoteTagRecord) -> Result<(), String> {
+pub async fn note_tag_put(db: State<'_, Db>, link: LinkWrite) -> Result<(), String> {
+    let LinkWrite { link, ai_scope } = link;
     validate_link(&link).map_err(String::from)?;
-    db.write(Write::Content, move |store| store.put_note_tag(&link))
-        .await
-        .map_err(|e| e.to_string())
+    db.write(Write::Content, move |store| match ai_scope {
+        Some(scope) => store.put_scoped_tag_link(&link, &scope),
+        None => store.put_note_tag(&link),
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -114,6 +126,16 @@ mod tests {
     const ID: &str = "0192a6f0-0000-7000-8000-0000000000c1";
     const NOTE: &str = "0192a6f0-0000-7000-8000-000000000001";
     const HLC: &str = "0001728000000000-0000-node";
+
+    #[test]
+    fn note_tag_grant_is_read_alongside_the_link() {
+        let grant = serde_json::json!({"id":ID,"aiAccessHlc":HLC,"deletedHlc":null});
+        let value = serde_json::json!({"noteId":NOTE,"tagId":ID,"hlc":HLC,"present":true,
+            "aiScope":{"source":grant,"target":grant,"insert":false}});
+        let write: LinkWrite = serde_json::from_value(value).unwrap();
+        assert!(write.ai_scope.is_some());
+        assert_eq!(write.link.note_id, NOTE);
+    }
 
     fn tag() -> TagRecord {
         TagRecord {
