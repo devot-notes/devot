@@ -5509,23 +5509,6 @@
         }
       }
     },
-    "backups.failedSaves" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save failures in this window"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此窗口保存失败的笔记"
-          }
-        }
-      }
-    },
     "backups.health" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5556,6 +5539,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "单独保留的文件：{count}"
+          }
+        }
+      }
+    },
+    "backups.latestVerified" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last verified backup"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近验证通过的备份"
           }
         }
       }
@@ -5679,6 +5679,23 @@
         }
       }
     },
+    "backups.queued" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes added to the recognition queue: {count}"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新加入识别队列的笔记：{count}"
+          }
+        }
+      }
+    },
     "backups.ready" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5798,6 +5815,91 @@
         }
       }
     },
+    "backups.retryFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not queue text recognition."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未能将文字识别加入队列。"
+          }
+        }
+      }
+    },
+    "backups.retryText" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retry Image and PDF Text"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重试图片与 PDF 文字识别"
+          }
+        }
+      }
+    },
+    "backups.retrying" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking attachments…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在检查附件…"
+          }
+        }
+      }
+    },
+    "backups.saveErrors" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed saves: {count}"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存失败：{count} 项"
+          }
+        }
+      }
+    },
+    "backups.saves" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saves in this window"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此窗口的保存状态"
+          }
+        }
+      }
+    },
     "backups.search" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5879,6 +5981,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "同步"
+          }
+        }
+      }
+    },
+    "backups.syncAttention" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check sync settings"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请检查同步设置"
           }
         }
       }

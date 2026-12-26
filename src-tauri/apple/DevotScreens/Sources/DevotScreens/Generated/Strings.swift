@@ -3554,8 +3554,36 @@ public enum L10n {
     text("backups.notes", "Active notes")
   }
 
-  public static func backupsFailedSaves() -> String {
-    text("backups.failedSaves", "Save failures in this window")
+  public static func backupsSaves() -> String {
+    text("backups.saves", "Saves in this window")
+  }
+
+  public static func backupsSaveErrors(count p0: String) -> String {
+    fill(text("backups.saveErrors", "Failed saves: {count}"), ["count": p0])
+  }
+
+  public static func backupsLatestVerified() -> String {
+    text("backups.latestVerified", "Last verified backup")
+  }
+
+  public static func backupsSyncAttention() -> String {
+    text("backups.syncAttention", "Check sync settings")
+  }
+
+  public static func backupsRetryText() -> String {
+    text("backups.retryText", "Retry Image and PDF Text")
+  }
+
+  public static func backupsRetryFailed() -> String {
+    text("backups.retryFailed", "Could not queue text recognition.")
+  }
+
+  public static func backupsRetrying() -> String {
+    text("backups.retrying", "Checking attachments…")
+  }
+
+  public static func backupsQueued(count p0: String) -> String {
+    fill(text("backups.queued", "Notes added to the recognition queue: {count}"), ["count": p0])
   }
 
   public static func backupsSearch() -> String {

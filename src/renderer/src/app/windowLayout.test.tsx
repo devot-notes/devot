@@ -196,7 +196,13 @@ describe('WindowSheets', () => {
 describe('LibraryDialogs', () => {
   it('shows nothing while no library sheet is open', () => {
     const host = mount(LibraryDialogs, {
-      health: { failedSaves: 0, sync: SYNC_OFF, mirror: MIRROR_OFF, rebuild: async () => {} },
+      health: {
+        core: undefined,
+        failedSaves: 0,
+        sync: SYNC_OFF,
+        mirror: MIRROR_OFF,
+        rebuild: async () => {},
+      },
       sheets: { importJob: undefined, backupsOpen: false } as unknown as ReturnType<
         typeof useSheets
       >,

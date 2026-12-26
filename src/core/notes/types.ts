@@ -165,6 +165,8 @@ export interface NoteService {
   writeMeta(id: string, change: MetaChange, options?: { bookChecked?: boolean }): Promise<void>
   /** Throws E_BOOK_NOT_FOUND unless notes can go in `bookId`: a live notebook or Templates (which count as one); null always passes. */
   checkBook(bookId: string | null): Promise<void>
+  /** Number of open notes with changes still to be written, without triggering a save. */
+  pendingSaves(): number
   /** With `versions` (quitting), unversioned typing also becomes a version. Rejects with E_NOTE_SAVE_FAILED and the IDs once the rest are saved. */
   flush(options?: { versions?: boolean }): Promise<void>
   /** Called before the database is replaced (backup restore), so no sweep deletes what it chose from the old data. */

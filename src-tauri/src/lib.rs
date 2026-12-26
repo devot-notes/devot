@@ -246,6 +246,7 @@ pub fn run() {
             format_menu::format_menu_set,
             logs::log_write,
             commands::search_index::search_index_rebuild,
+            commands::search_index::retry_attachment_text,
             semantic::commands::semantic_search,
             semantic::commands::semantic_status,
             semantic::commands::semantic_graph_edges,

@@ -12,6 +12,27 @@ pub struct UnreadImage {
 }
 
 impl Store {
+    /// Empty results include scans that genuinely contain no text. Retry only on request.
+    /// Keep useful OCR and all source bytes. The ordinary worker consumes this durable queue.
+    pub fn retry_attachment_text(&mut self) -> Result<usize> {
+        let tx = self.conn.transaction()?;
+        tx.execute("DELETE FROM image_text WHERE text = ''", [])?;
+        tx.execute(
+            "DELETE FROM file_hashes WHERE NOT EXISTS (
+            SELECT 1 FROM image_text t WHERE t.hash = file_hashes.hash)",
+            [],
+        )?;
+        let queued = tx.execute(
+            "INSERT OR IGNORE INTO image_text_stale (rowid)
+             SELECT n.rowid FROM files f JOIN notes n ON n.id = f.note_id
+             WHERE n.purged_at IS NULL AND (f.mime LIKE 'image/%' OR f.mime = 'application/pdf')
+               AND NOT EXISTS (SELECT 1 FROM file_hashes h WHERE h.file_id = f.id)",
+            [],
+        )?;
+        tx.commit()?;
+        Ok(queued)
+    }
+
     /// Notes whose images changed since their text was last written, oldest first.
     pub fn stale_image_notes(&self, limit: usize) -> Result<Vec<i64>> {
         let mut statement = self
@@ -56,11 +77,13 @@ impl Store {
     }
 
     /// Kept only while the file is: one deleted while it was read leaves nothing behind.
+    /// A concurrent retry may also have evicted the cached text since the worker saw it.
     pub fn put_file_hash(&self, file_id: &str, hash: &[u8]) -> Result<()> {
         self.conn
             .prepare_cached(
                 "INSERT OR REPLACE INTO file_hashes (file_id, hash)
-                 SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM files WHERE id = ?1)",
+                 SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM files WHERE id = ?1)
+                      AND EXISTS (SELECT 1 FROM image_text WHERE hash = ?2)",
             )?
             .execute(params![file_id, hash])?;
         Ok(())

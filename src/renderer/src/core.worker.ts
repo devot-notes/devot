@@ -369,6 +369,7 @@ const coreApi = {
    * With `versions` (quitting), typing not kept as a version yet becomes one.
    * Rejects with E_NOTE_SAVE_FAILED when a note could not be saved.
    */
+  pendingSaves: () => required().pendingSaves(),
   flush: (options?: { versions?: boolean }) => required().flush(options),
   holdForRestore: restoring.hold,
   resumeAfterRestore: restoring.resume,

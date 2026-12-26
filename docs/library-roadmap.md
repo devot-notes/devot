@@ -6,7 +6,7 @@ Work locally on the MacBook Pro in devot, branch codex/library-reliability, star
 
 - [x] R1. Abort a restore if any editor cannot persist changes. Test caller and peer failures, late replies, cancellation, timeout, retry and successful reload.
 - [ ] R2. Share lifecycle rules across quit, update, restore, data relocation, migration, import and maintenance where present. Fence new writes, drain pending work and resume on abort. Exercise crashes, concurrent writers, disk failures and the combination of restore, two devices and mirror.
-- [ ] R3. Inventory write sources, consumers and repair paths. Define local health from pending saves, backups, sync, index, attachment and mirror state. Test missing and unavailable services.
+- [x] R3. Inventory write sources, consumers and repair paths. Define local health from pending saves, backups, sync, index, attachment and mirror state. Test missing and unavailable services.
 
 ## Shared infrastructure
 
@@ -20,7 +20,7 @@ Work locally on the MacBook Pro in devot, branch codex/library-reliability, star
 - [ ] K1. Build rebuildable task, property and link indexes with shared Markdown examples, scoped queries, stable source references and freshness checks. Integrate search, graph, AI and MCP.
 - [ ] K2. Ship global tasks and saved dynamic views on the query layer. Verify live changes, access filtering, navigation and cross-device behavior.
 - [ ] A1. Track agent operations, actor, scope, affected revisions and outcome. Ship batch preview, approval, diff, scoped grants and conflict-safe undo. Test partial failures and intervening human edits.
-- [ ] H1. Ship localized Library Health with save, backup, sync, search, OCR, semantic and mirror status, diagnostics and targeted repair. Verify offline, locked, read-only and degraded states.
+- [x] H1. Ship localized Library Health with save, backup, sync, search, OCR, semantic and mirror status, diagnostics and targeted repair. Verify offline, locked, read-only and degraded states.
 - [ ] V1. Run formatting, lint, type checks, fast tests, Rust checks, relevant Apple and UI coverage and benchmarks. Record remaining platform limits and review the final diff.
 
 ## Verification log
@@ -56,3 +56,13 @@ Main windows wait for accepted capture, HTTP, MCP, clipper and CLI calls and ref
 Verification: the native suite passed with 1,884 library tests and seven ignored before the final OCR and disk-full additions. The subsequent 75 targeted native tests passed. Frontend runs passed 128 focused tests, then 67 host and lifecycle tests. The local relay suite passed all 11 tests, including both Keep and Merge with two SQLite devices and a simultaneous outside edit in a temporary mirror. Type checks and lint passed. Remaining integration checks include a real native multi-window restore during an active import and a restart immediately around the copy boundary.
 
 The restart check now passes on macOS. A subprocess exits without running SQLite destructors after the first 16 pages of a deliberately split copy. Reopening retains the old note and no restore marker. Another subprocess exits directly after the production publication call. Reopening returns the restored notes and their marker. Both databases pass the integrity check. Native multi-window interaction during import remains to be checked.
+
+### R3 and H1 · Local status and repair
+
+The inventory above covers the durable queues and the callers that invalidate them. Backups now shows the newest verified copy, active notes, unsaved work in the current worker, failed saves, full-text and attachment queues, semantic progress, sync and mirror state. Sync distinguishes skipped records, oversized files, an offline transport and pending writes. Database, semantic and worker reads each have a 2.5 second deadline. Only an expanded panel polls and the next pass starts five seconds after completion. Backup status comes from the dialog's list. A verified backup means the snapshot passed its check when made. It does not imply a fresh integrity check on each view.
+
+Search repair rebuilds the index. A lock transition invalidates the rebuild grant. Explicit attachment retry clears empty or missing results in a transaction and requeues their notes. Legitimately blank images may be scanned again. Positive results and source bytes remain intact. A late hash cannot acknowledge an evicted result. The existing worker still handles recognition at idle. Maintenance remains available with a read-only licence and leaves sync dirtiness unchanged. Help → Export Diagnostics adds only aggregate search, attachment and sync queue counts. The log export runs off the main thread, rechecks access and falls back to unavailable if the database misses its deadline.
+
+Verified with temporary SQLite databases, a mounted Backups dialog with mock IPC and an offline sync snapshot. Covered failed and hung probes, lock refusal, repair retry, read-only restore denial, polling teardown, unverified backups, durable requeue after restart, shared hashes, intact searchable results and path scrubbing. Passed 24 focused frontend tests, 26 attachment tests, four diagnostic tests and seven lock tests. Type checks, Clippy and lint passed. Native Finder presentation and scanning real user attachments were excluded.
+
+The full fast run passed 9,073 tests. Full cargo test passed with 1,888 library tests and eight ignored, including child entry points exercised through parent tests.

@@ -5885,6 +5885,11 @@ button.model-popup[aria-disabled='true'] {
 .library-health {
   margin-bottom: var(--space-6);
 }
+.health-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
 .library-health dl {
   margin: var(--space-4) 0;
   font-variant-numeric: tabular-nums;

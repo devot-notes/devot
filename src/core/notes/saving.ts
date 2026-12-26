@@ -227,7 +227,7 @@ export function createSaving(
 export function savingMethods(
   ctx: NoteContext,
   k: Kernel,
-): Pick<NoteService, 'release' | 'flush' | 'holdCompaction' | 'resumeCompaction'> {
+): Pick<NoteService, 'release' | 'flush' | 'pendingSaves' | 'holdCompaction' | 'resumeCompaction'> {
   const { live } = ctx
   const { cancelVersion, takeVersion, settled } = k.versions
   const { drop } = k.memory
@@ -249,6 +249,7 @@ export function savingMethods(
       await settled()
     },
 
+    pendingSaves: () => writable().filter(dirty).length,
     async flush(quitting) {
       const notes = writable()
       const saved = await Promise.allSettled(notes.map(save))

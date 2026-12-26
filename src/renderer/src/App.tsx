@@ -793,6 +793,7 @@ export function App() {
       )}
       <LibraryDialogs
         health={{
+          core,
           failedSaves: saves.failedSaves,
           mirror: mirror.status,
           sync: syncSnapshot,

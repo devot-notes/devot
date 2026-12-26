@@ -636,10 +636,7 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
             log::warn!("W_REBUILD_INDEX_MENU_EMIT_FAILED");
         }
     } else if event.id() == DIAGNOSTICS_ID {
-        match diagnostics::export(app) {
-            Ok(_) => log::info!("I_DIAGNOSTICS_EXPORTED"),
-            Err(code) => log::warn!("W_DIAGNOSTICS_EXPORT_FAILED {code}"),
-        }
+        diagnostics::start_export(app);
     } else if !crate::plugins::menu::on_menu_event(app, event.id().as_ref())
         && !menu_bar::on_menu_event(app, event.id().as_ref())
         && !crate::background::on_menu_event(app, event.id().as_ref())
