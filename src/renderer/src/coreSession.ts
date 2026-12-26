@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { ListedLibrary, TakenIn } from '../../core'
 import { errorCode } from '../../core/errors'
-import { onRestoreElsewhere } from './backups'
+import { onRestoreElsewhere, pauseForPeer } from './backups'
 import { startCore, stopCore, type Core } from './core-client'
 import { listenExitCancelled } from './exitCancelled'
 import { invoke } from './ipc'
@@ -276,17 +276,7 @@ export function useQuitAndClose({
     () =>
       onRestoreElsewhere(async (signal) => {
         if (!core) return
-        await core.stopImport()
-        await core.flush()
-        if (signal.aborted) return
-        signal.addEventListener(
-          'abort',
-          () => {
-            void core.resumeCompaction().catch(() => console.warn('W_RESTORE_RESUME_FAILED'))
-          },
-          { once: true },
-        )
-        await core.holdCompaction()
+        await pauseForPeer(core, signal)
         return () => stopCore(core)
       }),
     [core],

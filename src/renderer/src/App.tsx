@@ -177,7 +177,7 @@ export function App() {
   const showLibraryRef =
     useRef<(next: Selection, options?: { clearFilter?: boolean }) => void>(undefined)
 
-  const sheets = useSheets({ core, coreRef, refresh, showLibraryRef })
+  const sheets = useSheets({ coreRef, refresh, showLibraryRef })
   const { backupsOpen, backupNotice, setBackupNotice, nextSheet, startImport, showBackups } = sheets
 
   const view = useLibraryView({ lastState, core, lists, search: searchState, selected })

@@ -1,6 +1,7 @@
 // Local backups (see src-tauri/src/backups.rs). The menu and the background
 // thread reach the page as Tauri events; App re-sends them as these window
 // events, which the UI tests can send too.
+import { pauseRequests, resumeRequests } from './hostRequests'
 import { invoke } from './ipc'
 import { bridgeEvent } from './windowEvents'
 
@@ -26,23 +27,53 @@ const RESTORE_DONE = 'devot:restore-done'
 export const listBackups = () => invoke<BackupStatus>('backups_list')
 export const backupNow = () => invoke<BackupInfo>('backup_now')
 
-export interface Compaction {
-  hold(): Promise<void>
-  resume(): unknown
+export interface RestoreWork {
+  holdForRestore(ticket: number): Promise<void>
+  resumeAfterRestore(ticket: number): Promise<void>
 }
 
-/**
- * Replaces the notes with a backup. Compaction is held first, and the
- * restore waits for a running sweep to finish, so no sweep deletes from the
- * restored database the versions it chose from the old one; when the
- * restore fails, sweeps may start again.
- */
-export async function restoreBackup(id: string, compaction?: Compaction) {
-  await compaction?.hold()
+// Local to a page, so an initiating restore and a peer request cannot release each other.
+let nextTicket = 0
+
+async function pause(work: RestoreWork, ticket: number) {
+  if (!(await pauseRequests(work, ticket))) return
+  try {
+    await work.holdForRestore(ticket)
+  } catch (error) {
+    resumeRequests(work, ticket)
+    throw error
+  }
+}
+
+async function resume(work: RestoreWork, ticket: number) {
+  try {
+    await work.resumeAfterRestore(ticket)
+  } finally {
+    resumeRequests(work, ticket)
+  }
+}
+
+export async function pauseForPeer(work: RestoreWork, signal: AbortSignal) {
+  if (signal.aborted) return
+  const ticket = ++nextTicket
+  signal.addEventListener(
+    'abort',
+    () => {
+      void resume(work, ticket).catch(() => console.warn('W_RESTORE_RESUME_FAILED'))
+    },
+    { once: true },
+  )
+  await pause(work, ticket)
+}
+
+/** On success a fresh worker starts from the replacement database. */
+export async function restoreBackup(id: string, work?: RestoreWork) {
+  const ticket = ++nextTicket
+  if (work) await pause(work, ticket)
   try {
     await invoke<null>('backup_restore', { id })
   } catch (error) {
-    await compaction?.resume()
+    if (work) await resume(work, ticket)
     throw error
   }
 }

@@ -62,6 +62,7 @@ import { libraryWarmFeatures } from '../../core/preview/warmFeatures'
 import type { SyncEngine, SyncStatus } from '../../core/sync/engine'
 import type { SyncEvent, TransportName } from '../../core/sync/transport'
 import { fromWireRelay, relayOut, type RelayOut, type WireRelay } from './noteRelayWire'
+import { restorePause } from './restorePause'
 import { importRuns } from './importRuns'
 import { lazyEngine, lazyOnce } from './lazyStart'
 import type { SaveProblemsMessage } from './saving'
@@ -146,6 +147,8 @@ const required = () => {
   if (!service) throw new Error('E_CORE_NOT_READY')
   return service
 }
+
+const restoring = restorePause(imports, () => mirror.current, required)
 
 const livePreview = createLivePreviewRenderer({
   renderHead: (markdown, options, known, characters) =>
@@ -367,8 +370,8 @@ const coreApi = {
    * Rejects with E_NOTE_SAVE_FAILED when a note could not be saved.
    */
   flush: (options?: { versions?: boolean }) => required().flush(options),
-  holdCompaction: () => required().holdCompaction(),
-  resumeCompaction: () => required().resumeCompaction(),
+  holdForRestore: restoring.hold,
+  resumeAfterRestore: restoring.resume,
   search: (
     query: string,
     scope?: SearchScope,
@@ -612,7 +615,7 @@ const coreApi = {
     )
   },
   /** A full pass soon, unless one for Rust's `generation` ran already. */
-  mirrorReconcile: (generation?: number) => mirror.current?.reconcile(generation),
+  mirrorReconcile: restoring.reconcile,
   /** A pass soon: for the named notes only when nothing else changed, or for every note. */
   mirrorTouch: (noteIds?: readonly string[]) => mirror.current?.touch(noteIds),
   mirrorWake: () => mirror.current?.wake(),

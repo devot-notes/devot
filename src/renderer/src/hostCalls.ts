@@ -5,6 +5,7 @@ import type { Core } from './core-client'
 import { errorCode } from '../../core/errors'
 import { dbChanged } from './externalChanges'
 import { HTTP_API_DONE_TEST, HTTP_API_EVENT, httpApiHost } from './httpApiHost'
+import { hostRequest } from './hostRequests'
 import { invoke } from './ipc'
 import { editingAllowed } from './licence'
 import { QUICK_CAPTURE_EVENT, answerCapture, readCaptureRequest } from './quickCaptureHost'
@@ -21,16 +22,17 @@ export function useQuickCapture(core: Core | undefined, refresh: (c: Core) => Pr
       void answerCapture(
         request,
         (id) => invoke('quick_capture_claim', { id }),
-        async (r) => {
-          if (r.status !== undefined || r.tags !== undefined) {
-            await core.capture(r.title, r.body, r.bookId, {
-              ...(r.status !== undefined ? { status: r.status } : {}),
-              ...(r.tags !== undefined ? { tags: r.tags } : {}),
-            })
-          } else {
-            await core.capture(r.title, r.body, r.bookId)
-          }
-        },
+        (r) =>
+          hostRequest(core, async () => {
+            if (r.status !== undefined || r.tags !== undefined) {
+              await core.capture(r.title, r.body, r.bookId, {
+                ...(r.status !== undefined ? { status: r.status } : {}),
+                ...(r.tags !== undefined ? { tags: r.tags } : {}),
+              })
+            } else {
+              await core.capture(r.title, r.body, r.bookId)
+            }
+          }),
         (id, error) => invoke('quick_capture_done', { id, error }),
       ).then((saved) => {
         if (!saved) return
@@ -51,7 +53,7 @@ export function useHttpApi(
       // No Rust in the UI tests' build: a test hands a call in as a page event and hears the answer as another.
       const take = httpApiHost({
         applyToOpenNote,
-        run: (call) => core.httpApi(call),
+        run: (call) => hostRequest(core, () => core.httpApi(call)),
         reply: async (id, result, error) => {
           window.dispatchEvent(
             new CustomEvent(HTTP_API_DONE_TEST, { detail: { id, result, error } }),
@@ -65,7 +67,7 @@ export function useHttpApi(
     }
     const take = httpApiHost({
       applyToOpenNote,
-      run: (call) => core.httpApi(call),
+      run: (call) => hostRequest(core, () => core.httpApi(call)),
       reply: (id, result, error) => invoke('http_api_done', { id, result, error }),
       wrote: (notes) => window.dispatchEvent(dbChanged(notes)),
     })
@@ -91,21 +93,22 @@ export function useCliAppend(
   useEffect(() => {
     if (!core || DEVOT_UI_TEST) return
     const take = cliAppendHost({
-      run: async (request) => {
-        if (!editingAllowed()) throw new Error('E_LICENCE_REQUIRED')
-        const id = await resolveAppendTarget(
-          request.target,
-          () => core.list(),
-          async () => (await core.openTodaysNote(dailySettings(), Date.now(), true)).id,
-        )
-        const update = await core.appendToNote(id, request.text, {
-          position: request.position,
-          ...(request.heading === null ? {} : { heading: request.heading }),
-        })
-        applyToOpenNote(id, update)
-        await core.flush()
-        await refresh(core)
-      },
+      run: (request) =>
+        hostRequest(core, async () => {
+          if (!editingAllowed()) throw new Error('E_LICENCE_REQUIRED')
+          const id = await resolveAppendTarget(
+            request.target,
+            () => core.list(),
+            async () => (await core.openTodaysNote(dailySettings(), Date.now(), true)).id,
+          )
+          const update = await core.appendToNote(id, request.text, {
+            position: request.position,
+            ...(request.heading === null ? {} : { heading: request.heading }),
+          })
+          applyToOpenNote(id, update)
+          await core.flush()
+          await refresh(core)
+        }),
       claim: (id) => invoke('cli_append_claim', { id }),
       reply: (id, error) => invoke('cli_append_done', { id, error }),
     })

@@ -65,9 +65,8 @@ describe('useSheets', () => {
     tauri = mockTauri(answer)
     const given = props()
     Object.assign(given.core, {
-      stopImport: async () => {},
-      flush: async () => {
-        throw new Error('E_NOTE_SAVE_FAILED')
+      holdForRestore: async () => {
+        throw new Error('E_BACKUP_SAVE_FAILED')
       },
     })
     const hook = renderHook(useSheets, { props: given })
@@ -83,12 +82,10 @@ describe('useSheets', () => {
       return answer(cmd)
     })
     const given = props()
-    const stopImport = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+    const holdForRestore = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
     Object.assign(given.core, {
-      stopImport,
-      flush: async () => {},
-      holdCompaction: async () => {},
-      resumeCompaction: async () => {},
+      holdForRestore,
+      resumeAfterRestore: async () => {},
     })
     const hook = renderHook(useSheets, { props: given })
     await settle()
@@ -107,7 +104,7 @@ describe('useSheets', () => {
     await settle()
     act(() => hook.current.closeBackups())
     expect(hook.current.dropsAllowed()).toBe(false)
-    expect(stopImport).not.toHaveBeenCalled()
+    expect(holdForRestore).not.toHaveBeenCalled()
     expect(tauri.invoked).not.toContain('backup_restore')
     release()
     expect(await active).toBe(true)
