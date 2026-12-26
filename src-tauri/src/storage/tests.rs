@@ -3486,6 +3486,76 @@ fn snapshot_compaction_preserves_only_locks_and_interrupts() {
     ));
 }
 
+#[test]
+#[ignore = "run by restart_during_and_after_restore"]
+fn crash_child_restore() {
+    use rusqlite::backup::{Backup, StepResult};
+    let Some(dir) = std::env::var_os("DEVOT_RESTORE_TEST_DIR") else {
+        return;
+    };
+    let dir = Path::new(&dir);
+    let mut live = Store::open(&dir.join("devot.sqlite")).unwrap();
+    let snapshot = dir.join("snapshot.sqlite");
+    let staging = dir.join("staging.sqlite");
+    if std::env::var("DEVOT_RESTORE_PHASE").unwrap() == "partial" {
+        let mut prepared = Store::open(&staging).unwrap();
+        prepared.restore_from(&snapshot).unwrap();
+        prepared.sync_set_state("restoredAt", "123").unwrap();
+        // Split SQLite's final copy into steps to stop deterministically before commit.
+        live.conn.pragma_update(None, "cache_size", 2).unwrap();
+        let backup = Backup::new(&prepared.conn, &mut live.conn).unwrap();
+        assert!(matches!(backup.step(16).unwrap(), StepResult::More));
+        std::process::exit(42);
+    }
+    live.restore_marked(&snapshot, &staging, "restoredAt", "123")
+        .unwrap();
+    // No SQLite close, checkpoint or destructor after publication.
+    std::process::exit(43);
+}
+
+#[test]
+fn restart_during_and_after_restore() {
+    let (source_dir, source) = filled_store();
+    for (phase, code) in [("partial", 42), ("published", 43)] {
+        let (dir, mut live) = temp_store();
+        live.put_note(&note("live", "Still here", 10), &[]).unwrap();
+        drop(live);
+        super::snapshot(
+            &source_dir.path().join("devot.sqlite"),
+            &dir.path().join("snapshot.sqlite"),
+        )
+        .unwrap();
+        let status = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "storage::tests::crash_child_restore",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("DEVOT_RESTORE_TEST_DIR", dir.path())
+            .env("DEVOT_RESTORE_PHASE", phase)
+            .status()
+            .unwrap();
+        assert_eq!(status.code(), Some(code));
+        let reopened = Store::open(&dir.path().join("devot.sqlite")).unwrap();
+        assert!(reopened.integrity_ok().unwrap());
+        let marker = reopened
+            .sync_state()
+            .unwrap()
+            .into_iter()
+            .find(|(k, _)| k == "restoredAt");
+        if phase == "partial" {
+            assert!(marker.is_none());
+            assert_eq!(reopened.list_notes().unwrap()[0].title, "Still here");
+            assert!(reopened.get_note("a", false).unwrap().is_none());
+        } else {
+            assert_eq!(marker.unwrap().1, "123");
+            assert!(reopened.get_note("live", false).unwrap().is_none());
+            assert_eq!(reopened.list_notes().unwrap(), source.list_notes().unwrap());
+        }
+    }
+}
+
 /// Child half of the crash-safety test: writes notes until killed and
 /// reports each one only after its transaction committed.
 #[test]
