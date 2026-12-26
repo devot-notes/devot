@@ -14,6 +14,7 @@
 // recorded with its writer in the note's document (authorship.ts).
 
 import { allowedOf, currentSources, narrowAccess } from './aiAccess'
+import { previewBatch, type BatchEdit, type BatchProposal } from './aiBatch'
 import { queryNotes } from './propertySearch'
 import { appendedBody, type AppendOptions } from './append'
 import type { Log, WriteField, Writer } from './authorship'
@@ -232,6 +233,7 @@ export interface AiTag {
 }
 
 export interface AiService {
+  previewBatch(edits: readonly BatchEdit[]): Promise<BatchProposal>
   notebooks(): Promise<AiNotebook[]>
   search(query: string, limit?: number): Promise<AiSearchHit[]>
   /** Any ID that is not a visible note fails with E_NOTE_NOT_FOUND. */
@@ -460,6 +462,24 @@ export function createAiService(options: AiServiceOptions): AiService {
   }
 
   const service: AiService = {
+    previewBatch: (edits) =>
+      previewBatch(
+        {
+          storage,
+          writer: options.writer,
+          newId,
+          visible,
+          adapter: scoped,
+          notesFor,
+          atomically,
+          patch: (body, patches) => {
+            const result = applyPatches(body, patches)
+            checkBody(result)
+            return result
+          },
+        },
+        edits,
+      ),
     async notebooks() {
       const live = await storage.listBooks()
       const books = await allowed(live)
