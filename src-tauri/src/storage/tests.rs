@@ -5638,3 +5638,76 @@ fn library_health_observes_queues_without_draining_them_and_repair_preserves_con
         "Before"
     );
 }
+
+/// Run the compiled test binary under /usr/bin/time -l to keep build RSS out of the sample.
+#[test]
+#[ignore = "measurement; temporary 100k-note database"]
+fn measure_large_library_pipeline() {
+    let (dir, mut store) = temp_store();
+    let path = dir.path().join("devot.sqlite");
+    let start = Instant::now();
+    store.conn.execute_batch(
+        "WITH RECURSIVE numbers(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM numbers WHERE i<100000)
+         INSERT INTO notes(id,title,title_hlc,body_md,ydoc,created_at,updated_at)
+         SELECT printf('01900000-0000-7000-8000-%012d',i),printf('Report %d',i),'h',
+           printf('# Weekly review %d%s- [ ] prepare invoice %d%s%s',i,char(10),i,char(10),
+                  CASE WHEN i%1000=0 THEN 'saffron' ELSE 'garden' END),
+           zeroblob(128),i,i FROM numbers;"
+    ).unwrap();
+    let seed = start.elapsed();
+    let initial = store.library_health().unwrap();
+    assert_eq!(
+        (initial.notes, initial.pending_sync, initial.search),
+        (100000, 100000, 100000)
+    );
+    let start = Instant::now();
+    let mut slices = 1;
+    while store
+        .catch_up_search_index(Some(Duration::from_millis(50)))
+        .unwrap()
+    {
+        slices += 1;
+    }
+    let index = start.elapsed();
+    assert_eq!(store.library_health().unwrap().search, 0);
+    let start = Instant::now();
+    assert_eq!(store.list_notes().unwrap().len(), 100000);
+    let list = start.elapsed();
+    let mut timings = Vec::new();
+    for _ in 0..21 {
+        let start = Instant::now();
+        assert_eq!(
+            store.search_notes(&words(&["saffron"]), 200).unwrap().len(),
+            100
+        );
+        timings.push(start.elapsed());
+    }
+    timings.sort_unstable();
+    let start = Instant::now();
+    let mut cursor = String::new();
+    let mut records = 0;
+    loop {
+        let page = store.sync_pending(&cursor, 100).unwrap();
+        let Some(last) = page.last() else { break };
+        assert!(last.upload_key > cursor);
+        cursor.clone_from(&last.upload_key);
+        let ids: Vec<_> = page.into_iter().map(|record| record.id).collect();
+        let batch = store.sync_read(&ids).unwrap();
+        assert!(batch.iter().all(|r| r.note.is_some()));
+        records += batch.len();
+        assert!(records <= 100000);
+    }
+    assert_eq!(records, 100000);
+    let prepare = start.elapsed();
+    let start = Instant::now();
+    assert_eq!(store.rebuild_search_index(|| false).unwrap(), 100000);
+    let rebuild = start.elapsed();
+    store.checkpoint_passive().unwrap();
+    println!(
+        "100k seed={seed:?} catch_up={index:?} slices={slices} full_list={list:?} search_p50={:?} search_p95={:?} sync_read={prepare:?} rebuild={rebuild:?} db_bytes={} wal_bytes={}",
+        timings[10],
+        timings[19],
+        path.metadata().unwrap().len(),
+        wal_len(&path)
+    );
+}

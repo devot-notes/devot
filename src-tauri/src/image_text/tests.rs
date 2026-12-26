@@ -290,3 +290,40 @@ fn cached_images_still_count_against_the_batch_budget() {
     assert_eq!(reader.count(), 1);
     assert_eq!(found(&db, "receipt"), vec![A.to_owned()]);
 }
+
+#[test]
+#[ignore = "measurement; temporary attachment queue with synthetic text recognition"]
+fn measure_attachment_backlog() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::spawn(&dir.path().join("devot.sqlite")).unwrap();
+    let worker = Worker {
+        db: db.clone(),
+        pace: Pace {
+            quiet: Duration::ZERO,
+            ..Pace::default()
+        },
+        changed: || {},
+    };
+    let mut reader = Fake::default();
+    for i in 0..1000 {
+        let mut bytes = format!("invoice {:03} ", i % 100).into_bytes();
+        bytes.resize(32768, b' ');
+        put_image(&db, &format!("note-{i}"), &format!("file-{i}"), &bytes);
+    }
+    assert_eq!(
+        block_on(db.call(|s| s.library_health()))
+            .unwrap()
+            .attachments,
+        1000
+    );
+    let start = Instant::now();
+    let mut passes = 0;
+    while worker.pass(&mut reader).unwrap() {
+        passes += 1;
+    }
+    let elapsed = start.elapsed();
+    assert_eq!(reader.count(), 100);
+    assert_eq!(stale(&db), 0);
+    assert_eq!(found(&db, "invoice").len(), 10);
+    println!("1000 attachments of 32 KiB, 100 distinct, {passes} passes in {elapsed:?}");
+}

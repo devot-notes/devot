@@ -111,6 +111,15 @@ describe('textEdits', () => {
     expect(textEdits('a\nb', 'a\nb\n')).toEqual([{ start: 3, end: 3, text: '\n' }])
   })
 
+  it('keeps unchanged lines around sparse edits in long Unicode notes', () => {
+    const block = '记录😀'.repeat(100) + '\n\n'
+    const from = block.repeat(4000) + 'last'
+    const to = 'new\n' + block.repeat(2000) + 'middle\n' + block.repeat(2000) + 'last!'
+    const edits = textEdits(from, to)
+    expect(edits).toHaveLength(3)
+    expect(replaceRanges(from, edits)).toBe(to)
+  })
+
   it('never splits a surrogate pair', () => {
     const [edit] = textEdits('x\n\u{1F600}\n', 'x\n\u{1F601}\n')
     expect(edit).toEqual({ start: 2, end: 4, text: '\u{1F601}' })

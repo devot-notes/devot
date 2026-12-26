@@ -27,7 +27,17 @@ export function lineDiff(from: string, to: string): DiffLine[] {
 }
 
 /** Lines with their line feeds, so equal pieces are equal text wherever they stand. */
-const pieces = (text: string) => text.match(/[^\n]*\n|[^\n]+$/g) ?? []
+function pieces(text: string): string[] {
+  const result: string[] = []
+  let start = 0
+  while (start < text.length) {
+    const newline = text.indexOf('\n', start)
+    const end = newline < 0 ? text.length : newline + 1
+    result.push(text.slice(start, end))
+    start = end
+  }
+  return result
+}
 
 /**
  * The edits that turn `from` into `to`, in `from`'s offsets, first to last: a replacement for each run of changed lines, trimmed to the characters
@@ -50,23 +60,50 @@ export function textEdits(from: string, to: string): TextEdit[] {
     removed = ''
     added = ''
   }
-  for (const piece of tokenDiff(pieces(from), pieces(to))) {
-    if (piece.kind === 'same') {
+  const left = pieces(from)
+  const right = pieces(to)
+  let x = 0
+  let y = 0
+  for (const { kind, count } of tokenRuns(left, right)) {
+    if (kind === 'same') {
       close()
-      at += piece.text.length
+      for (let i = 0; i < count; i++) at += left[x + i]!.length
       start = at
-    } else if (piece.kind === 'removed') {
-      removed += piece.text
-      at += piece.text.length
+    } else if (kind === 'removed') {
+      const text = left.slice(x, x + count).join('')
+      removed += text
+      at += text.length
     } else {
-      added += piece.text
+      added += right.slice(y, y + count).join('')
     }
+    if (kind !== 'added') x += count
+    if (kind !== 'removed') y += count
   }
   close()
   return edits
 }
 
 function tokenDiff(a: string[], b: string[]): DiffLine[] {
+  const out: DiffLine[] = []
+  let x = 0
+  let y = 0
+  for (const { kind, count } of tokenRuns(a, b)) {
+    for (let i = 0; i < count; i++)
+      out.push({ kind, text: kind === 'added' ? b[y + i]! : a[x + i]! })
+    if (kind !== 'added') x += count
+    if (kind !== 'removed') y += count
+  }
+  return out
+}
+
+// Body writes need only the boundaries of equal runs. Avoid a DiffLine object for
+// every untouched line of a long note while keeping the exact same edit path.
+interface Run {
+  kind: DiffLine['kind']
+  count: number
+}
+
+function tokenRuns(a: string[], b: string[]): Run[] {
   let start = 0
   while (start < a.length && start < b.length && a[start] === b[start]) start += 1
   let endA = a.length
@@ -75,18 +112,20 @@ function tokenDiff(a: string[], b: string[]): DiffLine[] {
     endA -= 1
     endB -= 1
   }
-  const same = (text: string): DiffLine => ({ kind: 'same', text })
-  const removed = a.slice(start, endA)
-  const added = b.slice(start, endB)
-  const middle = (removed.length > 0 && added.length > 0 && myers(removed, added)) || [
-    ...removed.map((text): DiffLine => ({ kind: 'removed', text })),
-    ...added.map((text): DiffLine => ({ kind: 'added', text })),
-  ]
-  return [...a.slice(0, start).map(same), ...middle, ...a.slice(endA).map(same)]
+  const runs: Run[] = []
+  if (start) runs.push({ kind: 'same', count: start })
+  const middle = endA > start && endB > start && myers(a.slice(start, endA), b.slice(start, endB))
+  if (middle) runs.push(...middle)
+  else {
+    if (endA > start) runs.push({ kind: 'removed', count: endA - start })
+    if (endB > start) runs.push({ kind: 'added', count: endB - start })
+  }
+  if (endA < a.length) runs.push({ kind: 'same', count: a.length - endA })
+  return runs
 }
 
 /** Null past MAX_EDITS. */
-function myers(a: string[], b: string[]): DiffLine[] | null {
+function myers(a: string[], b: string[]): Run[] | null {
   const n = a.length
   const m = b.length
   const max = Math.min(n + m, MAX_EDITS, Math.max(100, Math.floor(MAX_WORK / (n + m))))
@@ -106,30 +145,29 @@ function myers(a: string[], b: string[]): DiffLine[] | null {
         y += 1
       }
       v[offset + k] = x
-      if (x >= n && y >= m) return backtrack(a, b, trace)
+      if (x >= n && y >= m) return backtrack(n, m, trace)
     }
   }
   return null
 }
 
-function backtrack(a: string[], b: string[], trace: Int32Array[]): DiffLine[] {
-  const out: DiffLine[] = []
-  let x = a.length
-  let y = b.length
+function backtrack(x: number, y: number, trace: Int32Array[]): Run[] {
+  const out: Run[] = []
+  const push = (kind: Run['kind'], count: number) => {
+    const last = out.at(-1)
+    if (last?.kind === kind) last.count += count
+    else out.push({ kind, count })
+  }
   for (let d = trace.length - 1; d >= 0; d -= 1) {
     const at = (k: number) => trace[d]![k + d + 1]!
     const k = x - y
     const prevK = k === -d || (k !== d && at(k - 1) < at(k + 1)) ? k + 1 : k - 1
     const prevX = at(prevK)
     const prevY = prevX - prevK
-    while (x > prevX && y > prevY) {
-      out.push({ kind: 'same', text: a[x - 1]! })
-      x -= 1
-      y -= 1
-    }
+    const same = Math.min(x - prevX, y - prevY)
+    if (same > 0) push('same', same)
     if (d === 0) break
-    if (x === prevX) out.push({ kind: 'added', text: b[y - 1]! })
-    else out.push({ kind: 'removed', text: a[x - 1]! })
+    push(x - same === prevX ? 'added' : 'removed', 1)
     x = prevX
     y = prevY
   }

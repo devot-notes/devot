@@ -661,8 +661,16 @@ pub(super) fn catch_up_note(conn: &Connection, rowid: i64) -> rusqlite::Result<(
 pub(super) fn catch_up(conn: &Connection, budget: Option<Duration>) -> rusqlite::Result<bool> {
     let started = Instant::now();
     let mut next = conn.prepare_cached(NEXT_STALE_SQL)?;
-    while let Some(rowid) = next.query_row([], |row| row.get(0)).optional()? {
-        catch_up_note(conn, rowid)?;
+    // A large import can leave thousands of rows in one pass. Keep the statements
+    // checked out for the slice instead of touching the statement cache per row.
+    let mut statements = CATCH_UP_SQL
+        .iter()
+        .map(|sql| conn.prepare_cached(sql))
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    while let Some(rowid) = next.query_row([], |row| row.get::<_, i64>(0)).optional()? {
+        for statement in &mut statements {
+            statement.execute([rowid])?;
+        }
         if budget.is_some_and(|budget| started.elapsed() >= budget) {
             return next.exists([]);
         }
