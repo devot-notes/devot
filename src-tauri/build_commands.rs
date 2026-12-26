@@ -29,6 +29,8 @@ const SHELL: &[&str] = &[
 /// Notes, notebooks, tags, saved searches and their files.
 const NOTES: &[&str] = &[
     "notes_list",
+    "library_health",
+    "library_revision",
     "note_get",
     "note_open",
     "notes_bodies",
@@ -60,6 +62,7 @@ const NOTES: &[&str] = &[
     "saved_searches_list",
     "saved_search_put",
     "search_index_rebuild",
+    "retry_attachment_text",
     "welcome_seed",
     "note_link_graph",
     "note_graph_search",

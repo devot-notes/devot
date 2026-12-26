@@ -5,14 +5,14 @@ Work locally on the MacBook Pro in devot, branch codex/library-reliability, star
 ## Data safety
 
 - [x] R1. Abort a restore if any editor cannot persist changes. Test caller and peer failures, late replies, cancellation, timeout, retry and successful reload.
-- [ ] R2. Share lifecycle rules across quit, update, restore, data relocation, migration, import and maintenance where present. Fence new writes, drain pending work and resume on abort. Exercise crashes, concurrent writers, disk failures and the combination of restore, two devices and mirror.
+- [x] R2. Share lifecycle rules across quit, update, restore, data relocation, migration, import and maintenance where present. Fence new writes, drain pending work and resume on abort. Exercise crashes, concurrent writers, disk failures and the combination of restore, two devices and mirror.
 - [x] R3. Inventory write sources, consumers and repair paths. Define local health from pending saves, backups, sync, index, attachment and mirror state. Test missing and unavailable services.
 
 ## Shared infrastructure
 
 - [x] C1. Connect editor, other windows, sync, import, mirror, API, CLI, agents, plugins and history to typed library changes. Preserve transactional dirty tracking, handle duplicates, restart and missing events. Verify downstream UI, sync, mirror, history and indexes.
 - [x] C2. Standardize index versions, invalidation, catch-up and rebuild. Unify background status, bounded scheduling and recovery. Verify attachment ordering and interrupted rebuilds.
-- [ ] C3. Enforce an operation matrix for actors, lock transitions, notebook access, licence, privacy and platform capabilities. Exercise revocation during work. Keep native enforcement and test TS, Rust and Swift contracts.
+- [x] C3. Enforce an operation matrix for actors, lock transitions, notebook access, licence, privacy and platform capabilities. Exercise revocation during work. Keep native enforcement and test TS, Rust and Swift contracts.
 - [x] C4. Benchmark 100k notes, long-lived Yjs edits, attachment backlog, concurrent edits, initial sync and 1k agent writes. Record resource usage and address measured regressions.
 
 ## Product features
@@ -261,3 +261,17 @@ The simulated HTTP event returned only the pending ID and status. The review she
 Reproduced early acknowledgement when the last import finished while another file was still being written. A worker now waits for every active folder or converted import to finish or reach its own file boundary. Quit and restore hold imports independently, so cancelling either leaves the other pause intact. A new pause immediately after release is checked again before work resumes. Repeated stop requests share one drain and new imports receive E_STORAGE_BUSY until it ends.
 
 All six new regressions failed before the changes. The 50 focused worker, session and backup tests passed after the fix, along with formatting, lint, type and Swift literal checks. The packaged multi-window restore check remains open.
+
+### R2 and C3 · Native integration and command permissions
+
+The first native run failed with E_COMMAND_FAILED. Three registered Rust handlers were missing from the Tauri command manifest. Health and attachment retry now have main-window grants. Revision sampling has grants in both main and detached note windows. Two policy checks failed before the fix and passed after it. They compare registered handlers to the build manifest and verify the window scopes of these three commands.
+
+Run `node scripts/smoke/restore/run.mjs` on macOS with Node 24 and the Cargo dependencies cached. The harness embeds a test page in a disposable Tauri debug host with a separate identifier, two nonpersistent WebKit windows, the production worker splitting rules, real core workers, native backup commands and temporary SQLite. Only the test copy adds a coordination command. The host omits normal startup and uses an in-memory file source. It changes the test process's lock state directly without biometric prompts. All three IPC calls returned E_APP_LOCKED while locked and succeeded after unlock.
+
+With the peer reading the first of two files, the primary requested a restore. The peer finished one file, paused before the second and terminated its worker before voting. The reloaded peer and the caller observed the empty snapshot. The safety copy contained exactly the first body. Both databases passed integrity checks. The clean offline build and run passed. This exercises native event delivery, IPC permissions and the copy boundary. It does not exercise the signed distribution, file chooser or system authentication.
+
+Rust formatting, Clippy with warnings denied, 1,919 library tests and the macOS main-thread checks passed. Ten Rust tests were ignored in the default suite. A fast policy check caught the hand-written zero-delay timer in a new restore test. The test now uses the common sleep helper. All 30 focused policy and pause checks passed.
+
+### C3 · Apple runtime acceptance
+
+No iOS simulator runtime was installed. In a disposable copy of the same XcodeGen test host, enabled SUPPORTS_MACCATALYST on the two test targets and built for the local Mac Catalyst destination with ad hoc signing. Ran AppLockTests, ProGateTests, MessageTests, AiDraftsTests and LicencePaneModelTests with test-without-building and parallel testing disabled. All 32 passed. This covers stale authentication replies, foreground transitions, licence gating, bridge fixtures and provider settings using test data. The host emitted system service warnings. The previously compiled iOS simulator target and this Mac run do not verify physical iPhone biometrics, real purchases, iCloud or a production provider.

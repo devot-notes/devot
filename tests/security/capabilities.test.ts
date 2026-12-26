@@ -131,6 +131,21 @@ describe('Tauri command permissions', () => {
     expect(commands.filter((c, i) => commands.indexOf(c) !== i)).toEqual([])
   })
 
+  it('declares every registered application command in the Tauri build manifest', () => {
+    const source = readFileSync('src-tauri/src/lib.rs', 'utf8')
+    const handler = source.split('tauri::generate_handler![')[1]!.split('])')[0]!
+    const commands = Array.from(handler.matchAll(/::(\w+),/g), (match) => match[1]!)
+    expect(commands).toContain('notes_list')
+    const declared = new Set(declaredCommands())
+    expect(commands.filter((name) => !declared.has(name))).toEqual([])
+  })
+
+  it('limits health and repair to main windows and revision sampling to windows that follow edits', () => {
+    expect(windowsWith('allow-library-revision')).toEqual(['main', 'note-*'])
+    expect(windowsWith('allow-library-health')).toEqual(['main'])
+    expect(windowsWith('allow-retry-attachment-text')).toEqual(['main'])
+  })
+
   it('grants exactly the declared commands, nothing more', () => {
     const expected = declaredCommands()
       .map((c) => `allow-${c.replaceAll('_', '-')}`)
@@ -387,6 +402,7 @@ describe('Tauri command permissions', () => {
       'allow-image-copy',
       'allow-image-save',
       'allow-keyboard-shortcuts-get',
+      'allow-library-revision', // A missed change prompts the detached editor to merge again.
       'allow-licence-get',
       'allow-link-title',
       'allow-log-write',

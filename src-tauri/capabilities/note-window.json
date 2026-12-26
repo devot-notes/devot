@@ -15,6 +15,7 @@
     "allow-text-speak",
     "allow-editor-menu-popup",
     "allow-notes-list",
+    "allow-library-revision",
     "allow-note-get",
     "allow-note-open",
     "allow-notes-bodies",

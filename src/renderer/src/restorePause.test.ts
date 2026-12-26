@@ -1,3 +1,4 @@
+import { sleep } from '../../core/sleep'
 import { describe, expect, it, vi } from 'vitest'
 import { importRuns } from './importRuns'
 import { restorePause } from './restorePause'
@@ -39,7 +40,7 @@ describe('restorePause', () => {
     const task = imports.run(async (stopped) => {
       if (!(await stopped())) copied()
     })
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    await sleep(0)
     expect(copied).not.toHaveBeenCalled()
     if (owner === 'quit') pause.resume(1)
     else imports.resume()
