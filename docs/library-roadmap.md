@@ -145,3 +145,9 @@ Verified worker and native frame handling, malformed grants, revocation by a sep
 External attachments carry the same grant in a size-limited header. The native command refuses malformed and duplicate headers. SQLite rechecks live membership inside the file insertion transaction. The clipper keeps its pairing and ownership flow and manual imports have no external notebook requirement. Creating a child notebook rechecks the parent in the worker and in each corresponding native write. Top-level creation still requires no parent.
 
 Tests reproduced a revoked parent during insertion planning and missing upload grants. Verified a revoked file write leaves no file and a refused child leaves no notebook. The final run passed 9,103 fast tests, 1,906 Rust library tests with ten ignored, native main-thread integration, Clippy, formatting, lint and type checks. Native device interaction remains open alongside R2. Multi-step external edits can still partially complete. A1 needs to account for those outcomes.
+
+### K1 · Task markers shared by search and indexing
+
+Rust and TypeScript task search now use reusable line visitors. The shared 18-case Markdown fixture defines every task's text, checked state and mark position in editor UTF-16 units, including duplicate labels, emoji, CRLF, front matter, fenced code, HTML and footnotes. The native parser keeps byte positions into the original body. The contract test converts each to editor coordinates and compares every occurrence. The position is valid for that revision only. Indexed references still need a note ID, version check and stale-row fallback before navigation or edits.
+
+All 157 focused TypeScript tests and three native search and marker tests passed. Formatting, type checks, lint and Clippy passed. No migration is included in this slice.

@@ -491,6 +491,21 @@ describe('full-text search on SQLite', () => {
     expect(parseSearch('"line:red"')).toEqual([any('line:red')])
   })
 
+  it('locates every task marker in the shared Markdown using editor offsets', async () => {
+    const { visitTaskLines } = await import('../../src/core/taskSearch')
+    const cases = JSON.parse(
+      readFileSync(join(import.meta.dirname, '../support/task-search.json'), 'utf8'),
+    ) as { body: string; tasks: unknown[] }[]
+    for (const { body, tasks } of cases) {
+      const rows: unknown[] = []
+      visitTaskLines(body, (row) => {
+        rows.push(row)
+        return false
+      })
+      expect({ body, tasks: rows }).toEqual({ body, tasks })
+    }
+  })
+
   it('agrees with the native task search fixtures', async () => {
     const cases = JSON.parse(
       readFileSync(join(import.meta.dirname, '../support/task-search.json'), 'utf8'),

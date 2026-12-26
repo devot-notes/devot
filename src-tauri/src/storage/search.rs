@@ -97,11 +97,44 @@ pub(super) fn fold_text(text: &str) -> String {
     }
 }
 
+pub(super) struct TaskLine<'a> {
+    body: &'a str,
+    /// Byte offset of the space or x in the original Markdown, including front matter.
+    pub at: usize,
+    pub checked: bool,
+}
+
+impl<'a> TaskLine<'a> {
+    pub fn text(&self) -> &'a str {
+        self.body[self.at + 2..]
+            .split(['\r', '\n'])
+            .next()
+            .unwrap_or_default()
+            .trim()
+    }
+}
+
+pub(super) fn task_lines(body: &str) -> impl Iterator<Item = TaskLine<'_>> {
+    use pulldown_cmark::{Event, Options, Parser};
+    let start = after_front_matter(body);
+    Parser::new_ext(
+        &body[start..],
+        Options::ENABLE_TASKLISTS | Options::ENABLE_FOOTNOTES,
+    )
+    .into_offset_iter()
+    .filter_map(move |(event, range)| match event {
+        Event::TaskListMarker(checked) => Some(TaskLine {
+            body,
+            at: start + range.start + 1,
+            checked,
+        }),
+        _ => None,
+    })
+}
+
 /// Only the text following a Markdown checkbox on its own line can match.
 /// Parser offsets keep raw Markdown searchable and exclude fenced and indented code.
 fn matching_task<'a>(body: &'a str, term: &str, state: i32) -> Option<&'a str> {
-    use pulldown_cmark::{Event, Options, Parser};
-    let body = &body[after_front_matter(body)..];
     if !body.contains('[') {
         return None;
     }
@@ -115,19 +148,10 @@ fn matching_task<'a>(body: &'a str, term: &str, state: i32) -> Option<&'a str> {
     }) {
         return None;
     }
-    let parser = Parser::new_ext(body, Options::ENABLE_TASKLISTS | Options::ENABLE_FOOTNOTES);
-    for (event, range) in parser.into_offset_iter() {
-        if let Event::TaskListMarker(done) = event {
-            if state != -1 && i32::from(done) != state {
-                continue;
-            }
-            let line = body[range.end..].split(['\r', '\n']).next()?.trim();
-            if fold_text(line).contains(&needle) {
-                return Some(line);
-            }
-        }
-    }
-    None
+    task_lines(body)
+        .filter(|task| state == -1 || i32::from(task.checked) == state)
+        .map(|task| task.text())
+        .find(|line| fold_text(line).contains(&needle))
 }
 
 pub(super) fn register_fold(conn: &Connection) -> rusqlite::Result<()> {

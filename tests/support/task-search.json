@@ -1,22 +1,196 @@
 [
-  { "body": "- outer\n\n    ```\n    - [ ] release\n    ```", "todo": false, "done": false },
-  { "body": "- [ ] release draft\n- [X] RELEASE final", "todo": true, "done": true },
-  { "body": "* [ ]\n  release later", "todo": false, "done": false },
-  { "body": "[x] release\n- [x]release", "todo": false, "done": false },
-  { "body": "> 1. [x] release today", "todo": false, "done": true },
-  { "body": "- outer\n  - [ ] release", "todo": true, "done": false },
-  { "body": "---\r\n- [ ] release\r\n...\r\n- [x] release", "todo": false, "done": true },
-  { "body": "    - [ ] release\n\n-     [x] release", "todo": false, "done": false },
+  {
+    "body": "- outer\n\n    ```\n    - [ ] release\n    ```",
+    "todo": false,
+    "done": false,
+    "tasks": []
+  },
+  {
+    "body": "- [ ] release draft\n- [X] RELEASE final",
+    "todo": true,
+    "done": true,
+    "tasks": [
+      {
+        "at": 3,
+        "checked": false,
+        "text": "release draft"
+      },
+      {
+        "at": 23,
+        "checked": true,
+        "text": "RELEASE final"
+      }
+    ]
+  },
+  {
+    "body": "* [ ]\n  release later",
+    "todo": false,
+    "done": false,
+    "tasks": [
+      {
+        "at": 3,
+        "checked": false,
+        "text": ""
+      }
+    ]
+  },
+  {
+    "body": "[x] release\n- [x]release",
+    "todo": false,
+    "done": false,
+    "tasks": []
+  },
+  {
+    "body": "> 1. [x] release today",
+    "todo": false,
+    "done": true,
+    "tasks": [
+      {
+        "at": 6,
+        "checked": true,
+        "text": "release today"
+      }
+    ]
+  },
+  {
+    "body": "- outer\n  - [ ] release",
+    "todo": true,
+    "done": false,
+    "tasks": [
+      {
+        "at": 13,
+        "checked": false,
+        "text": "release"
+      }
+    ]
+  },
+  {
+    "body": "---\r\n- [ ] release\r\n...\r\n- [x] release",
+    "todo": false,
+    "done": true,
+    "tasks": [
+      {
+        "at": 28,
+        "checked": true,
+        "text": "release"
+      }
+    ]
+  },
+  {
+    "body": "    - [ ] release\n\n-     [x] release",
+    "todo": false,
+    "done": false,
+    "tasks": []
+  },
   {
     "body": "~~~markdown\n- [ ] release\n~~~\n\n```\n- [x] release\n```",
     "todo": false,
-    "done": false
+    "done": false,
+    "tasks": []
   },
-  { "body": "- [ ] docs\nrelease in prose\n- [x] done", "todo": false, "done": false },
-  { "body": "Note[^1]\n\n[^1]: Details\n    - [ ] release", "todo": true, "done": false },
-  { "body": "Note[^1]\n\n[^1]: Details\n\n        - [x] release", "todo": false, "done": false },
-  { "body": "<pre>\n- [ ] release\n</pre>", "todo": false, "done": false },
-  { "body": "<div>\n- [x] release\n</div>\n\n- [ ] release", "todo": true, "done": false },
-  { "body": "<?php\n- [ ] release\n?>", "todo": false, "done": false },
-  { "body": "<div>\n```\n</div>\n\n- [ ] release", "todo": true, "done": false }
+  {
+    "body": "- [ ] docs\nrelease in prose\n- [x] done",
+    "todo": false,
+    "done": false,
+    "tasks": [
+      {
+        "at": 3,
+        "checked": false,
+        "text": "docs"
+      },
+      {
+        "at": 31,
+        "checked": true,
+        "text": "done"
+      }
+    ]
+  },
+  {
+    "body": "Note[^1]\n\n[^1]: Details\n    - [ ] release",
+    "todo": true,
+    "done": false,
+    "tasks": [
+      {
+        "at": 31,
+        "checked": false,
+        "text": "release"
+      }
+    ]
+  },
+  {
+    "body": "Note[^1]\n\n[^1]: Details\n\n        - [x] release",
+    "todo": false,
+    "done": false,
+    "tasks": []
+  },
+  {
+    "body": "<pre>\n- [ ] release\n</pre>",
+    "todo": false,
+    "done": false,
+    "tasks": []
+  },
+  {
+    "body": "<div>\n- [x] release\n</div>\n\n- [ ] release",
+    "todo": true,
+    "done": false,
+    "tasks": [
+      {
+        "at": 31,
+        "checked": false,
+        "text": "release"
+      }
+    ]
+  },
+  {
+    "body": "<?php\n- [ ] release\n?>",
+    "todo": false,
+    "done": false,
+    "tasks": []
+  },
+  {
+    "body": "<div>\n```\n</div>\n\n- [ ] release",
+    "todo": true,
+    "done": false,
+    "tasks": [
+      {
+        "at": 21,
+        "checked": false,
+        "text": "release"
+      }
+    ]
+  },
+  {
+    "body": "😀\r\n\r\n- [ ] release\r\n- [X] release",
+    "todo": true,
+    "done": true,
+    "tasks": [
+      {
+        "at": 9,
+        "checked": false,
+        "text": "release"
+      },
+      {
+        "at": 24,
+        "checked": true,
+        "text": "release"
+      }
+    ]
+  },
+  {
+    "body": "---\nsummary: 😀\n---\n> - [x] same\n> - [ ] same",
+    "todo": false,
+    "done": false,
+    "tasks": [
+      {
+        "at": 25,
+        "checked": true,
+        "text": "same"
+      },
+      {
+        "at": 38,
+        "checked": false,
+        "text": "same"
+      }
+    ]
+  }
 ]

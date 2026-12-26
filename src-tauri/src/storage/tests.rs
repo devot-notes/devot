@@ -2117,6 +2117,29 @@ fn shared_range_search_cases() {
 }
 
 #[test]
+fn task_lines_locate_every_marker_in_editor_offsets() {
+    #[derive(serde::Deserialize)]
+    struct Case {
+        body: String,
+        tasks: Vec<serde_json::Value>,
+    }
+    let cases: Vec<Case> =
+        serde_json::from_str(include_str!("../../../tests/support/task-search.json")).unwrap();
+    for case in cases {
+        let found: Vec<_> = search::task_lines(&case.body)
+            .map(|task| {
+                serde_json::json!({
+                    "at":case.body[..task.at].encode_utf16().count(),
+                    "checked":task.checked,
+                    "text":task.text(),
+                })
+            })
+            .collect();
+        assert_eq!(found, case.tasks, "{}", case.body);
+    }
+}
+
+#[test]
 fn task_search_agrees_with_shared_markdown_cases() {
     #[derive(serde::Deserialize)]
     struct Case {
