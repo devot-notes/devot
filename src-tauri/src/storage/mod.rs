@@ -7,6 +7,8 @@ mod books;
 mod db;
 mod drawings;
 mod files;
+mod health;
+pub use health::LibraryHealth;
 mod image_text;
 mod notes;
 mod open;

@@ -61,6 +61,22 @@ describe('useSheets', () => {
     expect(backupsTransition(waiting, 'close')).toEqual({ phase: 'closed' })
     expect(backupsTransition({ phase: 'closed' }, 'show')).toEqual({ phase: 'closed' })
   })
+  it('keeps the current library if the initiating window cannot save', async () => {
+    tauri = mockTauri(answer)
+    const given = props()
+    Object.assign(given.core, {
+      stopImport: async () => {},
+      flush: async () => {
+        throw new Error('E_NOTE_SAVE_FAILED')
+      },
+    })
+    const hook = renderHook(useSheets, { props: given })
+    await settle()
+    act(() => hook.current.showBackups())
+    await expect(hook.current.restore('backup')).rejects.toThrow('E_BACKUP_SAVE_FAILED')
+    expect(tauri.invoked).not.toContain('backup_restore')
+  })
+
   it('refuses drops during Backups and waits for an in-flight conversion before restore', async () => {
     tauri = mockTauri((cmd) => {
       if (cmd === 'backup_restore') throw new Error('E_RESTORE_TEST')

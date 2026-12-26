@@ -3546,6 +3546,66 @@ public enum L10n {
     fill(text("mirror.keptMore", "{count} more"), ["count": p0])
   }
 
+  public static func backupsHealth() -> String {
+    text("backups.health", "Library Health")
+  }
+
+  public static func backupsNotes() -> String {
+    text("backups.notes", "Active notes")
+  }
+
+  public static func backupsFailedSaves() -> String {
+    text("backups.failedSaves", "Save failures in this window")
+  }
+
+  public static func backupsSearch() -> String {
+    text("backups.search", "Full-text search")
+  }
+
+  public static func backupsOcr() -> String {
+    text("backups.ocr", "Image and PDF text")
+  }
+
+  public static func backupsSemantic() -> String {
+    text("backups.semantic", "Semantic index")
+  }
+
+  public static func backupsSync() -> String {
+    text("backups.sync", "Sync")
+  }
+
+  public static func backupsMirror() -> String {
+    text("backups.mirror", "Markdown mirror")
+  }
+
+  public static func backupsPending(count p0: String) -> String {
+    fill(text("backups.pending", "{count} pending"), ["count": p0])
+  }
+
+  public static func backupsUnavailable() -> String {
+    text("backups.unavailable", "Unavailable")
+  }
+
+  public static func backupsReady() -> String {
+    text("backups.ready", "Ready")
+  }
+
+  public static func backupsLocked() -> String {
+    text("backups.locked", "Locked")
+  }
+
+  public static func backupsStarting() -> String {
+    text("backups.starting", "Starting…")
+  }
+
+  public static func backupsKept(count p0: String) -> String {
+    fill(text("backups.kept", "Files kept separately: {count}"), ["count": p0])
+  }
+
+  public static func backupsEnabled() -> String {
+    text("backups.enabled", "On")
+  }
+
   public static func backupsTitle() -> String {
     text("backups.title", "Backups")
   }
@@ -3600,6 +3660,10 @@ public enum L10n {
 
   public static func backupsRestoreFailed() -> String {
     text("backups.restoreFailed", "The backup could not be restored.")
+  }
+
+  public static func backupsRestoreSaveFailed() -> String {
+    text("backups.restoreSaveFailed", "Restore canceled. Some edits could not be saved. Retry after saving them.")
   }
 
   public static func backupsRestoreWindows() -> String {

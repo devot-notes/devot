@@ -8,14 +8,7 @@ import { invoke } from './ipc'
 import { resumeMirrorAfterCancelledQuit } from './mirror'
 import type { RelayLink } from './noteRelay'
 import type { QuitGuard } from './saving'
-import {
-  answerAsked,
-  listenCloseAsked,
-  quitAnswers,
-  quitRound,
-  saveEdits,
-  type AskedQuit,
-} from './saveGuards'
+import { answerAsked, listenCloseAsked, quitAnswers, quitRound, type AskedQuit } from './saveGuards'
 import { listSeeded } from './welcome/seed'
 import { libraryWrote } from './plugins/libraryTurn'
 import { loadWelcome } from './welcome/load'
@@ -281,16 +274,20 @@ export function useQuitAndClose({
 
   useEffect(
     () =>
-      onRestoreElsewhere(async () => {
+      onRestoreElsewhere(async (signal) => {
         if (!core) return
-        try {
-          await core.stopImport()
-          await saveEdits(core)
-          // In `main`: no sweep deletes from the restored notes what it chose from these.
-          await core.holdCompaction()
-        } finally {
-          stopCore(core)
-        }
+        await core.stopImport()
+        await core.flush()
+        if (signal.aborted) return
+        signal.addEventListener(
+          'abort',
+          () => {
+            void core.resumeCompaction().catch(() => console.warn('W_RESTORE_RESUME_FAILED'))
+          },
+          { once: true },
+        )
+        await core.holdCompaction()
+        return () => stopCore(core)
       }),
     [core],
   )

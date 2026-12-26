@@ -792,6 +792,12 @@ export function App() {
         </>
       )}
       <LibraryDialogs
+        health={{
+          failedSaves: saves.failedSaves,
+          mirror: mirror.status,
+          sync: syncSnapshot,
+          rebuild: searchIndex.rebuildIndex,
+        }}
         sheets={sheets}
         tree={tree}
         library={library}

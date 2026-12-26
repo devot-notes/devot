@@ -130,6 +130,7 @@ pub fn run() {
             native::text_speak,
             native::editor_menu_popup,
             commands::notes::notes_list,
+            commands::notes::library_health,
             commands::notes::note_get,
             commands::notes::note_open,
             commands::notes::notes_bodies,

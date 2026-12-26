@@ -47,24 +47,70 @@ export async function restoreBackup(id: string, compaction?: Compaction) {
   }
 }
 
-/**
- * Another window restores a backup (backups.rs): `prepare` saves this window's edits and stops its
- * core, so nothing it holds from before the restore is written over it, and Rust hears back even
- * when that fails; once the restore is over, ran or not, the window reloads. The UI tests send
- * these as window events.
- */
-export function onRestoreElsewhere(prepare: () => Promise<void>): () => void {
-  const prepared = () =>
-    void prepare()
-      .catch(() => console.warn('W_RESTORE_PREPARE_FAILED'))
-      .then(() => invoke('backup_restore_ready'))
-      .catch(() => console.warn('W_RESTORE_READY_FAILED'))
-  const done = () => window.location.reload()
+/** A failed flush must leave its retry worker alive. An expired round cannot stop it later. */
+type Prepare = (signal: AbortSignal) => Promise<(() => void) | undefined>
+export function restoreParticipant(
+  drain: Prepare,
+  reply: (round: number, saved: boolean) => Promise<void>,
+  reload: () => void,
+) {
+  let active: number | undefined
+  let stopped = false
+  let controller: AbortController | undefined
+  return {
+    async prepare(round: number) {
+      if (active !== undefined) return
+      active = round
+      controller = new AbortController()
+      try {
+        const stop = await drain(controller.signal)
+        if (active !== round) return
+        stop?.()
+        stopped = true
+      } catch {
+        if (active !== round) return
+        console.warn('W_RESTORE_PREPARE_FAILED')
+      }
+      await reply(round, stopped)
+    },
+    done(round: number) {
+      if (round !== active) return
+      active = undefined
+      if (stopped) reload()
+      else controller?.abort()
+    },
+  }
+}
+
+export function onRestoreElsewhere(prepare: Prepare): () => void {
+  const participant = restoreParticipant(
+    (signal) => {
+      const body = document.body
+      const previous = body.inert
+      body.inert = true
+      signal.addEventListener(
+        'abort',
+        () => {
+          body.inert = previous
+        },
+        { once: true },
+      )
+      return prepare(signal)
+    },
+    (round, saved) => invoke('backup_restore_ready', { round, saved }),
+    () => window.location.reload(),
+  )
   const bridges = [
-    bridgeEvent({ event: 'devot://restore-prepare', pageEvent: RESTORE_PREPARE, here: true }, () =>
-      prepared(),
+    bridgeEvent(
+      { event: 'devot://restore-prepare', pageEvent: RESTORE_PREPARE, here: true },
+      (round) => {
+        if (typeof round !== 'number') return
+        void participant.prepare(round).catch(() => console.warn('W_RESTORE_READY_FAILED'))
+      },
     ),
-    bridgeEvent({ event: 'devot://restore-done', pageEvent: RESTORE_DONE, here: true }, done),
+    bridgeEvent({ event: 'devot://restore-done', pageEvent: RESTORE_DONE, here: true }, (round) => {
+      if (typeof round === 'number') participant.done(round)
+    }),
   ]
   Promise.all(bridges.map((bridge) => bridge.ready)).catch(() =>
     console.warn('W_RESTORE_LISTEN_FAILED'),

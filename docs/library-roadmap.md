@@ -1,0 +1,46 @@
+# Library architecture delivery plan
+
+Work locally on the MacBook Pro in devot, branch codex/library-reliability, starting at 630dc16c. Keep one writer. Use disposable databases and fake transports. Preserve offline use, existing formats, per-notebook access and the user's current data. Record each verified slice below. Check off a milestone only when its production paths and failure cases work.
+
+## Data safety
+
+- [x] R1. Abort a restore if any editor cannot persist changes. Test caller and peer failures, late replies, cancellation, timeout, retry and successful reload.
+- [ ] R2. Share lifecycle rules across quit, update, restore, data relocation, migration, import and maintenance where present. Fence new writes, drain pending work and resume on abort. Exercise crashes, concurrent writers, disk failures and the combination of restore, two devices and mirror.
+- [ ] R3. Inventory write sources, consumers and repair paths. Define local health from pending saves, backups, sync, index, attachment and mirror state. Test missing and unavailable services.
+
+## Shared infrastructure
+
+- [ ] C1. Connect editor, other windows, sync, import, mirror, API, CLI, agents, plugins and history to typed library changes. Preserve transactional dirty tracking, handle duplicates, restart and missing events. Verify downstream UI, sync, mirror, history and indexes.
+- [ ] C2. Standardize index versions, invalidation, catch-up and rebuild. Unify background status, bounded scheduling and recovery. Verify attachment ordering and interrupted rebuilds.
+- [ ] C3. Enforce an operation matrix for actors, lock transitions, notebook access, licence, privacy and platform capabilities. Exercise revocation during work. Keep native enforcement and test TS, Rust and Swift contracts.
+- [ ] C4. Benchmark 100k notes, long-lived Yjs edits, attachment backlog, concurrent edits, initial sync and 1k agent writes. Record resource usage and address measured regressions.
+
+## Product features
+
+- [ ] K1. Build rebuildable task, property and link indexes with shared Markdown examples, scoped queries, stable source references and freshness checks. Integrate search, graph, AI and MCP.
+- [ ] K2. Ship global tasks and saved dynamic views on the query layer. Verify live changes, access filtering, navigation and cross-device behavior.
+- [ ] A1. Track agent operations, actor, scope, affected revisions and outcome. Ship batch preview, approval, diff, scoped grants and conflict-safe undo. Test partial failures and intervening human edits.
+- [ ] H1. Ship localized Library Health with save, backup, sync, search, OCR, semantic and mirror status, diagnostics and targeted repair. Verify offline, locked, read-only and degraded states.
+- [ ] V1. Run formatting, lint, type checks, fast tests, Rust checks, relevant Apple and UI coverage and benchmarks. Record remaining platform limits and review the final diff.
+
+## Verification log
+
+Baseline on 630dc16c: 101 focused tests passed with local relay binding available. Sandboxed loopback failed. No native baseline assumed.
+
+### Restore and change reporting
+
+R1 introduces numbered restore requests, an explicit failure vote and a strict caller flush. On prepare failure the peer retains its worker. Aborting a round releases its input and compaction holds. The Rust gate ignores a stale vote or an unrelated window. The quit path already has a separate numbered guard that supports intentional discard. Keep that distinction in R2.
+
+| Origin                                           | Current delivery                                                                              | Recovery or next check                                                                |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Core edits, history, import and mirror read-back | StorageAdapter through libraryWrites in observeWrites and WireStorage through reportingWrites | Note relay carries live edits. Verify held editors on external merge.                 |
+| Batch purge and welcome seed                     | Same registry after a successful write                                                        | Notify other main windows only for a successful seed.                                 |
+| Drawing and seen markers                         | Drawings wake sync without rewriting Markdown. Seen markers refresh lists only.               | Regression tests must keep these scopes separate.                                     |
+| Other processes                                  | WAL changes and data_version in watch.rs, then DB_CHANGED                                     | Merge stored state before saving and widen unknown scope to the whole library.        |
+| Local API and agents                             | DB_CHANGED may include affected IDs                                                           | Verify permission revocation and direct write paths against Rust storage.             |
+| Incoming sync                                    | Transport records and per-record merge, including attachment-first ordering                   | Exercise restore, external edit and sync together.                                    |
+| Durable consumers                                | sync_records, search_stale and image_text_stale                                               | Keep SQLite authoritative. In-process notifications alone cannot recover missed work. |
+
+R3 and H1 add an on-demand snapshot in Backups. The database reports counts in one quiet read with app-lock grants checked before and after. Missing status stays unavailable. The panel shows this window's save failures, current sync and mirror state, attachment and search queues and semantic progress. Search repair uses the existing rebuild command. Remaining work includes degraded-state UI, diagnostic export and attachment repair.
+
+Checks during this slice: full fast suite after restore and change reporting passed 9,060 tests. Full cargo test passed with 1,880 library tests and seven ignored. After adding health, targeted Rust storage tests, Clippy, all TS configs, lint and 86 focused tests passed. An ego-browser session against the in-memory build confirmed a 1,024-note fixture, seven queued attachment notes, 24 pending semantic notes, no dialog overflow and restore round 11 freezing input then reloading. No production database was opened. Repeat full suites at the final revision.

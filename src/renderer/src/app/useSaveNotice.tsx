@@ -51,6 +51,7 @@ export function useSaveNotice({
   ) : null
   return {
     onSaveProblems,
+    failedSaves: saveProblems.length,
     notice,
     held: { quitGuard, closeGuard, setSaveNoticeDismissed, setQuitHeld, setCloseHeld },
   }

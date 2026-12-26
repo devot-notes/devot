@@ -250,7 +250,7 @@ const send = (page: Page, name: string) =>
   page.evaluate((n) => {
     const w = window
     const make = window
-    w.dispatchEvent(new make.CustomEvent(n))
+    w.dispatchEvent(new make.CustomEvent(n, { detail: 1 }))
   }, name)
 
 test('a backup restored from another window: the note window saves, writes nothing more, then reloads', async ({
@@ -274,7 +274,7 @@ test('a backup restored from another window: the note window saves, writes nothi
     }, id)
   expect(await bodyOf()).toBe('Steps typed')
   // Whatever this window holds is from before the restore: none of it may reach the library.
-  await body(win).click()
+  await expect(win.locator('body')).toHaveAttribute('inert', '')
   await win.keyboard.type(' after')
   await win.evaluate(() => new Promise((resolve) => setTimeout(resolve, 1000)))
   expect(await bodyOf()).toBe('Steps typed')

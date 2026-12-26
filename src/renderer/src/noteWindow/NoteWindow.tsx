@@ -302,11 +302,8 @@ export function NoteWindow() {
       onRestoreElsewhere(async () => {
         const ready = coreRef.current
         if (!ready) return
-        try {
-          await saveEdits(ready)
-        } finally {
-          stopCore(ready)
-        }
+        await ready.flush()
+        return () => stopCore(ready)
       }),
     [],
   )

@@ -315,7 +315,10 @@ export function useSheets({
     try {
       await dropWork.current
       await core?.stopImport()
-      if (core) await saveEdits(core)
+      if (core)
+        await core.flush().catch(() => {
+          throw new Error('E_BACKUP_SAVE_FAILED')
+        })
       await restoreBackup(
         id,
         core

@@ -5512,3 +5512,26 @@ fn writes_the_fields_alone_as_a_whole_write_merges_them() {
     let purged = store.put_note_meta(&meta_of(&based_on(3, note("a", "A", 60))), None);
     assert!(matches!(purged, Err(StorageError::Purged)));
 }
+
+#[test]
+fn library_health_observes_queues_without_draining_them_and_repair_preserves_content() {
+    let (_dir, mut store) = temp_store();
+    store.put_note(&note("a", "Before", 10), &[]).unwrap();
+    let before = store.library_health().unwrap();
+    assert_eq!(before.notes, 1);
+    assert_eq!(before.search, 1);
+    assert_eq!(before.attachments, 0);
+    assert_eq!(before, store.library_health().unwrap());
+    store.catch_up_search_index(None).unwrap();
+    assert_eq!(store.library_health().unwrap().search, 0);
+    store.rebuild_search_index(|| false).unwrap();
+    assert_eq!(
+        before.pending_sync,
+        store.library_health().unwrap().pending_sync
+    );
+    store.catch_up_search_index(None).unwrap();
+    assert_eq!(
+        store.list_notes_page(None, None).unwrap()[0].title,
+        "Before"
+    );
+}

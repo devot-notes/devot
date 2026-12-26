@@ -204,6 +204,17 @@ fn validate_list_page(exclude_book_id: Option<&str>) -> Result<(), &'static str>
     Ok(())
 }
 
+#[tauri::command]
+pub async fn library_health(db: State<'_, Db>) -> Result<crate::storage::LibraryHealth, String> {
+    let access = crate::app_lock::Access::grant()?;
+    let snapshot = db
+        .call_quietly(|store| store.library_health())
+        .await
+        .map_err(|e| e.to_string())?;
+    access.check()?;
+    Ok(snapshot)
+}
+
 /// Every live note, or with `exclude_book_id` and `limit` a page of them (see `list_notes_page`).
 #[tauri::command]
 pub async fn notes_list(
