@@ -291,6 +291,8 @@ export interface NoteHead {
   id: string
   /** At most MAX_HEAD_CHARS characters of the body. */
   head: string
+  /** More text follows on the same line. A partial line cannot close the fence. */
+  continued: boolean
 }
 
 /** How much of a note `getHeads` reads: front matter longer than this has no properties in the table layout. */

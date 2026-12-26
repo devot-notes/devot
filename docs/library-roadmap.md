@@ -177,3 +177,13 @@ The link qualifier accepts a target UUIDv7 or copied note URI. It filters the in
 Tests cover malformed prefixes, duplicate links after emoji, unresolved targets, edits, templates, hidden sources and destinations, negative queries, graph-only filters and combinations with tasks. SQLite, the memory adapter, native storage, HTTP and MCP are covered.
 
 All 9,112 fast and 1,914 Rust library tests passed, ten ignored. Native main-thread checks, Clippy, type checks, formatting and lint passed.
+
+### K1 · Typed properties and exact front matter boundaries
+
+Each note service now keeps a bounded, in-memory index of immutable table properties. It compares the requested front matter with the current editor or SQLite head on every read, including unsaved changes. A body-only edit can reuse the same parsed values. The index holds at most 10,000 heads and 1,048,576 UTF-16 units of source text, discards older entries and rebuilds on demand. It is never serialized or synced. The table worker and the external read API share the YAML decoder. An allowed note read can include typed property values and the UTF-16 start of each key in the returned body version. Access and revision are checked after parsing.
+
+A regression test reproduced a truncated YAML line looking like a closing fence exactly at character 8,192. SQLite now reports whether the last line continues. Live, stored and external reads use the same code point limit. Checked repeated keys, lists, CRLF and astral offsets, malformed documents, field exclusions, cache eviction, unsaved edits, external writes and removed front matter. All three 10,000-note table benchmarks passed. Every one of the 5,000 property rows was reused across three repeated reads within the existing 800 ms median budget.
+
+The index currently serves requested note IDs. K1 still needs a property predicate that runs before result limits across library, graph and scoped external searches. Avoid scanning ungranted bodies or parsing YAML with divergent rules.
+
+One fast test was skipped during the concurrent Rust build. The isolated repeat passed all 9,120 fast tests. All 1,914 Rust library tests passed with ten ignored. Native main-thread checks, Clippy, formatting, lint and type checks passed.

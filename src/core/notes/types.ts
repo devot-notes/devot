@@ -1,5 +1,6 @@
 import type { ActivityHeatmap, OffsetAt, StripDay, Writing } from '../activity'
 import type { AgentEdit, Log, Reversal, WriterKind } from '../authorship'
+import type { Properties } from '../propertyTypes'
 import type { DiffBlock } from '../diff'
 import type { Clock } from '../hlc'
 import type { HistoryEntry } from '../revisions'
@@ -126,6 +127,7 @@ export interface NoteService {
   cardExcerpts(ids: readonly string[]): Promise<Record<string, string>>
   /** The front matter of each note that opens with one (`frontMatterHead`), pending edits included, for the table layout's properties; a fence that closes past MAX_HEAD_CHARS counts as none. */
   frontMatterHeads(ids: readonly string[]): Promise<Record<string, string>>
+  properties(ids: readonly string[]): Promise<Record<string, Properties>>
   /** Never pinned; a deleted notebook counts as none. `suffix` is kept by cutting the title to fit. Images become the copy's own (see extract); tags are the caller's (see duplicateNote). */
   duplicate(id: string, options?: { suffix?: string }): Promise<string>
   /** Images become the note's own copies so purging the source keeps them; if they cannot be copied no note is left and the copy's error is thrown. A given `title` (New Note from Link) names the note instead. */

@@ -365,7 +365,9 @@ export const LIST_SQL = {
   bodies: `SELECT n.id, n.title, n.body_md AS bodyMd FROM json_each(@ids) j JOIN notes n ON n.id = j.value
      WHERE n.purged_at IS NULL ORDER BY j.key`,
   /** The start (`@chars`) of each of `@ids` that opens with a front matter fence. */
-  heads: `SELECT n.id, substr(n.body_md, 1, @chars) AS head FROM json_each(@ids) j JOIN notes n ON n.id = j.value
+  heads: `SELECT n.id, substr(n.body_md, 1, @chars) AS head,
+            substr(n.body_md, @chars + 1, 1) NOT IN ('', char(10), char(13)) AS continued
+     FROM json_each(@ids) j JOIN notes n ON n.id = j.value
      WHERE n.purged_at IS NULL AND substr(n.body_md, 1, 3) = '---' ORDER BY j.key`,
   /**
    * Backlinks (`@id`, `@excludeBook`, `@limit`): the list's index in its order, keeping the notes
@@ -896,7 +898,10 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
   )
   const summaries = db.prepare<[{ ids: string }], SummaryRow>(LIST_SQL.summaries)
   const bodyRows = db.prepare<[{ ids: string }], NoteBody>(LIST_SQL.bodies)
-  const headRows = db.prepare<[{ ids: string; chars: number }], NoteHead>(LIST_SQL.heads)
+  const headRows = db.prepare<
+    [{ ids: string; chars: number }],
+    Omit<NoteHead, 'continued'> & { continued: number }
+  >(LIST_SQL.heads)
   const get = db.prepare<[string], Row>('SELECT * FROM notes WHERE id = ? AND deleted_at IS NULL')
   const openNoteStmt = db.prepare<[string], Omit<Row, 'body_md'>>(
     `SELECT id, title, title_hlc, ydoc, body_version, book_id, book_hlc, status, status_hlc,
@@ -1376,7 +1381,10 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
       return row ? toOpened(row) : null
     },
     getBodies: async (ids) => bodyRows.all({ ids: JSON.stringify(ids) }),
-    getHeads: async (ids) => headRows.all({ ids: JSON.stringify(ids), chars: MAX_HEAD_CHARS }),
+    getHeads: async (ids) =>
+      headRows
+        .all({ ids: JSON.stringify(ids), chars: MAX_HEAD_CHARS })
+        .map((row) => ({ ...row, continued: Boolean(row.continued) })),
     async putNote(note) {
       // What the app's note_put refuses, this refuses too.
       const links = noteLinks(note.bodyMd)

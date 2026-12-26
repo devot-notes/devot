@@ -73,7 +73,9 @@ pub(super) const NOTE_BODIES_SQL: &str = "SELECT n.id, n.title, n.body_md AS bod
      WHERE n.purged_at IS NULL ORDER BY j.key";
 /// MAX_HEAD_CHARS in src/core/storage.ts (a policy test checks they match).
 pub const MAX_HEAD_CHARS: i64 = 8_192;
-pub(super) const NOTE_HEADS_SQL: &str = "SELECT n.id, substr(n.body_md, 1, @chars) AS head FROM json_each(@ids) j JOIN notes n ON n.id = j.value
+pub(super) const NOTE_HEADS_SQL: &str = "SELECT n.id, substr(n.body_md, 1, @chars) AS head,
+            substr(n.body_md, @chars + 1, 1) NOT IN ('', char(10), char(13)) AS continued
+     FROM json_each(@ids) j JOIN notes n ON n.id = j.value
      WHERE n.purged_at IS NULL AND substr(n.body_md, 1, 3) = '---' ORDER BY j.key";
 
 pub(super) fn summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<NoteSummary> {
@@ -192,6 +194,7 @@ impl Store {
                 Ok(NoteHead {
                     id: row.get(0)?,
                     head: row.get(1)?,
+                    continued: row.get(2)?,
                 })
             },
         )?;

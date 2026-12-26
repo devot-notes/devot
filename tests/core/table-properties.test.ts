@@ -34,12 +34,48 @@ describe('front matter heads', () => {
     expect(await fresh.frontMatterHeads([b])).toEqual({ [b]: '---\nx: 1\n---' })
   })
 
+  it('reuses an exact head across body edits and replaces it on live and remote property changes', async () => {
+    const { notes, service } = setup()
+    const id = await notes.create('Test')
+    await notes.setBody(id, '---\nx: 1\n---\nFirst')
+    const initial = await notes.properties([id])
+    expect(initial).toEqual({ [id]: { x: 1 } })
+    await notes.setBody(id, '---\nx: 1\n---\nSecond')
+    expect((await notes.properties([id]))[id]).toBe(initial[id])
+    await notes.setBody(id, '---\nx: 2\n---\nSecond')
+    expect(await notes.properties([id])).toEqual({ [id]: { x: 2 } })
+    await notes.flush()
+    const reader = service()
+    expect(await reader.properties([id])).toEqual({ [id]: { x: 2 } })
+    await notes.setBody(id, '---\nx: false\n---')
+    await notes.flush()
+    expect(await reader.properties([id])).toEqual({ [id]: { x: false } })
+    await notes.setBody(id, 'Removed')
+    await notes.flush()
+    expect(await reader.properties([id])).toEqual({})
+  })
+
+  it('distinguishes a closing fence at the storage boundary from a truncated line', async () => {
+    const { notes, service } = setup()
+    const id = await notes.create('Boundary')
+    const head = '---\nx: true\n#' + '🌱'.repeat(MAX_HEAD_CHARS - 17) + '\n---'
+    expect([...head]).toHaveLength(MAX_HEAD_CHARS)
+    for (const tail of ['extra', '\nBody', '']) {
+      await notes.setBody(id, head + tail)
+      await notes.flush()
+      const expected = tail === 'extra' ? {} : { [id]: { x: true } }
+      expect(await notes.properties([id])).toEqual(expected)
+      expect(await service().properties([id])).toEqual(expected)
+    }
+  })
+
   it('counts front matter that closes past what storage reads as none', async () => {
     const { notes, service } = setup()
     const id = await notes.create('Long')
     await notes.setBody(id, `---\nk: ${'x'.repeat(MAX_HEAD_CHARS)}\n---\nBody`)
     await notes.flush()
     expect(await service().frontMatterHeads([id])).toEqual({})
+    expect(await notes.properties([id])).toEqual({})
   })
 })
 

@@ -88,6 +88,33 @@ describe(`the table over ${NOTES} notes of 8 KB`, () => {
     expectWithinBudget(context, median(times), READ_BUDGET_MS)
   })
 
+  it('reuses indexed values across full table reads within the original read budget', async (context) => {
+    const notes = createNoteService({
+      storage,
+      clock: createClock('bench'),
+      newId: createIdGenerator(),
+    })
+    const read = async () => {
+      const rows = new Map<string, Properties>()
+      for (let at = 0; at < ids.length; at += BATCH) {
+        const values = await notes.properties(ids.slice(at, at + BATCH))
+        for (const [id, properties] of Object.entries(values)) rows.set(id, properties)
+      }
+      return rows
+    }
+    const initial = await read()
+    expect(initial.size).toBe(NOTES / 2)
+    const times: number[] = []
+    for (let i = 0; i < 3; i += 1) {
+      const start = performance.now()
+      const current = await read()
+      times.push(performance.now() - start)
+      expect(current.size).toBe(initial.size)
+      expect([...current].every(([id, row]) => initial.get(id) === row)).toBe(true)
+    }
+    expectWithinBudget(context, median(times), READ_BUDGET_MS)
+  })
+
   it(`types, filters and sorts its rows in under ${ROWS_BUDGET_MS} ms`, async (context) => {
     const properties = await readAll()
     const notes: NoteSummary[] = ids.map((id, i) => ({

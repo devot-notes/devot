@@ -48,7 +48,7 @@
   {
     "name": "read_note",
     "title": "Read a note",
-    "description": "Reads one note by ID: its Markdown, local bodyVersion, title, notebook, status, pinned state, tags and times. Only notes in notebooks that allow AI access can be read.",
+    "description": "Reads one note by ID: its Markdown, local bodyVersion, title, notebook, status, pinned state, tags and times. Optional properties list typed front matter values with key and at (zero-based UTF-16 key offset within this revision). Only notes in notebooks that allow AI access can be read.",
     "inputSchema": {
       "type": "object",
       "properties": {

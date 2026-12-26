@@ -447,6 +447,7 @@ pub struct NoteBody {
 pub struct NoteHead {
     pub id: String,
     pub head: String,
+    pub continued: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

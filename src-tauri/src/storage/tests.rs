@@ -535,6 +535,8 @@ fn reads_front_matter_heads_of_notes_that_open_with_a_fence() {
     );
     assert_eq!(heads[1].head, "---\nrating: 4\n---\nBody");
     assert_eq!(heads[0].head.chars().count(), MAX_HEAD_CHARS as usize);
+    assert!(heads[0].continued);
+    assert!(!heads[1].continued);
 }
 
 #[test]

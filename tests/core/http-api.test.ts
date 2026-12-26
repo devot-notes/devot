@@ -296,6 +296,20 @@ describe('every routed call answers its JSON', () => {
 })
 
 describe('the API sees only what AI may', () => {
+  it('reads typed properties at source offsets in the same visible revision', async () => {
+    const w = await world()
+    const body = '---\ntitle: 🚢\nscore: 1\nscore: 3\nready: true\n---\nBody'
+    await w.notes.setBody(w.note, body)
+    await w.notes.flush()
+    expect(await w.run({ op: 'notes.read', note: w.note, args: {} })).toMatchObject({
+      bodyVersion: (await w.adapter.getNote(w.note))!.bodyVersion,
+      properties: [
+        { key: 'score', at: body.lastIndexOf('score'), value: 3 },
+        { key: 'ready', at: body.indexOf('ready'), value: true },
+      ],
+    })
+  })
+
   it('identifies link locations in the granted source revision', async () => {
     const w = await world()
     const body = '🚢 [plan](devot://note/' + w.hidden + ')'

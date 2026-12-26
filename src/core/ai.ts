@@ -18,6 +18,8 @@ import { appendedBody, type AppendOptions } from './append'
 import type { Log, WriteField, Writer } from './authorship'
 import { buildBookTree, createBookService, flattenBookTree } from './books'
 import type { Clock } from './hlc'
+import { boundedHead } from './frontMatterHead'
+import type { PropertyEntry } from './properties'
 import { UUID_V7 } from './ids'
 import { MAX_NOTE_LINKS, noteLinks } from './links'
 import { MAX_BODY_BYTES, MAX_TITLE_CHARS } from './noteLimits'
@@ -26,6 +28,7 @@ import { escapeRegExp } from './escapeRegExp'
 import { highlightTerms, searchPlan, mergeSearchHits, resolveSearch } from './search'
 import {
   MAX_BODY_IDS,
+  MAX_HEAD_CHARS,
   NOTE_STATUSES,
   type AiWriteScope,
   type BookRecord,
@@ -187,6 +190,7 @@ export interface AiNote {
   createdAt: number
   updatedAt: number
   bodyVersion: number
+  properties?: PropertyEntry[]
   markdown: string
 }
 
@@ -526,9 +530,12 @@ export function createAiService(options: AiServiceOptions): AiService {
       const tags = (await aiStorage.noteTags(id))
         .map((t) => t.name)
         .sort((a, b) => a.localeCompare(b))
+      const head = boundedHead(record.bodyMd, MAX_HEAD_CHARS)
+      const properties = head ? (await import('./properties')).propertyEntries(head) : []
       const current = await recheck({ record, book })
       return {
         id,
+        ...(properties.length ? { properties } : {}),
         title: record.title,
         notebook: ref(current),
         status: record.status,

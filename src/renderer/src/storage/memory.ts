@@ -333,9 +333,11 @@ export const memoryStorage: StorageAdapter = {
   async getHeads(ids) {
     return ids.flatMap((id) => {
       const n = storedNote(id)
-      return n && n.purgedAt === undefined && n.bodyMd.startsWith('---')
-        ? [{ id, head: [...n.bodyMd].slice(0, MAX_HEAD_CHARS).join('') }]
-        : []
+      if (!n || n.purgedAt !== undefined || !n.bodyMd.startsWith('---')) return []
+      const prefix = [...n.bodyMd.slice(0, 2 * MAX_HEAD_CHARS + 1)]
+      const head = prefix.slice(0, MAX_HEAD_CHARS).join('')
+      const next = prefix[MAX_HEAD_CHARS]
+      return [{ id, head, continued: next !== undefined && next !== '\r' && next !== '\n' }]
     })
   },
   async searchNotes(query, limit) {

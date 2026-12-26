@@ -2,8 +2,15 @@ import * as Y from 'yjs'
 import { receiveStored } from '../hlc'
 import { clipTitle } from '../noteLimits'
 import { REVISION_PAUSE_MS } from '../revisions'
-import { frontMatterHead } from '../frontMatterHead'
-import { MAX_BODY_IDS, type NoteBody, type NoteSummary, type OpenedRecord } from '../storage'
+import { boundedHead, frontMatterHead } from '../frontMatterHead'
+import {
+  MAX_BODY_IDS,
+  MAX_HEAD_CHARS,
+  type NoteBody,
+  type NoteHead,
+  type NoteSummary,
+  type OpenedRecord,
+} from '../storage'
 import { BODY } from './body'
 import { goneError, type Gone, type Live, type NoteContext } from './context'
 import type { Kernel } from './kernel'
@@ -114,17 +121,17 @@ export function createMemory(ctx: NoteContext, k: Pick<Kernel, 'versions' | 'pro
         stored.push(id)
         continue
       }
-      const head = frontMatterHead(note.doc.getText(BODY).toString())
+      const head = boundedHead(note.doc.getText(BODY).toString(), MAX_HEAD_CHARS)
       if (head !== null) found.set(id, head)
     }
-    const batches: Promise<{ id: string; head: string }[]>[] = []
+    const batches: Promise<NoteHead[]>[] = []
     for (let i = 0; i < stored.length; i += MAX_BODY_IDS) {
       batches.push(storage.getHeads(stored.slice(i, i + MAX_BODY_IDS)))
     }
     for (const batch of await Promise.all(batches)) {
-      for (const { id, head } of batch) {
+      for (const { id, head, continued } of batch) {
         const fenced = frontMatterHead(head)
-        if (fenced !== null) found.set(id, fenced)
+        if (fenced !== null && (!continued || fenced.length < head.length)) found.set(id, fenced)
       }
     }
     return found
