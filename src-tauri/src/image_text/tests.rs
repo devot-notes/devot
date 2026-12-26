@@ -263,3 +263,30 @@ fn a_recognition_result_cannot_land_in_a_replacement_library() {
     let texts = block_on(db.call(|store| store.image_texts(&[A.to_owned()]))).unwrap();
     assert_eq!(texts[0].1, "new result");
 }
+
+#[test]
+fn cached_images_still_count_against_the_batch_budget() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::spawn(&dir.path().join("devot.sqlite")).unwrap();
+    for i in 0..7 {
+        put_image(&db, A, &format!("copy-{i}"), b"shared receipt");
+    }
+    let mut reader = Fake::default();
+    let worker = Worker {
+        db: db.clone(),
+        pace: Pace {
+            quiet: Duration::ZERO,
+            ..fast()
+        },
+        changed: || {},
+    };
+    assert!(worker.pass(&mut reader).unwrap());
+    assert_eq!(reader.count(), 1);
+    assert_eq!(stale(&db), 1);
+    for _ in 0..3 {
+        assert!(worker.pass(&mut reader).unwrap());
+    }
+    assert_eq!(stale(&db), 0);
+    assert_eq!(reader.count(), 1);
+    assert_eq!(found(&db, "receipt"), vec![A.to_owned()]);
+}

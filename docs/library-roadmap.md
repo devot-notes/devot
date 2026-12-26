@@ -10,7 +10,7 @@ Work locally on the MacBook Pro in devot, branch codex/library-reliability, star
 
 ## Shared infrastructure
 
-- [ ] C1. Connect editor, other windows, sync, import, mirror, API, CLI, agents, plugins and history to typed library changes. Preserve transactional dirty tracking, handle duplicates, restart and missing events. Verify downstream UI, sync, mirror, history and indexes.
+- [x] C1. Connect editor, other windows, sync, import, mirror, API, CLI, agents, plugins and history to typed library changes. Preserve transactional dirty tracking, handle duplicates, restart and missing events. Verify downstream UI, sync, mirror, history and indexes.
 - [ ] C2. Standardize index versions, invalidation, catch-up and rebuild. Unify background status, bounded scheduling and recovery. Verify attachment ordering and interrupted rebuilds.
 - [ ] C3. Enforce an operation matrix for actors, lock transitions, notebook access, licence, privacy and platform capabilities. Exercise revocation during work. Keep native enforcement and test TS, Rust and Swift contracts.
 - [ ] C4. Benchmark 100k notes, long-lived Yjs edits, attachment backlog, concurrent edits, initial sync and 1k agent writes. Record resource usage and address measured regressions.
@@ -78,3 +78,9 @@ Peer windows, sync, host API calls and mirror read-back now share a typed invali
 The native database queue samples a session-local revision, restore generation and SQLite data_version. The revision includes seen receipts and conditional saves, excluding derived OCR and sync bookkeeping. It can conservatively move on rollback. A visible renderer samples once a minute and on return. A changed sample or failed baseline triggers a full merge, including when the original event disappeared completely. A healthy event can therefore be followed by a redundant reload. No revision is persisted. On restart the app lists the database anew and resumes its transactional queues.
 
 Checks passed for unannounced writes on two SQLite connections, replacement, refused writes, repeated samples, teardown, history-only changes, matching comparisons and oversized scope. Native Clippy and cargo test passed with 1,889 library tests and eight ignored. Frontend focused runs passed 48 and 35 tests, plus lint and type checks.
+
+The full fast suite passed 9,080 tests across 769 files, covering UI state, sync, mirrors, revision history, plugin notifications, relay, import and storage contracts. The bounded recovery path intentionally tolerates duplicate notifications.
+
+### C2 · Background scheduling
+
+Two failing tests exposed unbounded behavior. A continuously full database inbox could prevent overdue full-text indexing indefinitely. The server now makes room for a 50 ms slice at most once per second while busy, allowing one slow note to finish. A recognition cache hit still loads and hashes every byte, so each cached attachment now consumes one batch slot. The worker yields before loading the next file. The regression tests first observed a stale queue under continuous reads and seven identical attachments processed in a two-file pass. After the fixes all 48 database and attachment tests passed.

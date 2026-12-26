@@ -71,6 +71,7 @@ fn serve(store: &mut Store, inbox: &mpsc::Receiver<Job>, idle: Duration, quiet: 
     let mut seen = store.data_version().ok();
     let mut dirty = false;
     let mut busy_at = Instant::now();
+    let mut next_slice = busy_at;
     loop {
         let checkpoint = dirty.then(|| busy_at + idle);
         let job = match catch_up.due.into_iter().chain(checkpoint).min() {
@@ -114,6 +115,16 @@ fn serve(store: &mut Store, inbox: &mpsc::Receiver<Job>, idle: Duration, quiet: 
         if store.conn.total_changes() != changes || outside != seen {
             seen = outside;
             catch_up.wrote(Instant::now());
+        }
+        // recv_timeout(0) still returns a waiting job. A continuously full inbox must
+        // give overdue indexing a turn, at most one budget per second while busy.
+        let now = Instant::now();
+        if now >= next_slice && catch_up.due.is_some_and(|due| due <= now) {
+            let before = store.conn.total_changes();
+            catch_up.run(store);
+            dirty |= store.conn.total_changes() != before;
+            busy_at = Instant::now();
+            next_slice = busy_at + Duration::from_secs(1);
         }
     }
 }
@@ -886,6 +897,34 @@ mod tests {
             notes.into_iter().map(|n| n.id).collect::<Vec<_>>(),
             ["kept"]
         );
+    }
+
+    #[test]
+    fn queued_jobs_cannot_starve_overdue_search_work() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open(&dir.path().join("devot.sqlite")).unwrap();
+        let (send, inbox) = mpsc::channel();
+        let (report, result) = mpsc::channel();
+        send.send(Job {
+            kind: Kind::Write,
+            work: Box::new(|store| store.put_note(&note("queued"), &[]).unwrap()),
+        })
+        .unwrap();
+        for _ in 0..4 {
+            let report = report.clone();
+            send.send(Job {
+                kind: Kind::Read,
+                work: Box::new(move |store| {
+                    report.send(store.library_health().unwrap().search).unwrap()
+                }),
+            })
+            .unwrap();
+        }
+        drop(send);
+        serve(&mut store, &inbox, IDLE_CHECKPOINT, Duration::ZERO);
+        let depths: Vec<_> = result.try_iter().collect();
+        assert_eq!(depths.len(), 4);
+        assert_eq!(depths.last(), Some(&0));
     }
 
     #[test]

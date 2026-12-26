@@ -128,11 +128,17 @@ impl<F: Fn()> Worker<F> {
         }
         let mut read = 0;
         for note in notes {
-            while let Some(image) = block_on(self.db.call(move |store| store.unhashed_image(note)))?
-            {
-                if read == self.pace.batch || self.quiet_left().is_some() {
+            loop {
+                // A cache hit still reads and hashes all bytes. Yield before loading the
+                // next attachment so a full batch never reads one large file twice.
+                if read >= self.pace.batch || self.quiet_left().is_some() {
                     return Ok(true);
                 }
+                let Some(image) = block_on(self.db.call(move |store| store.unhashed_image(note)))?
+                else {
+                    break;
+                };
+                read += 1;
                 let hash: Vec<u8> = Sha256::digest(&image.data).to_vec();
                 let key = hash.clone();
                 if !block_on(self.db.call(move |store| store.has_image_text(&key)))? {
@@ -145,7 +151,6 @@ impl<F: Fn()> Worker<F> {
                     );
                     let key = hash.clone();
                     block_on(output.write(move |store| store.put_image_text(&key, &text)))?;
-                    read += 1;
                 }
                 let file = image.file_id;
                 block_on(output.write(move |store| store.put_file_hash(&file, &hash)))?;
