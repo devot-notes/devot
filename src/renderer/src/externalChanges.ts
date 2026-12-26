@@ -58,30 +58,56 @@ export function useExternalChanges(
 
   useEffect(() => {
     // Changes that arrive during a reload get one more reload after it, over all of them.
-    let running: Promise<void> | undefined
+    let running = false
+    let stopped = false
     let pending: ChangeScope | undefined
-    const start = () => {
+    let retry: ReturnType<typeof setTimeout> | undefined
+    let failures = 0
+    const delays = [250, 1000, 4000]
+    const start = async () => {
+      if (stopped || running || !pending || retry !== undefined) return
       const run = latest.current
       if (!run) {
         missed.current = true
         return
       }
-      if (running || !pending) return
       const scope = pending
       pending = undefined
-      running = run(scope === 'all' ? undefined : [...scope])
-        .catch(() => console.warn('W_EXTERNAL_RELOAD_FAILED'))
-        .finally(() => {
-          running = undefined
-          start()
-        })
+      running = true
+      try {
+        await run(scope === 'all' ? undefined : [...scope])
+        failures = 0
+      } catch {
+        if (stopped) return
+        console.warn('W_EXTERNAL_RELOAD_FAILED')
+        // A partial merge may already have advanced held notes. Recover the entire list,
+        // even if a narrower event arrived during the failed read.
+        pending = 'all'
+        const delay = delays[failures++]
+        if (delay !== undefined) {
+          retry = setTimeout(() => {
+            retry = undefined
+            void start()
+          }, delay)
+        }
+        return
+      } finally {
+        running = false
+      }
+      void start()
     }
     const reload = (detail: unknown) => {
       pending = widened(pending, detail)
-      start()
+      void start()
     }
+    const resume = () => {
+      if (!pending || running || retry !== undefined) return
+      failures = 0
+      void start()
+    }
+    window.addEventListener('focus', resume)
     // Rust sends the event to each main window in turn, with no payload: any note may have changed.
-    return bridgeEvent(
+    const bridge = bridgeEvent(
       {
         event: 'devot://db-changed',
         pageEvent: DB_CHANGED,
@@ -89,6 +115,12 @@ export function useExternalChanges(
         failed: () => console.warn('W_EXTERNAL_LISTEN_FAILED'),
       },
       reload,
-    ).stop
+    )
+    return () => {
+      stopped = true
+      clearTimeout(retry)
+      window.removeEventListener('focus', resume)
+      bridge.stop()
+    }
   }, [])
 }

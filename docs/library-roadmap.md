@@ -66,3 +66,7 @@ Search repair rebuilds the index. A lock transition invalidates the rebuild gran
 Verified with temporary SQLite databases, a mounted Backups dialog with mock IPC and an offline sync snapshot. Covered failed and hung probes, lock refusal, repair retry, read-only restore denial, polling teardown, unverified backups, durable requeue after restart, shared hashes, intact searchable results and path scrubbing. Passed 24 focused frontend tests, 26 attachment tests, four diagnostic tests and seven lock tests. Type checks, Clippy and lint passed. Native Finder presentation and scanning real user attachments were excluded.
 
 The full fast run passed 9,073 tests. Full cargo test passed with 1,888 library tests and eight ignored, including child entry points exercised through parent tests.
+
+### C1 · Recovering failed external reloads
+
+A failed narrow patch previously consumed the event. The external listener now retains a full reload, combines later events and retries after 250 ms, one second and four seconds. Once those attempts are exhausted, focus or a new event can start another read. Teardown cancels the timer and ignores pending completions. The focused suite passed 22 tests including two new recovery cases after the full run. All TS configurations and lint passed. Remaining work includes recovering a completely lost notification and checking the typed path for native and plugin writers.
