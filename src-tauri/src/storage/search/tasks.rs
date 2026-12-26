@@ -63,3 +63,32 @@ fn lines(body: &str) -> Option<Vec<super::TaskLine<'_>>> {
     let rows: Vec<_> = super::task_lines(body).take(MAX_TASKS + 1).collect();
     (rows.len() <= MAX_TASKS).then_some(rows)
 }
+
+pub(super) fn indexed(
+    conn: &Connection,
+    note: &super::NoteSummary,
+    term: &super::TextCondition,
+) -> Result<Option<(super::TaskPosition, String)>> {
+    let Some(state) = term.field.task_state() else {
+        return Ok(None);
+    };
+    conn.prepare_cached(
+        "SELECT t.at,t.checked,t.line FROM note_tasks t JOIN notes n ON n.id=t.note_id
+         WHERE t.note_id=?1 AND n.body_version=?2 AND n.deleted_at IS NULL
+           AND (?3=-1 OR t.checked=?3) AND instr(devot_fold(t.line),devot_fold(?4))>0
+         ORDER BY t.at LIMIT 1",
+    )?
+    .query_row(
+        params![note.id, note.body_version, state, term.value],
+        |row| {
+            Ok((
+                super::TaskPosition {
+                    at: row.get(0)?,
+                    checked: row.get(1)?,
+                },
+                row.get(2)?,
+            ))
+        },
+    )
+    .optional()
+}

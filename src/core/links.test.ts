@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest'
+import linkCases from '../../tests/support/link-index.json'
 import { noteIdOf, noteLink, noteLinks, noteUri } from './links'
 
 const A = '0192a6f0-0000-7000-8000-00000000000a'
 const B = '0192a6f0-0000-7000-8000-00000000000b'
 
 describe('noteLinks', () => {
+  it('agrees with native repair on stored Markdown', () => {
+    for (const [body, ids] of linkCases as [string, string[]][])
+      expect(noteLinks(body)).toEqual(ids)
+  })
+
   it('finds every note a body links to, once each, sorted', () => {
     const body = `See [b](devot://note/${B}) and [a](devot://note/${A}).\n\n<devot://note/${B}>`
     expect(noteLinks(body)).toEqual([A, B])

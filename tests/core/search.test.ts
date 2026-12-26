@@ -541,6 +541,15 @@ describe('full-text search on SQLite', () => {
       'Open',
     ])
     expect((await notes.search('task-todo:release')).found[0]?.excerpt).toBe('Release \u65b0\u7248')
+    expect((await notes.search('task-todo:release')).found[0]?.task).toEqual({
+      at: 20,
+      checked: false,
+    })
+    expect((await notes.search('task-done:release')).found[0]?.task).toEqual({
+      at: 6,
+      checked: true,
+    })
+    expect((await notes.search('-task:release')).found[0]?.task).toBeUndefined()
     expect(await titles(notes, 'task-todo:review')).toEqual([])
     expect(await titles(notes, 'task:"\u65b0\u7248 review"')).toEqual([])
     expect(parseSearch('"task-todo:release"')).toEqual([any('task-todo:release')])

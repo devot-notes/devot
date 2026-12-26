@@ -289,6 +289,24 @@ describe('what AI can see', () => {
     expect((await s.ai.search('line:(publish -"[x]")')).map((hit) => hit.id)).toEqual([next])
   })
 
+  it('anchors an external task result to the matched checkbox and stored revision', async () => {
+    const s = setup()
+    const shared = await s.books.create('Public', null, { aiAccess: true })
+    const body = 'Ship in prose.\n- [x] ship old\n- [ ] Ship today\nUnrelated text.'
+    const id = await note(s, 'Plan', body, shared)
+    const [hit] = await s.ai.search('task-todo:ship')
+    expect(hit).toMatchObject({
+      id,
+      snippet: 'Ship today',
+      task: {
+        at: body.indexOf('[ ]') + 1,
+        checked: false,
+        bodyVersion: (await s.storage.getNote(id))!.bodyVersion,
+      },
+    })
+    expect((await s.ai.search('ship'))[0]).not.toHaveProperty('task')
+  })
+
   it('searches only the live notes filed directly in allowed notebooks', async () => {
     const s = setup()
     const { books, ids } = await world(s)

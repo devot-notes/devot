@@ -786,6 +786,19 @@ mod tests {
     }
 
     #[test]
+    fn search_preserves_versioned_task_positions() {
+        let reply = json!({"results": [{"id":"n","snippet":"Ship today",
+            "task":{"at":23,"checked":false,"bodyVersion":7}}]});
+        let script = Script::answering(vec![Ok(reply.clone())]);
+        let answer = ok(&call(
+            &script,
+            "search_notes",
+            json!({"query":"task-todo:ship"}),
+        ));
+        assert_eq!(answer, reply);
+    }
+
+    #[test]
     fn an_unknown_tool_is_an_error_result_and_logs_hold_no_content() {
         let lines = Mutex::new(Vec::new());
         let log = |line: &str| lines.lock().unwrap().push(line.to_string());

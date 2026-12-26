@@ -173,6 +173,7 @@ const readNote = (w: World) => ({
   tags: ['fruit'],
   createdAt: expect.stringMatching(ISO),
   updatedAt: expect.stringMatching(ISO),
+  bodyVersion: 2,
   markdown: 'Bake a kiwi pie on Sunday.\n',
 })
 
@@ -200,14 +201,20 @@ const EXPECTED: Record<string, (w: World) => unknown> = {
   }),
   'update a note with patches': (w) => ({
     ...readNote(w),
+    bodyVersion: 3,
     title: 'Kiwi pie, again',
     tags: ['baking', 'fruit'],
     status: 'active',
     markdown: 'Bake a lime pie on Sunday.\n',
   }),
-  "update a note's whole body": (w) => ({ ...readNote(w), markdown: 'A new body.\n' }),
+  "update a note's whole body": (w) => ({
+    ...readNote(w),
+    bodyVersion: 3,
+    markdown: 'A new body.\n',
+  }),
   'append under a heading': (w) => ({
     ...readNote(w),
+    bodyVersion: 3,
     markdown: 'Bake a kiwi pie on Sunday.\nAlso lime.\n',
   }),
   'move a note to the Trash': (w) => ({ id: w.note, title: 'Kiwi pie', trashed: true }),
@@ -289,6 +296,33 @@ describe('every routed call answers its JSON', () => {
 })
 
 describe('the API sees only what AI may', () => {
+  it('returns the current task position only for an accessible note', async () => {
+    const w = await world()
+    const body = '🚢 Ship in prose.\n- [ ] Ship today\nUnrelated text.'
+    for (const id of [w.note, w.hidden]) await w.notes.setBody(id, body)
+    await w.notes.flush()
+    const reply = await w.run({ op: 'notes.search', note: null, args: { query: 'task-todo:ship' } })
+    const bodyVersion = (await w.adapter.getNote(w.note))!.bodyVersion
+    const read = () => w.run({ op: 'notes.read', note: w.note, args: {} })
+    expect(await read()).toMatchObject({ bodyVersion, markdown: body })
+    expect(reply).toMatchObject({
+      results: [
+        {
+          id: w.note,
+          snippet: 'Ship today',
+          task: {
+            at: body.indexOf('[ ]') + 1,
+            checked: false,
+            bodyVersion,
+          },
+        },
+      ],
+    })
+    await w.notes.setBody(w.note, 'Updated\n' + body)
+    await w.notes.flush()
+    expect(await read()).toMatchObject({ bodyVersion: bodyVersion + 1 })
+  })
+
   it('never finds, reads, changes or trashes a note in a notebook without AI access', async () => {
     const w = await world()
     const hidden = w.hidden

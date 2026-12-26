@@ -33,6 +33,7 @@ import {
   type NoteStatus,
   type NoteSummary,
   type StorageAdapter,
+  type TaskPosition,
 } from './storage'
 import { cleanTagName, createTagService, sameName } from './tags'
 import {
@@ -171,6 +172,7 @@ export interface AiSearchHit {
   notebook: AiNotebookRef
   updatedAt: number
   snippet: string
+  task?: TaskPosition & { bodyVersion: number }
 }
 
 export interface AiNote {
@@ -182,6 +184,7 @@ export interface AiNote {
   tags: string[]
   createdAt: number
   updatedAt: number
+  bodyVersion: number
   markdown: string
 }
 
@@ -491,12 +494,20 @@ export function createAiService(options: AiServiceOptions): AiService {
       for (const summary of await currentSources(storage, books, found)) {
         const book = books.get(summary.bookId)
         if (!book) continue
+        const { task, bodyMd, bodyVersion } = summary
+        const line = task
+          ? bodyMd
+              .slice(task.at + 2)
+              .split(/[\r\n]/, 1)[0]!
+              .trim()
+          : bodyMd
         hits.push({
           id: summary.id,
           title: summary.title,
           notebook: ref(book),
           updatedAt: summary.updatedAt,
-          snippet: snippet(summary.bodyMd, terms),
+          snippet: snippet(line, terms),
+          ...(task ? { task: { ...task, bodyVersion } } : {}),
         })
       }
       return hits
@@ -522,6 +533,7 @@ export function createAiService(options: AiServiceOptions): AiService {
         tags,
         createdAt: record.createdAt,
         updatedAt: record.updatedAt,
+        bodyVersion: record.bodyVersion,
         markdown: record.bodyMd,
       }
     },

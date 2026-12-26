@@ -10,7 +10,7 @@ import type { AiStorage } from '../../src/core/ai'
 import type { AgentWriteRow } from '../../src/core/authorship'
 import { checkUpload } from '../../src/core/files'
 import { matchingRange, rangeExcerpt, rangeGroups } from '../../src/core/rangeSearch'
-import { matchingTask, taskExcerpt } from '../../src/core/taskSearch'
+import { matchingTask, taskMatch } from '../../src/core/taskSearch'
 import { noteLinks } from '../../src/core/links'
 import { checkNote, checkNoteMeta } from '../../src/core/noteLimits'
 import {
@@ -1421,6 +1421,7 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
       return search(query, limit).map((row) => {
         if (!terms.length) return toSummary(row)
         let excerpt: string | undefined
+        let match: ReturnType<typeof taskMatch>
         if (!hasTask && groups.length === 0) {
           const prefix = bodyHead.get(EXCERPT_HEAD_CHARS, row.id)
           if (prefix) {
@@ -1432,11 +1433,15 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
           }
         } else {
           const body = bodyOf(row.id)
-          excerpt =
-            taskExcerpt(body, query) ?? rangeExcerpt(body, groups) ?? bodyExcerpt(body, terms)
+          match = taskMatch(body, query)
+          excerpt = match?.excerpt ?? rangeExcerpt(body, groups) ?? bodyExcerpt(body, terms)
         }
         excerpt ??= bodyExcerpt(imageTextOf.get(row.id)?.text ?? '', terms)
-        return excerpt === undefined ? toSummary(row) : { ...toSummary(row), excerpt }
+        return {
+          ...toSummary(row),
+          ...(match ? { task: match.task } : {}),
+          ...(excerpt === undefined ? {} : { excerpt }),
+        }
       })
     },
     listBacklinks: async (id, excludeBook, limit) =>
@@ -1449,7 +1454,11 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
         : search(
             { ...query, sets: [...query.sets, { kind: 'book', ids: [...bookIds], negate: false }] },
             limit,
-          ).map((row) => ({ ...toSummary(row), bodyMd: bodyOf(row.id) })),
+          ).map((row) => {
+            const body = bodyOf(row.id)
+            const match = taskMatch(body, query)
+            return { ...toSummary(row), bodyMd: body, ...(match ? { task: match.task } : {}) }
+          }),
     countNotesInBooks: async (bookIds) =>
       new Map(countInBooks.all(JSON.stringify(bookIds)).map((r) => [r.bookId, r.notes])),
     noteTags: async (noteId) => tagsOf.all(noteId),

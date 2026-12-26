@@ -61,6 +61,12 @@ export interface TrashedNote {
 export const NOTE_STATUSES = ['none', 'active', 'on_hold', 'completed', 'dropped'] as const
 export type NoteStatus = (typeof NOTE_STATUSES)[number]
 
+/** UTF-16 checkbox mark in a particular summary's note ID and body version. */
+export interface TaskPosition {
+  at: number
+  checked: boolean
+}
+
 export interface NoteSummary {
   id: string
   title: string
@@ -74,6 +80,7 @@ export interface NoteSummary {
   tagIds: string[]
   /** Search results only: the body around the first searched word, if any is found. */
   excerpt?: string
+  task?: TaskPosition
 }
 
 export interface TextCondition {

@@ -5900,11 +5900,30 @@ fn task_index_follows_edits_restarts_scope_and_purges() {
         results(&store, TextField::TaskTodo, "re", "visible"),
         ["one"]
     );
+    let hit = |store: &Store| {
+        let query = NoteQuery {
+            text: vec![text(TextField::TaskDone, "re", false)],
+            sets: vec![],
+            pinned: None,
+        };
+        let summary = store.search_notes(&query, 1).unwrap().remove(0);
+        assert_eq!(summary.excerpt.as_deref(), Some("Release"));
+        assert_eq!(
+            summary.task,
+            Some(TaskPosition {
+                at: 24,
+                checked: true
+            })
+        );
+        assert_eq!(summary.body_version, 1);
+    };
+    hit(&store);
     assert!(rows(&store).is_empty());
     drop(store);
     let mut store = Store::open(&dir.path().join("devot.sqlite")).unwrap();
     assert!(!store.catch_up_search_index(None).unwrap());
     let expected = vec![(9, false, "Release".into()), (24, true, "Release".into())];
+    hit(&store);
     assert_eq!(rows(&store), expected);
     assert_eq!(
         results(&store, TextField::TaskDone, "RELEASE", "visible"),
@@ -6029,4 +6048,47 @@ fn task_index_migrates_v34_and_rolls_back_a_failed_repair() {
         )
         .unwrap();
     assert_eq!(tasks(&store), ["bin", "legacy"]);
+}
+#[test]
+fn link_repair_recovers_scoped_graph_and_rolls_back_on_failure() {
+    let (_dir, mut store) = temp_store();
+    let examples: Vec<(String, Vec<String>)> =
+        serde_json::from_str(include_str!("../../../tests/support/link-index.json")).unwrap();
+    let target = examples[0].1[0].clone();
+    store.put_note(&note(&target, "Target", 1), &[]).unwrap();
+    let mut expected = Vec::new();
+    for (i, (body, links)) in examples.iter().enumerate() {
+        let mut source = note(&format!("src{i}"), "Source", 2);
+        source.body_md = body.clone();
+        if i == 1 {
+            source.deleted_at = Some(3);
+            source.deleted_hlc = Some("0000000000000003-0000-a".into());
+        }
+        if i == 2 {
+            source.book_id = Some("templates".into());
+        }
+        store.put_note(&source, &["stale".into()]).unwrap();
+        expected.extend(links.iter().map(|id| (source.id.clone(), id.clone())));
+    }
+    let before = link_rows(&store);
+    store
+        .conn
+        .execute_batch(
+            "CREATE TEMP TRIGGER fail_link BEFORE INSERT ON links
+        BEGIN SELECT RAISE(ABORT, 'injected failure'); END;",
+        )
+        .unwrap();
+    assert!(store.rebuild_search_index(|| false).is_err());
+    assert_eq!(link_rows(&store), before);
+    store.conn.execute_batch("DROP TRIGGER fail_link").unwrap();
+    for _ in 0..2 {
+        store.rebuild_search_index(|| false).unwrap();
+        assert_eq!(link_rows(&store), expected);
+        let graph = store.link_graph("templates", 100).unwrap();
+        assert_eq!(graph.links, [("src0".into(), target.clone())]);
+        let backlinks = store.list_backlinks(&target, "templates", 100).unwrap();
+        assert_eq!(backlinks.len(), 1);
+        assert_eq!(backlinks[0].id, "src0");
+        assert_eq!(backlinks[0].body_version, 1);
+    }
 }

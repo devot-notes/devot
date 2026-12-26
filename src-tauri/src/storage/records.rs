@@ -450,6 +450,13 @@ pub struct NoteHead {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskPosition {
+    /// UTF-16 mark offset within the summary's note ID and body version.
+    pub at: i64,
+    pub checked: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NoteSummary {
     pub id: String,
@@ -466,6 +473,8 @@ pub struct NoteSummary {
     /// there, starting with an ellipsis when it starts mid-body.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub excerpt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task: Option<TaskPosition>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

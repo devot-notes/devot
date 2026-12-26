@@ -1,12 +1,9 @@
 import { tasksIn } from './extract'
 import { frontMatterEnd } from './frontMatterHead'
 import { bodyExcerpt, foldText } from './search'
-import type { NoteQuery } from './storage'
+import type { NoteQuery, TaskPosition } from './storage'
 
-export interface TaskLine {
-  /** UTF-16 offset of the mark inside the brackets in the original Markdown. */
-  at: number
-  checked: boolean
+export interface TaskLine extends TaskPosition {
   text: string
 }
 
@@ -21,23 +18,31 @@ export function visitTaskLines(body: string, visit: (task: TaskLine) => boolean)
 }
 
 /** Browser test store and SQLite test adapter counterpart to storage/search.rs. */
-export function matchingTask(body: string, term: string, field: string) {
+function matchingLine(body: string, term: string, field: string) {
   const needle = foldText(term)
-  let found: string | undefined
-  visitTaskLines(body, ({ checked, text }) => {
+  let found: TaskLine | undefined
+  visitTaskLines(body, (row) => {
+    const { checked, text } = row
     if (field !== 'task' && checked !== (field === 'task-done')) return false
     if (!foldText(text).includes(needle)) return false
-    found = text
+    found = row
     return true
   })
   return found
 }
 
-export function taskExcerpt(body: string, query: NoteQuery) {
+export function matchingTask(body: string, term: string, field: string) {
+  return matchingLine(body, term, field)?.text
+}
+
+export function taskMatch(body: string, query: NoteQuery) {
   for (const t of query.text) {
     if (t.negate || !t.field.startsWith('task')) continue
-    const line = matchingTask(body, t.value, t.field)
-    if (line) return bodyExcerpt(line, [t.value])
+    const row = matchingLine(body, t.value, t.field)
+    if (row) {
+      const { at, checked, text } = row
+      return { task: { at, checked }, excerpt: bodyExcerpt(text, [t.value]) }
+    }
   }
   return undefined
 }

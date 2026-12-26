@@ -159,3 +159,13 @@ Migration 35 adds derived task rows keyed by note ID and UTF-16 mark offset. Bod
 Verified v34 migration, restart, edit, scope, purge, restoration, one-note budget, dense-note fallback and rollback of an injected repair failure. Disabling the Markdown predicate after catch-up still returned the matching tasks. All 9,104 fast tests and 1,910 Rust library tests passed, with ten ignored. Main-thread checks, Clippy, lint, formatting and type checks passed.
 
 The debug 100k fixture has a task in every note. The short task query with no hits took 474 ms pending and 173 ms indexed. All 100,000 rows were indexed. Combined catch-up took 9.47 s and repair 4.00 s, up from the earlier full-text-only 7.54 s and 2.23 s. The database grew from 108.3 to 117.6 MB. Ordinary search p95 was 20.34 ms. These costs are local measurements and the fixture is intentionally dense.
+
+### K1 · Versioned task hits and link repair
+
+Positive task queries now return the first matching checkbox and its checked state. The offset counts UTF-16 code units to the mark between the brackets in the original Markdown. Cached rows and live fallback both check the note revision. Two identical excerpts at different positions no longer reuse a stale list row. AI, HTTP and MCP search show the matched line and include the local body version. Clients can read the same note on the same device to verify the version and mark. A position is invalid after a body change and cannot serve as a cross-device identifier or a write grant.
+
+Search repair also rebuilds the existing links table from Markdown in the same transaction as full-text and task repair. The shared examples cover duplicates, embedded and unresolved links, code, front matter, invalid IDs and Unicode boundaries. A native test injects an insert failure, checks rollback, repeats repair and checks that graph and backlink results exclude trashed and template sources while their stored links survive. Normal saves still maintain links in their original transaction.
+
+K1 remains open for typed property indexing, source locations for links and properties, and further integration with queries and graph navigation. Global task navigation and saved views remain in K2.
+
+All 9,108 fast tests and 1,912 Rust library tests passed, with ten ignored. Native main-thread checks, formatting, lint, type checks and Clippy passed. No new migration was required for this slice.

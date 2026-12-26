@@ -1,3 +1,4 @@
+mod links;
 mod ranges;
 mod tasks;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior};
@@ -9,7 +10,8 @@ use std::time::{Duration, Instant};
 use super::notes::summary;
 use super::readable;
 use super::{
-    NoteQuery, NoteSummary, Result, SetKind, StorageError, Store, TextCondition, TextField,
+    NoteQuery, NoteSummary, Result, SetKind, StorageError, Store, TaskPosition, TextCondition,
+    TextField,
 };
 
 impl TextField {
@@ -135,7 +137,7 @@ pub(super) fn task_lines(body: &str) -> impl Iterator<Item = TaskLine<'_>> {
 
 /// Only the text following a Markdown checkbox on its own line can match.
 /// Parser offsets keep raw Markdown searchable and exclude fenced and indented code.
-fn matching_task<'a>(body: &'a str, term: &str, state: i32) -> Option<&'a str> {
+fn matching_task<'a>(body: &'a str, term: &str, state: i32) -> Option<TaskLine<'a>> {
     if !body.contains('[') {
         return None;
     }
@@ -151,8 +153,7 @@ fn matching_task<'a>(body: &'a str, term: &str, state: i32) -> Option<&'a str> {
     }
     task_lines(body)
         .filter(|task| state == -1 || i32::from(task.checked) == state)
-        .map(|task| task.text())
-        .find(|line| fold_text(line).contains(&needle))
+        .find(|task| fold_text(task.text()).contains(&needle))
 }
 
 pub(super) fn register_fold(conn: &Connection) -> rusqlite::Result<()> {
@@ -719,6 +720,7 @@ fn rebuild_checked(conn: &Connection) -> rusqlite::Result<u32> {
          INSERT INTO notes_fts (notes_fts) VALUES ('integrity-check');",
     )?;
     tasks::rebuild(conn)?;
+    links::rebuild(conn)?;
     let counts_match: bool = conn.query_row(
         "SELECT (SELECT count(*) FROM notes_fts) = (SELECT count(*) FROM notes)",
         [],
@@ -901,7 +903,7 @@ impl Store {
             let ranges = ranges::groups(query);
             let mut body = self
                 .conn
-                .prepare_cached("SELECT body_md FROM notes WHERE id = ?1")?;
+                .prepare_cached("SELECT body_md FROM notes WHERE id = ?1 AND body_version = ?2 AND deleted_at IS NULL")?;
             let mut images = self.conn.prepare_cached(
                 "SELECT i.text FROM notes n JOIN note_image_text i ON i.rowid = n.rowid
                   WHERE n.id = ?1",
@@ -913,14 +915,39 @@ impl Store {
                 if !ranges.is_empty() && start.elapsed() >= RANGE_BUDGET {
                     break;
                 }
-                let text: String = body.query_row([&note.id], |row| row.get(0))?;
+                // The candidate and the excerpt can straddle another writer's commit.
+                // Only expose a position belonging to this exact revision.
+                if let Some(term) = query
+                    .text
+                    .iter()
+                    .find(|t| !t.negate && t.field.task_state().is_some())
+                    && let Some((task, line)) = tasks::indexed(&self.conn, note, term)?
+                {
+                    note.task = Some(task);
+                    note.excerpt = body_excerpt(&line, &[&term.value]);
+                    if note.excerpt.is_some() {
+                        continue;
+                    }
+                }
+                let Some(text) = body
+                    .query_row(rusqlite::params![note.id, note.body_version], |row| {
+                        row.get::<_, String>(0)
+                    })
+                    .optional()?
+                else {
+                    continue;
+                };
                 note.excerpt = query
                     .text
                     .iter()
                     .filter(|t| !t.negate)
                     .find_map(|t| {
-                        let line = matching_task(&text, &t.value, t.field.task_state()?)?;
-                        body_excerpt(line, &[&t.value])
+                        let task = matching_task(&text, &t.value, t.field.task_state()?)?;
+                        note.task = Some(TaskPosition {
+                            at: text[..task.at].encode_utf16().count() as i64,
+                            checked: task.checked,
+                        });
+                        body_excerpt(task.text(), &[&t.value])
                     })
                     .or_else(|| {
                         ranges

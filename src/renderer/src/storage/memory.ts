@@ -15,7 +15,7 @@
 // one in `devot.test.failRevisions`, and the listing of notes (the first load
 // of the lists) with one in `devot.test.failList`.
 import { matchingRange, rangeExcerpt, rangeGroups } from '../../../core/rangeSearch'
-import { matchingTask, taskExcerpt } from '../../../core/taskSearch'
+import { matchingTask, taskMatch } from '../../../core/taskSearch'
 import { isNotebookIcon } from '../../../core/notebookIcons'
 import { writeWelcomeSeed } from '../../../core/welcome'
 import type {
@@ -402,9 +402,13 @@ export const memoryStorage: StorageAdapter = {
         }
       }
       if (!textOk) continue
-      const excerpt =
-        taskExcerpt(bodyMd, query) ?? rangeExcerpt(bodyMd, groups) ?? bodyExcerpt(bodyMd, terms)
-      found.push(excerpt === undefined ? note : { ...note, excerpt })
+      const match = taskMatch(bodyMd, query)
+      const excerpt = match?.excerpt ?? rangeExcerpt(bodyMd, groups) ?? bodyExcerpt(bodyMd, terms)
+      found.push({
+        ...note,
+        ...(match ? { task: match.task } : {}),
+        ...(excerpt === undefined ? {} : { excerpt }),
+      })
       if (found.length === limit) break
     }
     return found
