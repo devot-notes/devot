@@ -32,6 +32,9 @@ import type {
   WelcomeContent,
 } from '../../core'
 import { newWriter } from '../../core/authorship'
+import { agentReviews } from './agentReviews'
+import type { BatchEdit } from '../../core/aiBatch'
+import type { HttpApiClient } from '../../core/httpApi'
 import { applyBatch } from '../../core/batch'
 import { createBookService } from '../../core/books'
 import { captureNote, captureShare, type SharedNote } from '../../core/capture'
@@ -100,6 +103,11 @@ let welcome: ((content: WelcomeContent) => Promise<string | null>) | undefined
 const imports = importRuns()
 const mirror = lazyOnce<Awaited<ReturnType<typeof loadMirror>>, MirrorRunner>(loadMirror)
 let mirrorStorage: StorageAdapter | undefined
+let reviews: ReturnType<typeof agentReviews> | undefined
+function mainReviews() {
+  if (!reviews) throw new Error('E_CORE_NOT_READY')
+  return reviews
+}
 let httpApi: AiService | undefined
 let httpWriter: Writer | null = null
 let callWriter: Writer | null = null
@@ -249,6 +257,7 @@ const coreApi = {
     // One writer for each start of the core, which answers the HTTP API for as long as the app runs.
     httpWriter = newWriter('http', '', node)
     httpApi = undefined
+    reviews = options.lean ? undefined : agentReviews(() => required().flush())
     if (options.lean) return
     // Notebooks from before sort keys get theirs, in the order they show.
     // On failure they keep showing in that order and the next start retries.
@@ -275,6 +284,19 @@ const coreApi = {
     if (!parts) throw new Error('E_CORE_NOT_READY')
     return captureShare(required(), parts.storage, parts.newId, share)
   },
+  previewAgentBatch: (edits: BatchEdit[], client?: HttpApiClient) =>
+    mainReviews().stage(async () => {
+      const parts = coreParts
+      const writer = httpWriter
+      if (!parts || !writer) throw new Error('E_CORE_NOT_READY')
+      const [{ createAiService }, { writerForClient }] = await loadHttpApi()
+      const actor = writerForClient(client, writer)
+      return createAiService({ ...parts, writer: () => actor, log: logInfo }).previewBatch(edits)
+    }),
+  cancelAgentBatch: (id: string) => mainReviews().cancel(id),
+  approveAgentBatch: (id: string) => mainReviews().approve(id),
+  undoAgentBatch: (id: string) => mainReviews().undo(id),
+  agentBatchHistory: () => mainReviews().history(),
   /** A local HTTP API call (see httpApiHost), after pending edits are saved, so it reads and changes what the editor shows. */
   httpApi: async (call: HttpApiCall) => {
     const notes = required()

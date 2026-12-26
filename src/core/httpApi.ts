@@ -100,10 +100,14 @@ function readClient(value: unknown): HttpApiClient | null {
 
 /** Who a call writes as: the bridge's client as MCP, anything else as the HTTP API. */
 export function writerOfCall(call: HttpApiCall, http: Writer): Writer {
-  if (!call.client) return http
+  return writerForClient(call.client, http)
+}
+
+export function writerForClient(client: HttpApiClient | undefined, http: Writer): Writer {
+  if (!client) return http
   return {
-    ...newWriter('mcp', call.client.name, http.process),
-    session: call.client.session,
+    ...newWriter('mcp', client.name, http.process),
+    session: client.session,
   }
 }
 
