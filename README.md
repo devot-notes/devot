@@ -225,11 +225,14 @@ Notes in the Trash and unfiled notes are never visible.
 | `list_tags`       | Lists tags on AI-accessible notes                                     |
 | `create_note`     | Creates a Markdown or HTML note in an allowed notebook                |
 | `update_note`     | Updates title, whole body or exact patches, notebook, tags and status |
+| `propose_edits`   | Requests local review of Markdown patches for up to 50 notes          |
 | `append_to_note`  | Appends or prepends text under a heading or at the end of a note      |
 | `trash_note`      | Moves a note to the Trash (recoverable)                               |
 | `create_notebook` | Creates a notebook with Allow AI Access enabled                       |
 
-Edits apply directly, and Devot saves the previous version in Revision History before every edit so you can always restore it.
+Use `propose_edits` or `POST /v1/proposals` with write access to request review on Mac. Send `{"edits":[{"id":"NOTE_ID","patches":[{"find":"Draft","replace":"Ready"}]}]}`. Each note may appear once. Original and proposed texts together must fit in 1 MiB. The pending ID acknowledges receipt only. The owner has five minutes to review and approve in Devot. Each note is checked independently. A changed revision or revoked grant skips that note. The result sheet offers Undo for five minutes and skips notes edited since approval.
+
+The other editing tools apply changes directly. Devot saves previous versions in Revision History.
 
 ### Set it up
 

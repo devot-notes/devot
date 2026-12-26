@@ -44,7 +44,11 @@ export function httpApiHost({ run, reply, wrote, applyToOpenNote }: HttpApiHost)
       } catch (e) {
         error = errorCode(e, 'E_HTTP_API_FAILED')
       }
-      if (error === null && HTTP_API_WRITES.includes(request.call.op)) {
+      if (
+        error === null &&
+        request.call.op !== 'notes.propose' &&
+        HTTP_API_WRITES.includes(request.call.op)
+      ) {
         wrote(notesOnlyWritten(request.call))
       }
       try {

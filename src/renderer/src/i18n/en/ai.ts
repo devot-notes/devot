@@ -1,6 +1,27 @@
-export const prefixes = ['aiSettings', 'aiEdit', 'aiSuggest', 'aiAccess', 'askNotes']
+export const prefixes = ['agentReview', 'aiSettings', 'aiEdit', 'aiSuggest', 'aiAccess', 'askNotes']
 
 export const messages = {
+  'agentReview.title': 'Review proposed edits',
+  'agentReview.many':
+    '{actor} proposed changes to {count} notes. Notes changed since the preview will be skipped. Approval expires in five minutes.',
+  'agentReview.one': '{actor} proposed a change to one note. Approval expires in five minutes.',
+  'agentReview.http': 'Local HTTP API',
+  'agentReview.note': 'Note',
+  'agentReview.previous': 'Previous lines',
+  'agentReview.next': 'Next lines',
+  'agentReview.cancel': 'Cancel',
+  'agentReview.close': 'Close',
+  'agentReview.approve': 'Approve edits',
+  'agentReview.undo': 'Undo edits',
+  'agentReview.applied': 'Applied',
+  'agentReview.undone': 'Undone',
+  'agentReview.conflict': 'Changed since review',
+  'agentReview.denied': 'Access changed',
+  'agentReview.failed': 'Could not save',
+  'agentReview.expired': 'The review expired. Request a new proposal.',
+  'agentReview.error': 'Could not save changes. Check the library and try again.',
+  'agentReview.busy': 'Waiting for access to the library. Try again shortly.',
+
   'aiAccess.title': 'Allow AI Access',
   'aiAccess.detail':
     'MCP clients and AI see notes only in notebooks that allow AI access, and only notes filed directly in them. Each notebook has its own switch: a sub-notebook is not covered by its parent.',

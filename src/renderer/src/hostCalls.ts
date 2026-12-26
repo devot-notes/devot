@@ -1,4 +1,6 @@
-import { useEffect } from 'react'
+import { useEffect, useState, useRef } from 'react'
+import type { BatchProposal } from '../../core/aiBatch'
+import type { HttpApiCall } from '../../core/httpApi'
 import type { DailyNotesSettings } from '../../core'
 import { CLI_APPEND_EVENT, cliAppendHost, resolveAppendTarget } from './cliAppend'
 import type { Core } from './core-client'
@@ -47,13 +49,39 @@ export function useHttpApi(
   core: Core | undefined,
   applyToOpenNote: (id: string, update: Uint8Array) => void,
 ) {
+  const [review, setReview] = useState<{ core: Core; preview: BatchProposal['preview'] }>()
+  const reviewing = useRef<Core | undefined>(undefined)
+  const close = () => {
+    if (!review) return
+    reviewing.current = undefined
+    setReview(undefined)
+    void review.core.cancelAgentBatch(review.preview.id).catch(() => {})
+  }
   useEffect(() => {
     if (!core) return
+    let current = true
+    const run = (call: HttpApiCall) =>
+      hostRequest(core, async () => {
+        if (call.op !== 'notes.propose') return core.httpApi(call)
+        if (reviewing.current === core) throw new Error('E_AI_BATCH_BUSY')
+        if (!editingAllowed()) throw new Error('E_LICENCE_REQUIRED')
+        const result = (await core.httpApi(call)) as { id: string }
+        try {
+          const preview = await core.pendingAgentBatch(result.id)
+          if (!current || !editingAllowed()) throw new Error('E_HTTP_API_UNAVAILABLE')
+          reviewing.current = core
+          setReview({ core, preview })
+        } catch (error) {
+          await core.cancelAgentBatch(result.id).catch(() => {})
+          throw error
+        }
+        return result
+      })
     if (DEVOT_UI_TEST) {
       // No Rust in the UI tests' build: a test hands a call in as a page event and hears the answer as another.
       const take = httpApiHost({
         applyToOpenNote,
-        run: (call) => hostRequest(core, () => core.httpApi(call)),
+        run,
         reply: async (id, result, error) => {
           window.dispatchEvent(
             new CustomEvent(HTTP_API_DONE_TEST, { detail: { id, result, error } }),
@@ -63,11 +91,14 @@ export function useHttpApi(
       })
       const onCall = (e: Event) => void take((e as CustomEvent<unknown>).detail)
       window.addEventListener(HTTP_API_EVENT, onCall)
-      return () => window.removeEventListener(HTTP_API_EVENT, onCall)
+      return () => {
+        current = false
+        window.removeEventListener(HTTP_API_EVENT, onCall)
+      }
     }
     const take = httpApiHost({
       applyToOpenNote,
-      run: (call) => hostRequest(core, () => core.httpApi(call)),
+      run,
       reply: (id, result, error) => invoke('http_api_done', { id, result, error }),
       wrote: (notes) => window.dispatchEvent(dbChanged(notes, 'api')),
     })
@@ -79,8 +110,12 @@ export function useHttpApi(
         console.warn('W_HTTP_API_LISTENING_FAILED', errorCode(e)),
       )
     })
-    return listening.stop
+    return () => {
+      current = false
+      listening.stop()
+    }
   }, [core, applyToOpenNote])
+  return review && review.core === core ? { preview: review.preview, close } : undefined
 }
 
 /** `devot append` (cliAppend.ts): answered only once the note is saved, so the command's success means the text is on disk. */

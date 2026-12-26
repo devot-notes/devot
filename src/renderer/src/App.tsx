@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { bookWithDescendants } from '../../core/books'
 import { useActivityMenu } from './Activity'
+import { AgentReviewDialog } from './AgentReviewDialog'
 import { TasksDialog } from './TasksDialog'
 import type { LibraryTask } from '../../core/storage'
 import { useTaskJump } from './app/useTaskJump'
@@ -231,7 +232,7 @@ export function App() {
   })
 
   useQuickCapture(core, refresh)
-  useHttpApi(core, applyToOpenNote)
+  const review = useHttpApi(core, applyToOpenNote)
 
   const shown = useShownWrites(core, agentWrites)
 
@@ -723,6 +724,15 @@ export function App() {
       data-graph={graphOpen || undefined}
     >
       <ToolTips />
+      {review && core && (
+        <AgentReviewDialog
+          key={review.preview.id}
+          preview={review.preview}
+          core={core}
+          editing={editing}
+          onClose={review.close}
+        />
+      )}
       {tasksOpen && core && (
         <TasksDialog
           core={core}

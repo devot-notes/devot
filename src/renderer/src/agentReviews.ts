@@ -1,6 +1,6 @@
 import type { BatchProposal, BatchReceipt } from '../../core/aiBatch'
 
-const WINDOW_MS = 5 * 60 * 1000
+export const REVIEW_WINDOW_MS = 5 * 60 * 1000
 type Action = 'approve' | 'undo'
 interface Entry {
   action: Action
@@ -63,9 +63,14 @@ export function agentReviews(flush: () => Promise<void>, now: () => number = Dat
         if (pending) throw new Error('E_AI_BATCH_BUSY')
         await flush()
         const proposal = await prepare()
-        pending = { id: proposal.preview.id, expires: now() + WINDOW_MS, proposal }
+        pending = { id: proposal.preview.id, expires: now() + REVIEW_WINDOW_MS, proposal }
         return proposal.preview
       }),
+    preview(id: string) {
+      expire()
+      if (pending?.id !== id) throw closed()
+      return pending.proposal.preview
+    },
     cancel(id: string) {
       if (pending?.id !== id) return
       pending.proposal.cancel()
@@ -82,7 +87,7 @@ export function agentReviews(flush: () => Promise<void>, now: () => number = Dat
         pending = undefined
         const result = await proposal.approve()
         if (result.receipt.items.some((row) => row.outcome === 'applied')) {
-          undo = { id, expires: now() + WINDOW_MS, run: result.undo }
+          undo = { id, expires: now() + REVIEW_WINDOW_MS, run: result.undo }
         }
         return record('approve', result.receipt)
       }),

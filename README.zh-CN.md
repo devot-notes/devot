@@ -232,11 +232,14 @@ Claude Code、Codex、Claude Desktop、Antigravity CLI（`agy`）以及其他 st
 | `list_tags`       | 列出 AI 可访问笔记上的标签                           |
 | `create_note`     | 在允许的笔记本中创建 Markdown 或 HTML 笔记           |
 | `update_note`     | 更新标题、整篇正文或精确补丁、所属笔记本、标签和状态 |
+| `propose_edits`   | 提交最多 50 篇笔记的 Markdown 补丁，等待本机审核     |
 | `append_to_note`  | 在某个标题下或笔记末尾追加或前置文本                 |
 | `trash_note`      | 把笔记移到废纸篓（可恢复）                           |
 | `create_notebook` | 创建一个已开启允许 AI 访问的笔记本                   |
 
-编辑会直接生效，Devot 在每次编辑前都会把上一个版本保存到修订历史中，你随时可以恢复。
+有写入权限时，可通过 `propose_edits` 或 `POST /v1/proposals` 提交提案，例如 `{"edits":[{"id":"NOTE_ID","patches":[{"find":"草稿","replace":"定稿"}]}]}`。每篇笔记只能出现一次，原文与修改后内容总计不超过 1 MiB。返回的待审核 ID 只表示已收到提案。用户可在五分钟内在 Mac 上查看差异并批准。Devot 逐篇检查版本和权限，跳过有改动或已撤权的笔记。结果窗口提供五分钟内撤销的选项，撤销时会跳过批准后又被修改的笔记。
+
+其他编辑工具的修改直接生效。Devot 会将之前的版本保存到修订历史中。
 
 ### 设置
 

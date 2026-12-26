@@ -199,6 +199,51 @@
     }
   },
   {
+    "name": "propose_edits",
+    "title": "Propose edits for review",
+    "description": "Ask the owner to review Markdown edits in Devot. Only notes with AI access qualify. Use each note once. Original and proposed texts combined must fit in 1 MiB. Returns a pending proposal ID. No edit is applied until the owner approves locally. A changed note is skipped. Do not retry pending proposals.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "edits": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string", "maxLength": 100, "description": "The note ID" },
+              "patches": {
+                "description": "Exact replacements in order. Each find must occur once.",
+                "minItems": 1,
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "find": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Text in the body, exactly as read_note shows it"
+                    },
+                    "replace": { "type": "string", "description": "What replaces it" }
+                  },
+                  "required": ["find", "replace"]
+                }
+              }
+            },
+            "required": ["id", "patches"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["edits"],
+      "additionalProperties": false
+    },
+    "annotations": { "readOnlyHint": false, "destructiveHint": false, "openWorldHint": false },
+    "execution": { "taskSupport": "forbidden" }
+  },
+  {
     "name": "append_to_note",
     "title": "Append to a note",
     "description": "Adds text to a note in a notebook that allows AI access without rewriting its body: at the end of the section under a heading (heading, matched by its text in any case; the section ends before the next heading of the same or a higher level), or at the end of the note. position prepend puts it at the start of the section instead. The text goes on a line of its own unless separator is none. A heading the note does not have is an error. Returns the note as read_note would.",

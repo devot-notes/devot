@@ -1,6 +1,26 @@
 import type { messages as en } from '../en/ai'
 
 export const messages: Record<keyof typeof en, string> = {
+  'agentReview.title': '审核修改提案',
+  'agentReview.many':
+    '{actor} 提议修改 {count} 篇笔记。版本发生变化的笔记将跳过。请在五分钟内审核。',
+  'agentReview.one': '{actor} 提议修改一篇笔记。请在五分钟内审核。',
+  'agentReview.http': '本地 HTTP API',
+  'agentReview.note': '笔记',
+  'agentReview.previous': '上一页',
+  'agentReview.next': '下一页',
+  'agentReview.cancel': '取消',
+  'agentReview.close': '关闭',
+  'agentReview.approve': '批准修改',
+  'agentReview.undo': '撤销修改',
+  'agentReview.applied': '已应用',
+  'agentReview.undone': '已撤销',
+  'agentReview.conflict': '审核期间有改动',
+  'agentReview.denied': '访问权限已变化',
+  'agentReview.failed': '无法保存',
+  'agentReview.expired': '审核已过期，请重新提交提案。',
+  'agentReview.error': '无法保存修改。请检查资料库后重试。',
+  'agentReview.busy': '资料库暂时忙碌，请稍后重试。',
   'aiAccess.title': '允许 AI 访问',
   'aiAccess.detail':
     'MCP 客户端和 AI 只能看到允许 AI 访问的笔记本里的笔记，而且只限直接放在这些笔记本里的笔记。每个笔记本有自己的开关：子笔记本不会跟随上级笔记本。',

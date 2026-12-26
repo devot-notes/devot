@@ -119,3 +119,11 @@ describe('httpApiHost', () => {
     warn.mockRestore()
   })
 })
+
+it('a staged proposal replies with a pending ID and does not invalidate the library', async () => {
+  const answer = { id: 'proposal', status: 'pending' }
+  const h = host(async () => answer)
+  await h.take({ id: 10, op: 'notes.propose', note: null, args: { edits: [] } })
+  expect(h.reply).toHaveBeenCalledWith(10, answer, null)
+  expect(h.wrote).not.toHaveBeenCalled()
+})

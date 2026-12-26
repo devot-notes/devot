@@ -33,8 +33,6 @@ import type {
 } from '../../core'
 import { newWriter } from '../../core/authorship'
 import { agentReviews } from './agentReviews'
-import type { BatchEdit } from '../../core/aiBatch'
-import type { HttpApiClient } from '../../core/httpApi'
 import { applyBatch } from '../../core/batch'
 import { createBookService } from '../../core/books'
 import { captureNote, captureShare, type SharedNote } from '../../core/capture'
@@ -284,15 +282,7 @@ const coreApi = {
     if (!parts) throw new Error('E_CORE_NOT_READY')
     return captureShare(required(), parts.storage, parts.newId, share)
   },
-  previewAgentBatch: (edits: BatchEdit[], client?: HttpApiClient) =>
-    mainReviews().stage(async () => {
-      const parts = coreParts
-      const writer = httpWriter
-      if (!parts || !writer) throw new Error('E_CORE_NOT_READY')
-      const [{ createAiService }, { writerForClient }] = await loadHttpApi()
-      const actor = writerForClient(client, writer)
-      return createAiService({ ...parts, writer: () => actor, log: logInfo }).previewBatch(edits)
-    }),
+  pendingAgentBatch: (id: string) => mainReviews().preview(id),
   cancelAgentBatch: (id: string) => mainReviews().cancel(id),
   approveAgentBatch: (id: string) => mainReviews().approve(id),
   undoAgentBatch: (id: string) => mainReviews().undo(id),
@@ -312,11 +302,11 @@ const coreApi = {
       writer: () => callWriter ?? httpWriter!,
       log: logInfo,
     })
-    await notes.flush().catch(() => {})
+    if (call.op !== 'notes.propose') await notes.flush().catch(() => {})
     // The window runs calls one at a time (httpApiHost), so this names the one running.
     callWriter = httpWriter ? writerOfCall(call, httpWriter) : null
     try {
-      return await runHttpApiCall(httpApi, call, parts)
+      return await runHttpApiCall(httpApi, call, parts, (prepare) => mainReviews().stage(prepare))
     } finally {
       callWriter = null
     }

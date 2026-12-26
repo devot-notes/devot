@@ -881,6 +881,7 @@ fn a_read_only_token_reads_and_never_writes() {
             "/v1/notes",
             Some(r#"{"title":"a","markdown":"","notebook":"b"}"#),
         ),
+        ("POST", "/v1/proposals", Some(r#"{"edits":[]}"#)),
         ("PATCH", note.as_str(), Some(r#"{"title":"a"}"#)),
         ("DELETE", note.as_str(), None),
         ("POST", "/v1/notebooks", Some(r#"{"name":"a"}"#)),
@@ -1320,8 +1321,10 @@ fn maps_codes_to_statuses() {
 /// the core: each request routes to exactly that call, over the socket too.
 #[test]
 fn routes_each_request_of_the_contract_to_its_call() {
-    let cases: Vec<Value> =
-        serde_json::from_str(include_str!("../../../tests/support/http-api-calls.json")).unwrap();
+    let cases: Vec<Value> = serde_json::from_str(
+        &include_str!("../../../tests/support/http-api-calls.json").replace("{note}", NOTE),
+    )
+    .unwrap();
     let api = start(Scope::ReadWrite);
     for (i, case) in cases.iter().enumerate() {
         let text = |key: &str| case[key].as_str().unwrap().replace("{note}", NOTE);
@@ -1365,6 +1368,7 @@ fn routes_each_request_of_the_contract_to_its_call() {
         Op::NotesCreate,
         Op::NotesRead,
         Op::NotesUpdate,
+        Op::NotesPropose,
         Op::NotesAppend,
         Op::NotesTrash,
         Op::NotesFilesCreate,
@@ -1615,6 +1619,7 @@ fn once_the_trial_is_over_writes_are_refused_before_the_window_is_asked() {
         Op::NotebooksCreate,
         Op::NotesCreate,
         Op::NotesUpdate,
+        Op::NotesPropose,
         Op::NotesAppend,
         Op::NotesTrash,
         Op::NotesFilesCreate,
@@ -2168,4 +2173,18 @@ fn closing_access_while_the_core_reads_withholds_its_answer() {
         (403, "E_HTTP_ACCESS_CHANGED")
     );
     assert!(!response.body.to_string().contains("fixture"));
+}
+
+#[test]
+fn proposals_accept_only_bounded_distinct_note_patches() {
+    let edit = json!({"id":NOTE,"patches":[{"find":"a","replace":"b"}]});
+    for body in [
+        json!({"edits":[]}),
+        json!({"edits":[edit,edit]}),
+        json!({"edits":[edit],"approve":true}),
+        json!({"edits":[{"id":NOTE,"patches":[]}]}),
+        json!({"edits":[{"id":"bad","patches":[{"find":"a","replace":"b"}]}]}),
+    ] {
+        assert!(routes::call(Op::NotesPropose, None, None, body.to_string().as_bytes()).is_err());
+    }
 }

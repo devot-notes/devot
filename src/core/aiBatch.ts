@@ -22,6 +22,7 @@ interface Plan extends Source {
   proposed: string
 }
 interface Change extends Source {
+  bookName: string
   title: string
   diff: DiffBlock[]
 }
@@ -181,6 +182,7 @@ export async function previewBatch(
     items.push({
       ...source,
       title: record.title,
+      bookName: book.name,
       diff: foldUnchanged(lineDiff(original, proposed)),
     })
   }

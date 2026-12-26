@@ -76,7 +76,13 @@ async function world() {
     newId: createIdGenerator(),
     writer: () => HTTP_WRITER,
   })
-  const run = (call: HttpApiCall) => runHttpApiCall(api, call, { storage: adapter, newId })
+  const run = (call: HttpApiCall) =>
+    runHttpApiCall(
+      api,
+      call,
+      { storage: adapter, newId },
+      async (prepare) => (await prepare()).preview,
+    )
   return { adapter, notes, books, newId, shared, priv, note, hidden, run }
 }
 
@@ -156,6 +162,7 @@ it('a paired clipper can save without AI access, never read notes, and only fini
 
 const withNote = (call: HttpApiCall, id: string): HttpApiCall => ({
   ...call,
+  args: JSON.parse(JSON.stringify(call.args).replaceAll('{note}', id)),
   note: call.note === null ? null : call.note.replace('{note}', id),
 })
 
@@ -179,6 +186,7 @@ const readNote = (w: World) => ({
 
 /** Each contract case's answer, by name. */
 const EXPECTED: Record<string, (w: World) => unknown> = {
+  'propose a batch': () => ({ id: expect.any(String), status: 'pending' }),
   'list notebooks': (w) => ({ notebooks: [{ ...sharedRef(w), notes: 1 }] }),
   'create a notebook': () => ({ id: expect.any(String), name: 'Ideas' }),
   'list tags': () => ({ tags: [{ name: 'fruit', notes: 1 }] }),
@@ -541,4 +549,15 @@ describe('calls of the MCP bridge', () => {
       writerOfCall({ ...call, client: { name: 'Codex', session: SESSION } }, HTTP_WRITER),
     ).toEqual({ session: SESSION, kind: 'mcp', name: 'Codex', process: HTTP_WRITER.process })
   })
+})
+
+it('a proposal discloses no preview and cannot approve itself or edit a note', async () => {
+  const w = await world()
+  const edit = { id: w.note, patches: [{ find: 'kiwi', replace: 'lime' }] }
+  const propose = (args: Record<string, unknown>) =>
+    w.run({ op: 'notes.propose', note: null, args })
+  expect(await propose({ edits: [edit] })).toEqual({ id: expect.any(String), status: 'pending' })
+  await expect(propose({ edits: [edit], approve: true })).rejects.toThrow('E_HTTP_API_ARGS_INVALID')
+  await expect(propose({ edits: [{ ...edit, id: w.hidden }] })).rejects.toThrow('E_NOTE_NOT_FOUND')
+  expect((await w.adapter.getNote(w.note))?.bodyMd).toBe('Bake a kiwi pie on Sunday.\n')
 })

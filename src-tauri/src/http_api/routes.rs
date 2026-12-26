@@ -34,6 +34,7 @@ pub enum Op {
     NotesCreate,
     NotesRead,
     NotesUpdate,
+    NotesPropose,
     NotesAppend,
     NotesTrash,
     NotesFilesCreate,
@@ -49,6 +50,7 @@ impl Op {
             Op::NotesCreate => "notes.create",
             Op::NotesRead => "notes.read",
             Op::NotesUpdate => "notes.update",
+            Op::NotesPropose => "notes.propose",
             Op::NotesAppend => "notes.append",
             Op::NotesTrash => "notes.trash",
             Op::NotesFilesCreate => "notes.files.create",
@@ -62,6 +64,7 @@ impl Op {
             Op::NotebooksCreate
                 | Op::NotesCreate
                 | Op::NotesUpdate
+                | Op::NotesPropose
                 | Op::NotesAppend
                 | Op::NotesTrash
                 | Op::NotesFilesCreate
@@ -81,6 +84,7 @@ impl Op {
             Op::NotebooksCreate
                 | Op::NotesCreate
                 | Op::NotesUpdate
+                | Op::NotesPropose
                 | Op::NotesAppend
                 | Op::NotesFilesCreate
         )
@@ -152,6 +156,7 @@ pub fn route(method: &str, path: &str) -> Result<(Op, Option<String>), Refusal> 
             "POST" => Ok((Op::NotebooksCreate, None)),
             _ => Err(NO_METHOD),
         },
+        "/v1/proposals" => only(Op::NotesPropose, "POST"),
         "/v1/tags" => only(Op::TagsList, "GET"),
         "/v1/notes" => match method {
             "GET" => Ok((Op::NotesSearch, None)),
@@ -216,6 +221,19 @@ struct NewFile {
     #[serde(rename = "type")]
     mime: String,
     data: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Proposal {
+    edits: Vec<Edit>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Edit {
+    id: String,
+    patches: Vec<Patch>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -318,6 +336,20 @@ fn check_notebook_ref(notebook: &str) -> Result<(), Refusal> {
     Ok(())
 }
 
+fn check_patches(patches: &[Patch]) -> Result<usize, Refusal> {
+    if patches.is_empty()
+        || patches.len() > MAX_PATCHES
+        || patches.iter().any(|p| p.find.is_empty())
+    {
+        return Err(Refusal::new(400, "E_AI_PATCHES_INVALID"));
+    }
+    let sent: usize = patches.iter().map(|p| p.find.len() + p.replace.len()).sum();
+    if sent > MAX_MARKDOWN_BYTES {
+        return Err(Refusal::new(413, "E_NOTE_BODY_TOO_LARGE"));
+    }
+    Ok(sent)
+}
+
 fn check_change(change: &NoteChange) -> Result<(), Refusal> {
     if change.title.is_none()
         && change.markdown.is_none()
@@ -338,16 +370,7 @@ fn check_change(change: &NoteChange) -> Result<(), Refusal> {
         check_markdown(markdown)?;
     }
     if let Some(patches) = &change.patches {
-        if patches.is_empty()
-            || patches.len() > MAX_PATCHES
-            || patches.iter().any(|p| p.find.is_empty())
-        {
-            return Err(Refusal::new(400, "E_AI_PATCHES_INVALID"));
-        }
-        let sent: usize = patches.iter().map(|p| p.find.len() + p.replace.len()).sum();
-        if sent > MAX_MARKDOWN_BYTES {
-            return Err(Refusal::new(413, "E_NOTE_BODY_TOO_LARGE"));
-        }
+        check_patches(patches)?;
     }
     if let Some(notebook) = &change.notebook {
         check_notebook_ref(notebook)?;
@@ -486,6 +509,25 @@ pub fn call(
             check_markdown(&new.markdown)?;
             check_notebook_ref(&new.notebook)?;
             args(&new)?
+        }
+        Op::NotesPropose => {
+            let proposal: Proposal = parse(body)?;
+            let invalid = Refusal::new(400, "E_AI_BATCH_INVALID");
+            if proposal.edits.is_empty() || proposal.edits.len() > 50 {
+                return Err(invalid);
+            }
+            let mut ids = std::collections::HashSet::new();
+            let mut total = 0;
+            for edit in &proposal.edits {
+                if !valid_note_id(&edit.id) || !ids.insert(&edit.id) {
+                    return Err(invalid);
+                }
+                total += check_patches(&edit.patches)?;
+                if total > MAX_MARKDOWN_BYTES {
+                    return Err(Refusal::new(413, "E_NOTE_BODY_TOO_LARGE"));
+                }
+            }
+            args(&proposal)?
         }
         Op::NotesUpdate => {
             let change: NoteChange = parse(body)?;

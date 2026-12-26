@@ -48,6 +48,7 @@ describe('the tool list', () => {
       'notes.search': 'search_notes',
       'notes.read': 'read_note',
       'notes.create': 'create_note',
+      'notes.propose': 'propose_edits',
       'notes.update': 'update_note',
       'notes.append': 'append_to_note',
       'notes.trash': 'trash_note',
@@ -62,7 +63,7 @@ describe('the tool list', () => {
     expect(Object.values(mappings).sort()).toEqual(tools.map(({ name }) => name).sort())
   })
 
-  it('has the nine tools, each with its title and annotations', () => {
+  it('has the ten tools, each with its title and annotations', () => {
     expect(tools.map((t) => t.name)).toEqual([
       'list_notebooks',
       'search_notes',
@@ -70,6 +71,7 @@ describe('the tool list', () => {
       'list_tags',
       'create_note',
       'update_note',
+      'propose_edits',
       'append_to_note',
       'trash_note',
       'create_notebook',

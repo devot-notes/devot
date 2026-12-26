@@ -10,6 +10,82 @@ private let catalog = Bundle(for: CatalogAnchor.self)
 #endif
 
 public enum L10n {
+  public static func agentReviewTitle() -> String {
+    text("agentReview.title", "Review proposed edits")
+  }
+
+  public static func agentReviewMany(actor p0: String, count p1: String) -> String {
+    fill(text("agentReview.many", "{actor} proposed changes to {count} notes. Notes changed since the preview will be skipped. Approval expires in five minutes."), ["actor": p0, "count": p1])
+  }
+
+  public static func agentReviewOne(actor p0: String) -> String {
+    fill(text("agentReview.one", "{actor} proposed a change to one note. Approval expires in five minutes."), ["actor": p0])
+  }
+
+  public static func agentReviewHttp() -> String {
+    text("agentReview.http", "Local HTTP API")
+  }
+
+  public static func agentReviewNote() -> String {
+    text("agentReview.note", "Note")
+  }
+
+  public static func agentReviewPrevious() -> String {
+    text("agentReview.previous", "Previous lines")
+  }
+
+  public static func agentReviewNext() -> String {
+    text("agentReview.next", "Next lines")
+  }
+
+  public static func agentReviewCancel() -> String {
+    text("agentReview.cancel", "Cancel")
+  }
+
+  public static func agentReviewClose() -> String {
+    text("agentReview.close", "Close")
+  }
+
+  public static func agentReviewApprove() -> String {
+    text("agentReview.approve", "Approve edits")
+  }
+
+  public static func agentReviewUndo() -> String {
+    text("agentReview.undo", "Undo edits")
+  }
+
+  public static func agentReviewApplied() -> String {
+    text("agentReview.applied", "Applied")
+  }
+
+  public static func agentReviewUndone() -> String {
+    text("agentReview.undone", "Undone")
+  }
+
+  public static func agentReviewConflict() -> String {
+    text("agentReview.conflict", "Changed since review")
+  }
+
+  public static func agentReviewDenied() -> String {
+    text("agentReview.denied", "Access changed")
+  }
+
+  public static func agentReviewFailed() -> String {
+    text("agentReview.failed", "Could not save")
+  }
+
+  public static func agentReviewExpired() -> String {
+    text("agentReview.expired", "The review expired. Request a new proposal.")
+  }
+
+  public static func agentReviewError() -> String {
+    text("agentReview.error", "Could not save changes. Check the library and try again.")
+  }
+
+  public static func agentReviewBusy() -> String {
+    text("agentReview.busy", "Waiting for access to the library. Try again shortly.")
+  }
+
   public static func aiAccessTitle() -> String {
     text("aiAccess.title", "Allow AI Access")
   }

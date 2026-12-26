@@ -227,3 +227,17 @@ Six new tests against temporary SQLite libraries cover preview without writes, a
 The primary worker now owns one pending proposal and the latest successful batch undo. Both expire after five minutes. Only review data crosses the worker boundary. The worker flushes held notes before staging, approval and undo, checks cancellation and expiry after the flush, and leaves a failed preflight available for retry. It retains up to 100 session receipts with actor, action time, notebook and note IDs, affected revisions, write IDs and outcomes. Receipts omit Markdown, diffs and titles. Restarting the worker clears this history and the pending actions.
 
 Six worker lifecycle tests cover concurrent requests, retries, wrong IDs, cancellation while saving, expiration, history size and idle cleanup. All 9,144 fast tests passed. Formatting, lint and type checks passed. No external route can approve a batch. A1 still needs the local review interface, HTTP and MCP proposal submission, end-to-end access and restore checks, and a decision on history retention beyond the session.
+
+### A1 · Local approval from HTTP and MCP
+
+The write-scoped HTTP endpoint `POST /v1/proposals` and MCP tool `propose_edits` stage Markdown patches. Rust validates distinct note IDs, patch counts and byte limits before dispatch. The caller receives only an ID and pending status. Approval and undo are local actions. Existing single-note editing tools still apply changes directly.
+
+The primary Mac window displays a localized review sheet with the actor, notebook, note title and paged line diff. It focuses Cancel on entry. Approval and undo pass through the restore fence, report per-note outcomes and refresh only the notes written. Unattended previews expire after five minutes. Session receipts remain in memory to avoid persisting a second copy of authorship metadata.
+
+Verified read-only token and licence refusal, malformed requests, shared HTTP fixtures, MCP tool dispatch and manifest, cancellation, restore blocking, exact changed IDs, duplicate titles and review expiration. A worker test exercises the real HTTP dispatcher, framed temporary SQLite storage, approval, undo, revoked grants and secondary-window refusal with a test Comlink endpoint. The DOM and worker tests do not exercise a packaged application. A1 remains open for outcome tracking on existing multi-step direct edits.
+
+All 1,919 Rust library tests passed with ten ignored. Native main-thread checks, Clippy, formatting, lint, type checks and generated catalog checks passed. A concurrent Homebrew upgrade interrupted an early fast run when the Node executable lost two dynamic libraries. Node recovered after the upgrade. Both subsequent full runs passed 9,150 of 9,151 tests, each skipping one different card preview timing check under load. Two isolated runs passed all 22 card preview tests, including both timing checks. The in-memory Vite build passed with a chunk size warning.
+
+### V1 · Apple test build
+
+Xcode 27.3 successfully built the DevotScreens test host and tests from a temporary copy for a generic iOS simulator with signing disabled. The build emitted existing Swift warnings including concurrency annotations and deprecated APIs. The simulator SDK is installed, but CoreSimulator reported no runtimes or devices. No simulator tests ran and no simulator runtime was installed. Native device acceptance remains open.

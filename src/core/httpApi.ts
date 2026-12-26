@@ -4,6 +4,7 @@
 // the core runs it through the AI service, so the API sees and changes only
 // what AI may (notebooks with Allow AI Access on), and writes like an outside
 // edit: bodies as Yjs operations, metadata by HLC.
+import type { BatchProposal } from './aiBatch'
 import type { AiNote, AiNoteAppend, AiNoteUpdate, AiPatch, AiService } from './ai'
 import {
   APPEND_POSITIONS,
@@ -25,6 +26,7 @@ export const HTTP_API_OPS = [
   'notes.create',
   'notes.read',
   'notes.update',
+  'notes.propose',
   'notes.append',
   'notes.trash',
   'notes.files.create',
@@ -36,6 +38,7 @@ export const HTTP_API_WRITES: readonly HttpApiOp[] = [
   'notebooks.create',
   'notes.create',
   'notes.update',
+  'notes.propose',
   'notes.append',
   'notes.trash',
   'notes.files.create',
@@ -100,10 +103,7 @@ function readClient(value: unknown): HttpApiClient | null {
 
 /** Who a call writes as: the bridge's client as MCP, anything else as the HTTP API. */
 export function writerOfCall(call: HttpApiCall, http: Writer): Writer {
-  return writerForClient(call.client, http)
-}
-
-export function writerForClient(client: HttpApiClient | undefined, http: Writer): Writer {
+  const { client } = call
   if (!client) return http
   return {
     ...newWriter('mcp', client.name, http.process),
@@ -227,6 +227,7 @@ export async function runHttpApiCall(
   ai: AiService,
   call: HttpApiCall,
   files?: UploadTarget,
+  stage?: (prepare: () => Promise<BatchProposal>) => Promise<BatchProposal['preview']>,
 ): Promise<unknown> {
   if (call.clipper !== undefined) throw invalid()
   const { args } = call
@@ -265,6 +266,26 @@ export async function runHttpApiCall(
     }
     case 'notes.read':
       return noteJson(await ai.read(noteId(call)))
+    case 'notes.propose': {
+      const edits = args['edits']
+      if (
+        call.note !== null ||
+        Object.keys(args).length !== 1 ||
+        !Array.isArray(edits) ||
+        !edits.length ||
+        edits.length > 50
+      )
+        throw invalid()
+      const batch = edits.map((item: unknown) => {
+        if (!item || typeof item !== 'object' || Object.keys(item).length !== 2) throw invalid()
+        const { id, patches } = item as Record<string, unknown>
+        if (typeof id !== 'string') throw invalid()
+        return { id, patches: patchesOf(patches) }
+      })
+      if (!stage) throw new Error('E_HTTP_API_UNAVAILABLE')
+      const { id } = await stage(() => ai.previewBatch(batch))
+      return { id, status: 'pending' }
+    }
     case 'notes.update':
       return noteJson(await ai.update(updateOf(call)))
     case 'notes.append':

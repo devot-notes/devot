@@ -656,6 +656,7 @@ pub fn status_of(code: &str) -> u16 {
         "E_NOTE_NOT_FOUND" | "E_BOOK_NOT_FOUND" => 404,
         "E_BOOK_AMBIGUOUS"
         | "E_BOOK_NAME_TAKEN"
+        | "E_AI_BATCH_BUSY"
         | "E_AI_PATCH_NOT_FOUND"
         | "E_AI_PATCH_AMBIGUOUS"
         | "E_HEADING_NOT_FOUND" => 409,

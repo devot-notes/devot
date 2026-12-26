@@ -26,6 +26,7 @@ function setup() {
       {
         id: 'note',
         bookId: 'book',
+        bookName: 'Work',
         title: 'Private title',
         bodyVersion: 3,
         diff: [{ kind: 'added', text: 'secret' }],
