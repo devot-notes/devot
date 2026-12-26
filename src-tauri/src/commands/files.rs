@@ -43,7 +43,23 @@ pub async fn file_put(db: State<'_, Db>, request: Request<'_>) -> Result<(), Str
             .and_then(|n| percent_decode(&n))
             .unwrap_or_default(),
     };
-    store_upload(&db, upload, data.clone()).await
+    let scope = upload_scope(request.headers())?;
+    store_upload(&db, upload, data.clone(), scope).await
+}
+
+fn upload_scope(
+    headers: &tauri::http::HeaderMap,
+) -> Result<Option<crate::storage::AiWriteScope>, &'static str> {
+    let mut values = headers.get_all("x-devot-ai-scope").iter();
+    let Some(value) = values.next() else {
+        return Ok(None);
+    };
+    if values.next().is_some() || value.as_bytes().len() > 1024 {
+        return Err("E_NOTE_NOT_FOUND");
+    }
+    serde_json::from_slice(value.as_bytes())
+        .map(Some)
+        .map_err(|_| "E_NOTE_NOT_FOUND")
 }
 
 fn validate_copies(note_id: &str, copies: &[FileCopy]) -> Result<(), &'static str> {
@@ -151,6 +167,21 @@ pub fn serve(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invalid_or_duplicate_grant_headers_never_become_ordinary_uploads() {
+        let mut headers = tauri::http::HeaderMap::new();
+        assert!(upload_scope(&headers).unwrap().is_none());
+        let name = "x-devot-ai-scope";
+        headers.insert(name, "null".parse().unwrap());
+        assert_eq!(upload_scope(&headers).unwrap_err(), "E_NOTE_NOT_FOUND");
+        let grant = serde_json::json!({"id":NOTE,"aiAccessHlc":"0000000000000001-0000-test","deletedHlc":null});
+        let value = serde_json::json!({"source":grant,"target":grant,"insert":false}).to_string();
+        headers.insert(name, value.parse().unwrap());
+        assert!(upload_scope(&headers).unwrap().is_some());
+        headers.append(name, value.parse().unwrap());
+        assert_eq!(upload_scope(&headers).unwrap_err(), "E_NOTE_NOT_FOUND");
+    }
 
     const NOTE: &str = "0192a6f0-0000-7000-8000-000000000001";
     const FILE: &str = "0192a6f0-0000-7000-8000-00000000f001";

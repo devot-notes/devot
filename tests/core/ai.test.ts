@@ -228,6 +228,27 @@ describe('what AI can see', () => {
     expect(seen.at(-1)).toMatchObject({ aiScope: { source: target } })
   })
 
+  it('refuses a child when access to its parent changes while planning the insert', async () => {
+    const s = setup()
+    const parent = await s.books.create('Shared', null, { aiAccess: true })
+    let reads = 0
+    const ai = createAiService({
+      storage: {
+        ...s.storage,
+        async listBooks() {
+          const rows = await s.storage.listBooks()
+          if (++reads === 3) await s.books.setAiAccess(parent, false)
+          return rows
+        },
+      },
+      clock: createClock('agent'),
+      newId: createIdGenerator(),
+      writer: () => WRITER,
+    })
+    await expect(ai.createNotebook({ name: 'Child', parent })).rejects.toThrow('E_BOOK_NOT_FOUND')
+    expect((await s.storage.listBooks()).map((b) => b.id)).toEqual([parent])
+  })
+
   it('drops earlier hits and stops querying a notebook revoked between alternatives', async () => {
     const calls: string[][] = []
     let revoke: () => Promise<void> = async () => {}

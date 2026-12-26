@@ -27,6 +27,7 @@ import { highlightTerms, searchPlan, mergeSearchHits, resolveSearch } from './se
 import {
   MAX_BODY_IDS,
   NOTE_STATUSES,
+  type AiWriteScope,
   type BookRecord,
   type NoteQuery,
   type NoteStatus,
@@ -221,6 +222,7 @@ export interface AiService {
   search(query: string, limit?: number): Promise<AiSearchHit[]>
   /** Any ID that is not a visible note fails with E_NOTE_NOT_FOUND. */
   read(id: string): Promise<AiNote>
+  attachmentScope(id: string): Promise<AiWriteScope>
   create(input: AiNewNote): Promise<{ id: string; title: string; notebook: AiNotebookRef }>
   /** Keeps the body as it was as a version first; returns the note as it is after the change. */
   update(input: AiNoteUpdate): Promise<AiNote>
@@ -308,10 +310,10 @@ export function createAiService(options: AiServiceOptions): AiService {
   }
   const now = options.now ?? Date.now
   const atomically = options.atomically ?? (<T>(work: () => Promise<T>) => work())
+  const grant = ({ id, aiAccessHlc, deletedHlc }: BookRecord) => ({ id, aiAccessHlc, deletedHlc })
   // A call owns its adapter. The grant travels with each write across the
   // worker boundary and never enters the note document or sync payload.
   const scoped = (book: BookRecord, destination = book, insert = false) => {
-    const grant = ({ id, aiAccessHlc, deletedHlc }: BookRecord) => ({ id, aiAccessHlc, deletedHlc })
     let source = grant(book)
     const target = grant(destination)
     const wrap = <T extends object>(row: T) => ({
@@ -327,6 +329,12 @@ export function createAiService(options: AiServiceOptions): AiService {
     adapter.putNoteMeta = async (note) => {
       await storage.putNoteMeta(wrap(note))
       if (note.bookId === target.id) source = target
+    }
+    adapter.putBook = async (child) => {
+      const parents = new Map([[book.id, book]])
+      narrowAccess(parents, await storage.listBooks())
+      if (!parents.size || child.parentId !== book.id) throw new Error('E_BOOK_NOT_FOUND')
+      await storage.putBook(wrap(child))
     }
     adapter.putNoteTag = (link) => storage.putNoteTag(wrap(link))
     return adapter
@@ -353,7 +361,6 @@ export function createAiService(options: AiServiceOptions): AiService {
     }
   }
   const tagService = createTagService({ storage, clock, newId, now })
-  const bookService = createBookService({ storage, clock, newId, now })
 
   const allowed = async (live?: readonly BookRecord[]) =>
     allowedOf(live ?? (await storage.listBooks()))
@@ -493,6 +500,11 @@ export function createAiService(options: AiServiceOptions): AiService {
         })
       }
       return hits
+    },
+
+    async attachmentScope(id) {
+      const source = grant(await recheck(await visible(id)))
+      return { source, target: source, insert: false }
     },
 
     async read(id) {
@@ -651,6 +663,12 @@ export function createAiService(options: AiServiceOptions): AiService {
         if ([...(await allowed()).values()].some((b) => b.name === clean)) {
           throw new Error('E_BOOK_NAME_TAKEN')
         }
+        const bookService = createBookService({
+          storage: parentBook ? scoped(parentBook) : storage,
+          clock,
+          newId,
+          now,
+        })
         const id = await bookService.create(clean, parentBook?.id ?? null, { aiAccess: true })
         return { id, name: clean }
       })

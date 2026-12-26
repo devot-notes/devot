@@ -59,6 +59,7 @@ export const tauriWire: WireStorage = {
     invoke('file_put', data, {
       headers: {
         'x-devot-file-id': meta.id,
+        ...(meta.aiScope ? { 'x-devot-ai-scope': JSON.stringify(meta.aiScope) } : {}),
         'x-devot-note-id': meta.noteId,
         'x-devot-file-name': encodeURIComponent(meta.name),
       },

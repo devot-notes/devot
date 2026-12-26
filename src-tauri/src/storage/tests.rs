@@ -5788,6 +5788,25 @@ fn ai_scope_checks_live_grants_and_membership_in_each_write_transaction() {
         present: true,
         hlc: later.into(),
     };
+    let file = FileRecord {
+        id: "image".into(),
+        note_id: "a".into(),
+        name: "test.png".into(),
+        mime: "image/png".into(),
+        data: vec![1, 2, 3],
+        created_at: 1,
+    };
+    assert!(store.put_scoped_file(&file, Some(&old)).is_err());
+    assert!(store.get_file("image").unwrap().is_none());
+    let child = BookRecord {
+        parent_id: Some(source.into()),
+        ..allowed("child")
+    };
+    assert!(matches!(
+        store.put_child_book(&child, &old),
+        Err(StorageError::Refused("E_BOOK_NOT_FOUND"))
+    ));
+    assert!(!store.book_is_live("child").unwrap());
     assert!(store.put_scoped_tag_link(&link, &old).is_err());
     assert!(store.get_note_tag("a", "b").unwrap().is_none());
     assert!(matches!(

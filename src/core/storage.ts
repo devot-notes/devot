@@ -299,8 +299,14 @@ export type OpenedRecord = Omit<NoteRecord, 'bodyMd' | 'agentWrites'>
 type NotebookGrant = Pick<BookRecord, 'id' | 'aiAccessHlc' | 'deletedHlc'>
 
 /** Preconditions for an external write only. Kept off stored records and sync payloads. */
+export interface AiWriteScope {
+  source: NotebookGrant
+  target: NotebookGrant
+  insert: boolean
+}
+
 interface ScopedWrite {
-  aiScope?: { source: NotebookGrant; target: NotebookGrant; insert: boolean }
+  aiScope?: AiWriteScope
 }
 
 export interface StorageAdapter {
@@ -346,13 +352,13 @@ export interface StorageAdapter {
   /** putNote for a note whose body and Yjs state are the ones stored at `note.bodyVersion`: the fields alone are written, merged and compared as putNote does, and the version moves on (another process reads a moved version as a write to take in). The body, its state and its links stay as stored. E_NOTE_NOT_FOUND for a note storage does not have. */
   putNoteMeta(note: NoteFields & ScopedWrite): Promise<void>
   /** For a note not in the trash. Throws an error code for an unknown note, a refused format or a size out of range. */
-  putFile(meta: FileMeta, data: Uint8Array): Promise<void>
+  putFile(meta: FileMeta & ScopedWrite, data: Uint8Array): Promise<void>
   /** A file that does not exist is skipped. Throws E_NOTE_NOT_FOUND for an unknown or trashed note. */
   copyFiles(noteId: string, copies: readonly FileCopy[]): Promise<void>
   listBooks(): Promise<BookRecord[]>
   /** Whether `listBooks` holds it, without reading every notebook. */
   isLiveBook(id: string): Promise<boolean>
-  putBook(book: BookRecord): Promise<void>
+  putBook(book: BookRecord & ScopedWrite): Promise<void>
   /** Each as `putBook`, in order, in one transaction: all of them or none. At most MAX_PUT_BOOKS. */
   putBooks(books: readonly BookRecord[]): Promise<void>
   /** Writes the first-launch notes into a library that has never held anything (see welcome.ts) and answers whether it did. The app's store takes only the seed's stamps and writes its own bundled copy, whatever the licence: a caller can write no other content through it. */

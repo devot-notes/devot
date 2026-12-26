@@ -938,7 +938,7 @@ pub async fn import_attach(
         note_id,
         name: image.name,
     };
-    store_upload(&db, upload, image.data).await
+    store_upload(&db, upload, image.data, None).await
 }
 
 #[tauri::command]

@@ -14,7 +14,7 @@ import {
 import { AUTHORSHIP_ID, cleanWriterName, newWriter, type Writer } from './authorship'
 import { fromBase64, toBase64 } from './base64'
 import { NOTE_STATUSES, type NoteStatus } from './storage'
-import type { StorageAdapter } from './storage'
+import type { AiWriteScope, StorageAdapter } from './storage'
 import { checkUpload, fileUri } from './files'
 
 export const HTTP_API_OPS = [
@@ -194,7 +194,12 @@ const noteJson = (note: AiNote) => ({
 
 export type UploadTarget = { storage: Pick<StorageAdapter, 'putFile'>; newId: () => string }
 
-export async function saveUpload(files: UploadTarget, note: string, args: HttpApiCall['args']) {
+export async function saveUpload(
+  files: UploadTarget,
+  note: string,
+  args: HttpApiCall['args'],
+  aiScope?: AiWriteScope,
+) {
   if (new TextEncoder().encode(JSON.stringify(args)).length > 2 * 1024 * 1024)
     throw new Error('E_HTTP_BODY_TOO_LARGE')
   const encoded = text(args, 'data')
@@ -209,7 +214,7 @@ export async function saveUpload(files: UploadTarget, note: string, args: HttpAp
   if (toBase64(data) !== encoded) throw new Error('E_FILE_BODY_INVALID')
   const meta = { id: files.newId(), noteId: note, name: text(args, 'name') }
   if (checkUpload(meta, data) !== text(args, 'type')) throw new Error('E_FILE_TYPE_REFUSED')
-  await files.storage.putFile(meta, data)
+  await files.storage.putFile(aiScope ? { ...meta, aiScope } : meta, data)
   return { id: meta.id, url: fileUri(meta.id) }
 }
 
@@ -224,9 +229,9 @@ export async function runHttpApiCall(
   switch (call.op) {
     case 'notes.files.create': {
       const note = noteId(call)
-      await ai.read(note)
+      const scope = await ai.attachmentScope(note)
       if (!files) throw new Error('E_HTTP_API_UNAVAILABLE')
-      return saveUpload(files, note, args)
+      return saveUpload(files, note, args, scope)
     }
     case 'notebooks.list':
       return { notebooks: await ai.notebooks() }

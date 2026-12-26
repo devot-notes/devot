@@ -78,6 +78,17 @@ impl AiWriteScope {
         Ok(())
     }
 
+    pub(super) fn check_parent(&self, tx: &Transaction<'_>, parent: Option<&str>) -> Result<()> {
+        if self.insert
+            || self.source != self.target
+            || parent != Some(&self.source.id)
+            || !self.source.live(tx)?
+        {
+            return Err(StorageError::Refused("E_BOOK_NOT_FOUND"));
+        }
+        Ok(())
+    }
+
     pub(super) fn check_link(&self, tx: &Transaction<'_>, id: &str) -> Result<()> {
         self.check(tx, id, Some(&self.source.id), false)
     }

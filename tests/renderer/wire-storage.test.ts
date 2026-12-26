@@ -208,6 +208,11 @@ describe('the page’s side', () => {
     const link = { noteId: record.id, tagId: id, hlc, present: true, aiScope }
     await tauriStorage.putNoteTag(link)
     expect(invoke).toHaveBeenLastCalledWith('note_tag_put', { link })
+    const data = new Uint8Array([1, 2, 3])
+    await tauriStorage.putFile({ id, noteId: record.id, name: 'a.png', aiScope }, data)
+    expect(invoke).toHaveBeenLastCalledWith('file_put', data, {
+      headers: expect.objectContaining({ 'x-devot-ai-scope': JSON.stringify(aiScope) }),
+    })
   })
 
   it('hands notes and states to the commands as they came, without reading them', async () => {

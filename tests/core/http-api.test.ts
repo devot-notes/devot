@@ -4,7 +4,7 @@
 // without AI queries of its own, as the app's is, and answers its JSON.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   createAiService,
   createBookService,
@@ -214,6 +214,20 @@ const EXPECTED: Record<string, (w: World) => unknown> = {
 }
 
 describe('every routed call answers its JSON', () => {
+  it('binds an external file write to the allowed notebook without returning the grant', async () => {
+    const w = await world()
+    const put = vi.spyOn(w.adapter, 'putFile')
+    const args = { name: 'photo.png', type: 'image/png', data: 'iVBORw0KGgo=' }
+    const result = await w.run({ op: 'notes.files.create', note: w.note, args })
+    const book = (await w.adapter.listBooks()).find((b) => b.id === w.shared)!
+    const grant = { id: w.shared, aiAccessHlc: book.aiAccessHlc, deletedHlc: null }
+    expect(put.mock.calls[0]?.[0]).toMatchObject({
+      noteId: w.note,
+      aiScope: { source: grant, target: grant, insert: false },
+    })
+    expect(result).not.toHaveProperty('aiScope')
+  })
+
   it('stores decoded image bytes on the named note and refuses invalid uploads without writing', async () => {
     const w = await world()
     const args = { name: 'photo.png', type: 'image/png', data: 'iVBORw0KGgo=' }
