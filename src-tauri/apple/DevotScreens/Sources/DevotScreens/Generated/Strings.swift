@@ -1082,6 +1082,58 @@ public enum L10n {
     text("command.noteInfo", "Note Info")
   }
 
+  public static func commandTasks() -> String {
+    text("command.tasks", "Tasks")
+  }
+
+  public static func commandTaskState() -> String {
+    text("command.taskState", "Task status")
+  }
+
+  public static func commandTaskTodo() -> String {
+    text("command.taskTodo", "Open")
+  }
+
+  public static func commandTaskDone() -> String {
+    text("command.taskDone", "Completed")
+  }
+
+  public static func commandTaskAll() -> String {
+    text("command.taskAll", "All tasks")
+  }
+
+  public static func commandTaskFailed() -> String {
+    text("command.taskFailed", "Could not load tasks.")
+  }
+
+  public static func commandTaskRetry() -> String {
+    text("command.taskRetry", "Try Again")
+  }
+
+  public static func commandTaskEmpty() -> String {
+    text("command.taskEmpty", "No matching tasks.")
+  }
+
+  public static func commandTaskLoading() -> String {
+    text("command.taskLoading", "Loading tasks…")
+  }
+
+  public static func commandTaskBlank() -> String {
+    text("command.taskBlank", "Untitled task")
+  }
+
+  public static func commandTaskLimit(limit p0: String) -> String {
+    fill(text("command.taskLimit", "Showing the first {limit} tasks."), ["limit": p0])
+  }
+
+  public static func commandTaskClose() -> String {
+    text("command.taskClose", "Close")
+  }
+
+  public static func commandShowTasks() -> String {
+    text("command.showTasks", "Show Tasks")
+  }
+
   public static func commandShowGraph() -> String {
     text("command.showGraph", "Show Graph")
   }

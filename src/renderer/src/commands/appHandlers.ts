@@ -94,6 +94,7 @@ export interface AppCommandActions {
   openPalette: (scope?: PaletteSource) => Run
   startSearch: (where: 'all' | 'view') => Run
   saveSearch: () => Run
+  showTasks: () => Run
   askNotes: () => Run
   toggleFocus: () => Run
   showInspectorTab: (tab: InspectorTab) => Run
@@ -309,6 +310,7 @@ export function appHandlers(at: AppCommandState, act: AppCommandActions): Comman
   if ((openNote && !at.selectedIsTemplate) || trashedOne) {
     handlers['view.noteInfo'] = { run: requestNoteInfo }
   }
+  if (at.coreReady) handlers['view.tasks'] = { run: act.showTasks }
   if (at.coreReady) handlers['view.graph'] = { run: requestGraph }
   // Find works while a note is open; its keys run ahead of the editor's (useFind).
   Object.assign(handlers, at.findCommands)

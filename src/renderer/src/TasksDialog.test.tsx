@@ -1,0 +1,93 @@
+// @vitest-environment happy-dom
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { Core } from './core-client'
+import { NOTES_LOADED } from './externalChanges'
+import { TasksDialog } from './TasksDialog'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+const row = {
+  noteId: 'a',
+  title: 'Today',
+  bookId: 'work',
+  bodyVersion: 3,
+  at: 3,
+  checked: false,
+  text: 'Ship',
+}
+const done = { ...row, checked: true, text: 'Review' }
+const host = document.createElement('div')
+document.body.append(host)
+const root = createRoot(host)
+afterEach(() => act(() => root.render(null)))
+
+it('shows the active workspace, discards stale loads and opens the exact task after a live refresh', async () => {
+  type Result = Awaited<ReturnType<Core['taskRows']>>
+  let finish!: (result: Result) => void
+  const late = new Promise<Result>((resolve) => {
+    finish = resolve
+  })
+  const taskRows = vi
+    .fn<Core['taskRows']>()
+    .mockReturnValueOnce(late)
+    .mockResolvedValueOnce({ rows: [done], capped: true })
+    .mockResolvedValueOnce({ rows: [{ ...done, at: 50 }], capped: false })
+  const open = vi.fn<() => void>()
+  await act(async () =>
+    root.render(
+      <TasksDialog
+        core={{ taskRows }}
+        workspace={{ id: 'work', name: 'Work' }}
+        onOpen={open}
+        onClose={vi.fn<() => void>()}
+      />,
+    ),
+  )
+  expect(taskRows).toHaveBeenCalledWith('todo', { bookId: 'work', filter: null })
+  expect(host.textContent).toContain('Work')
+  const select = host.querySelector('select')!
+  await act(async () => {
+    select.value = 'done'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  expect(taskRows).toHaveBeenLastCalledWith('done', { bookId: 'work', filter: null })
+  await act(async () => finish({ rows: [row], capped: false }))
+  expect(host.textContent).not.toContain('Ship')
+  expect(host.textContent).toContain('Review')
+  expect(host.textContent).toContain('200')
+  await act(async () => {
+    window.dispatchEvent(new Event(NOTES_LOADED))
+  })
+  expect(host.textContent).not.toContain('200')
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('li button')!.click()
+  })
+  expect(open).toHaveBeenCalledWith({ ...done, at: 50 })
+})
+
+it('discards old workspace rows and can retry after a read failure', async () => {
+  const taskRows = vi
+    .fn<Core['taskRows']>()
+    .mockResolvedValueOnce({ rows: [row], capped: false })
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({ rows: [], capped: false })
+  const render = (id: string) =>
+    root.render(
+      <TasksDialog
+        core={{ taskRows }}
+        workspace={{ id, name: id }}
+        onOpen={vi.fn<() => void>()}
+        onClose={vi.fn<() => void>()}
+      />,
+    )
+  await act(async () => render('work'))
+  expect(host.textContent).toContain('Ship')
+  await act(async () => render('home'))
+  expect(host.textContent).not.toContain('Ship')
+  expect(host.querySelector('[role="alert"]')).toBeTruthy()
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[role="alert"] button')!.click()
+  })
+  expect(host.querySelector('[role="status"]')?.textContent).toContain('No matching tasks')
+})

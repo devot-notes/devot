@@ -5988,6 +5988,26 @@ button.model-popup[aria-disabled='true'] {
   white-space: nowrap;
 }
 
+.task-source {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+.task-source:hover,
+.task-source:focus-visible {
+  background: var(--color-fill-hover);
+}
+
+.task-source .pick-name:last-child {
+  flex: 0 1 35%;
+  text-align: end;
+  color: var(--color-text-secondary);
+}
+
 .pick-row .icon {
   background-color: var(--color-accent-text);
 }

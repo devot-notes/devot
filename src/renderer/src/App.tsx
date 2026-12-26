@@ -1,12 +1,15 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { bookWithDescendants } from '../../core/books'
 import { useActivityMenu } from './Activity'
+import { TasksDialog } from './TasksDialog'
+import type { LibraryTask } from '../../core/storage'
+import { useTaskJump } from './app/useTaskJump'
 import { useGraphCommand } from './graph/command'
 
 const GraphView = lazy(() => import('./graph/GraphView').then((m) => ({ default: m.GraphView })))
 import { areaOf, areaTargets, nextArea, usePaneTab } from './areas'
 import { useKeymap } from './commands/shortcutSettings'
-import { listLibrary } from './core-client'
+import { listLibrary, storage } from './core-client'
 import { useCoreSession, useCoreStart, useQuitAndClose } from './coreSession'
 import { countsStore } from './CountsFooter'
 import { refuseTextDrops } from './dragData'
@@ -304,6 +307,29 @@ export function App() {
     setGraphOpen(false)
   })
   useGraphCommand(openGraph)
+  const [tasksOpen, setTasksOpen] = useState(false)
+  const [target, setTarget] = useState<LibraryTask>()
+  const openTask = async (row: LibraryTask) => {
+    const source = notes.find((n) => n.id === row.noteId)
+    if (!source || source.bookId !== row.bookId) return
+    setTasksOpen(false)
+    if (graphOpen) closeGraph()
+    if (inTrash || inTemplates || !view.listedSet.has(row.noteId)) {
+      viewChanges.showLibrary(row.bookId ? { kind: 'book', id: row.bookId } : { kind: 'all' }, {
+        clearFilter: true,
+      })
+    }
+    if (mode === 'preview') setMode(modes.editorMode.current)
+    if (await select(row.noteId, { keyboard: true })) setTarget(row)
+  }
+  useTaskJump(
+    target,
+    selected,
+    opening.editorLoading || opening.switching,
+    editorRef,
+    storage.getSummaries,
+  )
+
   useSaveAtTrialEnd(editing, core, saveNow)
   useQuitAndClose({
     core,
@@ -588,6 +614,7 @@ export function App() {
     changeLayout: listProps.changeLayout,
     startSearch: viewChanges.startSearch,
     saveSearch: savedSearch.saveSearch,
+    showTasks: () => setTasksOpen(true),
     askNotes: ai.askNotes,
     showBackups,
     exportAll: exports.exportAll,
@@ -696,6 +723,14 @@ export function App() {
       data-graph={graphOpen || undefined}
     >
       <ToolTips />
+      {tasksOpen && core && (
+        <TasksDialog
+          core={core}
+          workspace={workspaceNode ?? undefined}
+          onClose={() => setTasksOpen(false)}
+          onOpen={(row) => void openTask(row)}
+        />
+      )}
       {librarySidebar.sidebar}
       {graphOpen ? (
         <Suspense fallback={null}>
