@@ -1944,3 +1944,51 @@ fn try_it_answers_the_model_it_was_asked_for() {
     assert_eq!(tried.model, "opus");
     assert_eq!(cli.runs.lock().unwrap()[0].1, "opus");
 }
+
+#[test]
+fn revoked_interactive_requests_do_not_start_or_deliver_results() {
+    use std::cell::Cell;
+    let locked = Cell::new(true);
+    let check = || {
+        if locked.get() {
+            Err("E_APP_LOCKED")
+        } else {
+            Ok(())
+        }
+    };
+    let mut sent = Vec::new();
+    let mut send = |piece: String| {
+        sent.push(piece);
+        true
+    };
+    let refused: Result<(), _> =
+        super::interactive_answer(Duration::MAX, check, |_| panic!("started"), &mut send);
+    assert_eq!(refused, Err("E_APP_LOCKED"));
+    locked.set(false);
+    let result = super::interactive_answer(
+        Duration::MAX,
+        check,
+        |emit| {
+            assert!(emit("shown"));
+            locked.set(true);
+            assert!(!emit("hidden"));
+            locked.set(false);
+            Ok("stale")
+        },
+        &mut send,
+    );
+    assert_eq!(result, Err("E_APP_LOCKED"));
+    let result = super::interactive_answer(
+        Duration::MAX,
+        check,
+        |emit| {
+            assert!(emit("first"));
+            assert!(emit("queued"));
+            locked.set(true);
+            Ok("stale")
+        },
+        &mut send,
+    );
+    assert_eq!(result, Err("E_APP_LOCKED"));
+    assert_eq!(sent, ["shown", "first"]);
+}

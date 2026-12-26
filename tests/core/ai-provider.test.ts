@@ -45,6 +45,7 @@ function setup(answer: unknown = GENERATED, entitlements?: Entitlements) {
   }
   return {
     books,
+    storage,
     sent,
     ai: createAiGenerator({ storage, transport, ...(entitlements ? { entitlements } : {}) }),
   }
@@ -61,6 +62,71 @@ describe('the licence', () => {
     licensed = true
     await ai.generate(INPUT, user())
     expect(sent).toHaveLength(1)
+  })
+})
+
+describe('changes during generation', () => {
+  it('rechecks the licence after waiting for notebook access', async () => {
+    const { storage, books } = setup()
+    const id = await books.create('Shared', null, { aiAccess: true })
+    let licensed = true
+    let sent = false
+    const ai = createAiGenerator({
+      storage: {
+        listBooks: async () => {
+          licensed = false
+          return storage.listBooks()
+        },
+      },
+      entitlements: { has: () => licensed },
+      transport: {
+        generate: async () => {
+          sent = true
+          return GENERATED
+        },
+      },
+    })
+    await expect(ai.generate(INPUT, user(id))).rejects.toThrow('E_LICENCE_REQUIRED')
+    expect(sent).toBe(false)
+  })
+
+  it('withholds an answer from a previous notebook grant', async () => {
+    const { storage, books } = setup()
+    const id = await books.create('Shared', null, { aiAccess: true })
+    const ai = createAiGenerator({
+      storage,
+      transport: {
+        generate: async () => {
+          await books.setAiAccess(id, false)
+          await books.setAiAccess(id, true)
+          return GENERATED
+        },
+      },
+    })
+    await expect(ai.generate(INPUT, user(id))).rejects.toThrow('E_AI_ACCESS_DENIED')
+  })
+
+  it('stops forwarding pieces when the licence expires', async () => {
+    const { storage } = setup()
+    let licensed = true
+    const heard: string[] = []
+    const ai = createAiGenerator({
+      storage,
+      entitlements: { has: () => licensed },
+      transport: {
+        generate: async () => GENERATED,
+        stream: async (_, onText) => {
+          onText('Hel')
+          licensed = false
+          onText('lo')
+          return GENERATED
+        },
+      },
+    })
+    await expect(ai.generate(INPUT, user(), (part) => heard.push(part))).rejects.toThrow(
+      'E_LICENCE_REQUIRED',
+    )
+    expect(heard).toEqual(['Hel'])
   })
 })
 

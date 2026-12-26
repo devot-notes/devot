@@ -13,9 +13,10 @@
 // keepBaseline in notes.ts), so History can bring it back. Each write is
 // recorded with its writer in the note's document (authorship.ts).
 
+import { allowedOf, currentSources, narrowAccess } from './aiAccess'
 import { appendedBody, type AppendOptions } from './append'
 import type { Log, WriteField, Writer } from './authorship'
-import { buildBookTree, createBookService, flattenBookTree, TEMPLATES_BOOK_ID } from './books'
+import { buildBookTree, createBookService, flattenBookTree } from './books'
 import type { Clock } from './hlc'
 import { UUID_V7 } from './ids'
 import { MAX_NOTE_LINKS, noteLinks } from './links'
@@ -63,15 +64,6 @@ export interface AiStorage {
   tagsInBooks(bookIds: readonly string[]): Promise<{ id: string; name: string; notes: number }[]>
 }
 
-// Templates may carry the switch from a Devot that showed it as a plain
-// notebook; it never counts.
-const allowedOf = (all: readonly BookRecord[]): Map<string, BookRecord> =>
-  new Map(
-    all
-      .filter((b) => b.deletedAt === null && b.aiAccess === true && b.id !== TEMPLATES_BOOK_ID)
-      .map((b) => [b.id, b]),
-  )
-
 /**
  * AiStorage from the plain adapter's calls, for storage without its own
  * (the app's, whose Rust store has no AI queries): the same answers, from
@@ -105,18 +97,18 @@ export function aiStorageOver(storage: StorageAdapter): AiStorage {
       ).slice(0, asked)
       const bodies = new Map<string, string>()
       for (let at = 0; at < found.length; at += MAX_BODY_IDS) {
-        const current = allowedOf(await storage.listBooks())
+        narrowAccess(allowed, await storage.listBooks())
         const ids = found
           .slice(at, at + MAX_BODY_IDS)
-          .filter((n) => n.bookId !== null && idsAtStart.has(n.bookId) && current.has(n.bookId))
+          .filter((n) => n.bookId !== null && idsAtStart.has(n.bookId) && allowed.has(n.bookId))
           .map((n) => n.id)
         if (!ids.length) continue
         for (const body of await storage.getBodies(ids)) bodies.set(body.id, body.bodyMd)
       }
       if (!bodies.size) return []
-      const live = allowedOf(await storage.listBooks())
+      narrowAccess(allowed, await storage.listBooks())
       return found.flatMap(({ excerpt: _excerpt, ...summary }) => {
-        if (summary.bookId === null || !live.has(summary.bookId)) return []
+        if (summary.bookId === null || !allowed.has(summary.bookId)) return []
         const bodyMd = bodies.get(summary.id)
         return bodyMd === undefined ? [] : [{ ...summary, bodyMd }]
       })
@@ -365,6 +357,19 @@ export function createAiService(options: AiServiceOptions): AiService {
     return { record, book }
   }
 
+  const recheck = async (
+    { record, book }: Awaited<ReturnType<typeof visible>>,
+    target?: BookRecord,
+  ) => {
+    const books = new Map([[book.id, book]])
+    if (target && target.id !== book.id) books.set(target.id, target)
+    const [live] = await currentSources(storage, books, [record])
+    const current = books.get(book.id)
+    if (!live || !current) throw notFound()
+    if (target && !books.has(target.id)) throw new Error('E_BOOK_NOT_FOUND')
+    return current
+  }
+
   /** Whether setTags would change the note's tags. */
   const tagsChange = async (noteId: string, wanted: readonly string[]) => {
     const current = await aiStorage.noteTags(noteId)
@@ -414,7 +419,9 @@ export function createAiService(options: AiServiceOptions): AiService {
       const live = await storage.listBooks()
       const books = await allowed(live)
       const counts = await aiStorage.countNotesInBooks([...books.keys()])
-      return flattenBookTree(buildBookTree(live)).flatMap((node) => {
+      const latest = await storage.listBooks()
+      narrowAccess(books, latest)
+      return flattenBookTree(buildBookTree(latest)).flatMap((node) => {
         const book = books.get(node.id)
         return book ? [{ ...ref(book), notes: counts.get(book.id) ?? 0 }] : []
       })
@@ -441,12 +448,7 @@ export function createAiService(options: AiServiceOptions): AiService {
         // A switch can change during a read. Only shrink this request's access,
         // before starting the next branch and before returning any earlier hits.
         all = await storage.listBooks()
-        const current = allowedOf(all)
-        for (const id of books.keys()) {
-          const live = current.get(id)
-          if (live) books.set(id, live)
-          else books.delete(id)
-        }
+        narrowAccess(books, all)
         if (!books.size) return []
         pages.push(page)
       }
@@ -455,9 +457,8 @@ export function createAiService(options: AiServiceOptions): AiService {
         count,
       )
       const hits: AiSearchHit[] = []
-      for (const summary of found) {
-        if (hits.length >= count) break
-        const book = summary.bookId === null ? undefined : books.get(summary.bookId)
+      for (const summary of await currentSources(storage, books, found)) {
+        const book = books.get(summary.bookId)
         if (!book) continue
         hits.push({
           id: summary.id,
@@ -475,10 +476,11 @@ export function createAiService(options: AiServiceOptions): AiService {
       const tags = (await aiStorage.noteTags(id))
         .map((t) => t.name)
         .sort((a, b) => a.localeCompare(b))
+      const current = await recheck({ record, book })
       return {
         id,
         title: record.title,
-        notebook: ref(book),
+        notebook: ref(current),
         status: record.status,
         pinned: record.pinned,
         tags,
@@ -553,6 +555,7 @@ export function createAiService(options: AiServiceOptions): AiService {
             ...(retagged ? (['tags'] as const) : []),
             ...(restatused ? (['status'] as const) : []),
           ]
+          await recheck({ record, book }, target)
           await notes.agentWrite(id, {
             writer: options.writer(),
             ...(markdown === undefined ? {} : { markdown }),
@@ -570,7 +573,7 @@ export function createAiService(options: AiServiceOptions): AiService {
     async append({ id, text, heading, position, separator }) {
       checkBody(lineFeeds(text))
       await atomically(async () => {
-        await visible(id)
+        const source = await visible(id)
         const where: AppendOptions = {
           position,
           ...(heading === undefined ? {} : { heading }),
@@ -580,6 +583,7 @@ export function createAiService(options: AiServiceOptions): AiService {
           // Placed in the text as the note's document holds it, which the edit is the difference from.
           const markdown = appendedBody((await notes.read(id)).bodyMd, text, where)
           checkBody(markdown, MAX_BODY_BYTES)
+          await recheck(source)
           await notes.agentWrite(id, { writer: options.writer(), markdown, fields: [] })
         })
       })
@@ -601,6 +605,10 @@ export function createAiService(options: AiServiceOptions): AiService {
       const books = await allowed()
       if (books.size === 0) return []
       const found = await aiStorage.tagsInBooks([...books.keys()])
+      // Counts span notebooks. Withhold the whole aggregate if its scope shrank.
+      const size = books.size
+      narrowAccess(books, await storage.listBooks())
+      if (books.size !== size) return []
       return found
         .map(({ name, notes: count }) => ({ name, notes: count }))
         .sort((a, b) => a.name.localeCompare(b.name))

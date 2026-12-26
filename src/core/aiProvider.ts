@@ -1,6 +1,6 @@
 // Refuses a request before it reaches Rust unless the user asked for it and every source notebook allows AI access.
 
-import { TEMPLATES_BOOK_ID } from './books'
+import { allowedOf, narrowAccess } from './aiAccess'
 import type { Entitlements } from './entitlements'
 import type { BookRecord } from './storage'
 
@@ -104,9 +104,7 @@ export function asAiGenerated(value: unknown): AiGenerated | undefined {
 
 /** The notebooks AI features may read: Allow AI Access on, Templates never (it may carry the switch from a Devot that showed it as a plain notebook). */
 export function allowedBookIds(books: readonly BookRecord[]): Set<string> {
-  return new Set(
-    books.filter((b) => b.aiAccess === true && b.id !== TEMPLATES_BOOK_ID).map((b) => b.id),
-  )
+  return new Set(allowedOf(books).keys())
 }
 
 export function createAiGenerator(options: AiGeneratorOptions): AiGenerator {
@@ -114,18 +112,40 @@ export function createAiGenerator(options: AiGeneratorOptions): AiGenerator {
   return {
     async generate(input, trigger, onText, signal) {
       if ((trigger as { by?: unknown }).by !== 'user') throw new Error('E_AI_NOT_TRIGGERED')
-      if (entitlements && !entitlements.has('aiProviders')) throw new Error('E_LICENCE_REQUIRED')
-      if (signal?.aborted) throw new Error('E_AI_CANCELLED')
-      if (trigger.books.length > 0) {
-        const allowed = allowedBookIds(await storage.listBooks())
-        if (!trigger.books.every((id) => allowed.has(id))) throw new Error('E_AI_ACCESS_DENIED')
+      let lostLicence = false
+      const licensed = () => {
+        if (entitlements && !entitlements.has('aiProviders')) lostLicence = true
+        return !lostLicence
       }
-      if (signal?.aborted) throw new Error('E_AI_CANCELLED')
+      const check = () => {
+        if (!licensed()) throw new Error('E_LICENCE_REQUIRED')
+        if (signal?.aborted) throw new Error('E_AI_CANCELLED')
+      }
+      check()
+      const ids = [...trigger.books]
+      const books = ids.length
+        ? allowedOf(await storage.listBooks())
+        : new Map<string, BookRecord>()
+      const checkBooks = () => {
+        check()
+        if (!ids.every((id) => books.has(id))) throw new Error('E_AI_ACCESS_DENIED')
+      }
+      checkBooks()
       const answer =
         onText && transport.stream
-          ? await transport.stream(input, onText, signal)
+          ? await transport.stream(
+              input,
+              (piece) => {
+                if (!signal?.aborted && licensed()) onText(piece)
+              },
+              signal,
+            )
           : await transport.generate(input)
-      if (signal?.aborted) throw new Error('E_AI_CANCELLED')
+      check()
+      if (ids.length) {
+        narrowAccess(books, await storage.listBooks())
+        checkBooks()
+      }
       const generated = asAiGenerated(answer)
       if (!generated) throw new Error('E_AI_RESPONSE_INVALID')
       return generated

@@ -987,13 +987,49 @@ impl Call {
     }
 }
 
+// A queued request, stream and final answer all belong to the same unlocked session.
+fn interactive_answer<T>(
+    every: Duration,
+    check: impl Fn() -> Result<(), &'static str>,
+    run: impl FnOnce(&mut dyn FnMut(&str) -> bool) -> Result<T, &'static str>,
+    mut send: impl FnMut(String) -> bool,
+) -> Result<T, &'static str> {
+    check()?;
+    let mut pieces = Pieces::new(every);
+    let mut access = Ok(());
+    let result = run(&mut |text| {
+        access = access.and_then(|_| check());
+        access.is_ok() && pieces.push(text).is_none_or(&mut send)
+    });
+    access?;
+    check()?;
+    let generated = result?;
+    if let Some(rest) = pieces.rest() {
+        send(rest);
+    }
+    check()?;
+    Ok(generated)
+}
+
 /// The main window runs this when the user starts an AI action.
 #[tauri::command]
 pub async fn ai_generate(
     ai: State<'_, Arc<Ai>>,
     request: GenerateRequest,
 ) -> Result<Generated, String> {
-    task::blocking_with(&ai, FAILED, move |ai| ai.generate(&request)).await
+    let access = crate::app_lock::Access::grant()?;
+    task::blocking_with(&ai, FAILED, move |ai| {
+        interactive_answer(
+            SEND_EVERY,
+            || {
+                access.check()?;
+                ai.licence.require()
+            },
+            |_| ai.generate(&request),
+            |_| false,
+        )
+    })
+    .await
 }
 
 /// As `ai_generate`, with the answer's text sent to `on_text` as it arrives, a few pieces at a time.
@@ -1005,18 +1041,18 @@ pub async fn ai_stream(
     webview: Webview,
     stream_id: Option<u64>,
 ) -> Result<Generated, String> {
+    let access = crate::app_lock::Access::grant()?;
     let stream = stream_id.map(|id| StreamKey::new(webview.label(), id));
     task::blocking_with(&ai, FAILED, move |ai| {
-        let mut pieces = Pieces::new(SEND_EVERY);
-        let generated = ai.stream_with_id(stream, &request, |text| {
-            pieces
-                .push(text)
-                .is_none_or(|ready| on_text.send(ready).is_ok())
-        })?;
-        if let Some(rest) = pieces.rest() {
-            let _ = on_text.send(rest);
-        }
-        Ok(generated)
+        interactive_answer(
+            SEND_EVERY,
+            || {
+                access.check()?;
+                ai.licence.require()
+            },
+            |emit| ai.stream_with_id(stream, &request, emit),
+            |piece| on_text.send(piece).is_ok(),
+        )
     })
     .await
 }

@@ -84,6 +84,111 @@ async function world(s: Setup) {
 }
 
 describe('what AI can see', () => {
+  const withheld = {
+    read: (s: Setup, id: string) => expect(s.ai.read(id)).rejects.toThrow('E_NOTE_NOT_FOUND'),
+    search: (s: Setup) => expect(s.ai.search('kiwi')).resolves.toEqual([]),
+    notebooks: (s: Setup) => expect(s.ai.notebooks()).resolves.toEqual([]),
+    tags: (s: Setup) => expect(s.ai.tags()).resolves.toEqual([]),
+  }
+
+  it.each(['read', 'notebooks', 'tags', 'search'] as const)(
+    'does not revive an old %s request after access is switched off and on',
+    async (operation) => {
+      let revoke = async () => {}
+      const s = setup((sqlite) => ({
+        ...sqlite,
+        async noteTags(id) {
+          const tags = await sqlite.noteTags(id)
+          await revoke()
+          return tags
+        },
+        async countNotesInBooks(ids) {
+          const counts = await sqlite.countNotesInBooks(ids)
+          await revoke()
+          return counts
+        },
+        async tagsInBooks(ids) {
+          const tags = await sqlite.tagsInBooks(ids)
+          await revoke()
+          return tags
+        },
+        async searchNotesInBooks(query, ids, limit) {
+          const page = await sqlite.searchNotesInBooks(query, ids, limit)
+          await revoke()
+          return page
+        },
+      }))
+      const book = await s.books.create('Shared', null, { aiAccess: true })
+      const id = await note(s, 'First', 'kiwi', book)
+      await s.tags.addToNote(id, 'fruit')
+      revoke = async () => {
+        await s.books.setAiAccess(book, false)
+        await s.books.setAiAccess(book, true)
+      }
+      await withheld[operation](s, id)
+      revoke = async () => {}
+      expect((await s.ai.read(id)).tags).toEqual(['fruit'])
+    },
+  )
+
+  it.each(['read', 'search'] as const)(
+    'drops a note moved out of scope during %s',
+    async (operation) => {
+      expect.assertions(1)
+      let move = async () => {}
+      const s = setup((sqlite) => ({
+        ...sqlite,
+        async noteTags(id) {
+          const tags = await sqlite.noteTags(id)
+          await move()
+          return tags
+        },
+        async searchNotesInBooks(query, ids, limit) {
+          const page = await sqlite.searchNotesInBooks(query, ids, limit)
+          await move()
+          return page
+        },
+      }))
+      const book = await s.books.create('Shared', null, { aiAccess: true })
+      const id = await note(s, 'First', 'kiwi', book)
+      move = async () => {
+        await s.notes.setBook(id, null)
+        await s.notes.flush()
+      }
+      await withheld[operation](s, id)
+    },
+  )
+
+  it.each(['source', 'destination'])(
+    'refuses the edit before writing when the %s grant changes during tag lookup',
+    async (which) => {
+      const s = setup()
+      const source = await s.books.create('Shared', null, { aiAccess: true })
+      const destination = await s.books.create('Destination', null, { aiAccess: true })
+      const id = await note(s, 'First', 'original', source)
+      const before = await s.storage.getNote(id)
+      const book = which === 'source' ? source : destination
+      const ai = createAiService({
+        storage: {
+          ...s.storage,
+          async noteTags(noteId) {
+            const tags = await s.storage.noteTags(noteId)
+            await s.books.setAiAccess(book, false)
+            await s.books.setAiAccess(book, true)
+            return tags
+          },
+        },
+        clock: createClock('mcptest'),
+        newId: createIdGenerator(),
+        writer: () => WRITER,
+      })
+      await expect(
+        ai.update({ id, notebook: destination, tags: [], body: { markdown: 'replacement' } }),
+      ).rejects.toThrow(which === 'source' ? 'E_NOTE_NOT_FOUND' : 'E_BOOK_NOT_FOUND')
+      expect(await s.storage.getNote(id)).toEqual(before)
+    },
+  )
+
   it('drops earlier hits and stops querying a notebook revoked between alternatives', async () => {
     const calls: string[][] = []
     let revoke: () => Promise<void> = async () => {}
