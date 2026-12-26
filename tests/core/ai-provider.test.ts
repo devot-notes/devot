@@ -106,6 +106,95 @@ describe('changes during generation', () => {
     await expect(ai.generate(INPUT, user(id))).rejects.toThrow('E_AI_ACCESS_DENIED')
   })
 
+  it('checks the grant before delivering each stream batch and cancels on revocation', async () => {
+    const { storage, books } = setup()
+    const id = await books.create('Shared', null, { aiAccess: true })
+    const heard: string[] = []
+    let cancelled = false
+    let late = (_piece: string) => {}
+    let first!: () => void
+    const delivered = new Promise<void>((resolve) => {
+      first = resolve
+    })
+    const ai = createAiGenerator({
+      storage,
+      transport: {
+        generate: async () => GENERATED,
+        stream: async (_, onText, signal) => {
+          late = onText
+          signal?.addEventListener('abort', () => {
+            cancelled = true
+          })
+          onText('visible')
+          await delivered
+          await books.setAiAccess(id, false)
+          await books.setAiAccess(id, true)
+          onText('hidden')
+          return GENERATED
+        },
+      },
+    })
+    await expect(
+      ai.generate(INPUT, user(id), (piece) => {
+        heard.push(piece)
+        first()
+      }),
+    ).rejects.toThrow('E_AI_ACCESS_DENIED')
+    late('late')
+    expect(heard).toEqual(['visible'])
+    expect(cancelled).toBe(true)
+  })
+
+  it('shares checks across bursts, drains in order and ignores late channel messages', async () => {
+    const { storage, books } = setup()
+    const id = await books.create('Shared', null, { aiAccess: true })
+    let reads = 0
+    const heard: string[] = []
+    let late = (_piece: string) => {}
+    const ai = createAiGenerator({
+      storage: {
+        listBooks: () => {
+          reads++
+          return storage.listBooks()
+        },
+      },
+      transport: {
+        generate: async () => GENERATED,
+        stream: async (_, onText) => {
+          late = onText
+          for (const ch of GENERATED.text) onText(ch)
+          return GENERATED
+        },
+      },
+    })
+    await ai.generate(INPUT, user(id), (piece) => heard.push(piece))
+    late('late')
+    expect(heard).toEqual([...GENERATED.text])
+    expect(reads).toBeLessThan(GENERATED.text.length)
+  })
+
+  it('does not publish a queued piece after cancellation while checking a notebook', async () => {
+    const { storage, books } = setup()
+    const id = await books.create('Shared', null, { aiAccess: true })
+    const controller = new AbortController()
+    const heard: string[] = []
+    const ai = createAiGenerator({
+      storage,
+      transport: {
+        generate: async () => GENERATED,
+        stream: async (_, onText) => {
+          onText('queued')
+          controller.abort()
+          return GENERATED
+        },
+      },
+    })
+    await expect(
+      ai.generate(INPUT, user(id), (piece) => heard.push(piece), controller.signal),
+    ).rejects.toThrow('E_AI_CANCELLED')
+    expect(heard).toEqual([])
+  })
+
   it('stops forwarding pieces when the licence expires', async () => {
     const { storage } = setup()
     let licensed = true

@@ -129,3 +129,7 @@ Verified both holders, unrelated token rotation, downgrade and re-enable, refusa
 Remaining work includes native transaction-time notebook checks for external mutations, handling changes during streamed notebook responses and device-level acceptance. A Rust licence or lock check cannot infer source notebooks from a free-form provider prompt. Keep C3 open.
 
 Regression tests reproduced stale AI reads, revoked edit targets, outdated question sources, a licence change during generation and conflicting privacy settings. The final fast run passed all 9,096 tests across 769 files. The Unicode diff fixture now uses escapes for its two ideographs, preserving its content under the repository language check. Type checking, formatting, lint, Swift literal checks and Clippy passed. The complete native suite passed with 1,902 library tests and ten ignored, including a separate main-thread integration run. No production provider or iCloud account was used.
+
+### C3 · Streaming notebook grants
+
+The generator now serializes live notebook checks before delivering queued stream batches. Pieces received while a read is pending use the next check. Revocation cancels the native stream, retains the access error, and suppresses queued or late channel messages. The transport cannot recall text already delivered. A burst shares one read and keeps callback order. Three regression tests failed before this change. All 47 provider, edit, suggestion and Ask Your Notes tests passed afterward, together with lint and type checks.
