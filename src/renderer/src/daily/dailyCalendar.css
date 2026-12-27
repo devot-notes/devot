@@ -16,7 +16,7 @@
 
 .daily-calendar-heading {
   justify-content: space-between;
-  margin-block: var(--space-5);
+  margin-block: var(--space-4);
 }
 
 .daily-calendar-name {

@@ -84,6 +84,9 @@ export function DailyCalendar(props: {
     // Keep the current local time for template variables, even in a repeated hour. If the
     // selected day skips this time, noon still belongs to that day.
     const at = pendingAt({ ...pendingOf(Date.now()), day: selected }) ?? noon(selected)
+    // Native close restores the sidebar button. Do this before the new note
+    // takes the keyboard so the first Enter cannot reopen the calendar.
+    dialog.ref.current?.close('confirm')
     props.onConfirm({
       at,
       settings: { dailyNotebook, dailyTemplate, dailyTitleFormat },
@@ -92,7 +95,14 @@ export function DailyCalendar(props: {
   }
 
   return (
-    <dialog {...dialog} className="confirm daily-calendar" aria-label={t('sidebar.dailyCalendar')}>
+    <dialog
+      {...dialog}
+      onClose={(event) => {
+        if (event.currentTarget.returnValue !== 'confirm') dialog.onClose?.(event)
+      }}
+      className="confirm daily-calendar"
+      aria-label={t('sidebar.dailyCalendar')}
+    >
       <div className="daily-calendar-heading">
         <span className="daily-calendar-name">
           <Icon name="notes.today" size="md" />

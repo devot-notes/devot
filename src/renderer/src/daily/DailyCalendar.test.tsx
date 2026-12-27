@@ -72,6 +72,21 @@ const button = (name: string) =>
 const label = () => document.querySelector('dialog')!.textContent
 
 describe('Daily notes calendar', () => {
+  it.each([true, false])(
+    'closes before the editor starts collecting typing and does not issue Cancel (existing %s)',
+    (existing) => {
+      let wasOpen: boolean | undefined
+      const onConfirm = vi.fn<() => void>(() => {
+        wasOpen = document.querySelector('dialog')?.open
+      })
+      const { onCancel } = show({ onConfirm, notes: existing ? [today] : [] })
+      click(button(existing ? 'Open Note' : 'Create Note'))
+      expect(onConfirm).toHaveBeenCalledOnce()
+      expect(wasOpen).toBe(false)
+      expect(onCancel).not.toHaveBeenCalled()
+    },
+  )
+
   it('opens on the local day, announces an entry, and never requests creation for Open', () => {
     const { onConfirm } = show()
     expect(document.querySelector('dialog')?.open).toBe(true)
