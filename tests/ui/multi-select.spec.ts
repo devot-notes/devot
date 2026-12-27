@@ -373,8 +373,13 @@ test('the summary moves, pins, sets the status of and trashes every selected not
 
   await pickStatus(summary(page), 'On Hold')
   await expect(sourceRow(page, 'On Hold')).toHaveText(/3$/)
-  await summary(page).getByRole('button', { name: 'Pin to Top' }).click()
-  await expect(summary(page).getByRole('button', { name: 'Unpin' })).toBeVisible()
+  const pin = summary(page).getByRole('button', { name: 'Pin to Top', exact: true })
+  await pin.hover()
+  await expect(pin).toHaveAccessibleDescription('Pin 3 notes')
+  await pin.click()
+  const unpin = summary(page).getByRole('button', { name: 'Unpin', exact: true })
+  await expect(unpin).toBeVisible()
+  await expect(unpin).toHaveAccessibleDescription('Unpin 3 notes')
   await expect(sourceRow(page, 'Pinned')).toHaveText(/3$/)
   expect((await selectedTitles(page)).sort()).toEqual(['Alpha', 'Beta', 'Delta'])
 
@@ -391,7 +396,7 @@ test('the summary moves, pins, sets the status of and trashes every selected not
   ])
   expect(after['Gamma']).toEqual(before['Gamma'])
 
-  await summary(page).getByRole('button', { name: 'Unpin' }).click()
+  await unpin.click()
   await expect(sourceRow(page, 'Pinned')).toHaveText(/0$/)
 
   await summary(page).getByRole('button', { name: 'Move to Trash' }).click()
