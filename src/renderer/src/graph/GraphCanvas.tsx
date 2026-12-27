@@ -256,7 +256,7 @@ function drawGraph(
   const spacing = buffers.spacing * camera.zoom
   // In a crowded overview shrink visual marks without shrinking pointer
   // targets. Restore the full treatment when zooming into a neighborhood.
-  const zScale = Math.min(clamp(camera.zoom, 0.72, 1.15), Math.max(0.35, spacing / 32))
+  const zScale = clamp(spacing / 32, 0.35, clamp(camera.zoom, 0.72, 1.15))
   const edgeOpacity = clamp((spacing * count) / (12 * Math.max(view.edges.length, 1)), 0.1, 1)
   const { obstacles, placed } = buffers
   obstacles?.clear()

@@ -1,4 +1,5 @@
 import { useId, useMemo, useState } from 'react'
+import { clamp } from '../../../core/clamp'
 import type { GraphView } from '../../../core/graph'
 import { Chevron } from '../Chevron'
 import { countOf } from '../format'
@@ -38,7 +39,7 @@ function Endpoint({
   const open = query !== undefined
   const term = query?.trim().normalize('NFKC').toLowerCase() ?? ''
   const choicesHere = open ? choices.filter((n) => n.id !== exclude && n.search.includes(term)) : []
-  const current = Math.min(cursor, Math.max(0, choicesHere.length - 1))
+  const current = clamp(choicesHere.length - 1, 0, cursor)
   const first = Math.floor(current / PAGE) * PAGE
   const begin = () => {
     setCursor(0)
