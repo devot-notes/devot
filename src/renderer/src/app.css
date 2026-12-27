@@ -1140,6 +1140,18 @@ button {
   bottom: calc(var(--size-drop-indicator) / -2);
 }
 
+.saved-search[data-disambiguate] {
+  height: auto;
+  min-height: var(--size-sidebar-row);
+  padding-block: var(--space-2);
+}
+.saved-search-query {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}
 .saved-search-item {
   position: relative;
 }

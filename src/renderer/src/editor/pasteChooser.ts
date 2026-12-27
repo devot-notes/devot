@@ -49,6 +49,7 @@ import {
   type PasteFormat,
   type PasteFormatType,
 } from './pasteFormats'
+import { inTable } from './tableCommands'
 import { withLook } from './popupLook'
 
 export interface PasteFetcher {
@@ -96,7 +97,7 @@ let lastId = 0
 const chooserField = StateField.define<Chooser | null>({
   create: () => null,
   update(value, tr) {
-    if (!value && tr.effects.length === 0) return null
+    if ((!value && tr.effects.length === 0) || tr.state.readOnly) return null
     let next = value
     if (next) {
       if (tr.isUserEvent('undo') || tr.isUserEvent('redo')) next = null
@@ -113,7 +114,13 @@ const chooserField = StateField.define<Chooser | null>({
     }
     for (const effect of tr.effects) {
       if (effect.is(openEffect)) {
-        const { from, to, url, pasted, block } = effect.value
+        const { url, pasted, block } = effect.value
+        // Write can realign the table around the pasted URL in this
+        // transaction. Follow its new end, only if the address still fits.
+        const to = pasted ? tr.newSelection.main.head : effect.value.to
+        const from = pasted ? to - url.length : effect.value.from
+        if (pasted && (!tr.docChanged || from < 0 || tr.newDoc.sliceString(from, to) !== url))
+          return null
         lastId += 1
         next = {
           id: lastId,
@@ -155,7 +162,9 @@ function blockFits(state: EditorState, pos: number): boolean {
  * Inserts `url` as copied at the cursor and opens the chooser on it; the
  * paste is its own undo event, so a pick can take its place.
  */
-export function chooserPaste(state: EditorState, url: string): TransactionSpec {
+export function chooserPaste(state: EditorState, address: string): TransactionSpec {
+  // Even the temporary plain URL must not create a new column.
+  const url = address.includes('|') && inTable(state) ? address.replace(/\|/g, '%7C') : address
   const at = state.selection.main.head
   const to = at + url.length
   return {
@@ -215,7 +224,7 @@ function apply(target: ChooserTarget, c: Chooser, type: PasteFormatType, fetched
   // undoing it then removes the link at once, not the link and then the URL.
   const replacePaste = c.pasted && undo(target)
   const state = target.state
-  const from = c.from
+  const from = replacePaste ? state.selection.main.head : c.from
   const to = replacePaste ? from : c.to
   const text = formatUrl(type, c.url, fetched, lineAround(state, from, to))
   // A `!` right before a link would make it an image.

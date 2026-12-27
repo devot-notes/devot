@@ -799,12 +799,28 @@ export const memoryStorage: StorageAdapter = {
       ydoc: Uint8Array.from(current.ydoc),
     })
   },
-  async putNote({ agentWrites, ...note }) {
+  async putNote({ agentWrites, linkReview, ...note }) {
     await slowWrite(DELAY_NOTE_WRITES)
     failWith(FAIL_NOTE_WRITES)
     checkNote({ ...note, ...(agentWrites ? { agentWrites } : {}) })
     const all = read<Stored>(NOTES)
     const current = all.find((n) => n.id === note.id)
+    if (linkReview) {
+      const target = all.find((n) => n.id === linkReview.targetId)
+      if (
+        !current ||
+        current.deletedAt !== null ||
+        current.purgedAt !== undefined ||
+        current.bookId !== note.bookId ||
+        !target ||
+        target.deletedAt !== null ||
+        target.purgedAt !== undefined ||
+        target.bodyVersion !== linkReview.targetVersion ||
+        target.bookId !== linkReview.targetBookId ||
+        target.title !== linkReview.targetTitle
+      )
+        throw new Error('E_NOTE_BODY_STALE')
+    }
     if (current?.purgedAt !== undefined) return
     // Only over the body version the write is based on, as in SQL.
     if (current && (current.bodyVersion ?? 0) !== note.bodyVersion) {

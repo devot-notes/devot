@@ -28,7 +28,7 @@ import { editorSettings, subscribeEditorSettings } from '../editorSettings'
 import { iconElement } from '../icons/Icon'
 import { blockUnit, codeStyle, nextLine } from './codeIndent'
 import { languageForCode } from './codeLanguage'
-import { context, TOOLBAR_PARSE_MS } from './formatContext'
+import { context, emptyCodeBody, noteFenceAt, TOOLBAR_PARSE_MS } from './formatContext'
 import { barsMayShow } from './barRules'
 import { BOX_INSET, BOX_MARGIN, BOX_PAD } from './boxes'
 import { buttonIn, motionKeyframes } from './motion'
@@ -96,19 +96,8 @@ export function codeBlockLines(
 }
 
 export function blockAt(state: EditorState, pos: number): SyntaxNode | null {
-  for (
-    let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, -1);
-    node;
-    node = node.parent
-  )
-    if (node.name === 'FencedCode') return node
-  for (
-    let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1);
-    node;
-    node = node.parent
-  )
-    if (node.name === 'FencedCode') return node
-  return null
+  const tree = syntaxTree(state)
+  return noteFenceAt(tree, pos, -1) ?? noteFenceAt(tree, pos, 1)
 }
 
 /** Whether a block is inside a quote (an alert is one): it shows no copy button there. */
@@ -537,6 +526,7 @@ export function openLanguageList(view: EditorView): void {
 
 /** Where the cursor is in a block's text, with what Return and Tab need of the block. */
 interface BlockText {
+  block: SyntaxNode
   pos: number
   /** The block's container prefix (a quote's markers, a list item's indent) as spaces and `>`. */
   prefix: string
@@ -548,6 +538,7 @@ interface BlockText {
 }
 
 function inBlockText(state: EditorState): BlockText | null {
+  if (state.readOnly) return null
   const { ranges, main } = state.selection
   if (ranges.length > 1 || !main.empty) return null
   const block = blockAt(state, main.head)
@@ -568,6 +559,7 @@ function inBlockText(state: EditorState): BlockText | null {
   if (body && main.head - line.from < prefix.length) return null
   const info = state.sliceDoc(open.to, openLine.to)
   return {
+    block,
     pos: main.head,
     prefix,
     body,
@@ -603,6 +595,8 @@ function blockIndentUnit(state: EditorState, at: BlockText, style = codeStyle(at
 export function codeReturn(state: EditorState) {
   const at = inBlockText(state)
   if (!at) return null
+  const blank = !at.body && emptyCodeBody(state, at.block)
+  if (blank) return { selection: { anchor: blank.to }, scrollIntoView: true, userEvent: 'select' }
   const line = state.doc.lineAt(at.pos)
   const before = line.text.slice(at.prefix.length, at.pos - line.from)
   const after = line.text.slice(at.pos - line.from)

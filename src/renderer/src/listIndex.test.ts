@@ -86,3 +86,52 @@ it('looks up fresh data through stable IDs and preserves map order and replaceme
   expect([...current.values()]).toEqual(items)
   expect(get([], []).get('n3')).toBeUndefined()
 })
+
+it('leaves the full live index cold for one open note and bounds work as more IDs are read', () => {
+  let reads = 0
+  const items = Array.from({ length: 50_000 }, (_, i) => {
+    const id = 'n' + i
+    return {
+      get id() {
+        reads++
+        return id
+      },
+      title: 'Note ' + i,
+    }
+  })
+  const build = createRowLookup<(typeof items)[number]>()
+  const current = build(items, [])
+  expect(reads).toBe(0)
+  for (let i = 0; i < 100; i++) {
+    expect(current.get('n49999')).toBe(items.at(-1))
+    expect(current.has('n49999')).toBe(true)
+  }
+  expect(reads).toBeLessThan(10)
+  for (let i = 0; i < 100; i++) expect(current.has('missing')).toBe(false)
+  for (let i = 0; i < 100; i++) expect(current.get('n' + i)).toBe(items[i])
+  expect(reads).toBeLessThan(8 * items.length)
+  const replacement = { id: 'n3', title: 'New' }
+  const updated = items.slice()
+  updated[3] = replacement
+  const after = build(updated, [])
+  expect(after.get('n3')).toBe(replacement)
+  expect(current.get('n3')).toBe(items[3])
+  expect(after.size).toBe(items.length)
+  expect(after.has('n50000')).toBe(false)
+})
+
+it('preserves later duplicate precedence even before the first index is built', () => {
+  const items = rows(12)
+  const newer = { id: 'n1', title: 'Latest' }
+  const template = { id: 'n1', title: 'Template' }
+  const build = createRowLookup<(typeof items)[number]>()
+  const live = build([...items, newer], [])
+  expect(live.get('n1')).toBe(newer)
+  expect(live.has('missing')).toBe(false)
+  const combined = build([...items, newer], [template])
+  expect(combined.get('n1')).toBe(template)
+  expect(live.get('n1')).toBe(newer)
+  expect(combined.size).toBe(items.length)
+  expect([...combined.values()][1]).toBe(template)
+  expect(combined.get('n1')).toBe(template)
+})

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { fileLinks, fileUri } from '../../../core/files'
 import { noteLinks } from '../../../core/links'
-import { citationBlock, pageReferences } from './citations'
+import { citationBlock, pageReferences, citedPassages } from './citations'
 const id = '019a0000-0000-7000-8000-000000000004'
 const other = '019a0000-0000-7000-8000-000000000005'
 const base = '[Report](' + fileUri(id) + ')'
@@ -79,4 +79,28 @@ it('seeds text search only for a paired quote and its generated reference', () =
   expect(items[0]?.query).toBe(text.replace('\n', ' '))
   expect(items[1]?.query).toBeUndefined()
   expect(items[2]?.query).toBe('a'.repeat(139))
+})
+
+it('recovers complete passages from canonical references without saving a second index', () => {
+  const long = 'Delta [A] **bold**\n' + 'z'.repeat(400)
+  const first = citationBlock(base, id, 2, long)!
+  const otherPage = citationBlock(base, id, 1, 'Morning')!
+  const body = base + first + otherPage + '\n\n> Sample\n\n[Old](' + fileUri(id) + '#page=1)'
+  expect(citedPassages(body, id, 2)).toEqual(
+    new Map([
+      [2, [long.replace('\n', ' ')]],
+      [1, ['Morning']],
+    ]),
+  )
+  expect(citedPassages(body, other, 2).size).toBe(0)
+  expect(citedPassages(base + otherPage, id, 2).has(2)).toBe(false)
+})
+
+it('keeps generated quote text and page offsets across imported line endings', () => {
+  const block = citationBlock(base, id, 2, 'Two lines\nand a reference')!
+  for (const newline of ['\r', '\r\n']) {
+    const body = ('<pre>\n</pre>\n\n' + base + block).replaceAll('\n', newline)
+    expect(citedPassages(body, id, 3).get(2)).toEqual(['Two lines and a reference'])
+    expect(pageReferences(body, id, 3).items[0]?.query).toBe('Two lines and a reference')
+  }
 })

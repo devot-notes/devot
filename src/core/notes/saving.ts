@@ -1,7 +1,7 @@
 import * as Y from 'yjs'
 import { agentWriteRows, sameRows, type AgentWriteRow } from '../authorship'
 import { errorCode } from '../errors'
-import type { NoteFields, NoteRecord } from '../storage'
+import type { LinkReview, NoteFields, NoteRecord } from '../storage'
 import { BODY } from './body'
 import { goneError, type Live, type NoteContext } from './context'
 import type { Kernel } from './kernel'
@@ -212,7 +212,14 @@ export function createSaving(
   // A suggestion applies to exactly the text the person reviewed. Stage its
   // single edit in a replica. Only a successful compare-and-set may publish
   // the update to the live document, its history or another window.
-  const spliceReviewed = (note: Live, version: number, at: number, before: string, after: string) =>
+  const spliceReviewed = (
+    note: Live,
+    version: number,
+    at: number,
+    before: string,
+    after: string,
+    linkReview?: LinkReview,
+  ) =>
     exclusive(note, async () => {
       if (
         note.gone ||
@@ -247,7 +254,7 @@ export function createSaving(
         ...(sameRows(note.rows, rows) ? {} : { agentWrites: rows }),
       }
       const { edits, changes } = note
-      await storage.putNote(record)
+      await storage.putNote(linkReview ? { ...record, linkReview } : record)
       // A simultaneous editor update remains dirty for its own queued write.
       const current = note.changes === changes
       k.versions.takeVersion(note)

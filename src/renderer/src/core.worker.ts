@@ -384,6 +384,12 @@ const coreApi = {
   restore: (id: string) => required().restore(id),
   listTrash: () => required().listTrash(),
   peekTrashed: (id: string) => required().peekTrashed(id),
+  reviewGraphLink: (...args: Parameters<NoteService['reviewGraphLink']>) =>
+    required().reviewGraphLink(...args),
+  appendGraphLink: (...args: Parameters<NoteService['appendGraphLink']>) =>
+    required().appendGraphLink(...args),
+  undoGraphLink: (...args: Parameters<NoteService['undoGraphLink']>) =>
+    required().undoGraphLink(...args),
   compareGraphNotes: (...args: Parameters<NoteService['compareGraphNotes']>) =>
     required().compareGraphNotes(...args),
   linkSource: (id: string, targetId: string, scope?: readonly string[]) =>

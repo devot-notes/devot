@@ -782,6 +782,7 @@ export function App() {
       {graphOpen ? (
         <Suspense fallback={null}>
           <GraphScreen
+            editing={editing}
             searches={view.savedSearchQueries}
             summaries={view.liveById}
             core={core}

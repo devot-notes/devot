@@ -190,6 +190,7 @@ function Endpoint({
 }
 
 export function GraphPathPanel({
+  reviewLink,
   core,
   workspaceBookIds,
   summaries,
@@ -320,6 +321,15 @@ export function GraphPathPanel({
                   </button>
                 )}
               </div>
+              {reviewLink && (
+                <button
+                  className="graph-link-review"
+                  type="button"
+                  onClick={() => reviewLink(selection.source!, selection.target!)}
+                >
+                  {t('graph.reviewLink')}
+                </button>
+              )}
               {markdown && (
                 <CopyTextButton
                   label={t('graph.copyPath')}

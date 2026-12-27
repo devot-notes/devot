@@ -174,6 +174,18 @@ Open **Controls** and choose **Shortest link path**. Select two notes by title o
 
 Expand a suggested connection to compare short previews of both notes. The score reflects note similarity. The previews show the opening text, which can differ from the passages most relevant to a particular topic. Copying both links leaves the originals untouched.
 
+### Reading the timeline
+
+With the path tool closed, expand **Note timeline** in **Controls**. Move the slider with the arrow keys or play from the first date. The canvas highlights notes through the selected creation or last-update time. Notes with the same timestamp appear together. Playback stops when the window is hidden and is unavailable with reduced motion.
+
+Only notes on the current canvas contribute dates. The timeline uses their current metadata. It leaves links, note positions and the camera unchanged, so it cannot reconstruct previous revisions or deleted links. Scrubbing uses the visible snapshot without querying storage or running the layout again.
+
+### Connecting two notes
+
+In Graph View, choose **Review direct link** after selecting a start and end note or expanding a suggested pair. The review shows the end of the source and the Markdown that would be appended. Use **Swap ends** to review the reverse direction. **Append link** adds one ordinary Markdown link. The target receives a backlink through the existing link index.
+
+The worker rechecks both notes, the active scope, versions, titles and proposed text before applying the change. It skips an existing direct link, a deleted note, a template or an unsuitable source such as a standalone HTML document. Undo in the open sheet removes only that addition and stops if the source body has changed. Closing the sheet leaves the link editable in the source note.
+
 ### Rendering
 
 A fresh storage read replaces the entire snapshot. Recolouring an unchanged snapshot reuses its layout, preserves dragged positions and keeps the camera. A change to filters, focus, direction, depth, layers or forces recomputes the layout. Force sliders show their draft value immediately and settle for 120 ms before requesting another layout.

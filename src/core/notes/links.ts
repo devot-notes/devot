@@ -9,7 +9,7 @@ import { TEMPLATES_BOOK_ID } from '../templatesBook'
 import { BODY } from './body'
 import type { NoteContext } from './context'
 import type { Kernel } from './kernel'
-import type { MentionCheck, NoteService } from './types'
+import type { GraphLinkReview, MentionCheck, NoteService } from './types'
 
 // One `getSummaries` read.
 const MAX_LINK_TARGETS = MAX_BODY_IDS
@@ -37,6 +37,9 @@ export function linkMethods(
 ): Pick<
   NoteService,
   | 'backlinks'
+  | 'reviewGraphLink'
+  | 'appendGraphLink'
+  | 'undoGraphLink'
   | 'compareGraphNotes'
   | 'linkSource'
   | 'linkTargets'
@@ -99,7 +102,97 @@ export function linkMethods(
       return null
     return [source, target] as const
   }
+  let lastGraphLink:
+    | { sourceId: string; targetId: string; version: number; at: number; addition: string }
+    | undefined
+  const reviewGraphLink = async (
+    sourceId: string,
+    targetId: string,
+    scope?: readonly string[],
+  ): Promise<GraphLinkReview | null> => {
+    const pair = await graphPair(sourceId, targetId, scope)
+    if (!pair) return null
+    const [from, to] = pair
+    const [[row], source, target, { graphAddition }] = await Promise.all([
+      bodies([sourceId]),
+      storedTitle(from),
+      storedTitle(to),
+      import('./graphLink'),
+    ])
+    if (
+      !row ||
+      (liveTitle(targetId) ?? target) !== target ||
+      (liveTitle(sourceId) ?? source) !== source
+    )
+      return null
+    const change = graphAddition(row.bodyMd, targetId, target)
+    if (!change) return null
+    return {
+      sourceId,
+      targetId,
+      version: from.bodyVersion,
+      targetVersion: to.bodyVersion,
+      targetTitle: to.title,
+      targetBookId: to.bookId,
+      source,
+      target,
+      ...change,
+    }
+  }
   return {
+    reviewGraphLink,
+    async appendGraphLink(expected, scope) {
+      const { sourceId, targetId, version } = expected
+      return using(sourceId, async (note) => {
+        const current = await reviewGraphLink(sourceId, targetId, scope)
+        if (
+          !current ||
+          current.version !== version ||
+          current.targetVersion !== expected.targetVersion ||
+          current.source !== expected.source ||
+          current.target !== expected.target ||
+          current.addition !== expected.addition ||
+          current.tail !== expected.tail
+        )
+          throw new Error('E_GRAPH_LINK_CHANGED')
+        const at = note.doc.getText(BODY).length
+        const { targetVersion, targetTitle, targetBookId } = current
+        const update = await k.saving.spliceReviewed(note, version, at, '', current.addition, {
+          targetId,
+          targetVersion,
+          targetTitle,
+          targetBookId,
+        })
+        lastGraphLink = { sourceId, targetId, version, at, addition: current.addition }
+        await settled()
+        return update
+      })
+    },
+    async undoGraphLink(sourceId, targetId, version) {
+      return using(sourceId, async (note) => {
+        const action = lastGraphLink
+        if (
+          !action ||
+          action.sourceId !== sourceId ||
+          action.targetId !== targetId ||
+          action.version !== version
+        )
+          throw new Error('E_GRAPH_LINK_CHANGED')
+        const [source] = await summaries([sourceId])
+        if (source?.bodyVersion !== version + 1 || source.bookId === TEMPLATES_BOOK_ID)
+          throw new Error('E_GRAPH_LINK_CHANGED')
+        const update = await k.saving.spliceReviewed(
+          note,
+          version + 1,
+          action.at,
+          action.addition,
+          '',
+        )
+        if (lastGraphLink === action) lastGraphLink = undefined
+        await settled()
+        return update
+      })
+    },
     async compareGraphNotes(from, to, scope) {
       const pair = await graphPair(from, to, scope)
       if (!pair) return null
@@ -236,7 +329,12 @@ export function linkMethods(
         const original = structuredClone([body.slice(mention.from, mention.to)])[0]!
         const link = `[${linkText(original)}](${noteUri(targetId)})`
         const version = source.bodyVersion
-        const update = await k.saving.spliceReviewed(note, version, mention.from, original, link)
+        const update = await k.saving.spliceReviewed(note, version, mention.from, original, link, {
+          targetId,
+          targetVersion: target.bodyVersion,
+          targetTitle: target.title,
+          targetBookId: target.bookId,
+        })
         lastLink = { sourceId, targetId, version, at: mention.from, original, link }
         await settled()
         return update

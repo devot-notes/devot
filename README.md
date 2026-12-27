@@ -137,9 +137,13 @@ This list follows the current source; see the [release notes](https://github.com
 - **Image text search (OCR)** finds notes by text inside attached screenshots, receipts and photos on Mac and iPhone; recognition runs on-device and never mutates the note or syncs extracted text.
 - Link notes with `[[`, inspect backlinks and unlinked mentions, embed notes and explore connections in Graph view.
 - In **Graph View → Controls → Shortest link path**, choose two notes. **Search beyond the canvas** can find intermediate notes hidden by the current filter. Inspect a step to jump to its source or copy the path as Markdown. See [graph scope and limits](docs/graph.md#following-the-evidence).
-- Open a PDF attachment and choose **Find and Quote**. Select text and choose **Append Quote to Note** to add a Markdown quotation with a page link. Choose the passage in **PDF Contents** to find it again. This uses the PDF text layer.
+- Open a PDF attachment and choose **Find and Quote**. Select text and choose **Append Quote to Note** to add a Markdown quotation with a page link. Choose the passage in **PDF Contents** to find it again. On Mac, choose **Recognize this page** on a scan without selectable text. Recognition runs locally for the requested page. Check the result before quoting.
+- In **Find and Quote**, a passage quoted in the surrounding note is highlighted when the same text occurs once on the page. Clear the find field to see these highlights. On a scan, recognize the page again after reopening the viewer.
+- Choose **Review direct link** on a graph path or a suggested connection. Check the direction and Markdown, then choose **Append link**. Undo stays available in the review sheet while the source is unchanged.
+- Command-click tags in the sidebar to find notes matching all of them. Save the resulting search to use it again.
+- Right-click Back or Forward, or focus the button and press ↓, to jump to an earlier or later note. Mouse side buttons also step through the history when the device sends those buttons to the app.
 - Open notes from other apps with `devot://` links.
-- Command palette for commands and note search, with customisable keyboard shortcuts.
+- Open the Command Palette and use Option+Return on a command to pin it. With the palette open and the search field empty, use Option+1 through Option+9 to run a numbered pin or Option+↑ and Option+↓ to move it. Unavailable commands keep their slots.
 
 ### Appearance and languages
 

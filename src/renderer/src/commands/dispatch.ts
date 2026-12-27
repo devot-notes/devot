@@ -83,8 +83,27 @@ export function useWindowCommands(handlers: CommandHandlers) {
       e.preventDefault()
       if (!e.repeat) void handler.run()
     }
+    const onMouse = (e: MouseEvent) => {
+      if (
+        (e.button !== 3 && e.button !== 4) ||
+        e.defaultPrevented ||
+        e.ctrlKey ||
+        e.shiftKey ||
+        e.metaKey ||
+        e.altKey
+      )
+        return
+      const handler = latest.current[e.button === 3 ? 'note.back' : 'note.forward']
+      if (!handler || sheetOpen()) return
+      e.preventDefault()
+      void handler.run()
+    }
+    window.addEventListener('mousedown', onMouse)
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('mousedown', onMouse)
+      window.removeEventListener('keydown', onKey)
+    }
   }, [])
 }
 

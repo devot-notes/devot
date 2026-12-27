@@ -208,6 +208,34 @@ describe('Saved searches in the sidebar', () => {
     expect(html).toMatch(/Mentions<\/span><\/button>/)
   })
 
+  it('distinguishes saved views with the same name without expanding every row', () => {
+    const html = render(sectionStore(memoryStorage(), 'main'), [book], {
+      savedSearches: [
+        {
+          id: 's1',
+          name: 'Journal',
+          count: 2,
+          query: 'tag:summer',
+          layout: 'table',
+          duplicate: true,
+        },
+        {
+          id: 's2',
+          name: 'Journal',
+          count: 1,
+          query: 'tag:winter',
+          layout: 'gallery',
+          duplicate: true,
+        },
+        { id: 's3', name: 'Open', count: 3, query: 'has:todo', layout: 'board' },
+      ],
+    })
+    expect(html).toContain('aria-description="Table · tag:summer"')
+    expect(html).toContain('aria-description="Gallery · tag:winter"')
+    expect(html.match(/class="saved-search-query"/g)).toHaveLength(2)
+    expect(html).toContain('title="Board · has:todo"')
+  })
+
   it('shows the one the search field runs as pressed', () => {
     const html = render(sectionStore(memoryStorage(), 'main'), [book], {
       savedSearches: searches,
@@ -468,6 +496,85 @@ describe('finding and navigating notebooks and tags', () => {
       update,
     }
   }
+
+  it('combines tags with Command-click while an ordinary click still opens just that tag', () => {
+    const toggle = vi.fn<(id: string) => void>()
+    const { row, host, onFilter, update } = mount(
+      {
+        tags: [tag('t1', 'Alpha'), tag('t2', 'Beta')],
+        searchTagIds: ['t1', 't2'],
+        onToggleSearchTag: toggle,
+      },
+      'tags',
+    )
+    const first = row('tag:t1')
+    const last = row('tag:t2')
+    expect(first.getAttribute('aria-pressed')).toBe('true')
+    expect(last.getAttribute('aria-pressed')).toBe('true')
+    expect(last.tabIndex).toBe(0)
+    expect(first.tabIndex).toBe(-1)
+    expect(first.title).toContain('Command-click')
+    act(() => {
+      last.dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true }))
+      last.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, metaKey: true }))
+    })
+    expect(toggle).toHaveBeenCalledExactlyOnceWith('t2')
+    expect(onFilter).not.toHaveBeenCalled()
+    expect(host.querySelector('.book-name-field')).toBeNull()
+    update({ searchTagIds: ['t1'] })
+    expect(last.getAttribute('aria-pressed')).toBe('false')
+    expect(first.tabIndex).toBe(0)
+    act(() => first.click())
+    expect(onFilter).toHaveBeenCalledExactlyOnceWith({ kind: 'tag', tagId: 't1' })
+  })
+
+  it('moves keyboard focus among tags without dropping the current selection', async () => {
+    const toggle = vi.fn<(id: string) => void>()
+    const { row, press, onFilter } = mount(
+      {
+        tags: [tag('t1', 'Alpha'), tag('t2', 'Beta')],
+        filter: { kind: 'tag', tagId: 't1' },
+        onToggleSearchTag: toggle,
+      },
+      'tags',
+    )
+    row('tag:t1').focus()
+    expect(await press('ArrowDown', { shiftKey: true })).toBe(true)
+    const next = row('tag:t2')
+    expect(document.activeElement).toBe(next)
+    expect(next.getAttribute('aria-keyshortcuts')).toContain('Shift+Space')
+    expect(await press(' ', { shiftKey: true, isComposing: true })).toBe(false)
+    expect(await press(' ', { shiftKey: true })).toBe(true)
+    expect(await press(' ', { shiftKey: true, repeat: true })).toBe(true)
+    expect(toggle).toHaveBeenCalledExactlyOnceWith('t2')
+    expect(await press('ArrowUp', { shiftKey: true })).toBe(true)
+    expect(document.activeElement).toBe(row('tag:t1'))
+    expect(onFilter).not.toHaveBeenCalled()
+  })
+
+  it('keeps a configured tag command ahead of the selection keys', async () => {
+    const toggle = vi.fn<(id: string) => void>()
+    const { row, press, host } = mount({ onToggleSearchTag: toggle }, 'tags')
+    setCommandKeys(new Map([['tag.rename', ['Shift+Space']]]))
+    row('tag:t1').focus()
+    expect(await press(' ', { shiftKey: true })).toBe(true)
+    expect(host.querySelector('.book-name-field')).not.toBeNull()
+    expect(toggle).not.toHaveBeenCalled()
+  })
+
+  it('announces search limits beside the affected tag until the search changes', () => {
+    const { row, update } = mount(
+      {
+        onToggleSearchTag: noop,
+        blockedSearchTag: 't1',
+      },
+      'tags',
+    )
+    const message = () => row('tag:t1').parentElement!.querySelector('[role="status"]')
+    expect(message()?.textContent).toContain('10 terms')
+    update({ blockedSearchTag: undefined })
+    expect(message()).toBeNull()
+  })
 
   it('restores a tag row after keyboard rename or cancel without stealing a pointer destination', async () => {
     const onRenameTag = vi.fn<ComponentProps<typeof Sidebar>['onRenameTag']>()

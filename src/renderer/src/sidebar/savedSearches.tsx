@@ -50,6 +50,8 @@ export function savedSearchesSection(v: SidebarView) {
         >
           {savedSearches.map((search) => {
             const key = searchRow(search.id).key
+            const mode = search.layout ?? 'list'
+            const detail = search.query ? t(`layout.${mode}`) + ' · ' + search.query : undefined
             const dropClass = searchDrop?.id === search.id ? ` drop-${searchDrop.where}` : ''
             return (
               <li
@@ -89,7 +91,7 @@ export function savedSearchesSection(v: SidebarView) {
               >
                 {editingSearch === search.id ? (
                   <div className="source">
-                    <Icon name="search" size="md" />
+                    <Icon name={mode === 'list' ? 'search' : `layout.${mode}`} size="md" />
                     <NameField
                       name={search.name}
                       max={MAX_SAVED_SEARCH_NAME_CHARS}
@@ -111,6 +113,9 @@ export function savedSearchesSection(v: SidebarView) {
                     type="button"
                     {...rowProps(key)}
                     className={`source filter saved-search${rowMenuTarget === key ? ' menu-target' : ''}`}
+                    title={detail}
+                    aria-description={detail}
+                    data-disambiguate={search.duplicate || undefined}
                     aria-pressed={props.activeSearch === search.id}
                     onClick={() => props.onRunSavedSearch?.(search.id)}
                     onMouseDown={keepFocusOnMenu}
@@ -119,9 +124,14 @@ export function savedSearchesSection(v: SidebarView) {
                       void openSearchMenu(search.id, { x: e.clientX, y: e.clientY })
                     }}
                   >
-                    <Icon name="search" size="md" />
+                    <Icon name={mode === 'list' ? 'search' : `layout.${mode}`} size="md" />
                     <span className="source-label" dir="auto">
                       {search.name}
+                      {search.duplicate && (
+                        <span dir="auto" aria-hidden="true" className="saved-search-query">
+                          {search.query}
+                        </span>
+                      )}
                     </span>
                     {search.count === null ? null : (
                       <span className="source-count">{format(search.count)}</span>

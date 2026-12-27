@@ -21,6 +21,9 @@ export type Selection =
 
 /** A saved search row: its live count is null when its query has text, which only a search can count. */
 export interface SidebarSavedSearch {
+  layout?: import('../lastState').ListLayout
+  query?: string
+  duplicate?: boolean
   id: string
   name: string
   count: number | null
@@ -100,6 +103,9 @@ export interface SidebarProps {
   onTrashNotes?: (noteIds: string[]) => void
   filter: NoteFilter | null
   onFilter: (filter: NoteFilter | null) => void
+  searchTagIds?: readonly string[] | undefined
+  onToggleSearchTag?: ((id: string) => void) | undefined
+  blockedSearchTag?: string | undefined
   pinnedCount: number
   statusCounts: ReadonlyMap<NoteStatus, number>
   /** The Agents section: the writers of this device's recent agent writes, newest first. */

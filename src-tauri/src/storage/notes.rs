@@ -299,6 +299,17 @@ impl Store {
             .optional()?)
     }
 
+    #[cfg(test)]
+    pub fn put_scoped_note(
+        &mut self,
+        note: &NoteRecord,
+        links: &[String],
+        writes: Option<&[AgentWriteRow]>,
+        scope: Option<&super::AiWriteScope>,
+    ) -> Result<()> {
+        self.put_reviewed_note(note, links, writes, scope, None)
+    }
+
     /// Each metadata field keeps the value with the newer HLC, so a stale copy never undoes a newer
     /// change. The body (Yjs state and its snapshot) is written as given. The TypeScript adapter
     /// (tests/support/sqlite-adapter.ts) does the same. Also replaces the note's link index rows
@@ -311,12 +322,13 @@ impl Store {
     /// refused with `StorageError::Purged` so its writer hears it is gone rather than a false success.
     /// With `writes`, the note's agent_writes rows are replaced in the same transaction, each
     /// keeping whether it was seen; `None` leaves them as they are.
-    pub fn put_scoped_note(
+    pub fn put_reviewed_note(
         &mut self,
         note: &NoteRecord,
         links: &[String],
         writes: Option<&[AgentWriteRow]>,
         scope: Option<&super::AiWriteScope>,
+        review: Option<&super::LinkReview>,
     ) -> Result<()> {
         let tx = self.conn.transaction()?;
         if let Some(scope) = scope {
@@ -326,6 +338,31 @@ impl Store {
                 note.book_id.as_deref(),
                 note.body_version == 0,
             )?;
+        }
+        if let Some(target) = review {
+            // A reviewed link depends on two live notes. The normal version
+            // check below still guards the source body and all index writes.
+            let valid: bool = tx.query_row(
+                "SELECT EXISTS(
+                    SELECT 1 FROM notes s, notes t
+                    WHERE s.id=?1 AND s.deleted_at IS NULL AND s.purged_at IS NULL
+                      AND s.book_id IS ?2 AND t.id=?3 AND t.deleted_at IS NULL
+                      AND t.purged_at IS NULL AND t.body_version=?4
+                      AND t.book_id IS ?5 AND t.title=?6
+                )",
+                params![
+                    note.id,
+                    note.book_id,
+                    target.target_id,
+                    target.target_version,
+                    target.target_book_id,
+                    target.target_title,
+                ],
+                |row| row.get(0),
+            )?;
+            if !valid {
+                return Err(StorageError::BodyStale);
+            }
         }
         let written = tx.execute(
             "INSERT INTO notes (id, title, title_hlc, body_md, ydoc, book_id, book_hlc,
@@ -532,8 +569,12 @@ impl Store {
         // Deferred: one read snapshot for both queries, never taking (or waiting on) the write lock
         // the connection's default Immediate behavior would.
         let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Deferred)?;
-        let books = book_ids.map(|ids| serde_json::json!(ids).to_string());
-        let eligible_notes: HashSet<String> = tx
+        let encode = |ids: &[String]| {
+            serde_json::to_string(ids)
+                .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))
+        };
+        let books = book_ids.map(encode).transpose()?;
+        let eligible_notes: Vec<String> = tx
             .prepare_cached(
                 "SELECT id FROM notes INDEXED BY notes_list
              WHERE deleted_at IS NULL AND purged_at IS NULL AND (book_id IS NULL OR book_id <> ?1)
@@ -541,20 +582,29 @@ impl Store {
             )?
             .query_map(params![exclude_book, books], |row| row.get(0))?
             .collect::<rusqlite::Result<_>>()?;
-        let mut excluded_pairs = HashSet::new();
-        {
-            let mut stmt = tx.prepare_cached("SELECT source_id, target_id FROM links")?;
-            let mut rows = stmt.query([])?;
-            while let Some(row) = rows.next()? {
-                let a = row.get_ref(0)?.as_str().map_err(rusqlite::Error::from)?;
-                let b = row.get_ref(1)?.as_str().map_err(rusqlite::Error::from)?;
-                if a != b && eligible_notes.contains(a) && eligible_notes.contains(b) {
-                    excluded_pairs.insert((a.min(b).to_owned(), a.max(b).to_owned()));
+        // Every excluded link has a live source in this scope. Drive a
+        // workspace read from those IDs so unrelated edges need no scan.
+        let has_pairs = eligible_notes.len() > 1;
+        let selected = book_ids.map(|_| encode(&eligible_notes)).transpose()?;
+        GraphEligibility::from_links(eligible_notes, |add| {
+            if has_pairs {
+                let sql = if selected.is_some() {
+                    "SELECT l.source_id, l.target_id FROM json_each(?1) s
+                     CROSS JOIN links l ON l.source_id = s.value"
+                } else {
+                    "SELECT source_id, target_id FROM links"
+                };
+                let mut stmt = tx.prepare_cached(sql)?;
+                let mut rows = stmt.query(rusqlite::params_from_iter(selected.iter()))?;
+                while let Some(row) = rows.next()? {
+                    let a = row.get_ref(0)?.as_str().map_err(rusqlite::Error::from)?;
+                    let b = row.get_ref(1)?.as_str().map_err(rusqlite::Error::from)?;
+                    add(a, b);
                 }
             }
-        }
-        tx.commit()?;
-        Ok(GraphEligibility::new(eligible_notes, excluded_pairs))
+            tx.commit()?;
+            Ok(())
+        })
     }
 
     /// Recent or explicitly selected live notes, plus both endpoints of each displayed live link.

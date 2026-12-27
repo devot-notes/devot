@@ -15,6 +15,7 @@ interface DirectConnection {
 }
 
 export function GraphConnections({
+  reviewLink,
   core,
   workspaceBookIds,
   view,
@@ -27,7 +28,7 @@ export function GraphConnections({
   noteId: string
   onOpenNote: OpenGraphNote
 } & InspectionProps) {
-  const inspect = useLinkInspection(view, { core, workspaceBookIds }, onOpenNote)
+  const inspect = useLinkInspection(view, { core, workspaceBookIds, reviewLink }, onOpenNote)
   const connections = useMemo<DirectConnection[]>(() => {
     if (!view) return []
     const focusIdx = view.notes.findIndex((n) => n.id === noteId)

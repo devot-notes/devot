@@ -40,6 +40,11 @@ export const messages = {
   'sidebar.pinned': 'Pinned',
   'sidebar.statuses': 'Status',
   'sidebar.tags': 'Tags',
+  'sidebar.matchTags': 'Command-click to add or remove tags. Notes must match all selected tags.',
+  'sidebar.tagKeys':
+    'Shift and the arrow keys move between tags. Shift-Space adds or removes a tag.',
+  'sidebar.tagLimit':
+    'Couldn’t combine tags. Shorten the search or remove a condition. Limit of {terms} terms and {chars} characters.',
   'sidebar.savedSearches': 'Saved Searches',
   'sidebar.trash': 'Trash',
   'sidebar.templates': 'Templates',

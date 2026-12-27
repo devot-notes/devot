@@ -60,6 +60,7 @@ import type { ViewState } from './useLibraryView'
 import type { useNoteHeaderMenus } from './useNoteHeaderMenus'
 import type { useNoteMaking } from './useNoteMaking'
 import type { NoteOpening } from './useNoteOpening'
+import { useHistoryMenu } from './useHistoryMenu'
 import type { useOpenNote } from './useOpenNote'
 import type { useOutline } from './useOutline'
 import type { useTrash } from './useTrash'
@@ -176,6 +177,7 @@ export function NotePane({
   const [infoPanel, setInfoPanel] = useState<HTMLDivElement | null>(null)
   const { inTrash, multiIds, selectedNotes, inTemplates, selectedIsTemplate, tree } = view
   const { selectedNote, activeFilter, sidebarTagged, searching } = view
+  const historyButton = useHistoryMenu(open, loadHeadlines)
   const { backAt, forwardAt, step, editNote, takesKeyboard, closeUnopenable, select } = open
   const { title, switching, takePreopened, setEditorLoading } = opening
   const untitled = useMemo(
@@ -264,7 +266,10 @@ export function NotePane({
               type="button"
               className="tool"
               aria-label={t('command.back')}
-              title={titleWithKey('command.backTitle', 'note.back')}
+              title={
+                titleWithKey('command.backTitle', 'note.back') + '\n' + t('command.historyHint')
+              }
+              {...historyButton(-1)}
               disabled={backAt === undefined}
               onClick={() => void step(-1)}
             >
@@ -275,7 +280,12 @@ export function NotePane({
               type="button"
               className="tool"
               aria-label={t('command.forward')}
-              title={titleWithKey('command.forwardTitle', 'note.forward')}
+              title={
+                titleWithKey('command.forwardTitle', 'note.forward') +
+                '\n' +
+                t('command.historyHint')
+              }
+              {...historyButton(1)}
               disabled={forwardAt === undefined}
               onClick={() => void step(1)}
             >

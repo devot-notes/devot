@@ -15,27 +15,26 @@ import { imageAt, imageSizeChange, viewImageAt } from './images'
 import { linkForNewNote } from './lineCommands'
 import { pasteUrlAs, plainPaste } from './paste'
 import { showChooser } from './pasteChooser'
+import { pasteTarget } from './pasteTarget'
 import { registryKeys } from './registryKeys'
 
-export async function pastePlain(view: EditorView): Promise<void> {
+async function pasteFromClipboard(view: EditorView, choose: boolean): Promise<void> {
+  const current = pasteTarget(view)
+  if (!current) return
   const text = await readClipboardText().catch(() => {
     console.warn('W_CLIPBOARD_READ_FAILED')
     return ''
   })
-  const spec = plainPaste(view.state, text)
-  if (spec) view.dispatch(spec)
-}
-
-export async function pasteUrlAsIn(view: EditorView): Promise<void> {
-  const text = await readClipboardText().catch(() => {
-    console.warn('W_CLIPBOARD_READ_FAILED')
-    return ''
-  })
-  const spec = pasteUrlAs(view.state, text)
+  const state = current()
+  if (!state) return
+  const spec = choose ? pasteUrlAs(state, text) : plainPaste(state, text)
   if (!spec) return
   view.dispatch(spec)
-  showChooser(view)
+  if (choose) showChooser(view)
 }
+
+export const pastePlain = (view: EditorView) => pasteFromClipboard(view, false)
+export const pasteUrlAsIn = (view: EditorView) => pasteFromClipboard(view, true)
 
 export const pasteUrlAsKeys = registryKeys(() =>
   keymap.of(

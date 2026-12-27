@@ -6,6 +6,7 @@ import type { Clock } from '../hlc'
 import type { HistoryEntry } from '../revisions'
 import type { SearchScope } from '../search'
 import type {
+  LinkReview,
   AgentWriteSummary,
   LibraryTask,
   TaskState,
@@ -33,6 +34,15 @@ export interface ExpectedStatus {
 export interface StatusWrite {
   before: string
   after: string
+}
+
+export interface GraphLinkReview extends LinkReview {
+  sourceId: string
+  version: number
+  source: string
+  target: string
+  tail: string
+  addition: string
 }
 
 export interface MentionCheck {
@@ -234,6 +244,13 @@ export interface NoteService {
   }>
   /** Live notes only (never the Trash), as stored. */
   backlinks(id: string): Promise<NoteSummary[]>
+  reviewGraphLink(
+    sourceId: string,
+    targetId: string,
+    scope?: readonly string[],
+  ): Promise<GraphLinkReview | null>
+  appendGraphLink(review: GraphLinkReview, scope?: readonly string[]): Promise<Uint8Array>
+  undoGraphLink(sourceId: string, targetId: string, version: number): Promise<Uint8Array>
   compareGraphNotes(
     from: string,
     to: string,

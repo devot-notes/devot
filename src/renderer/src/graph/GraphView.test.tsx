@@ -73,6 +73,9 @@ function mount(
     linkGraph: unknown
     semanticStatus: unknown
     linkSource?: unknown
+    reviewGraphLink?: unknown
+    appendGraphLink?: unknown
+    undoGraphLink?: unknown
     compareGraphNotes?: unknown
     graphRoute?: unknown
   },
@@ -905,6 +908,69 @@ it('ranks a visible title above hidden identifier fragments in path search', asy
   expect(active()).toBe('Birds 1294')
 })
 
+it('reviews a suggestion in either direction before writing once and offering undo', async () => {
+  const draft = {
+    sourceId: 'a',
+    targetId: 'b',
+    source: 'Alpha',
+    target: 'Beta',
+    version: 2,
+    targetVersion: 1,
+    tail: 'Habitat',
+    addition: '\n\n[Beta](devot://note/b)',
+  }
+  const reviewGraphLink = vi.fn<(from: string) => Promise<typeof draft | null>>(
+    async (from: string) => (from === 'a' ? draft : null),
+  )
+  const appendGraphLink = vi.fn<() => Promise<Uint8Array>>(async () => new Uint8Array([1]))
+  const undoGraphLink = vi.fn<() => Promise<Uint8Array>>(async () => new Uint8Array([2]))
+  const { host: el } = mount(
+    {
+      linkGraph: async () => ({
+        ...sampleView,
+        links: [],
+        linkCount: 0,
+        edges: sampleView.edges.slice(1),
+      }),
+      semanticStatus: async () => ({ state: 'ready' }),
+      compareGraphNotes: async () => [
+        { id: 'b', title: 'Beta', excerpt: 'Trees' },
+        { id: 'a', title: 'Alpha', excerpt: 'Habitat' },
+      ],
+      reviewGraphLink,
+      appendGraphLink,
+      undoGraphLink,
+    },
+    { editing: true, initialFocus: 'b', workspaceBookIds: ['b1'] },
+  )
+  await act(async () => {
+    await Promise.resolve()
+  })
+  const click = async (selector: string) =>
+    act(async () => el.querySelector<HTMLButtonElement>(selector)!.click())
+  await click('.graph-focus-panel .graph-inspect')
+  expect(reviewGraphLink).not.toHaveBeenCalled()
+  await click('.graph-source .graph-link-review')
+  expect(reviewGraphLink).toHaveBeenCalledWith('b', 'a', ['b1'])
+  await click('.graph-link-sheet .graph-link-swap')
+  expect(el.querySelector('.graph-link-sheet ins')?.textContent).toContain('[Beta]')
+  expect(appendGraphLink).not.toHaveBeenCalled()
+  const changed = vi.fn<(event: Event) => void>()
+  window.addEventListener(DB_CHANGED, changed)
+  try {
+    await click('.graph-link-sheet .button-default')
+    expect(appendGraphLink).toHaveBeenCalledExactlyOnceWith(draft, ['b1'])
+    await click('.graph-link-sheet .graph-link-undo')
+    expect(undoGraphLink).toHaveBeenCalledExactlyOnceWith('a', 'b', 2)
+    expect(changed.mock.calls.map(([event]) => (event as CustomEvent).detail.notes)).toEqual([
+      ['a'],
+      ['a'],
+    ])
+  } finally {
+    window.removeEventListener(DB_CHANGED, changed)
+  }
+})
+
 it('reads a suggested pair on demand without presenting excerpts as a citation', async () => {
   const compareGraphNotes = vi.fn<() => Promise<unknown>>(async () => [
     { id: 'b', title: 'Beta', excerpt: 'Trees' },
@@ -997,4 +1063,57 @@ it('can seek through hidden notes while respecting workspace boundaries and disc
   await act(async () => check.click())
   await act(async () => finish(sampleView))
   expect(section.querySelectorAll('.graph-path-results ol li')).toHaveLength(2)
+})
+
+it('scrubs note dates without reading the graph again or resetting the camera', async () => {
+  const summaries = new Map(
+    sampleView.notes.map((n, i) => [
+      n.id,
+      { ...n, createdAt: i * 1000, updatedAt: 2000, pinned: false, bodyVersion: 1 },
+    ]),
+  )
+  const linkGraph = vi.fn<() => Promise<GraphData>>(async () => sampleView)
+  const { host: el } = mount(
+    { linkGraph, semanticStatus: async () => ({ state: 'off' }) },
+    { summaries },
+  )
+  await act(async () => {
+    await Promise.resolve()
+  })
+  const click = async (s: string) =>
+    act(async () => el.querySelector<HTMLButtonElement>(s)!.click())
+  const canvas = el.querySelector('canvas')
+  expect(el.querySelector('.graph-timeline input')).toBeNull()
+  await click('.graph-time-toggle')
+  const range = el.querySelector<HTMLInputElement>('.graph-timeline input')!
+  expect(range.max).toBe('1')
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    await click('.graph-time-play')
+    expect(range.value).toBe('0')
+    expect(el.querySelector('.graph-time-play')?.textContent).toBe('Pause')
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600)
+    })
+    expect(el.querySelector('.graph-time-play')?.textContent).toBe('Play')
+  } finally {
+    vi.useRealTimers()
+  }
+  expect(range.getAttribute('aria-valuetext')).toContain('2 notes')
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(range, '0')
+    range.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  expect(range.getAttribute('aria-valuetext')).toContain('1 note')
+  const select = el.querySelector<HTMLSelectElement>('select.graph-time-mode')!
+  act(() => {
+    select.value = 'updatedAt'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  expect(range.disabled).toBe(true)
+  expect(range.getAttribute('aria-valuetext')).toContain('2 notes')
+  await click('.graph-time-toggle')
+  expect(el.querySelector('.graph-timeline input')).toBeNull()
+  expect(el.querySelector('canvas')).toBe(canvas)
+  expect(linkGraph).toHaveBeenCalledOnce()
 })

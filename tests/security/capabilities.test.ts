@@ -396,6 +396,7 @@ describe('Tauri command permissions', () => {
       'allow-editor-menu-popup',
       'allow-editor-settings-get',
       'allow-file-pdf',
+      'allow-file-pdf-recognize',
       'allow-file-put',
       'allow-font-read',
       'allow-github-snippet',
@@ -445,6 +446,7 @@ describe('Tauri command permissions', () => {
       'core:event:allow-unlisten',
     ])
     expect(windowsWith('allow-note-relay-send')).toEqual(['main', 'note-*'])
+    expect(windowsWith('allow-file-pdf-recognize')).toEqual(['main', 'note-*'])
     expect(windowsWith('allow-note-window-open')).toEqual(['main', 'note-*'])
     expect(windowsWith('allow-note-window-note')).toEqual(['note-*'])
     // A window File > New Window opens closes through the same handshake.

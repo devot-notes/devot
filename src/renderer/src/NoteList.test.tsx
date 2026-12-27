@@ -258,3 +258,46 @@ it('keeps focus and reads fresh rows when edits preserve order or move section b
   })
   expect(onSelect).toHaveBeenCalledWith('a498')
 })
+
+it('sizes the first measurement and detail request to the viewport while keeping a distant selection', async () => {
+  const viewport = vi.spyOn(window, 'innerHeight', 'get')
+  const notes = Array.from({ length: 50_000 }, (_, i) => note('cold' + i))
+  try {
+    for (const [height, minimum, maximum] of [
+      [600, 20, 26],
+      [900, 27, 34],
+      [1800, 40, 43],
+    ] as const) {
+      viewport.mockReturnValue(height)
+      const details = vi.fn<(ids: string[]) => Promise<Record<string, never>>>(async () => ({}))
+      await act(async () =>
+        root.render(
+          <NoteList
+            key={height}
+            view="all"
+            title="All Notes"
+            pinned={[]}
+            notes={notes}
+            tags={new Map()}
+            selected="cold49999"
+            details={details}
+            onSelect={onSelect}
+            onCreate={undefined}
+          />,
+        ),
+      )
+      const rendered = Array.from(
+        host.querySelectorAll<HTMLElement>('[data-note-id]'),
+        (item) => item.dataset['noteId'],
+      )
+      expect(rendered.length).toBeGreaterThanOrEqual(minimum)
+      expect(rendered.length).toBeLessThanOrEqual(maximum)
+      expect(rendered[0]).toBe('cold0')
+      expect(rendered.slice(-3)).toEqual(['cold49997', 'cold49998', 'cold49999'])
+      expect(details).toHaveBeenCalledTimes(1)
+      expect(details).toHaveBeenCalledWith(rendered)
+    }
+  } finally {
+    viewport.mockRestore()
+  }
+})

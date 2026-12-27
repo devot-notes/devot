@@ -41,6 +41,7 @@
     "allow-revision-get",
     "allow-revisions-delete",
     "allow-file-pdf",
+    "allow-file-pdf-recognize",
     "allow-file-put",
     "allow-image-copy",
     "allow-image-save",

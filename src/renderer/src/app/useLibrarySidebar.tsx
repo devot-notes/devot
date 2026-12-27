@@ -1,3 +1,5 @@
+import { useMemo } from 'react'
+import type { ListLayout } from '../lastState'
 import type { ReactNode, RefObject } from 'react'
 import type { NoteStatus, TagColor, TagColorValue } from '../../../core'
 import { bookWithDescendants } from '../../../core/books'
@@ -10,6 +12,7 @@ import { IMPORT_FAILED, pickImport } from '../importer'
 import type { PaletteSource } from '../palette/results'
 import { Sidebar, type Selection, type SidebarMenus } from '../Sidebar'
 import { useStable } from '../stable'
+import { useTagSearch } from '../sidebar/useTagSearch'
 import { markAllWritesSeen } from './markAllWritesSeen'
 import type { Confirm } from './useConfirm'
 import type { LibraryChanges } from './useLibraryChanges'
@@ -72,7 +75,28 @@ export function useLibrarySidebar({
   const { library, activeFilter, pinnedCount, statuses, agents, unseenAgents, unseenWritesByNote } =
     view
   const { agentWrites, sidebarTags, sidebarTagged } = view
-  const { sidebarWorkspace, savedSearchRows } = view
+  const { sidebarWorkspace, savedSearchRows, layouts } = view
+  const { savedSearches } = lists
+  const describedRows = useMemo(() => {
+    if (!savedSearchRows.length) return savedSearchRows
+    const queries = new Map(savedSearches.map((row) => [row.id, row.query]))
+    const names = new Set<string>(),
+      duplicates = new Set<string>()
+    for (const { name } of savedSearchRows) {
+      if (names.has(name)) duplicates.add(name)
+      names.add(name)
+    }
+    const modes = new Map<string, ListLayout>()
+    for (const key of layouts.galleries) modes.set(key, 'gallery')
+    for (const key of layouts.tables) modes.set(key, 'table')
+    for (const key of layouts.boards) modes.set(key, 'board')
+    return savedSearchRows.map((row) => ({
+      ...row,
+      query: queries.get(row.id) ?? '',
+      duplicate: duplicates.has(row.name),
+      layout: modes.get('saved:' + row.id) ?? ('list' as const),
+    }))
+  }, [layouts, savedSearchRows, savedSearches])
   const { showLibrary, showFilter, workspaceUp, stableOpenWorkspace } = viewChanges
   const { changeBooks, createBook, moveNotes, putTagOnNotes, trashNotes } = libraryChanges
   const { renamingBook, setRenamingBook } = libraryChanges
@@ -161,6 +185,15 @@ export function useLibrarySidebar({
     onCloseGraph?.()
     sidebarFilter(next)
   })
+  const showTags = !graphOpen && !inTrash && !inTemplates
+  const tagSearch = useTagSearch({
+    query: savedSearch.query,
+    tags,
+    filter: showTags ? activeFilter : null,
+    inView: view.inView,
+    showFilter,
+    changeQuery: viewChanges.changeQuery,
+  })
   const sidebarNewSavedSearch = useStable(() => {
     onCloseGraph?.()
     savedSearch.newSavedSearch()
@@ -211,6 +244,9 @@ export function useLibrarySidebar({
       onTrashNotes={sidebarTrashNotes}
       filter={inTrash || inTemplates || searchingAll || graphOpen ? null : activeFilter}
       onFilter={sidebarFilterWithClose}
+      searchTagIds={showTags ? tagSearch.ids : undefined}
+      onToggleSearchTag={showTags ? tagSearch.toggle : undefined}
+      blockedSearchTag={showTags ? tagSearch.blocked : undefined}
       pinnedCount={pinnedCount}
       statusCounts={statuses}
       agents={agents}
@@ -237,7 +273,7 @@ export function useLibrarySidebar({
       onOpenWorkspace={stableOpenWorkspace}
       onWorkspaceUp={sidebarWorkspaceUp}
       menus={menus}
-      savedSearches={savedSearchRows}
+      savedSearches={describedRows}
       activeSearch={graphOpen ? undefined : activeSearch}
       onRunSavedSearch={sidebarRunSavedSearch}
       onNewSavedSearch={sidebarNewSavedSearch}

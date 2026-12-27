@@ -1465,8 +1465,23 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
       // What the app's note_put refuses, this refuses too.
       const links = noteLinks(note.bodyMd)
       checkNote(note, links)
-      const { agentWrites, ...record } = note
+      const { agentWrites, linkReview, ...record } = note
       db.transaction(() => {
+        if (linkReview) {
+          const ok = db
+            .prepare(`SELECT 1 FROM notes s,notes t
+             WHERE s.id=? AND s.deleted_at IS NULL AND s.purged_at IS NULL AND s.book_id IS ?
+             AND t.id=? AND t.deleted_at IS NULL AND t.purged_at IS NULL AND t.body_version=? AND t.book_id IS ? AND t.title=?`)
+            .get(
+              note.id,
+              note.bookId,
+              linkReview.targetId,
+              linkReview.targetVersion,
+              linkReview.targetBookId,
+              linkReview.targetTitle,
+            )
+          if (!ok) throw new Error('E_NOTE_BODY_STALE')
+        }
         const written = put.run({
           ...record,
           ydoc: asBuffer(record.ydoc),

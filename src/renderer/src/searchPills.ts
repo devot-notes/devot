@@ -60,6 +60,46 @@ export interface SearchFieldContext {
   tags?: readonly TagRecord[] | undefined
 }
 
+// The sidebar and pills resolve the same completed names on every keystroke.
+// Keep only positions in the current immutable list, never typed search text.
+const tagMatches = new WeakMap<
+  readonly Pick<TagRecord, 'name'>[],
+  { index: number; unique?: boolean }[]
+>()
+
+export function matchingSearchTag<T extends Pick<TagRecord, 'name'>>(
+  tags: readonly T[] | undefined,
+  name: string,
+  match: 'first' | 'unique',
+): T | undefined {
+  if (!tags?.length) return
+  let recent = tagMatches.get(tags)
+  if (!recent) {
+    recent = []
+    tagMatches.set(tags, recent)
+  }
+  let hit = recent.find((entry) => sameName(tags[entry.index]!.name, name))
+  if (!hit) {
+    const index = tags.findIndex((tag) => sameName(tag.name, name))
+    if (index === -1) return
+    hit = { index }
+    if (recent.length === MAX_SEARCH_TERMS) recent.shift()
+    recent.push(hit)
+  }
+  if (match === 'unique') {
+    if (hit.unique === undefined) {
+      hit.unique = true
+      for (let i = hit.index + 1; i < tags.length; i++) {
+        if (!sameName(tags[i]!.name, name)) continue
+        hit.unique = false
+        break
+      }
+    }
+    if (!hit.unique) return
+  }
+  return tags[hit.index]
+}
+
 const SPACE = /\s/
 const PILL_QUALIFIER = /^(in|book|bookId|tag|tagId|is|status|pinned):/i
 const SUGGEST_QUALIFIER = /^(in|book|tag|is|status|pinned):(.*)$/i
@@ -203,11 +243,11 @@ export function splitSearchPills(
     if (field === 'pinned' && pinnedBool(clean) === null) break
     if ((field === 'bookId' || field === 'tagId') && !UUID_V7.test(clean.toLowerCase())) break
     if (field === 'hashtag') {
-      const matched = context.tags?.find((tag) => sameName(tag.name, clean))
+      const matched = matchingSearchTag(context.tags, clean, 'first')
       if (!matched) break
       tagColor = matched.color
     } else if (field === 'tag') {
-      tagColor = context.tags?.find((tag) => sameName(tag.name, clean))?.color
+      tagColor = matchingSearchTag(context.tags, clean, 'first')?.color
     } else if (field === 'tagId') {
       const id = clean.toLowerCase()
       const tag = context.tags?.find(

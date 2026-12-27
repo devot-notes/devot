@@ -100,13 +100,16 @@ export function useRowKeys({
     ...(folded.has('agents') ? [] : (props.agents ?? []).map((a) => filterRowOf(agentFilter(a)))),
     ...(ws ? [] : [libraryRow({ kind: 'trash' })]),
   ]
+  const lastTag = props.searchTagIds?.at(-1)
   const shownKey = props.graphOpen
     ? graphRow().key
     : props.activeSearch
       ? searchRow(props.activeSearch).key
       : props.filter
         ? filterRowOf(props.filter).key
-        : libraryRow(selection ?? { kind: 'all' }).key
+        : lastTag
+          ? filterRowOf({ kind: 'tag', tagId: lastTag }).key
+          : libraryRow(selection ?? { kind: 'all' }).key
   // Collapsing a branch keeps its selection. Return to the visible parent
   // when tabbing back instead of jumping to the top of a large library.
   const visible = rowOrder.some((r) => r.key === shownKey)

@@ -22,7 +22,7 @@ export const NOTES_LOADED = 'devot:notes-loaded'
 
 /** A DB_CHANGED event; `notes` names the notes a write changed when it changed nothing else. */
 export interface LibraryInvalidation {
-  origin: 'outside' | 'peer' | 'sync' | 'api' | 'mirror' | 'recovery'
+  origin: 'outside' | 'peer' | 'sync' | 'api' | 'mirror' | 'recovery' | 'graph'
   notes?: readonly string[]
 }
 

@@ -68,6 +68,7 @@ impl From<NoteRecord> for NoteDto {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NoteMetaDto {
+    link_review: Option<crate::storage::LinkReview>,
     ai_scope: Option<crate::storage::AiWriteScope>,
     pub id: String,
     pub title: String,
@@ -174,6 +175,7 @@ fn framed_part(data: &[u8]) -> Option<(&[u8], &[u8])> {
 /// What a `note_put` frame carries: the note, the note IDs its body links to and its agent_writes rows.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct NoteFrame {
+    pub link_review: Option<crate::storage::LinkReview>,
     pub ai_scope: Option<crate::storage::AiWriteScope>,
     pub record: NoteRecord,
     pub links: Vec<String>,
@@ -192,9 +194,11 @@ pub(crate) fn note_frame(data: &[u8]) -> Result<NoteFrame, &'static str> {
         return Err("E_NOTE_BODY_TOO_LARGE");
     }
     let body_md = std::str::from_utf8(body).map_err(|_| INVALID)?.to_owned();
+    let link_review = fields.note.link_review.take();
     let ai_scope = fields.note.ai_scope.take();
     let meta = fields.note.into_meta()?;
     Ok(NoteFrame {
+        link_review,
         ai_scope,
         record: valid_record(meta, body_md, ydoc.to_vec())?,
         links: fields.links,
@@ -456,6 +460,7 @@ pub(crate) async fn put_meta(
 pub(crate) async fn put_frame(
     db: &Db,
     NoteFrame {
+        link_review,
         ai_scope,
         record,
         links,
@@ -484,7 +489,15 @@ pub(crate) async fn put_frame(
                 },
             )
         },
-        move |store| store.put_scoped_note(&record, &links, writes.as_deref(), ai_scope.as_ref()),
+        move |store| {
+            store.put_reviewed_note(
+                &record,
+                &links,
+                writes.as_deref(),
+                ai_scope.as_ref(),
+                link_review.as_ref(),
+            )
+        },
     )
     .await
     .map_err(|e| e.to_string())
@@ -994,6 +1007,7 @@ mod tests {
         ))
         .unwrap();
         let expected = NoteFrame {
+            link_review: None,
             ai_scope: None,
             record: NoteRecord {
                 body_md: "# T\u{e9}\n".into(),
@@ -1021,6 +1035,16 @@ mod tests {
             note_frame(&frame(&fields, b"body", &[1])).unwrap_err(),
             "E_NOTE_FRAME_INVALID"
         );
+    }
+
+    #[test]
+    fn reviewed_link_survives_the_raw_frame() {
+        let mut fields = frame_fields();
+        fields["note"]["linkReview"] = serde_json::json!({"targetId":ID,"targetTitle":"Title","targetVersion":7,"targetBookId":null});
+        let parsed = note_frame(&frame(&fields, b"body", &[1])).unwrap();
+        let review = parsed.link_review.unwrap();
+        assert_eq!(review.target_id, ID);
+        assert_eq!(review.target_version, 7);
     }
 
     #[test]

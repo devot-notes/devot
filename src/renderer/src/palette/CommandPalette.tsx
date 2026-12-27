@@ -277,11 +277,13 @@ export function CommandPalette(props: {
     const ids = temporary ? pins : readPins()
     const next = pins.includes(entry.id)
       ? ids.filter((id) => id !== entry.id)
-      : [entry.id, ...ids.filter((id) => id !== entry.id)]
+      : [...ids.filter((id) => id !== entry.id), entry.id]
     setTemporary(!savePins(next))
     setPins(next)
     input.current?.focus()
   }
+  const quickPins =
+    browsing && !state.query && groups[0]?.kind === 'command' ? groups[0].results : undefined
   const stepBack = () => {
     const next = escapeStep(state)
     if (next === null) close()
@@ -291,6 +293,33 @@ export function CommandPalette(props: {
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     // Keys that pick or confirm an input method's candidate are not ours.
     if (isImeKey(e.nativeEvent)) return
+    if (quickPins && e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+      // Option changes the character on many keyboards. Use the physical
+      // digit row and keep slots for currently unavailable commands.
+      if (/^Digit[1-9]$/.test(e.code)) {
+        const id = pins[Number(e.code.slice(-1)) - 1]
+        if (id) e.preventDefault()
+        const entry = quickPins.find((r) => r.id === id)
+        if (entry && !e.repeat) pick(entry, NO_MODIFIERS)
+        return
+      }
+      if (current?.kind === 'command' && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        e.preventDefault()
+        const to = index + (e.key === 'ArrowUp' ? -1 : 1)
+        const other = quickPins[to]
+        if (!other || e.repeat) return
+        const next = temporary ? [...pins] : readPins()
+        const left = next.indexOf(current.id)
+        const right = next.indexOf(other.id)
+        if (left < 0 || right < 0) return
+        next[left] = other.id
+        next[right] = current.id
+        setTemporary(!savePins(next))
+        setPins(next)
+        setActive(to)
+        return
+      }
+    }
     if (
       e.key === 'Enter' &&
       e.altKey &&
@@ -431,6 +460,8 @@ export function CommandPalette(props: {
             ) : null}
             {group.results.map((r, j) => {
               const i = (starts[g] ?? 0) + j
+              const slot = quickPins === group.results ? pins.indexOf(r.id) + 1 : 0
+              const key = slot && slot <= 9 ? 'Alt+' + slot : undefined
               return (
                 <div
                   key={`${r.kind}:${r.id}`}
@@ -439,6 +470,7 @@ export function CommandPalette(props: {
                     r.kind === 'content' ? 'palette-row palette-row-content' : 'palette-row'
                   }
                   role="option"
+                  aria-keyshortcuts={key}
                   aria-selected={i === index}
                   style={
                     r.kind === 'outline' && r.depth
@@ -511,7 +543,11 @@ export function CommandPalette(props: {
                       <Icon name="notes.pinned" size="sm" />
                     </span>
                   )}
-                  {r.shortcut ? <kbd className="palette-key">{r.shortcut}</kbd> : null}
+                  {key ? (
+                    <kbd className="palette-key">{shortcutLabel(key)}</kbd>
+                  ) : r.shortcut ? (
+                    <kbd className="palette-key">{r.shortcut}</kbd>
+                  ) : null}
                 </div>
               )
             })}
@@ -551,6 +587,14 @@ export function CommandPalette(props: {
             <kbd>{shortcutLabel('Alt+Enter')}</kbd>
             {t(pinned ? 'palette.unpin' : 'palette.pin')}
           </button>
+        )}
+        {quickPins && quickPins.length > 1 && pinned && (
+          <span className="palette-hint">
+            <kbd>
+              {shortcutLabel('Alt+ArrowUp')} {shortcutLabel('Alt+ArrowDown')}
+            </kbd>
+            {t('palette.movePin')}
+          </span>
         )}
         {temporary && <span role="status">{t('palette.pinUnavailable')}</span>}
         {showTabHint ? (

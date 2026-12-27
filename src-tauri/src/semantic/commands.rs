@@ -183,6 +183,7 @@ pub(crate) fn validate_graph(query: &SemanticGraphQuery) -> Result<(), &'static 
 /// The database thread checks both this connection's writes and other connections' commits
 /// before reusing the two eligibility sets.
 pub(super) struct CachedEligibility {
+    generation: u64,
     version: (u64, u32, i64),
     exclude_book: String,
     book_ids: Option<Vec<String>>,
@@ -209,6 +210,7 @@ pub(crate) async fn graph_edges(
             let version = store.graph_storage_version()?;
             let mut cache = crate::locks::lock(&cache);
             if let Some(previous) = cache.as_ref()
+                && previous.generation == generation
                 && previous.version == version
                 && previous.exclude_book == exclude_book
                 && previous.book_ids == book_ids
@@ -217,6 +219,7 @@ pub(crate) async fn graph_edges(
             }
             let scope = Arc::new(store.graph_eligibility(&exclude_book, book_ids.as_deref())?);
             *cache = Some(CachedEligibility {
+                generation,
                 version,
                 exclude_book,
                 book_ids,
@@ -349,6 +352,22 @@ mod graph_tests {
         };
         assert_eq!(edges(None)[0].target, OUTSIDE);
         assert_eq!(edges(Some(vec![BOOK.into()]))[0].target, INSIDE);
+        let current_scope = || {
+            Arc::clone(
+                &crate::locks::lock(&semantic.eligibility_cache)
+                    .as_ref()
+                    .unwrap()
+                    .scope,
+            )
+        };
+        let before = current_scope();
+        assert_eq!(edges(Some(vec![BOOK.into()]))[0].target, INSIDE);
+        assert!(Arc::ptr_eq(&before, &current_scope()));
+        // Cross the replacement fence without touching SQLite. Its connection
+        // counters cannot tell the two library generations apart.
+        tauri::async_runtime::block_on(db.replace_library(|_| Ok(()))).unwrap();
+        assert_eq!(edges(Some(vec![BOOK.into()]))[0].target, INSIDE);
+        assert!(!Arc::ptr_eq(&before, &current_scope()));
         writer
             .execute("INSERT INTO links VALUES (?1,?2)", [INSIDE, FOCUS])
             .unwrap();

@@ -9215,6 +9215,23 @@
         }
       }
     },
+    "command.historyHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right-click or press ↓ for history"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右键点按或按 ↓ 查看历史记录"
+          }
+        }
+      }
+    },
     "command.imageCopy" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16151,6 +16168,23 @@
         }
       }
     },
+    "graph.appendLink" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Append link"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "追加链接"
+          }
+        }
+      }
+    },
     "graph.beyond" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16181,6 +16215,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在当前范围内最多查找 12 跳，忽略画布筛选。找到后会暂时只显示路径。"
+          }
+        }
+      }
+    },
+    "graph.cannotLink" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This link already exists or cannot be added safely. Try the other direction."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "链接已存在或无法安全追加。可以尝试交换方向。"
           }
         }
       }
@@ -16916,6 +16967,91 @@
         }
       }
     },
+    "graph.linkDone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完成"
+          }
+        }
+      }
+    },
+    "graph.linkFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not add the link. Check both notes and review again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未能添加链接。请检查两篇笔记并重新预览。"
+          }
+        }
+      }
+    },
+    "graph.linkPlan" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a link to “{target}” at the end of “{source}”?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“{source}”末尾添加指向“{target}”的链接？"
+          }
+        }
+      }
+    },
+    "graph.linkRemoved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link removed."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已撤销链接。"
+          }
+        }
+      }
+    },
+    "graph.linkSaved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added a link from “{source}” to “{target}”."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已从“{source}”链接到“{target}”。"
+          }
+        }
+      }
+    },
     "graph.linksOne" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17562,6 +17698,23 @@
         }
       }
     },
+    "graph.reviewLink" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Review direct link"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "预览直接链接"
+          }
+        }
+      }
+    },
     "graph.routeLimit" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17813,6 +17966,108 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这篇笔记"
+          }
+        }
+      }
+    },
+    "graph.timeBy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Highlight notes by"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高亮依据"
+          }
+        }
+      }
+    },
+    "graph.timeEmpty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No dated notes on this canvas."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前画布上没有带日期的笔记。"
+          }
+        }
+      }
+    },
+    "graph.timeHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Highlights notes through this date. Links reflect the current graph."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高亮截至该时间的笔记，连线保持当前状态。"
+          }
+        }
+      }
+    },
+    "graph.timePause" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂停"
+          }
+        }
+      }
+    },
+    "graph.timePlay" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放"
+          }
+        }
+      }
+    },
+    "graph.timeline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Note timeline"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "笔记时间轴"
           }
         }
       }
@@ -29853,6 +30108,23 @@
         }
       }
     },
+    "palette.movePin" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move pin"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移动置顶命令"
+          }
+        }
+      }
+    },
     "palette.noLine" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -30805,6 +31077,23 @@
         }
       }
     },
+    "pdf.cited" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quoted in this note"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已在本笔记中摘录"
+          }
+        }
+      }
+    },
     "pdf.copyPage" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -31209,6 +31498,91 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法存储 PDF。"
+          }
+        }
+      }
+    },
+    "pdf.scan" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognize this page"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "识别本页文字"
+          }
+        }
+      }
+    },
+    "pdf.scanBlank" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No words recognized on this page."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未能在这一页识别出文字。"
+          }
+        }
+      }
+    },
+    "pdf.scanFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not recognize this page. Try again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未能识别这一页，请重试。"
+          }
+        }
+      }
+    },
+    "pdf.scanned" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognized on this Mac. Check the text before quoting."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文字由本机识别，摘录前请核对原文。"
+          }
+        }
+      }
+    },
+    "pdf.scanning" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading this page on your Mac…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在本机识别这一页…"
           }
         }
       }
@@ -41719,6 +42093,23 @@
         }
       }
     },
+    "sidebar.matchTags" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Command-click to add or remove tags. Notes must match all selected tags."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按住 ⌘ 点按可添加或移除标签，仅显示同时包含所选标签的笔记。"
+          }
+        }
+      }
+    },
     "sidebar.mirrorOffShort" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -41970,6 +42361,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "状态"
+          }
+        }
+      }
+    },
+    "sidebar.tagKeys" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shift and the arrow keys move between tags. Shift-Space adds or removes a tag."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按住 Shift 用上下方向键切换标签，按 Shift 和空格键添加或移除标签。"
+          }
+        }
+      }
+    },
+    "sidebar.tagLimit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t combine tags. Shorten the search or remove a condition. Limit of {terms} terms and {chars} characters."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法组合标签。请缩短搜索内容或移除部分条件，最多支持 {terms} 个搜索条件、{chars} 个字符。"
           }
         }
       }

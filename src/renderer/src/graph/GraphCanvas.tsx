@@ -54,6 +54,7 @@ export interface GraphViewport {
 }
 
 export interface GraphCanvasHandle {
+  timeline: (through: ReadonlySet<string> | undefined) => void
   capture: (selected: string) => GraphViewport | undefined
   fit: () => void
   fitPath: (indices: ReadonlySet<number>) => void
@@ -251,6 +252,7 @@ function drawGraph(
   untitled: string,
   compact: boolean,
   path: LinkPath | undefined,
+  through: ReadonlySet<string> | undefined,
   moving = false,
   zooming = false,
 ) {
@@ -273,6 +275,8 @@ function drawGraph(
   const focusIdx = focus !== undefined ? notes.findIndex((n) => n.id === focus) : -1
   const spotlightCenter = hovered >= 0 ? hovered : keyboardSelected >= 0 ? keyboardSelected : -1
   const route = spotlightCenter < 0 ? path : undefined
+  // Current edges stay cached. The timeline only changes node emphasis.
+  const dates = spotlightCenter < 0 && !route ? through : undefined
   const near = route?.nodes ?? buffers.scene.near(spotlightCenter, compact ? -1 : focusIdx)
   const { baseRadii, baseStyles } = buffers
   if (buffers.ink !== ink) {
@@ -415,7 +419,7 @@ function drawGraph(
     const isFocus = note.id === focus
     if (!route || route.nodes.has(i)) obstacles?.addDot(sx, sy, r)
     const isHub = note.kind === 'note' && note.links >= 4
-    const dimmed = near !== undefined && !near.has(i)
+    const dimmed = (near !== undefined && !near.has(i)) || !!(dates && !dates.has(note.id))
     const fill = styles[i]!
 
     g.save()
@@ -513,7 +517,7 @@ function drawGraph(
     const isFocus = note.id === focus
     const isNear = near?.has(i) ?? false
     const isHub = note.links >= 4 || note.kind === 'tag'
-    if (route && !isNear) continue
+    if ((route && !isNear) || (dates && !dates.has(note.id))) continue
     const shown = everyLabel || isHov || isKb || isFocus || isNear || (!compact && isHub)
     if (!shown) continue
     const sx = screenX[i]!
@@ -693,6 +697,7 @@ const GraphCanvasImpl = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function
 
   const buffers = useMemo(() => paintBuffers(view), [view])
   useEffect(() => () => buffers.scene.release(), [buffers])
+  const through = useRef<ReadonlySet<string> | undefined>(undefined)
   const paintNow = useCallback(() => {
     const el = canvasRef.current
     if (!el) return
@@ -726,6 +731,7 @@ const GraphCanvasImpl = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function
       untitled,
       compact,
       path,
+      through.current,
       physicsRef.current.kind === 'running' ||
         (interactionRef.current.kind === 'draggingNode' && interactionRef.current.moved),
       zoomTimer.current !== undefined,
@@ -1029,6 +1035,10 @@ const GraphCanvasImpl = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function
   useImperativeHandle(
     ref,
     () => ({
+      timeline: (next) => {
+        through.current = next
+        scheduleRedraw()
+      },
       capture: (selected) => {
         const el = canvasRef.current
         return el && view
@@ -1057,7 +1067,7 @@ const GraphCanvasImpl = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function
       },
       focusCanvas: () => canvasRef.current?.focus(),
     }),
-    [fit, fitWithMode, view, reportZoom, redraw],
+    [fit, fitWithMode, view, reportZoom, redraw, scheduleRedraw],
   )
 
   useEffect(() => {

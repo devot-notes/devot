@@ -1,9 +1,10 @@
-import { history, undo } from '@codemirror/commands'
+import { history, redo, undo } from '@codemirror/commands'
 import { EditorSelection, EditorState, type TransactionSpec } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
 import type { PasteUrlStyle } from '../../../core/editorSettings'
+import { languageForCode } from './codeLanguage'
 import { noteMarkdown, noteParser } from './markdown'
-import { pasteTransaction, pastedUrl, plainPaste } from './paste'
+import { pasteTransaction, pastedUrl, pasteUrlAs, plainPaste } from './paste'
 
 // `|` marks a cursor, `«` and `»` a selected range.
 function state(marked: string) {
@@ -237,6 +238,108 @@ const topBlocks = (marked: string) => {
     names.push(n.name)
   return names
 }
+
+describe('pasting a Markdown example inside fenced code', () => {
+  it('pastes a multiline snippet below a new language slot and undoes back to the slot', () => {
+    const original = '```ts|\n\n```\n\nTail'
+    const s = state(original)
+    let current = after(s, pasteTransaction(s, 'const n = 1\r\nlog(n)\r\n', 'plain'))
+    expect(show(current)).toBe('```ts\nconst n = 1\nlog(n)|\n```\n\nTail')
+    expect(undo({ state: current, dispatch: (tr) => (current = tr.state) })).toBe(true)
+    expect(show(current)).toBe(original)
+  })
+
+  it('keeps the new code block in its container, including samples with fences', () => {
+    expect(paste('> ~~~md|\n> \n> ~~~', '~~~js\nx\n~~~')).toBe(
+      '> ~~~~md\n> ~~~js\n> x\n> ~~~|\n> ~~~~',
+    )
+    expect(paste('- item\n  ```|\n  \n  ```', 'one\ntwo')).toBe(
+      '- item\n  ```\n  one\n  two|\n  ```',
+    )
+    expect(paste('```|\n\n```', 'a\nb\n\n')).toBe('```\na\nb\n|\n```')
+  })
+
+  it('leaves a single language, selected metadata and existing code at the cursor', () => {
+    expect(paste('```|\n\n```', 'python')).toBeNull()
+    expect(paste('```py|\npass\n```', 'one\ntwo')).toBeNull()
+    expect(paste('```p|y\n\n```', 'one\ntwo')).toBeNull()
+    expect(paste('```«py»\n\n```', 'one\ntwo')).toBeNull()
+  })
+
+  it('lengthens both outer fences in the paste undo step, retaining the metadata and suffix', () => {
+    const original = 'Intro\n\n```md title="example"\n«old»\n```  \n\nTail'
+    const s = state(original)
+    const text = '```ts\r\nlet n = 1\r\n```'
+    let current = after(s, pasteTransaction(s, text, 'plain'))
+    const expected = 'Intro\n\n````md title="example"\n```ts\nlet n = 1\n```|\n````  \n\nTail'
+    expect(show(current)).toBe(expected)
+    expect(topBlocks(show(current))).toEqual(['Paragraph', 'FencedCode', 'Paragraph'])
+    expect(undo({ state: current, dispatch: (tr) => (current = tr.state) })).toBe(true)
+    expect(show(current)).toBe(original)
+    expect(redo({ state: current, dispatch: (tr) => (current = tr.state) })).toBe(true)
+    expect(current.doc.toString()).toBe(expected.replace('|', ''))
+  })
+
+  it('preserves quote and list markers, including an already longer closing fence', () => {
+    const quote = paste('> ~~~md\n> |\n> ~~~~~~\n\nAfter', '~~~js\nx\n~~~~')
+    expect(quote).toBe('> ~~~~~md\n> ~~~js\n> x\n> ~~~~|\n> ~~~~~~\n\nAfter')
+    expect(topBlocks(quote ?? '')).toEqual(['Blockquote', 'Paragraph'])
+    const list = paste('1. Item\n   ```\n   |\n   ```\n\nTail', 'one\n  ```` \nthree')
+    expect(list).toBe('1. Item\n   `````\n   one\n     ```` \n   three|\n   `````\n\nTail')
+    expect(topBlocks(list ?? '')).toEqual(['OrderedList', 'Paragraph'])
+  })
+
+  it('protects a closing run made from both typed and pasted characters, including plain paste', () => {
+    const mixed = state('~~~md\n~|~\n~~~')
+    expect(show(after(mixed, plainPaste(mixed, '~')))).toBe('~~~~md\n~~|~\n~~~~')
+    expect(paste('```md\n|\n```', '```')).toBe('````md\n```|\n````')
+  })
+
+  it('keeps the enclosing newline when a pasted selection reaches the closing line', () => {
+    const doc = '```md\n«old\n»```\n\nAfter'
+    const pasted = paste(doc, 'one\n```\ntwo')
+    expect(pasted).toBe('````md\none\n```\ntwo|\n````\n\nAfter')
+    expect(topBlocks(pasted ?? '')).toEqual(['FencedCode', 'Paragraph'])
+    expect(paste('> ~~~md\n> «old\n»> ~~~', 'x\n~~~\ny\n')).toBe(
+      '> ~~~~md\n> x\n> ~~~\n> y\n|> ~~~~',
+    )
+    expect(paste('~~~md\n«old\n»~~~', 'single')).toBe('~~~md\nsingle|\n~~~')
+    expect(paste('~~~md\n«old\n»~~~', 'https://example.org')).toBe(
+      '~~~md\nhttps://example.org|\n~~~',
+    )
+  })
+
+  it('keeps a quote when a complete body line, including its quote marker, is replaced', () => {
+    const before = '> ~~~md\n«> old\n»> ~~~\n\nTail'
+    const pasted = paste(before, 'sample\n~~~')
+    expect(pasted).toBe('> ~~~~md\n> sample\n> ~~~|\n> ~~~~\n\nTail')
+    expect(topBlocks(pasted ?? '')).toEqual(['Blockquote', 'Paragraph'])
+  })
+
+  it('uses the real container even when the highlighted example contains its own list', async () => {
+    await languageForCode('markdown')!.load()
+    expect(paste('~~~markdown\n- item|\n~~~', 'a\nb')).toBeNull()
+    expect(paste('> ~~~markdown\n> - item|\n> ~~~', 'a\nb')).toBe(
+      '> ~~~markdown\n> - itema\n> b|\n> ~~~',
+    )
+    const example = state('~~~markdown\n- [example](https://exa|mple.org)\n~~~')
+    expect(pasteUrlAs(example, '')).toBeNull()
+  })
+
+  it('leaves literal runs, shorter fences, unfinished blocks and opening lines alone', () => {
+    for (const [doc, text] of [
+      ['```md\n|\n```', 'one\n~~~\nend'],
+      ['````md\n|\n````', '```'],
+      ['```md\n|\n```', '    ```\n```ts'],
+      ['```md\nx|\n```', '```'],
+      ['```md\n|\n```', '```literal'],
+      ['```md\n|', '```'],
+      ['```md|\n```', '```'],
+      ['before | and |', '```'],
+    ] as const)
+      expect(paste(doc, text)).toBeNull()
+  })
+})
 
 describe('pasting lines into a list item or quote', () => {
   it('gives each line of a code block the container prefix', () => {

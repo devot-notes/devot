@@ -55,3 +55,23 @@ it('checks for a sheet only when a window command would run', () => {
     sheet.remove()
   }
 })
+
+it('only handles available unmodified side buttons outside sheets', () => {
+  const run = vi.fn<() => void>()
+  renderHook(() => useWindowCommands({ 'note.back': { run } }), { props: undefined })
+  const press = (button: number, ctrlKey = false) =>
+    window.dispatchEvent(new MouseEvent('mousedown', { button, ctrlKey, cancelable: true }))
+  expect(press(3)).toBe(false)
+  expect(press(4)).toBe(true)
+  expect(press(3, true)).toBe(true)
+  expect(press(2)).toBe(true)
+  const sheet = document.createElement('dialog')
+  sheet.setAttribute('open', '')
+  document.body.append(sheet)
+  try {
+    expect(press(3)).toBe(true)
+  } finally {
+    sheet.remove()
+  }
+  expect(run).toHaveBeenCalledTimes(1)
+})

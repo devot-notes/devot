@@ -15,6 +15,7 @@ import {
 } from 'react'
 import type { NoteSummary, RowDetail, TagRecord } from '../../core'
 import type { StripDay } from '../../core/activity'
+import { clamp } from '../../core/clamp'
 import { dropSelectionLeftBehind } from './focus'
 import { traceNoteSwitch } from './noteSwitchTrace'
 import { withStrips, type RowInfo } from './ActivityStrip'
@@ -113,7 +114,10 @@ interface Props {
 
 /** Lists longer than this render only the rows near the part that shows (listWindow.ts); with thousands of rows, every change anywhere in the window costs more. */
 const WINDOW_FROM = 60
-const FIRST_ENTRIES = 40
+// Before ResizeObserver has a sample, allow for short, one-line rows
+// (about 38px), section headers and a few extra rows. Keep a useful sample
+// in tiny windows, with the previous read limit on tall displays.
+const firstEntries = (height: number) => clamp(Math.ceil(height / 36) + 3, 20, 40)
 
 const NO_NOTES: NoteSummary[] = []
 
@@ -224,7 +228,8 @@ export const NoteList = memo(function NoteList(props: Props) {
     }
     // Nothing measured yet: the first entries, to measure.
     if (!hasMeasured || viewport.height === 0) {
-      for (let i = 0; i < Math.min(entryOrder.length, FIRST_ENTRIES); i += 1) kept.push(i)
+      const first = firstEntries(viewport.height || window.innerHeight)
+      for (let i = 0; i < Math.min(entryOrder.length, first); i += 1) kept.push(i)
       return windowRuns(offsets, metrics.gap, null, 0, kept)
     }
     const top = viewport.top - metrics.padding

@@ -1,4 +1,6 @@
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+#[cfg(test)]
 use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -36,6 +38,16 @@ pub fn valid_hlc(hlc: &str) -> bool {
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
         && (1..=32).contains(&node.len())
         && node.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'z'))
+}
+
+/// A one-write condition, never persisted with the note.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkReview {
+    pub target_id: String,
+    pub target_version: i64,
+    pub target_book_id: Option<String>,
+    pub target_title: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -414,28 +426,67 @@ pub struct LinkGraph {
     pub unresolved: Vec<(String, String)>,
 }
 
-/// Both sets describe the same SQLite snapshot. The fingerprint is independent of row order.
+/// The selected IDs and explicit links from one SQLite snapshot. Each ID is
+/// stored once, and pairs refer to its position in the sorted list.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct GraphEligibility {
-    pub eligible_notes: HashSet<String>,
-    pub excluded_pairs: HashSet<(String, String)>,
+    pub eligible_notes: Vec<String>,
+    pub excluded_pairs: Vec<(usize, usize)>,
     pub fingerprint: u64,
 }
 
 impl GraphEligibility {
-    pub fn new(eligible_notes: HashSet<String>, excluded_pairs: HashSet<(String, String)>) -> Self {
+    pub fn from_links(
+        mut eligible_notes: Vec<String>,
+        read: impl FnOnce(&mut dyn FnMut(&str, &str)) -> super::Result<()>,
+    ) -> super::Result<Self> {
+        eligible_notes.sort_unstable();
+        eligible_notes.dedup();
+        let mut excluded_pairs = Vec::new();
+        {
+            let index: HashMap<_, _> = eligible_notes
+                .iter()
+                .enumerate()
+                .map(|(i, id)| (id.as_str(), i))
+                .collect();
+            read(&mut |a, b| {
+                if a != b
+                    && let (Some(&i), Some(&j)) = (index.get(a), index.get(b))
+                {
+                    excluded_pairs.push((i.min(j), i.max(j)));
+                }
+            })?;
+        }
+        // Reciprocal links share one exclusion. A stable order also keeps
+        // the cache key independent of row order and link direction.
+        excluded_pairs.sort_unstable();
+        excluded_pairs.dedup();
+        excluded_pairs.shrink_to_fit();
         let mut hash = DefaultHasher::new();
-        let mut notes: Vec<_> = eligible_notes.iter().collect();
-        notes.sort_unstable();
-        notes.hash(&mut hash);
-        let mut pairs: Vec<_> = excluded_pairs.iter().collect();
-        pairs.sort_unstable();
-        pairs.hash(&mut hash);
-        Self {
+        eligible_notes.hash(&mut hash);
+        excluded_pairs.hash(&mut hash);
+        Ok(Self {
             eligible_notes,
             excluded_pairs,
             fingerprint: hash.finish(),
-        }
+        })
+    }
+
+    pub fn ordinal(&self, id: &str) -> Option<usize> {
+        self.eligible_notes
+            .binary_search_by(|n| n.as_str().cmp(id))
+            .ok()
+    }
+
+    #[cfg(test)]
+    pub fn new(eligible_notes: HashSet<String>, excluded_pairs: HashSet<(String, String)>) -> Self {
+        Self::from_links(eligible_notes.into_iter().collect(), |add| {
+            for (a, b) in excluded_pairs {
+                add(&a, &b);
+            }
+            Ok(())
+        })
+        .unwrap()
     }
 }
 

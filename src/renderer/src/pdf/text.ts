@@ -9,6 +9,7 @@ export const MAX_PAGE_ITEMS = 24_000
 export const MAX_QUERY_CHARS = 200
 
 export interface PageContent {
+  recognized?: boolean
   text: string
   partial: boolean
 }
@@ -103,6 +104,42 @@ export function pageCache(load: ReadPage, limit = 12): ReadPage {
     if (pages.size > limit) pages.delete(pages.keys().next().value!)
     return reading
   }
+}
+
+// Scans have their own small, viewer-local cache. A document search can
+// read those results but cannot initiate recognition or evict them with text pages.
+export function pageReader(load: ReadPage, recognize: (page: number) => Promise<string>) {
+  const plain = pageCache(load)
+  const scans = new Map<number, Promise<PageContent>>()
+  function read(n: number) {
+    const cached = scans.get(n)
+    if (!cached) return plain(n)
+    scans.delete(n)
+    scans.set(n, cached)
+    return cached
+  }
+  function scan(n: number) {
+    if (scans.has(n)) return read(n)
+    const job = recognize(n)
+      .then((raw) => {
+        // The native reader supplies one overflow code point.
+        const chars = [...raw]
+        const text = lineFeeds(chars.slice(0, 20000).join(''))
+          .split('\n')
+          .map(normalizedQuery)
+          .filter(Boolean)
+          .join('\n')
+        return { text, partial: chars.length > 20000, recognized: true }
+      })
+      .catch((error: unknown) => {
+        if (scans.get(n) === job) scans.delete(n)
+        throw error
+      })
+    scans.set(n, job)
+    if (scans.size > 12) scans.delete(scans.keys().next().value!)
+    return job
+  }
+  return { read, scan }
 }
 
 export const normalizedQuery = (value: string) => value.trim().replace(/\s+/gu, ' ')

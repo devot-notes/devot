@@ -31,6 +31,8 @@ async function mount(
   read: (n: number) => Promise<PageContent>,
   append?: (text: string) => boolean,
   initialQuery?: string,
+  scan?: (n: number) => Promise<PageContent>,
+  quotes?: () => Map<number, string[]>,
 ) {
   document.body.append(host)
   root = createRoot(host)
@@ -43,6 +45,8 @@ async function mount(
     }, [go])
     return (
       <Reader
+        quotes={quotes}
+        scan={scan}
         initialQuery={initialQuery}
         append={append}
         read={read}
@@ -161,4 +165,75 @@ it('highlights a cited passage on its page without reading other pages', async (
   await enter()
   expect(host.querySelector('mark[data-current]')?.textContent).toBe('here and there')
   expect(read).toHaveBeenCalledTimes(2)
+})
+
+it('offers explicit recognition only for pages without text and ignores late page changes', async () => {
+  const result = { text: 'Restored', partial: false, recognized: true }
+  let finish!: (content: PageContent) => void
+  const scan = vi.fn<(n: number) => Promise<PageContent>>(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+  )
+  const { go } = await mount(
+    async (n) => ({ text: n === 2 ? 'Second' : '', partial: false }),
+    undefined,
+    undefined,
+    scan,
+  )
+  const button = () => host.querySelector<HTMLButtonElement>('.pdf-recognize')
+  expect(scan).not.toHaveBeenCalled()
+  await act(async () => button()!.click())
+  expect(scan).toHaveBeenCalledWith(1)
+  expect(button()?.disabled).toBe(true)
+  await go(2)
+  await act(async () => finish(result))
+  expect(button()).toBeNull()
+  expect(host.querySelector('.pdf-transcript')?.textContent).toBe('Second')
+})
+it('retries failed recognition, highlights the requested passage and flags transcription', async () => {
+  const scan = vi
+    .fn<(n: number) => Promise<PageContent>>()
+    .mockRejectedValueOnce(new Error('E_PDF_UNREADABLE'))
+    .mockResolvedValue({ text: 'Field work', partial: false, recognized: true })
+  await mount(async () => ({ text: '', partial: false }), undefined, 'work', scan)
+  const click = () =>
+    act(async () => host.querySelector<HTMLButtonElement>('.pdf-recognize')!.click())
+  await click()
+  expect(host.textContent).toContain('Try again')
+  await click()
+  expect(host.querySelector('.pdf-transcript mark')?.textContent).toBe('work')
+  expect(host.textContent).toContain('Recognized on this Mac')
+})
+
+it('restores unambiguous highlights from the surrounding note and gives search priority', async () => {
+  const quotes = vi.fn<() => Map<number, string[]>>(
+    () =>
+      new Map([
+        [1, ['Alpha beta', 'beta delta', 'delta', 'same']],
+        [2, ['Second']],
+      ]),
+  )
+  const { go } = await mount(
+    async (n) => ({
+      text: n === 1 ? 'Alpha\nbeta delta same same' : 'Second page',
+      partial: false,
+    }),
+    undefined,
+    undefined,
+    undefined,
+    quotes,
+  )
+  const highlights = () =>
+    [...host.querySelectorAll('mark[data-cited]')].map((el) => el.textContent)
+  expect(highlights()).toEqual(['Alpha\nbeta delta'])
+  await type('same')
+  expect(highlights()).toEqual([])
+  expect(host.querySelectorAll('mark')).toHaveLength(2)
+  await type('')
+  expect(highlights()).toEqual(['Alpha\nbeta delta'])
+  await go(2)
+  expect(highlights()).toEqual(['Second'])
+  expect(quotes).toHaveBeenCalledOnce()
 })

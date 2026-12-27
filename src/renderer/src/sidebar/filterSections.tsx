@@ -1,11 +1,13 @@
 import { memo, type ReactElement, type ReactNode } from 'react'
+import { MAX_SEARCH_TERMS } from '../../../core/search'
+import { MAX_SAVED_SEARCH_QUERY_CHARS } from '../../../core/savedSearches'
 import type { TagColorValue } from '../../../core/storage'
 import { MAX_TAG_NAME_CHARS, type NoteFilter } from '../../../core/tags'
 import { trimWhitespace } from '../../../core/text'
 import { commandMatches, heldCommandKey } from '../commands/registry'
 import type { MenuPoint } from '../contextMenu'
 import { countOf } from '../format'
-import { t } from '../i18n'
+import { format as fill, t } from '../i18n'
 import { isImeKey } from '../ime'
 import { Icon } from '../icons/Icon'
 import type { IconName } from '../icons/symbols'
@@ -17,6 +19,7 @@ import { NameField, TagGlyph } from './NameField'
 import { sectionHeader } from './sectionHeader'
 import { keepFocusOnMenu } from './useMenus'
 import type { SidebarView } from './view'
+import './tagSearch.css'
 
 const FilterContents = memo(function FilterContents({
   icon,
@@ -50,7 +53,7 @@ const FilterContents = memo(function FilterContents({
       <span
         className="source-label"
         dir="auto"
-        title={typeof label === 'string' ? label : undefined}
+        title={tagName === undefined && typeof label === 'string' ? label : undefined}
       >
         {label}
       </span>
@@ -98,7 +101,10 @@ export const filterRow = (
   const { rowProps } = v.keys
   const { rowMenuTarget, openFilterRowMenu } = v.menus
   const key = filterRowOf(filter).key
-  const { onTagNotes, onSetNotesStatus } = props
+  const { onTagNotes, onSetNotesStatus, onToggleSearchTag } = props
+  const primary = sameFilter(props.filter, filter)
+  const searched = filter.kind === 'tag' && props.searchTagIds?.includes(filter.tagId)
+  const combine = tag && onToggleSearchTag
   const drop = noteTarget(
     key,
     filter.kind === 'status' && onSetNotesStatus
@@ -115,9 +121,23 @@ export const filterRow = (
       {...drop.handlers}
       className={`source filter${extra ? ` ${extra}` : ''}${drop.className}${rowMenuTarget === key ? ' menu-target' : ''}`}
       data-pinned={tag?.pinned ? 'true' : undefined}
-      aria-pressed={sameFilter(props.filter, filter)}
+      aria-pressed={primary || !!searched}
+      title={combine ? tag.name + '\n' + t('sidebar.matchTags') : tag?.name}
+      aria-keyshortcuts={combine ? 'Shift+Space Shift+ArrowUp Shift+ArrowDown' : undefined}
       aria-description={tag?.pinned ? t('sidebar.pinned') : undefined}
-      onClick={() => props.onFilter(sameFilter(props.filter, filter) ? null : filter)}
+      aria-describedby={combine ? 'tag-keys' : undefined}
+      onClick={(event) => {
+        if (
+          filter.kind === 'tag' &&
+          onToggleSearchTag &&
+          event.metaKey &&
+          !event.altKey &&
+          !event.shiftKey &&
+          !event.ctrlKey
+        )
+          return onToggleSearchTag(filter.tagId)
+        props.onFilter(primary ? null : filter)
+      }}
       onMouseDown={keepFocusOnMenu}
       onContextMenu={(e) => {
         e.preventDefault()
@@ -164,6 +184,11 @@ export function tagsSection(v: SidebarView) {
           <Icon name="search" size="sm" />
         </button>,
       )}
+      {!folded.has('tags') && props.onToggleSearchTag ? (
+        <span className="visually-hidden" id="tag-keys">
+          {t('sidebar.tagKeys')}
+        </span>
+      ) : null}
       {folded.has('tags') ? null : (
         <ul
           id="tags-list"
@@ -175,7 +200,7 @@ export function tagsSection(v: SidebarView) {
             <li
               key={tag.id}
               data-motion-key={`tag:${tag.id}`}
-              onDoubleClick={() => props.readOnly || setEditingTag(tag.id)}
+              onDoubleClick={(e) => e.metaKey || props.readOnly || setEditingTag(tag.id)}
               onKeyDown={(e) => {
                 if (e.target !== e.currentTarget.firstElementChild || isImeKey(e.nativeEvent))
                   return
@@ -185,6 +210,28 @@ export function tagsSection(v: SidebarView) {
                   return openTagMenu(tag, below(e.target as Element))
                 }
                 const action = tagShortcut(e)
+                if (
+                  !action &&
+                  props.onToggleSearchTag &&
+                  e.shiftKey &&
+                  !e.metaKey &&
+                  !e.ctrlKey &&
+                  !e.altKey
+                ) {
+                  if (e.key === ' ') {
+                    e.preventDefault()
+                    if (!e.repeat) props.onToggleSearchTag(tag.id)
+                    return
+                  }
+                  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                    e.preventDefault()
+                    const row = e.currentTarget
+                    const next =
+                      e.key === 'ArrowDown' ? row.nextElementSibling : row.previousElementSibling
+                    next?.querySelector<HTMLElement>('[data-sidebar-row]')?.focus()
+                    return
+                  }
+                }
                 // A workspace deletes no tag (Backspace there does nothing).
                 if (!action || (action === 'delete' && ws)) return
                 e.preventDefault()
@@ -227,10 +274,23 @@ export function tagsSection(v: SidebarView) {
                   },
                 )
               )}
+              {props.blockedSearchTag === tag.id ? (
+                <p className="tag-search-note" role="status">
+                  {fill(t('sidebar.tagLimit'), {
+                    terms: format(MAX_SEARCH_TERMS, v.locale),
+                    chars: format(MAX_SAVED_SEARCH_QUERY_CHARS, v.locale),
+                  })}
+                </p>
+              ) : null}
             </li>
           ))}
         </ul>
       )}
+      {!folded.has('tags') &&
+      props.onToggleSearchTag &&
+      (props.filter?.kind === 'tag' || !!props.searchTagIds?.length) ? (
+        <p className="tag-search-note">{t('sidebar.matchTags')}</p>
+      ) : null}
     </>
   ) : null
 }

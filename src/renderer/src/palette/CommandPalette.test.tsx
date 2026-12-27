@@ -55,7 +55,8 @@ const enter = async (options: KeyboardEventInit = {}) =>
         new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...options }),
       )
   })
-const labels = () => [...host.querySelectorAll('[role="option"]')].map((o) => o.textContent)
+const labels = () =>
+  [...host.querySelectorAll('[role="option"] .palette-label')].map((o) => o.textContent)
 it('pins only command IDs, keeps input focus and runs the first pin from the root', async () => {
   const picked = await mount('command')
   await enter({ altKey: true, isComposing: true })
@@ -95,4 +96,33 @@ it('pins the row under the pointer without accidentally executing it', async () 
   expect(run).not.toHaveBeenCalled()
   expect(localStorage.getItem(store)).toBe('["note.new"]')
   expect(document.activeElement).toBe(host.querySelector('input'))
+})
+
+it('runs the displayed slot only from the empty root, keeping absent command slots reserved', async () => {
+  localStorage.setItem(store, '["note.new","view.graph"]')
+  const run = await mount()
+  expect(host.querySelector('[role="option"]')?.getAttribute('aria-keyshortcuts')).toBe('Alt+2')
+  const shortcut = { key: '@', code: 'Digit2', altKey: true }
+  await enter({ ...shortcut, code: 'Digit1' })
+  await enter({ ...shortcut, repeat: true })
+  await enter({ ...shortcut, isComposing: true })
+  await enter({ ...shortcut, shiftKey: true })
+  expect(run).not.toHaveBeenCalled()
+  await enter(shortcut)
+  expect(run).toHaveBeenCalledOnce()
+  const scoped = await mount('command')
+  await enter(shortcut)
+  expect(scoped).not.toHaveBeenCalled()
+})
+
+it('reorders available pins, keeping focus and never invoking a moved command', async () => {
+  localStorage.setItem(store, '["view.graph","note.new"]')
+  const run = await mount(undefined, [graph, { ...graph, id: 'note.new', label: 'Create' }])
+  await enter({ key: 'ArrowDown', altKey: true })
+  expect(localStorage.getItem(store)).toBe('["note.new","view.graph"]')
+  expect(host.querySelector('[aria-selected="true"] .palette-label')?.textContent).toBe('Network')
+  await enter({ key: 'ArrowUp', altKey: true })
+  expect(localStorage.getItem(store)).toBe('["view.graph","note.new"]')
+  expect(document.activeElement).toBe(host.querySelector('input'))
+  expect(run).not.toHaveBeenCalled()
 })

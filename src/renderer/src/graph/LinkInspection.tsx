@@ -12,12 +12,14 @@ export type OpenGraphNote = (
 ) => void
 
 export interface InspectionProps {
+  reviewLink?: ((from: string, to: string) => void) | undefined
   core: Core | undefined
   workspaceBookIds?: readonly string[] | undefined
 }
 type Endpoint = { id: string; title: string }
 
 function Comparison({
+  reviewLink,
   core,
   from,
   to,
@@ -58,6 +60,15 @@ function Comparison({
               {n.excerpt && <blockquote dir="auto">{n.excerpt}</blockquote>}
             </div>
           ))}
+          {reviewLink && (
+            <button
+              type="button"
+              className="graph-link-review"
+              onClick={() => reviewLink(from.id, to.id)}
+            >
+              {t('graph.reviewLink')}
+            </button>
+          )}
           <CopyTextButton
             label={t('graph.copyPair')}
             text={notes.map((n) => '- ' + noteLink(n.title || t('note.untitled'), n.id)).join('\n')}

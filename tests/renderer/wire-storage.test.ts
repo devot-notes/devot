@@ -219,6 +219,28 @@ describe('the worker’s side', () => {
     return { sqlite, puts, storage: fromWire(watched) }
   }
 
+  it('carries a link check in the write frame without persisting it', async () => {
+    const { storage, puts } = stores()
+    const source = note({ bodyMd: 'Original' })
+    const target = note({ id: '0192a6f0-0000-7000-8000-000000000002', bodyMd: 'Target' })
+    const linkReview = {
+      targetId: target.id,
+      targetTitle: target.title,
+      targetBookId: null,
+      targetVersion: 1,
+    }
+    const reviewed = { ...note(), bodyVersion: 1, linkReview }
+    await storage.putNote(source)
+    await expect(storage.putNote(reviewed)).rejects.toThrow('E_NOTE_BODY_STALE')
+    expect(framedNote(puts[1]!.frame).note).toMatchObject({ linkReview })
+    expect((await storage.getNote(source.id))?.bodyMd).toBe('Original')
+    await storage.putNote(target)
+    await storage.putNote(reviewed)
+    const saved = await storage.getNote(source.id)
+    expect(saved).not.toHaveProperty('linkReview')
+    expect(saved?.bodyVersion).toBe(2)
+  })
+
   it('frames notes, finds the links and checks the limits before anything crosses', async () => {
     const { sqlite, puts, storage } = stores()
     const record = note({ ydoc: bytes(MIB), bodyMd: `${note().bodyMd} \u00e9\u{1f600}` })

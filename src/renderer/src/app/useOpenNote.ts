@@ -6,7 +6,14 @@ import {
   type RefObject,
   type SetStateAction,
 } from 'react'
-import { adjacentNote, stepTarget, trailTo, visit, type Trail } from '../../../core/navigation'
+import {
+  adjacentNote,
+  adjacentNotes,
+  stepTarget,
+  trailTo,
+  visit,
+  type Trail,
+} from '../../../core/navigation'
 import { errorCode } from '../../../core/errors'
 import { inEditor } from '../commands/dispatch'
 import type { Core } from '../core-client'
@@ -57,7 +64,7 @@ export function useOpenNote({
   const { startOpening, stopOpening, opens, handOver, setShownNote, openingTitle, setTitle } =
     noteOpening
   const { trailRef, trail, moveTrail, openingRef } = noteOpening
-  const { notes, templates } = lists
+  const { notes } = lists
   const { setMulti, workspace, workspaceIds, setWorkspace, libraryBook, groups } = view
   const { listedIds, inTrash } = view
   const { firstNoteWanted, firstNoteDone, showLibrary } = viewChanges
@@ -139,7 +146,7 @@ export function useOpenNote({
     // A note opened outside the workspace (a note link, a search over every
     // note, the palette) leaves it.
     // A note just made is not listed in this render yet: it was made in the view shown.
-    const opened = notes.find((n) => n.id === id) ?? templates.find((n) => n.id === id)
+    const opened = workspaceIds ? view.liveById.get(id) : undefined
     if (workspaceIds && opened && !(opened.bookId && workspaceIds.has(opened.bookId))) {
       setWorkspace(null)
     }
@@ -179,12 +186,8 @@ export function useOpenNote({
   }
 
   // Back/Forward entries skip deleted notes (the Trash's notes are never entries); templates are entries. The open note is the current entry's or the one a navigation is opening; none in the Trash.
-  const liveIds = useMemo(
-    () => new Set([...notes, ...templates].map((n) => n.id)),
-    [notes, templates],
-  )
   const onTrail = (now: Trail, opening?: string) => ({
-    live: (id: string) => liveIds.has(id),
+    live: (id: string) => view.liveById.has(id),
     current: opening ?? (inTrash || selected === undefined ? undefined : now.ids[now.at]),
   })
   const backAt = stepTarget(trail, -1, onTrail(trail))
@@ -192,6 +195,9 @@ export function useOpenNote({
   const step = (by: -1 | 1) => {
     const now = trailRef.current
     const at = stepTarget(now, by, onTrail(now, openingRef.current))
+    return stepTo(now, at)
+  }
+  const stepTo = (now: Trail, at: number | undefined) => {
     const id = at === undefined ? undefined : now.ids[at]
     if (at === undefined || id === undefined) return
     moveTrail(trailTo(now, at))
@@ -199,11 +205,48 @@ export function useOpenNote({
     if (inTrash) showLibrary({ kind: 'all' })
     return select(id, { keyboard, fromTrail: true })
   }
-  const nextId = adjacentNote(listedIds, selected, 1)
-  const previousId = adjacentNote(listedIds, selected, -1)
+  const history = (by: -1 | 1) => {
+    const now = trailRef.current
+    const where = onTrail(now, openingRef.current)
+    const start = stepTarget(now, by, where)
+    const items: { id: string; at: number; title: string }[] = []
+    const seen = new Set([where.current])
+    if (start !== undefined) {
+      for (let at = start; at >= 0 && at < now.ids.length && items.length < 12; at += by) {
+        const id = now.ids[at]!
+        if (seen.has(id)) continue
+        seen.add(id)
+        const note = view.liveById.get(id)
+        if (note) items.push({ id, at, title: note.title })
+      }
+    }
+    return { now, items, selected, inTrash }
+  }
+  const jump = (menu: ReturnType<typeof history>, index: number) => {
+    const item = menu.items[index]
+    if (
+      !item ||
+      menu.now !== trailRef.current ||
+      menu.selected !== selected ||
+      menu.inTrash !== inTrash ||
+      openingRef.current !== undefined ||
+      !view.liveById.has(item.id)
+    )
+      return
+    return stepTo(menu.now, item.at)
+  }
+  const { nextId, previousId } = useMemo(
+    () => adjacentNotes(listedIds, selected),
+    [listedIds, selected],
+  )
   /** Opens the next or previous note, stepping on from one a navigation is opening; from the editor it takes the keyboard there. */
   const openListed = (by: -1 | 1) => {
-    const id = adjacentNote(listedIds, openingRef.current ?? selected, by)
+    const id =
+      openingRef.current !== undefined
+        ? adjacentNote(listedIds, openingRef.current, by)
+        : by === 1
+          ? nextId
+          : previousId
     if (id === undefined) return
     if (!inTrash) return select(id, { keyboard: inEditor(document.activeElement) })
     startOpening(id)
@@ -251,6 +294,8 @@ export function useOpenNote({
     backAt,
     forwardAt,
     step,
+    history,
+    jump,
     nextId,
     previousId,
     openListed,

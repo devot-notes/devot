@@ -11,12 +11,13 @@ import { writeClipboardText } from './clipboard'
 import { keyMatches } from './commands/keys'
 import { isImeKey } from './ime'
 import { PdfOutline } from './pdf/PdfOutline'
-import { citationBlock } from './pdf/citations'
+import { citationBlock, citedPassages } from './pdf/citations'
 import type { PdfNote } from './useImageViewer'
 import { Reader } from './pdf/Reader'
 import { PageControl } from './pdf/PageControl'
 import { pageBox, zoomStep } from './pdf/controls'
-import { pageCache, quotePage, readPage } from './pdf/text'
+import { isPhoneLayout } from './phone/navigation'
+import { pageReader, quotePage, readPage } from './pdf/text'
 import { t } from './i18n'
 import { Icon } from './icons/Icon'
 import { invoke } from './ipc'
@@ -50,9 +51,21 @@ function fitPage(stage: HTMLElement, el: HTMLCanvasElement, zoom: number) {
     container.scrollTop = first ? 0 : y * box.height - height / 2
   }
   place(stage, el)
-  const observer = new ResizeObserver(() => place(stage, el))
+  // A narrower stage may need scrollbars until the canvas has been resized.
+  // Change the canvas on the next frame, outside observer delivery.
+  let frame: number | undefined
+  const observer = new ResizeObserver(() => {
+    if (frame !== undefined) return
+    frame = requestAnimationFrame(() => {
+      frame = undefined
+      place(stage, el)
+    })
+  })
   observer.observe(stage)
-  return () => observer.disconnect()
+  return () => {
+    observer.disconnect()
+    if (frame !== undefined) cancelAnimationFrame(frame)
+  }
 }
 
 function Page({ doc, number, zoom }: { doc: PDFDocumentProxy; number: number; zoom: number }) {
@@ -138,9 +151,15 @@ export default function PdfViewer({
   const [failed, setFailed] = useState(false)
   const [saveFailed, setSaveFailed] = useState(false)
   const [number, setNumber] = useState(1)
-  const read = useMemo(
-    () => (doc ? pageCache(async (n) => readPage(await doc.getPage(n))) : undefined),
-    [doc],
+  const pages = useMemo(
+    () =>
+      doc
+        ? pageReader(
+            async (n) => readPage(await doc.getPage(n)),
+            (page) => invoke<string>('file_pdf_recognize', { id, page }),
+          )
+        : undefined,
+    [doc, id],
   )
   const [copy, setCopy] = useState<'idle' | 'page' | 'quote' | 'failed'>('idle')
   useEffect(() => {
@@ -148,6 +167,10 @@ export default function PdfViewer({
     const timer = setTimeout(() => setCopy('idle'), 1600)
     return () => clearTimeout(timer)
   }, [copy])
+  const quotes = useMemo(
+    () => (note && doc ? () => citedPassages(note.read() ?? '', id, doc.numPages) : undefined),
+    [note, doc, id],
+  )
   const append = note?.append
     ? (selection: string) => {
         const body = note.read()
@@ -380,14 +403,16 @@ export default function PdfViewer({
             go={setNumber}
           />
         )}
-        {reader && doc && read && (
+        {reader && doc && pages && (
           <Reader
+            quotes={quotes}
             initialQuery={typeof panel === 'object' ? panel.query : undefined}
             append={append}
             page={number}
             total={doc.numPages}
             go={setNumber}
-            read={read}
+            read={pages.read}
+            scan={isPhoneLayout(navigator.userAgent) ? undefined : pages.scan}
             copy={copyPage}
           />
         )}

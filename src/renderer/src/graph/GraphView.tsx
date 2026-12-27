@@ -1,3 +1,5 @@
+import { GraphTimeline } from './GraphTimeline'
+import { GraphLinkSheet } from './GraphLinkSheet'
 import type { LinkSource } from '../../../core/notes/types'
 import type { OpenGraphNote } from './LinkInspection'
 import { previewsFor } from '../notePreview'
@@ -55,6 +57,7 @@ const visits = new WeakMap<
 >()
 
 export function GraphView(props: {
+  editing?: boolean
   searches?: readonly { search: SavedSearchRecord; resolved: NoteQuery[] }[]
   summaries?: ReadonlyMap<string, NoteSummary>
   core: Core | undefined
@@ -180,6 +183,13 @@ export function GraphView(props: {
 
   const activeWorkspaceIds = settings.workspaceOnly ? workspaceBookIds : undefined
   const scopeKey = JSON.stringify(activeWorkspaceIds?.toSorted() ?? null)
+  const [pair, setPair] = useState<{ from: string; to: string; scopeKey: string; core: Core }>()
+  if (pair && (pair.core !== core || pair.scopeKey !== scopeKey || !props.editing))
+    setPair(undefined)
+  const reviewLink =
+    props.editing && core
+      ? (from: string, to: string) => setPair({ from, to, scopeKey, core })
+      : undefined
   const showSemanticActive = settings.showSemantic && semanticAvailable
   const readKey = JSON.stringify([
     scopeKey,
@@ -381,6 +391,15 @@ export function GraphView(props: {
 
   return (
     <section className="graph-view" aria-label={t('graph.title')} data-devot-part="graph-view">
+      {pair && pair.core === core && pair.scopeKey === scopeKey && props.editing && (
+        <GraphLinkSheet
+          core={pair.core}
+          scope={activeWorkspaceIds}
+          from={pair.from}
+          to={pair.to}
+          close={() => setPair(undefined)}
+        />
+      )}
       <div className="graph-view-stage" data-loading={load.kind === 'loading' || undefined}>
         <GraphCanvas
           ref={canvasHandle}
@@ -516,6 +535,7 @@ export function GraphView(props: {
                 </strong>
                 {pinned && (
                   <GraphConnections
+                    reviewLink={reviewLink}
                     core={core}
                     workspaceBookIds={activeWorkspaceIds}
                     key={pinned.id}
@@ -555,6 +575,7 @@ export function GraphView(props: {
             {!focusId && <p className="graph-focus-hint">{t('graph.focusHint')}</p>}
             {view && (
               <GraphPathPanel
+                reviewLink={reviewLink}
                 summaries={props.summaries}
                 status={
                   typeof extended === 'object' ? (extended.capped ? 'partial' : 'ready') : extended
@@ -571,6 +592,9 @@ export function GraphView(props: {
                 }}
                 onOpen={handleOpenNode}
               />
+            )}
+            {!route && view && props.summaries && (
+              <GraphTimeline canvas={canvasHandle} view={view} summaries={props.summaries} />
             )}
             {groups && groups.length > 0 && (
               <details className="graph-drawer-section graph-groups">

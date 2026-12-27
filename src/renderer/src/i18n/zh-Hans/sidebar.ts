@@ -21,6 +21,10 @@ export const messages: Record<keyof typeof en, string> = {
   'sidebar.pinned': '已置顶',
   'sidebar.statuses': '状态',
   'sidebar.tags': '标签',
+  'sidebar.matchTags': '按住 ⌘ 点按可添加或移除标签，仅显示同时包含所选标签的笔记。',
+  'sidebar.tagKeys': '按住 Shift 用上下方向键切换标签，按 Shift 和空格键添加或移除标签。',
+  'sidebar.tagLimit':
+    '无法组合标签。请缩短搜索内容或移除部分条件，最多支持 {terms} 个搜索条件、{chars} 个字符。',
   'sidebar.savedSearches': '已存搜索',
   'sidebar.trash': '废纸篓',
   'sidebar.templates': '模板',

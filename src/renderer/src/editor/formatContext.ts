@@ -48,6 +48,29 @@ export const LITERAL_TEXT: ReadonlySet<string> = new Set([
 
 export const LITERAL_BLOCK_NAMES: ReadonlySet<string> = new Set(LITERAL_BLOCKS)
 
+/** Stay in the note's tree. A mounted highlighter can parse example fences as blocks of its own. */
+export function noteFenceAt(tree: Tree, pos: number, side: -1 | 1): SyntaxNode | null {
+  for (let node: SyntaxNode | null = tree.resolve(pos, side); node; node = node.parent)
+    if (node.name === 'FencedCode') return node
+  return null
+}
+
+/**
+ * Code Block puts the cursor in the language slot and reserves one blank
+ * line. Enter and multiline paste can use it if it is still empty.
+ */
+export function emptyCodeBody(state: EditorState, block: SyntaxNode): Line | null {
+  const { doc, selection } = state
+  const close = block.lastChild
+  if (!selection.main.empty || close?.name !== 'CodeMark') return null
+  const opening = doc.lineAt(block.from)
+  if (selection.main.head !== opening.to || doc.lineAt(close.from).number !== opening.number + 2)
+    return null
+  const blank = doc.line(opening.number + 1)
+  const prefix = opening.text.slice(0, block.from - opening.from).replace(/[^>\s]/g, ' ')
+  return blank.text === prefix ? blank : null
+}
+
 export type FormatCommand = (state: EditorState) => TransactionSpec | null
 
 export const FORMAT_EVENT = 'input.format'

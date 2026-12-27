@@ -1494,6 +1494,10 @@ public enum L10n {
     text("command.back", "Back")
   }
 
+  public static func commandHistoryHint() -> String {
+    text("command.historyHint", "Right-click or press ↓ for history")
+  }
+
   public static func commandBackTitle() -> String {
     text("command.backTitle", "Back")
   }
@@ -2220,6 +2224,10 @@ public enum L10n {
 
   public static func palettePinned() -> String {
     text("palette.pinned", "Pinned Commands")
+  }
+
+  public static func paletteMovePin() -> String {
+    text("palette.movePin", "Move pin")
   }
 
   public static func palettePin() -> String {
@@ -3626,6 +3634,10 @@ public enum L10n {
     text("pdf.searchNext", "Press Return to search other pages.")
   }
 
+  public static func pdfCited() -> String {
+    text("pdf.cited", "Quoted in this note")
+  }
+
   public static func pdfSelectHint() -> String {
     text("pdf.selectHint", "Select text to copy it with a page link.")
   }
@@ -3640,6 +3652,26 @@ public enum L10n {
 
   public static func pdfIncomplete() -> String {
     text("pdf.incomplete", "No match in the text we could read.")
+  }
+
+  public static func pdfScan() -> String {
+    text("pdf.scan", "Recognize this page")
+  }
+
+  public static func pdfScanning() -> String {
+    text("pdf.scanning", "Reading this page on your Mac…")
+  }
+
+  public static func pdfScanFailed() -> String {
+    text("pdf.scanFailed", "Could not recognize this page. Try again.")
+  }
+
+  public static func pdfScanned() -> String {
+    text("pdf.scanned", "Recognized on this Mac. Check the text before quoting.")
+  }
+
+  public static func pdfScanBlank() -> String {
+    text("pdf.scanBlank", "No words recognized on this page.")
   }
 
   public static func pdfNoText() -> String {
@@ -5700,6 +5732,62 @@ public enum L10n {
 
   public static func graphSimilarity(score p0: String) -> String {
     fill(text("graph.similarity", "Related {score}"), ["score": p0])
+  }
+
+  public static func graphTimeline() -> String {
+    text("graph.timeline", "Note timeline")
+  }
+
+  public static func graphTimeBy() -> String {
+    text("graph.timeBy", "Highlight notes by")
+  }
+
+  public static func graphTimePlay() -> String {
+    text("graph.timePlay", "Play")
+  }
+
+  public static func graphTimePause() -> String {
+    text("graph.timePause", "Pause")
+  }
+
+  public static func graphTimeEmpty() -> String {
+    text("graph.timeEmpty", "No dated notes on this canvas.")
+  }
+
+  public static func graphTimeHint() -> String {
+    text("graph.timeHint", "Highlights notes through this date. Links reflect the current graph.")
+  }
+
+  public static func graphReviewLink() -> String {
+    text("graph.reviewLink", "Review direct link")
+  }
+
+  public static func graphLinkPlan(target p0: String, source p1: String) -> String {
+    fill(text("graph.linkPlan", "Add a link to “{target}” at the end of “{source}”?"), ["target": p0, "source": p1])
+  }
+
+  public static func graphAppendLink() -> String {
+    text("graph.appendLink", "Append link")
+  }
+
+  public static func graphLinkSaved(source p0: String, target p1: String) -> String {
+    fill(text("graph.linkSaved", "Added a link from “{source}” to “{target}”."), ["source": p0, "target": p1])
+  }
+
+  public static func graphLinkRemoved() -> String {
+    text("graph.linkRemoved", "Link removed.")
+  }
+
+  public static func graphCannotLink() -> String {
+    text("graph.cannotLink", "This link already exists or cannot be added safely. Try the other direction.")
+  }
+
+  public static func graphLinkFailed() -> String {
+    text("graph.linkFailed", "Could not add the link. Check both notes and review again.")
+  }
+
+  public static func graphLinkDone() -> String {
+    text("graph.linkDone", "Done")
   }
 
   public static func graphComparePair(from p0: String, to p1: String) -> String {
@@ -10324,6 +10412,18 @@ public enum L10n {
 
   public static func sidebarTags() -> String {
     text("sidebar.tags", "Tags")
+  }
+
+  public static func sidebarMatchTags() -> String {
+    text("sidebar.matchTags", "Command-click to add or remove tags. Notes must match all selected tags.")
+  }
+
+  public static func sidebarTagKeys() -> String {
+    text("sidebar.tagKeys", "Shift and the arrow keys move between tags. Shift-Space adds or removes a tag.")
+  }
+
+  public static func sidebarTagLimit(terms p0: String, chars p1: String) -> String {
+    fill(text("sidebar.tagLimit", "Couldn’t combine tags. Shorten the search or remove a condition. Limit of {terms} terms and {chars} characters."), ["terms": p0, "chars": p1])
   }
 
   public static func sidebarSavedSearches() -> String {

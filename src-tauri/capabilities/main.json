@@ -108,6 +108,7 @@
     "allow-note-link-graph",
     "allow-note-graph-search",
     "allow-file-pdf",
+    "allow-file-pdf-recognize",
     "allow-file-put",
     "allow-files-copy",
     "allow-image-copy",

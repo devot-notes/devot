@@ -3219,11 +3219,95 @@ fn graph_caps_count_unresolved_and_hydrate_old_link_endpoints() {
     let workspace = store
         .graph_eligibility("templates", Some(&["work".into()]))
         .unwrap();
-    assert_eq!(workspace.eligible_notes, ["a".to_owned()].into());
+    assert_eq!(workspace.eligible_notes, ["a"]);
     assert!(workspace.excluded_pairs.is_empty());
     let all = store.graph_eligibility("templates", None).unwrap();
     assert_eq!(all.eligible_notes.len(), hydrated.notes.len());
-    assert_eq!(all.excluded_pairs, [("a".into(), "z".into())].into());
+    assert_eq!(
+        all.excluded_pairs,
+        [(all.ordinal("a").unwrap(), all.ordinal("z").unwrap())]
+    );
+}
+
+#[test]
+fn graph_eligibility_keeps_one_numeric_pair_for_reciprocals_in_a_dense_library() {
+    let (_dir, store) = temp_store();
+    store
+        .conn
+        .execute_batch(
+            "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i < 200)
+         INSERT INTO notes(id,title_hlc,ydoc,created_at,updated_at)
+         SELECT printf('01900000-0000-7000-8000-%012d', i), '', x'', i, i FROM n;
+         INSERT INTO links SELECT a.id,b.id FROM notes a CROSS JOIN notes b WHERE a.id <> b.id;",
+        )
+        .unwrap();
+    let scope = store.graph_eligibility("templates", None).unwrap();
+    assert_eq!(scope.eligible_notes.len(), 200);
+    assert_eq!(scope.excluded_pairs.len(), 19_900);
+    let pair = scope.excluded_pairs.first().unwrap();
+    assert!(std::mem::size_of_val(pair) <= 2 * std::mem::size_of::<usize>());
+    store
+        .conn
+        .execute_batch(
+            "UPDATE notes SET updated_at = 1000 - updated_at;
+         DELETE FROM links WHERE source_id > target_id;",
+        )
+        .unwrap();
+    let reversed = store.graph_eligibility("templates", None).unwrap();
+    assert_eq!(scope.fingerprint, reversed.fingerprint);
+    assert_eq!(scope, reversed);
+}
+
+#[test]
+fn graph_workspace_eligibility_seeks_links_only_from_selected_notes() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let (_dir, mut store) = temp_store();
+    store
+        .conn
+        .execute_batch(
+            "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i < 160)
+         INSERT INTO notes(id,book_id,title_hlc,ydoc,created_at,updated_at)
+         SELECT printf('n%03d',i), CASE WHEN i IN (1,160) THEN 'work' END,'',x'',i,i FROM n;
+         INSERT INTO links SELECT a.id,b.id FROM notes a CROSS JOIN notes b WHERE a.id <> b.id;",
+        )
+        .unwrap();
+    // Count SQLite instructions, not elapsed time. Both reads cover the
+    // same live note index; only the small workspace can skip outside edges.
+    let ticks = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&ticks);
+    store
+        .conn
+        .progress_handler(
+            100,
+            Some(move || {
+                counter.fetch_add(1, Ordering::Relaxed);
+                false
+            }),
+        )
+        .unwrap();
+    let global = store.graph_eligibility("templates", None).unwrap();
+    let full = ticks.swap(0, Ordering::Relaxed);
+    let scope = store
+        .graph_eligibility("templates", Some(&["work".into()]))
+        .unwrap();
+    let local = ticks.swap(0, Ordering::Relaxed);
+    let empty = store.graph_eligibility("templates", Some(&[])).unwrap();
+    let none = ticks.load(Ordering::Relaxed);
+    store
+        .conn
+        .progress_handler(100, None::<fn() -> bool>)
+        .unwrap();
+
+    assert_eq!(global.excluded_pairs.len(), 12_720);
+    assert_eq!(scope.eligible_notes, ["n001", "n160"]);
+    assert_eq!(scope.excluded_pairs, [(0, 1)]);
+    assert!(empty.eligible_notes.is_empty() && empty.excluded_pairs.is_empty());
+    assert!(
+        local * 4 < full && none * 4 < full,
+        "global={full} workspace={local} empty={none}"
+    );
 }
 
 #[test]
@@ -3288,10 +3372,8 @@ fn graph_reads_do_not_wait_on_another_connections_uncommitted_write() {
     let a = graph.notes.iter().find(|n| n.id == "a").unwrap();
     assert_eq!(a.title, "A", "reads the last committed snapshot");
     assert_eq!(eligibility.eligible_notes.len(), 2);
-    assert_eq!(
-        eligibility.excluded_pairs,
-        [("a".into(), "b".into())].into()
-    );
+    assert_eq!(eligibility.eligible_notes, ["a", "b"]);
+    assert_eq!(eligibility.excluded_pairs, [(0, 1)]);
 
     writer.execute_batch("ROLLBACK").unwrap();
 }
@@ -6462,4 +6544,42 @@ fn measure_graph_reads() {
         ).unwrap();
         report(&store, count, "hub", Some(&focus));
     }
+}
+
+#[test]
+fn reviewed_link_checks_the_target_inside_the_source_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(&dir.path().join("review.sqlite")).unwrap();
+    store.put_note(&note("a", "Alpha", 1), &[]).unwrap();
+    store.put_note(&note("b", "Beta", 1), &[]).unwrap();
+    let mut source = store.get_note("a", false).unwrap().unwrap();
+    let mut target = store.get_note("b", false).unwrap().unwrap();
+    let mut check = LinkReview {
+        target_id: target.id.clone(),
+        target_title: target.title.clone(),
+        target_version: target.body_version,
+        target_book_id: None,
+    };
+    source.body_md.push_str("new link");
+    store
+        .put_reviewed_note(
+            &source,
+            std::slice::from_ref(&target.id),
+            None,
+            None,
+            Some(&check),
+        )
+        .unwrap();
+    let saved = store.get_note("a", false).unwrap().unwrap();
+    let mut changed = saved.clone();
+    changed.body_md.push_str("must not land");
+    target.deleted_at = Some(2);
+    target.deleted_hlc = Some("0000000000002-0000-test".into());
+    store.put_note(&target, &[]).unwrap();
+    check.target_version += 1;
+    assert!(matches!(
+        store.put_reviewed_note(&changed, &[], None, None, Some(&check)),
+        Err(StorageError::BodyStale)
+    ));
+    assert_eq!(store.get_note("a", false).unwrap().unwrap(), saved);
 }

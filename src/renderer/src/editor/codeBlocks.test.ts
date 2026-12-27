@@ -24,6 +24,7 @@ import {
   languageOptions,
   languageSource,
 } from './codeBlocks'
+import { languageForCode } from './codeLanguage'
 import { FORMAT_COMMANDS } from './formats'
 import { noteMarkdown } from './markdown'
 import { setToolbarFocus, toolbarStateExtension } from './toolbarState'
@@ -116,6 +117,24 @@ describe('changing a fence from the body', () => {
     expect(view.state.sliceDoc(range.from, range.to)).toBe('example')
     expect(undo(view)).toBe(true)
     expect(view.state.doc.toString()).toBe(before)
+  })
+
+  it('copies and changes the visible block, even inside highlighted Markdown examples', async () => {
+    await languageForCode('markdown')!.load()
+    const sample = '```js\nexample()\n```'
+    const { view, target } = session('~~~markdown\n' + sample + '\n~~~')
+    expect(codeForTarget(view.state, target)).toBe(sample)
+    expect(setCodeLanguage(view, target, 'typescript')).toBe(true)
+    expect(view.state.doc.toString()).toBe('~~~typescript\n' + sample + '\n~~~')
+  })
+
+  it('unwraps just the outer block and keeps the example fences intact', async () => {
+    await languageForCode('markdown')!.load()
+    const example = '```js\nexample()\n```'
+    const s = state('~~~markdown\n```js\n^example()\n```\n~~~')
+    const unwrapped = s.update(FORMAT_COMMANDS.codeBlock(s)!).state
+    expect(unwrapped.doc.toString()).toBe(example)
+    expect(fenceInfoAt(state('~~~markdown\n```js^\nexample()\n```\n~~~'))).toBeNull()
   })
 
   it('can clear a language, add one before metadata and edit an unfinished fence', () => {
@@ -258,6 +277,33 @@ describe('typing in a block', () => {
     return tr && show(s.update(tr).state)
   }
 
+  it('enters the single blank line created by Code Block without another history edit', () => {
+    const before = state('Intro\n\n^')
+    const made = before.update(FORMAT_COMMANDS.codeBlock(before)!).state
+    const enter = made.update(codeReturn(made)!)
+    expect(enter.docChanged).toBe(false)
+    expect(show(enter.state)).toBe('Intro\n\n```\n^\n```')
+    expect(run('> ~~~js^\n> \n> ~~~', codeReturn)).toBe('> ~~~js\n> ^\n> ~~~')
+    expect(run('- a\n  ```ts^\n  \n  ```', codeReturn)).toBe('- a\n  ```ts\n  ^\n  ```')
+  })
+
+  it('still splits the header or inserts a line before real code', () => {
+    expect(run('```p^y\n\n```', codeReturn)).toBe('```p\n^y\n\n```')
+    expect(run('```js^\nx\n```', codeReturn)).toBe('```js\n^\nx\n```')
+    expect(run('```js^\n\n', codeReturn)).toBe('```js\n^\n\n')
+  })
+
+  it('leaves read-only blocks unchanged on Enter and Tab', () => {
+    const source = state('```js\nx^\n```')
+    const locked = EditorState.create({
+      doc: source.doc,
+      selection: source.selection,
+      extensions: [noteMarkdown, EditorState.readOnly.of(true)],
+    })
+    expect(codeReturn(locked)).toBeNull()
+    expect(codeTab(locked)).toBeNull()
+  })
+
   it('starts a new line with the indent of the line before', () => {
     expect(run('```\n    ab^\n```', codeReturn)).toBe('```\n    ab\n    ^\n```')
     expect(run('```\n\tab^\n```', codeReturn)).toBe('```\n\tab\n\t^\n```')
@@ -324,7 +370,7 @@ describe('typing in a block', () => {
     const s = state('~~~py\n' + filler + '  use_two()\nif ok:^\n' + filler + '~~~')
     const line = vi.spyOn(s.doc, 'line')
     try {
-      expect(codeReturn(s)?.changes.insert).toBe('\n  ')
+      expect(codeReturn(s)?.changes?.insert).toBe('\n  ')
       expect(line.mock.calls.length).toBeLessThan(160)
       line.mockClear()
       expect(codeTab(s)?.changes.insert).toBe('  ')
@@ -337,20 +383,20 @@ describe('typing in a block', () => {
   it('uses the start of the block when nearby code has no indentation and ignores following notes', () => {
     const filler = 'plain\n'.repeat(1200)
     const s = state('~~~go\n    four\n' + filler + 'f() {^\n~~~\n\n\tother')
-    expect(codeReturn(s)?.changes.insert).toBe('\n    ')
+    expect(codeReturn(s)?.changes?.insert).toBe('\n    ')
     const quote = state('> ~~~py\n> def f():^\n\n\t\t\toutside')
-    expect(codeReturn(quote)?.changes.insert).toBe('\n>     ')
+    expect(codeReturn(quote)?.changes?.insert).toBe('\n>     ')
   })
 
   it('does not inspect other lines for a plain Return or one on the opener', () => {
     const s = state('~~~py\n' + 'plain\n'.repeat(200) + '    x = 2^\n~~~')
     const line = vi.spyOn(s.doc, 'line')
     try {
-      expect(codeReturn(s)?.changes.insert).toBe('\n    ')
+      expect(codeReturn(s)?.changes?.insert).toBe('\n    ')
       expect(line.mock.calls.length).toBeLessThan(5)
       line.mockClear()
       const opener = s.update({ selection: { anchor: 5 } }).state
-      expect(codeReturn(opener)?.changes.insert).toBe('\n')
+      expect(codeReturn(opener)?.changes?.insert).toBe('\n')
       expect(line.mock.calls.length).toBeLessThan(5)
     } finally {
       line.mockRestore()

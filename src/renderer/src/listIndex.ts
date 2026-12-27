@@ -70,14 +70,35 @@ export function listLookup<T>(
   return result
 }
 
+function lastWithId<T extends { id: string }>(rows: readonly T[], id: string) {
+  for (let i = rows.length - 1; i >= 0; i--) {
+    if (rows[i]!.id === id) return rows[i]
+  }
+  return undefined
+}
+
 /** Share positions across edits without mutating older lookup snapshots.
  * Later rows take precedence just as they do in a newly constructed Map. */
 export function createRowLookup<T extends { id: string }>() {
-  const index = createListIndex()
+  let build: ReturnType<typeof createListIndex> | undefined
   return (rows: readonly T[], extra: readonly T[]) => {
-    const { indexOf } = index([rows, extra])
+    // Startup usually needs only the open note. Index the library on the
+    // second distinct lookup, then reuse positions across edits.
+    let indexOf = build?.([rows, extra]).indexOf
+    let recent: string | undefined
+    let found: T | undefined
     return listLookup<T>(
       (id) => {
+        if (!indexOf) {
+          if (id === recent) return found
+          if (recent === undefined) {
+            recent = id
+            found = lastWithId(extra, id) ?? lastWithId(rows, id)
+            return found
+          }
+          build ??= createListIndex()
+          indexOf = build([rows, extra]).indexOf
+        }
         const at = indexOf.get(id)
         if (at === undefined) return
         return at < rows.length ? rows[at] : extra[at - rows.length]
@@ -88,7 +109,7 @@ export function createRowLookup<T extends { id: string }>() {
         for (const row of extra) all.set(row.id, row)
         return all
       },
-      indexOf.size,
+      indexOf?.size,
     )
   }
 }

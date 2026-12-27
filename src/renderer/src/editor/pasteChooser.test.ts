@@ -3,6 +3,10 @@ import { history, redo, undo } from '@codemirror/commands'
 import { EditorSelection, EditorState, type Transaction } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { describe, expect, it, vi } from 'vitest'
+import { writeFocusTracking } from './write/focus'
+import { writeBlocks } from './write/blocks'
+import { writeTables } from './write/tableGrid'
+import { locate } from './tableCommands'
 import { noteMarkdown } from './markdown'
 import { pasteTransaction, pasteUrlAs } from './paste'
 import {
@@ -15,11 +19,11 @@ import {
 } from './pasteChooser'
 
 // `|` marks a cursor.
-function editor(marked: string, fetcher: PasteFetcher | null = null) {
+function editor(marked: string, fetcher: PasteFetcher | null = null, table?: 'source' | 'write') {
   const ranges = []
   let doc = ''
   for (const ch of marked) {
-    if (ch === '|') ranges.push(EditorSelection.cursor(doc.length))
+    if (ch === (table ? '^' : '|')) ranges.push(EditorSelection.cursor(doc.length))
     else doc += ch
   }
   let state = EditorState.create({
@@ -30,6 +34,7 @@ function editor(marked: string, fetcher: PasteFetcher | null = null) {
       noteMarkdown,
       history(),
       pasteChooser(fetcher),
+      ...(table === 'write' ? [writeFocusTracking, writeBlocks, writeTables] : []),
     ],
   })
   const said: string[] = []
@@ -86,6 +91,54 @@ describe('the paste chooser', () => {
     expect(editor('```\n|\n```').paste(URL)).toBe(false)
     expect(editor('a `co|de` b').paste(URL)).toBe(false)
     expect(editor('---\ntitle: |\n---\n').paste(URL)).toBe(false)
+  })
+
+  it('keeps a URL chooser attached to the pasted text after a Write grid is padded', () => {
+    const ed = editor('| A | B |\n| - | --: |\n| keep | ^ |', null, 'write')
+    const before = ed.state
+    expect(ed.paste(URL)).toBe(true)
+    const chooser = chooserOf(ed.state)
+    expect(chooser).not.toBeNull()
+    expect(ed.state.sliceDoc(chooser!.from, chooser!.to)).toBe(URL)
+    pickFormat(ed, 'autolink')
+    expect(locate(ed.state)?.table.rows).toEqual([['keep', '<' + URL + '>']])
+    expect(chooserOf(ed.state)).toBeNull()
+    const result = ed.state.doc.toString()
+    expect(undo(ed)).toBe(true)
+    expect(ed.state.doc.eq(before.doc)).toBe(true)
+    expect(ed.state.selection.eq(before.selection)).toBe(true)
+    expect(redo(ed)).toBe(true)
+    expect(ed.state.doc.toString()).toBe(result)
+  })
+
+  it.each(['source', 'write'] as const)(
+    'does not split a table while choosing a URL containing a pipe in %s',
+    (mode) => {
+      const ed = editor('| A | B | C |\n| - | - | - |\n| keep | ^ | tail |', null, mode)
+      const escaped = URL + '%7Cb'
+      expect(ed.paste(URL + '|b')).toBe(true)
+      expect(locate(ed.state)?.table.rows).toEqual([['keep', escaped, 'tail']])
+      expect(chooserOf(ed.state)).not.toBeNull()
+      pickFormat(ed, 'emptyText')
+      expect(locate(ed.state)?.table.rows).toEqual([['keep', '[](' + escaped + ')', 'tail']])
+      expect(locate(ed.state)?.offset).toBe(1)
+    },
+  )
+
+  it('selects the fetched title inside the original cell after a Write grid changes width', async () => {
+    const fetcher = {
+      title: vi.fn<PasteFetcher['title']>(async () => 'Title | Part'),
+      snippet: vi.fn<PasteFetcher['snippet']>(),
+    }
+    const ed = editor('| A | B | C |\n| - | :-: | - |\n| keep | ^ | tail |', fetcher, 'write')
+    ed.paste(URL)
+    pickFormat(ed, 'title')
+    await settle()
+    expect(locate(ed.state)?.table.rows).toEqual([
+      ['keep', '[Title \\| Part](' + URL + ')', 'tail'],
+    ])
+    const { from, to } = ed.state.selection.main
+    expect(ed.state.sliceDoc(from, to)).toBe('Title \\| Part')
   })
 
   it('swaps the URL for the picked format, as one undo step with the paste', () => {
