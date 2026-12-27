@@ -97,3 +97,62 @@ describe('one splitter shared by several readers', () => {
     expect(behind('# One\n\nTwo typed again\n').was).toEqual([0, 1])
   })
 })
+
+describe('local edits in the live splitter', () => {
+  const original = Array.from(
+    { length: 400 },
+    (_, i) => String(i).padStart(4, '0') + 'x'.repeat(94) + '\n\n',
+  ).join('')
+
+  it('narrows just the edited paragraph while keeping surrounding blocks through typing and deletion', () => {
+    const split = createBlockSplitter(2000, { localEdits: true })
+    const first = split(original)
+    expect(first.blocks).toEqual(splitBlocks(original, 2000))
+    const at = 11120
+    for (let size = 1; size <= 40; size++) {
+      const text = original.slice(0, at) + 'a'.repeat(size) + original.slice(at + 1)
+      const { blocks, was } = split(text)
+      const fresh = blocks.filter((_, i) => was[i] === -1)
+      expect(fresh.length).toBeLessThanOrEqual(size === 1 ? 3 : 1)
+      const active = blocks.find((b) => b.offset <= at && b.offset + b.text.length > at)!
+      expect(active.text.length).toBeLessThan(600)
+      expect(blocks.map((b) => b.text).join('')).toBe(text)
+    }
+    const smaller = split(original.slice(0, at) + original.slice(at + 1))
+    expect(smaller.was.filter((i) => i === -1).length).toBeLessThanOrEqual(2)
+  })
+
+  it('does not reflow the rest of a long note when removal shortens a block below its normal cut length', () => {
+    const split = createBlockSplitter(2000, { localEdits: true })
+    const before = split(original)
+    const shorter = split(original.slice(0, 120) + original.slice(121))
+    expect(shorter.was.filter((i) => i >= 0)).toEqual(before.blocks.slice(1).map((_, i) => i + 1))
+  })
+
+  it('uses only legal cuts across fences, nested lists, raw HTML, front matter and mixed line breaks', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const next = seeded(seed)
+      const split = createBlockSplitter(180, { localEdits: true })
+      let note = '---\r\na: 1\r\n---\r\n\r\n' + randomLines(next, 80)
+      let previous = split(note)
+      for (let i = 0; i < 30; i++) {
+        const at = Math.floor(next() * note.length)
+        const inserted = ['x', '\n\n', '\r\n\r\n', '\n```\n', '\n$$\n', ...HTML][
+          i % (5 + HTML.length)
+        ]!
+        note = note.slice(0, at) + inserted + note.slice(at + 1)
+        const current = split(note)
+        const safe = new Map(splitBlocks(note, 1).map((block) => [block.offset, block.line]))
+        expect(current.blocks.map((b) => b.text).join('')).toBe(note)
+        for (const block of current.blocks) expect(safe.get(block.offset)).toBe(block.line)
+        const kept = current.blocks.filter((_, j) => current.was[j]! >= 0)
+        expect(kept.map((block) => block.text)).toEqual(
+          current.was
+            .filter((previousIndex) => previousIndex >= 0)
+            .map((previousIndex) => previous.blocks[previousIndex]!.text),
+        )
+        previous = current
+      }
+    }
+  })
+})

@@ -1,18 +1,16 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { bookWithDescendants } from '../../core/books'
 import { useActivityMenu } from './Activity'
-import type { LibraryTask } from '../../core/storage'
-import { useTaskJump } from './app/useTaskJump'
+import { useSourceJump, type SourceTarget } from './app/useSourceJump'
 import { useGraphCommand } from './graph/command'
 
-const GraphView = lazy(() => import('./graph/GraphView').then((m) => ({ default: m.GraphView })))
+import { GraphScreen } from './graph/GraphScreen'
 import { areaOf, areaTargets, nextArea, usePaneTab } from './areas'
 import { useKeymap } from './commands/shortcutSettings'
 import { listLibrary, storage } from './core-client'
 import { useCoreSession, useCoreStart, useQuitAndClose } from './coreSession'
 import { countsStore } from './CountsFooter'
 import { refuseTextDrops } from './dragData'
-import { useAlertMenu } from './editor/alertMenu'
 import type { EditorHandle } from './editor/handle'
 import { changeEditorSettings, editorSettings, useEditorSetting } from './editorSettings'
 import { dbChanged } from './externalChanges'
@@ -23,7 +21,7 @@ import { useFocusRescue } from './focusRescue'
 import { useHistoryBar } from './HistoryBar'
 import { useCliAppend, useHttpApi, useQuickCapture } from './hostCalls'
 import { useImageMenu, type SetImageSize } from './imageMenu'
-import type { ViewedImage } from './ImageViewer'
+import { useImageViewer } from './useImageViewer'
 import { currentLastStateStore } from './lastState'
 import { startLicence, useEditing } from './licence'
 import { useLicenceLink } from './LicenceLink'
@@ -165,7 +163,6 @@ export function App() {
   })
   const [editorFind, setEditorFind] = useState<FindTarget | null>(null)
   const [previewFind, setPreviewFind] = useState<FindTarget | null>(null)
-  const [viewing, setViewing] = useState<ViewedImage | null>(null)
   // `main` hosts what runs once (the mirror, compaction); a window File > New Window opened does not (mainWindows.ts).
   const [label] = useState(currentWindowLabel)
   const primary = !isSecondaryLabel(label)
@@ -194,10 +191,14 @@ export function App() {
 
   const view = useLibraryView({ lastState, core, lists, search: searchState, selected })
   const { library, filter, workspace, inTrash, inTemplates, libraryBook, activeFilter } = view
+  const [viewing, setViewing] = useImageViewer(
+    editorRef,
+    selected,
+    editing && !inTrash && !inTemplates && !opening.switching,
+  )
   const { workspaceNode, layouts, setLibrary, setFilter, setWorkspace, tree, counts } = view
   const { multiIds, selectedNote, selectedIsTemplate, agentWrites, boardShown, galleryShown } = view
   const { tableShown } = view
-  const showAlertMenu = useAlertMenu()
   const setImageSize = useCallback<SetImageSize>((source, size) => {
     editorRef.current?.setImageSize(source, size)
   }, [])
@@ -318,12 +319,12 @@ export function App() {
   useGraphCommand(openGraph)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [tasksOpen, setTasksOpen] = useState(false)
-  const [target, setTarget] = useState<LibraryTask>()
-  const openTask = async (row: LibraryTask) => {
+  const [target, setTarget] = useState<SourceTarget>()
+  const openSource = async (row: SourceTarget) => {
     const source = notes.find((n) => n.id === row.noteId)
     if (!source || source.bookId !== row.bookId) return
     setTasksOpen(false)
-    if (graphOpen) closeGraph()
+    if (graphOpen && tasksOpen) closeGraph()
     if (inTrash || inTemplates || !view.listedSet.has(row.noteId)) {
       viewChanges.showLibrary(row.bookId ? { kind: 'book', id: row.bookId } : { kind: 'all' }, {
         clearFilter: true,
@@ -332,7 +333,7 @@ export function App() {
     if (mode === 'preview') setMode(modes.editorMode.current)
     if (await select(row.noteId, { keyboard: true })) setTarget(row)
   }
-  useTaskJump(
+  useSourceJump(
     target,
     selected,
     opening.editorLoading || opening.switching,
@@ -398,7 +399,6 @@ export function App() {
   const { setConfirm, dialog: confirmDialog } = useConfirm({
     trash,
     libraryChanges,
-    setMulti: view.setMulti,
     setSelected,
   })
   const trashActions = useTrash({
@@ -416,6 +416,7 @@ export function App() {
     core,
     editing,
     selected,
+    updatedAt: selectedNote?.updatedAt,
     inTrash,
     multiIds,
     title,
@@ -773,14 +774,14 @@ export function App() {
             core={core}
             workspace={workspaceNode ?? undefined}
             onClose={() => setTasksOpen(false)}
-            onOpen={(row) => void openTask(row)}
+            onOpen={(row) => void openSource(row)}
           />
         </Suspense>
       )}
       {librarySidebar.sidebar}
       {graphOpen ? (
         <Suspense fallback={null}>
-          <GraphView
+          <GraphScreen
             searches={view.savedSearchQueries}
             summaries={view.liveById}
             core={core}
@@ -793,8 +794,8 @@ export function App() {
                 void open.openNoteWindow(id)
                 return
               }
-              closeGraph()
-              void open.select(id)
+              if (options?.source) void openSource(options.source)
+              else void open.select(id)
             }}
             onClose={closeGraph}
           />
@@ -820,6 +821,7 @@ export function App() {
             applyToOpenNote={applyToOpenNote}
           />
           <NotePane
+            onOpenSource={(source) => void openSource(source)}
             core={core}
             editing={editing}
             selected={selected}
@@ -862,7 +864,6 @@ export function App() {
             setPreviewPane={scroll.setPreviewPane}
             setEditorFind={setEditorFind}
             setPreviewFind={setPreviewFind}
-            showAlertMenu={showAlertMenu}
             showImageMenu={showImageMenu}
             setViewing={setViewing}
             setAiEditing={ai.setAiEditing}

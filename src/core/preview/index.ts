@@ -28,6 +28,7 @@ import {
 import {
   createNumbering,
   footnoteSection,
+  sameFootnote,
   takeFootnotes,
   withBackReferences,
   type PieceFootnotes,
@@ -462,8 +463,6 @@ export const PIECE_LENGTH = 2000
  * note left keeps little of its trees (about 100 bytes a character).
  */
 export const KEPT_CHARACTERS = 50_000
-// Footnotes whose last rendered item is kept to tell whether the next render changed it.
-const KEPT_NOTE_VERSIONS = 2000
 
 export interface PieceRenderer {
   (markdown: string, options: PreviewOptions, known?: readonly string[]): Promise<PreviewPiece[]>
@@ -548,7 +547,17 @@ export function createPieceRenderer({
   let closings = 0
   let shown: ReadonlySet<string> = new Set()
   const splitSample = createBlockSplitter(pieceLength)
-  const noteVersions = new Map<string, { shape: string; version: number }>()
+  // Index items already held by the piece cache. A second cache of serialized
+  // items used to drop the earliest notes in long documents, re-sending the
+  // entire footer on an edit that did not touch a single definition.
+  const noteVersions = new Map<string, PieceNote>()
+  const evict = (key: string, entry: Rendered) => {
+    cache.delete(key)
+    cached -= entry.length
+    for (const note of entry.footnotes.notes) {
+      if (noteVersions.get(note.id) === note) noteVersions.delete(note.id)
+    }
+  }
 
   // Pieces with the same text get nodes of their own (their heading ids differ).
   const keyOf = (text: string, first: boolean, copy: number, optionsKey: string) =>
@@ -571,19 +580,12 @@ export function createPieceRenderer({
   const trim = () => {
     let others = cached
     for (const key of shown) others -= cache.get(key)?.length ?? 0
-    for (const [key, { length }] of cache) {
+    for (const [key, entry] of cache) {
       if (others <= capacity) break
       if (shown.has(key)) continue
-      cache.delete(key)
-      cached -= length
-      others -= length
+      evict(key, entry)
+      others -= entry.length
     }
-    if (noteVersions.size === 0) return
-    const defined = new Set<string>()
-    for (const { footnotes } of cache.values()) {
-      for (const note of footnotes.notes) defined.add(note.id)
-    }
-    for (const id of noteVersions.keys()) if (!defined.has(id)) noteVersions.delete(id)
   }
 
   const renderPiece = async (
@@ -617,20 +619,12 @@ export function createPieceRenderer({
     for (const note of footnotes.notes) {
       // Counted from the note's own start, an item stays the same when text before it changes.
       shift(note.item, 1 - note.line, -note.offset)
-      const shape = JSON.stringify(note.item)
       const known = noteVersions.get(note.id)
-      const version = known?.shape === shape ? known.version : (ids += 1)
-      noteVersions.delete(note.id)
-      noteVersions.set(note.id, { shape, version })
-      note.version = version
+      note.version = known && sameFootnote(known, note) ? known.version : (ids += 1)
       note.marks = marksIn(note.item)
       const named: Rendered['headings'] = []
       unnamedHeadings(note.item.children, named)
       note.headings = named.map((heading) => heading.slug)
-    }
-    for (const id of noteVersions.keys()) {
-      if (noteVersions.size <= KEPT_NOTE_VERSIONS) break
-      noteVersions.delete(id)
     }
     const rendered: Rendered = {
       id: (ids += 1),
@@ -643,11 +637,9 @@ export function createPieceRenderer({
       context: context.key,
     }
     const old = cache.get(key)
-    if (old) {
-      cache.delete(key)
-      cached -= old.length
-    }
+    if (old) evict(key, old)
     cache.set(key, rendered)
+    for (const note of footnotes.notes) noteVersions.set(note.id, note)
     cached += text.length
     return rendered
   }
@@ -674,6 +666,15 @@ export function createPieceRenderer({
         : ''
     const before = showing ? last : undefined
     const copies = copiesOf(blocks, wasAt, before)
+    // Parsing a substring can leave its whole backing document reachable from
+    // any text node in the cached tree. Detach only the pieces we need, once.
+    // A bare string clone can return its input without copying the characters.
+    const detached: string[] = []
+    const source = (i: number) => {
+      const text = blocks[i]!.text
+      if (text.length === markdown.length) return text
+      return (detached[i] ??= structuredClone([text])[0]!)
+    }
     const optionsKey = `${pluginNotes ?? ''}\u0000${firstKey}\u0000${bodyKey}`
     const sameOptions = before?.options === optionsKey
     const keys = blocks.map((block, i) => {
@@ -682,7 +683,7 @@ export function createPieceRenderer({
         return before!.keys[j]!
       }
       return keyOf(
-        block.text,
+        source(i),
         i === 0,
         copies[i]!,
         notesKey(block.text) + (i === 0 ? firstKey : bodyKey),
@@ -724,13 +725,13 @@ export function createPieceRenderer({
     if (isHeadRender) {
       for (let i = 0; i < headCount; i += 1) {
         const entry = found[i]
-        const labels = entry ? entry.labels : labelsIn(blocks[i]!.text)
+        const labels = entry ? entry.labels : labelsIn(source(i))
         precomputedLabels[i] = labels
         for (const label of labels) headLabels.add(label)
       }
     }
     const parse = (i: number, labels: Label[], seeded: Label[]): Parsed => {
-      const text = blocks[i]!.text
+      const text = source(i)
       const tree = parseSeeded(i === 0 ? firstProcessor(text) : bodyProcessor, text, seeded)
       return { labels, defines: definitionsIn(tree), tree, seeded }
     }
@@ -749,7 +750,7 @@ export function createPieceRenderer({
           return undefined
         }
       }
-      const labels = precomputedLabels[i] ?? labelsIn(block.text)
+      const labels = precomputedLabels[i] ?? labelsIn(source(i))
       return parse(
         i,
         labels,
@@ -849,7 +850,7 @@ export function createPieceRenderer({
         const tree =
           fresh && sameSeeds(fresh, context.seeds) ? fresh : parse(i, labels, context.seeds)
         const pieceOptions = i === 0 && front ? options : bodyOptions
-        rendered.push(await renderPiece(keys[i]!, block.text, pieceOptions, tree, context))
+        rendered.push(await renderPiece(keys[i]!, source(i), pieceOptions, tree, context))
       }
     } finally {
       if (showing) shown = opened === closings ? new Set(keys.slice(0, rendered.length)) : new Set()

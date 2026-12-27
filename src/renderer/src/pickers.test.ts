@@ -157,3 +157,22 @@ describe('matchingTags', () => {
     expect(matchingTags(tags, '').map((t) => t.id)).toEqual(['k', 'f', 'c', 'x'])
   })
 })
+
+it('indexes a large exclusion list once when opening tag suggestions', () => {
+  const tags = Array.from(
+    { length: 2_000 },
+    (_, index) => ({ name: 'Tag ' + index, id: String(index) }) as TagRecord,
+  )
+  let reads = 0
+  const excluded = new Proxy(
+    tags.slice(1).map((item) => item.id),
+    {
+      get(target, key, receiver) {
+        if (typeof key === 'string' && /^\d+$/.test(key)) reads++
+        return Reflect.get(target, key, receiver)
+      },
+    },
+  )
+  expect(tagRows(tags, excluded, 'Tag 0')).toEqual([{ kind: 'tag', tag: tags[0] }])
+  expect(reads).toBeLessThan(5_000)
+})

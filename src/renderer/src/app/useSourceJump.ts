@@ -1,18 +1,22 @@
+import type { LinkSource } from '../../../core/notes/types'
+import { linkLine } from '../../../core/links'
 import { useEffect, useRef, type RefObject } from 'react'
 import type { LibraryTask, NoteSummary } from '../../../core/storage'
 import { taskLocation } from '../../../core/taskSearch'
 import type { EditorHandle } from '../editor/handle'
 
+export type SourceTarget = LibraryTask | LinkSource
+
 // Local saves update list dates without updating listed body versions. Check the
 // persisted revision and the editor replica before moving the selection.
-export function useTaskJump(
-  target: LibraryTask | undefined,
+export function useSourceJump(
+  target: SourceTarget | undefined,
   selected: string | undefined,
   busy: boolean,
   editor: RefObject<Pick<EditorHandle, 'noteId' | 'text' | 'goToLine'> | null>,
   read: (ids: readonly string[]) => Promise<Pick<NoteSummary, 'id' | 'bodyVersion' | 'bookId'>[]>,
 ) {
-  const consumed = useRef<LibraryTask | undefined>(undefined)
+  const consumed = useRef<SourceTarget | undefined>(undefined)
   useEffect(() => {
     if (!target || consumed.current === target) return
     if (selected !== target.noteId) {
@@ -33,7 +37,10 @@ export function useTaskJump(
           handle?.noteId !== target.noteId
         )
           return
-        const line = taskLocation(target, handle.text())
+        const line =
+          'targetId' in target
+            ? linkLine(handle.text(), target.at, target.targetId)
+            : taskLocation(target, handle.text())
         if (line !== undefined) handle.goToLine(line, 'center')
       },
       () => {

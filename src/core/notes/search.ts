@@ -5,7 +5,7 @@ import {
   excludeTemplates,
   searchPlan,
   mergeSearchHits,
-  resolveSearch,
+  resolveSearchBranches,
   SEARCH_LIMIT,
   MAX_TERM_CHARS,
   shortInTitles,
@@ -42,9 +42,7 @@ export function searchMethods(
     ])
     // `book:` and `bookId:` never name Templates.
     const nameable = books.filter((b) => b.id !== TEMPLATES_BOOK_ID)
-    return branches.flatMap(
-      (branch) => resolveSearch(branch, { books, tags, scope, nameable }) ?? [],
-    )
+    return resolveSearchBranches(branches, { books, tags, scope, nameable })
   }
   // Where the system has no sentence model, it never will in this run.
   let unavailable = false
@@ -89,9 +87,17 @@ export function searchMethods(
       if (lookup?.flush !== false) await saveAll()
       const queries = await resolved(branches, scope)
       const pages: NoteSummary[][] = []
+      // Repeated pages contribute no new rows when ranks are interleaved.
+      // Compare complete requests, including term order, groups and exclusions.
+      const seen = queries.length > 1 ? new Set<string>() : undefined
       for (const branch of queries) {
-        const asked = lookup?.shortInTitles ? shortInTitles(branch) : branch
-        pages.push(await queryNotes(storage, excludeTemplates(asked), SEARCH_LIMIT + 1))
+        const asked = excludeTemplates(lookup?.shortInTitles ? shortInTitles(branch) : branch)
+        if (seen) {
+          const key = JSON.stringify(asked)
+          if (seen.has(key)) continue
+          seen.add(key)
+        }
+        pages.push(await queryNotes(storage, asked, SEARCH_LIMIT + 1))
       }
       const hits = mergeSearchHits(pages, SEARCH_LIMIT + 1)
       const found = hits.slice(0, SEARCH_LIMIT).map(({ excerpt, ...note }) => {
@@ -105,6 +111,16 @@ export function searchMethods(
       const { branches } = searchPlan(query)
       // A single embedding cannot represent alternatives with different exclusions.
       if (branches.length !== 1) return []
+      // Filters alone supply no text to rank. Avoid another notebook/tag
+      // round trip after exact search. An unknown hashtag may still be text.
+      if (
+        !branches[0]!.some(
+          ({ field, negate }) =>
+            !negate &&
+            (field === 'any' || field === 'title' || field === 'body' || field === 'hashtag'),
+        )
+      )
+        return []
       const [resolvedQuery] = await resolved(branches, scope)
       const asked = resolvedQuery && semanticQuery(excludeTemplates(resolvedQuery), limit)
       if (!asked) return []

@@ -24,6 +24,7 @@ import {
   COMMAND_PARSE_MS,
 } from './editor/formatContext'
 import { format, t } from './i18n'
+import { MAX_LINK_NOTES } from './linkedNotes'
 import { noteCardDom, noteCardTheme } from './noteCard'
 import type { NotePreview } from './notePreview'
 
@@ -42,7 +43,7 @@ export interface LinkSources {
 }
 
 const LINK_TRIGGER = /\[\[[^[\]\n]*$/
-export const MAX_LINK_NOTES = 20
+export { MAX_LINK_NOTES }
 
 interface Pending {
   id: number

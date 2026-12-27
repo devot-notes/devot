@@ -23,6 +23,12 @@ function searching(core: Core | undefined, scope?: SearchScope) {
   return search
 }
 
+function pendingRows() {
+  let resolve!: (notes: NoteSummary[]) => void
+  const promise = new Promise<NoteSummary[]>((done) => (resolve = done))
+  return { promise, resolve }
+}
+
 function fakeCore(answer = (query: string) => Promise.resolve([{ id: query } as NoteSummary])) {
   const search = vi.fn<(query: string) => Promise<{ found: NoteSummary[]; capped: boolean }>>(
     async (query: string) => ({ found: await answer(query), capped: false }),
@@ -199,5 +205,96 @@ describe('useSearch', () => {
     answer([{ id: 'correct-scope' } as NoteSummary])
     await advance(0)
     expect(hook.current.results?.search.scope).toBe(next)
+  })
+  it('drops queued semantic work when the field clears, including the previous preview', async () => {
+    const { core, searchByMeaning } = fakeCore()
+    const slow = pendingRows()
+    searchByMeaning
+      .mockResolvedValueOnce([{ id: 'private' } as NoteSummary])
+      .mockReturnValueOnce(slow.promise)
+    const hook = renderHook(searching, { props: core })
+    act(() => hook.current.setQuery('first'))
+    await advance(50)
+    expect(hook.current.related?.notes[0]?.id).toBe('private')
+    act(() => hook.current.setQuery('second'))
+    await advance(50)
+    act(() => hook.current.setQuery('queued'))
+    await advance(50)
+    act(() => hook.current.setQuery(''))
+    slow.resolve([])
+    await advance(0)
+    expect(searchByMeaning).toHaveBeenCalledTimes(2)
+    expect(hook.current.related).toBeUndefined()
+    expect(hook.current.results).toBeUndefined()
+  })
+
+  it('drops the previous match and related notes as soon as the scope changes', async () => {
+    const { core, searchByMeaning } = fakeCore()
+    const scope: SearchScope = { bookId: 'work', filter: null }
+    searchByMeaning.mockResolvedValue([{ id: 'related' } as NoteSummary])
+    const hook = renderHook((view) => searching(core, view), {
+      props: undefined as SearchScope | undefined,
+    })
+    act(() => hook.current.setQuery('weekly'))
+    await advance(50)
+    expect(hook.current.results?.found).toHaveLength(1)
+    hook.rerender(scope)
+    expect(hook.current.results).toBeUndefined()
+    expect(hook.current.related).toBeUndefined()
+    await advance(50)
+    expect(hook.current.results?.search.scope).toBe(scope)
+  })
+
+  it('discards a match from before a library reload and never ranks its related notes', async () => {
+    const first = pendingRows()
+    const second = pendingRows()
+    const { core, search, searchByMeaning } = fakeCore()
+    search.mockImplementationOnce(async () => ({ found: await first.promise, capped: false }))
+    search.mockImplementationOnce(async () => ({ found: await second.promise, capped: false }))
+    const hook = renderHook(searching, { props: core })
+    act(() => hook.current.setQuery('report'))
+    await advance(50)
+    act(() => hook.current.rerunSearch())
+    first.resolve([{ id: 'before' } as NoteSummary])
+    await advance(0)
+    expect(search).toHaveBeenCalledTimes(2)
+    expect(searchByMeaning).not.toHaveBeenCalled()
+    expect(hook.current.results).toBeUndefined()
+    second.resolve([{ id: 'after' } as NoteSummary])
+    await advance(0)
+    expect(hook.current.results?.found[0]?.id).toBe('after')
+    expect(searchByMeaning).toHaveBeenCalledExactlyOnceWith('report', undefined)
+  })
+
+  it('never invokes callable worker proxies as state initializers or updaters', async () => {
+    const first = fakeCore()
+    const second = fakeCore()
+    const firstProxy = Object.assign(vi.fn(), first.core)
+    const secondProxy = Object.assign(vi.fn(), second.core)
+    const hook = renderHook(searching, { props: firstProxy as Core })
+    act(() => hook.current.setQuery('inbox'))
+    await advance(50)
+    expect(first.search).toHaveBeenCalledExactlyOnceWith('inbox', undefined)
+    hook.rerender(secondProxy)
+    await advance(0)
+    expect(second.search).toHaveBeenCalledExactlyOnceWith('inbox', undefined)
+    expect(firstProxy).not.toHaveBeenCalled()
+    expect(secondProxy).not.toHaveBeenCalled()
+  })
+
+  it('releases previous results while reconnecting and reruns only the active query', async () => {
+    const first = fakeCore()
+    const second = fakeCore(async () => [{ id: 'new' } as NoteSummary])
+    const hook = renderHook(searching, { props: first.core as Core | undefined })
+    act(() => hook.current.setQuery('plan'))
+    await advance(50)
+    expect(hook.current.results?.found[0]?.id).toBe('plan')
+    hook.rerender(undefined)
+    expect(hook.current.results).toBeUndefined()
+    expect(hook.current.related).toBeUndefined()
+    hook.rerender(second.core)
+    await advance(0)
+    expect(second.search).toHaveBeenCalledExactlyOnceWith('plan', undefined)
+    expect(hook.current.results?.found[0]?.id).toBe('new')
   })
 })

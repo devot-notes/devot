@@ -50,7 +50,11 @@ export function Connections({ kind, notes, retry, onOpen, onLink, linking, linkF
     )
   }, [notes, query])
   const page = useRef<{ index: number; action: boolean } | null>(null)
-  const linked = useRef<{ index: number; button: HTMLButtonElement } | null>(null)
+  const linked = useRef<{
+    index: number
+    button: HTMLButtonElement
+    row: HTMLButtonElement | null
+  } | null>(null)
   useLayoutEffect(() => {
     if (!page.current || limit <= page.current.index) return
     focusRow(list.current, page.current.index, page.current.action)
@@ -63,7 +67,7 @@ export function Connections({ kind, notes, retry, onOpen, onLink, linking, linkF
     linked.current = null
     // A keyboard user may already be elsewhere by the time the link is saved.
     if (
-      document.activeElement !== document.body ||
+      (document.activeElement !== document.body && document.activeElement !== origin.row) ||
       (list.current ?? empty.current)?.closest('[hidden]')
     )
       return
@@ -201,6 +205,7 @@ export function Connections({ kind, notes, retry, onOpen, onLink, linking, linkF
           {matches.slice(0, limit).map((note, index) => {
             const name = note.name || t('note.untitled')
             const text = excerpt(note)
+            const mark = 'highlight' in note ? note.highlight : undefined
             return (
               <li
                 key={note.id}
@@ -220,7 +225,19 @@ export function Connections({ kind, notes, retry, onOpen, onLink, linking, linkF
                   </span>
                   <span className="note-info-value">
                     {name}
-                    {text ? <span className="note-info-excerpt">{text}</span> : null}
+                    {text ? (
+                      <span className="note-info-excerpt">
+                        {mark ? (
+                          <>
+                            {text.slice(0, mark.from)}
+                            <mark>{text.slice(mark.from, mark.to)}</mark>
+                            {text.slice(mark.to)}
+                          </>
+                        ) : (
+                          text
+                        )}
+                      </span>
+                    ) : null}
                   </span>
                 </button>
                 {mentions && onLink ? (
@@ -231,8 +248,16 @@ export function Connections({ kind, notes, retry, onOpen, onLink, linking, linkF
                     aria-busy={linking === note.id}
                     disabled={linking !== undefined}
                     onClick={(event) => {
-                      if (document.activeElement === event.currentTarget)
-                        linked.current = { index, button: event.currentTarget }
+                      if (document.activeElement === event.currentTarget) {
+                        // Disabling the focused action otherwise moves focus outside the
+                        // inspector while the worker is still writing the link.
+                        const row =
+                          event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(
+                            '.note-info-link',
+                          ) ?? null
+                        linked.current = { index, button: event.currentTarget, row }
+                        row?.focus({ preventScroll: true })
+                      }
                       onLink(note.id)
                     }}
                   >

@@ -1,10 +1,11 @@
+import { useLinkInspection, type OpenGraphNote, type InspectionProps } from './LinkInspection'
 import { useId, useMemo, useState } from 'react'
-import { clamp } from '../../../core/clamp'
 import type { GraphView } from '../../../core/graph'
 import { Chevron } from '../Chevron'
 import { countOf } from '../format'
 import { currentLocale, t } from '../i18n'
-import type { LinkPath } from './linkPath'
+import { pathMarkdown, type LinkPath } from './linkPath'
+import { CopyTextButton } from '../CopyTextButton'
 import './graphPath.css'
 
 export interface PathSelection {
@@ -18,6 +19,21 @@ interface Choice {
   id: string
   title: string
   search: string
+}
+
+function rankedChoices(choices: readonly Choice[], exclude: string | undefined, term: string) {
+  const exact: Choice[] = []
+  const prefix: Choice[] = []
+  const contains: Choice[] = []
+  const ids: Choice[] = []
+  for (const note of choices) {
+    if (note.id === exclude) continue
+    if (note.search === term || note.id === term) exact.push(note)
+    else if (note.search.startsWith(term)) prefix.push(note)
+    else if (note.search.includes(term)) contains.push(note)
+    else if (note.id.includes(term)) ids.push(note)
+  }
+  return exact.concat(prefix, contains, ids)
 }
 
 function Endpoint({
@@ -35,14 +51,19 @@ function Endpoint({
 }) {
   const list = useId()
   const [query, setQuery] = useState<string>()
-  const [cursor, setCursor] = useState(0)
+  const [active, setActive] = useState<string>()
   const open = query !== undefined
   const term = query?.trim().normalize('NFKC').toLowerCase() ?? ''
-  const choicesHere = open ? choices.filter((n) => n.id !== exclude && n.search.includes(term)) : []
-  const current = clamp(choicesHere.length - 1, 0, cursor)
-  const first = Math.floor(current / PAGE) * PAGE
+  const choicesHere = useMemo(
+    () => (open ? rankedChoices(choices, exclude, term) : []),
+    [open, choices, exclude, term],
+  )
+  // Keep the explicitly highlighted note when a background edit reorders the list.
+  const current = active === undefined ? 0 : choicesHere.findIndex((n) => n.id === active)
+  const setCursor = (index: number) => setActive(choicesHere[index]?.id)
+  const first = Math.floor(Math.max(0, current) / PAGE) * PAGE
   const begin = () => {
-    setCursor(0)
+    setActive(undefined)
     setQuery('')
   }
   const finish = (id: string) => {
@@ -61,7 +82,7 @@ function Endpoint({
           aria-expanded={open}
           aria-autocomplete="list"
           aria-controls={list}
-          aria-activedescendant={choicesHere.length ? list + '-' + current : undefined}
+          aria-activedescendant={choicesHere[current] ? list + '-' + current : undefined}
           value={query ?? chosen?.title ?? ''}
           placeholder={chosen?.title || t('graph.findNote')}
           onFocus={begin}
@@ -70,11 +91,18 @@ function Endpoint({
           }}
           onChange={(event) => {
             setQuery(event.target.value)
-            setCursor(0)
+            setActive(undefined)
           }}
           onBlur={() => setQuery(undefined)}
           onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing) return
+            if (
+              event.nativeEvent.isComposing ||
+              event.metaKey ||
+              event.altKey ||
+              event.ctrlKey ||
+              event.shiftKey
+            )
+              return
             if (event.key === 'Escape' && open) {
               event.preventDefault()
               event.stopPropagation()
@@ -82,11 +110,24 @@ function Endpoint({
             } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
               event.preventDefault()
               if (!open) begin()
+              else if (current < 0)
+                setCursor(event.key === 'ArrowDown' ? 0 : choicesHere.length - 1)
               else if (choicesHere.length)
                 setCursor(
                   (current + (event.key === 'ArrowDown' ? 1 : -1) + choicesHere.length) %
                     choicesHere.length,
                 )
+            } else if (
+              (event.key === 'PageDown' || event.key === 'PageUp') &&
+              open &&
+              choicesHere.length
+            ) {
+              event.preventDefault()
+              setCursor(
+                event.key === 'PageDown'
+                  ? Math.min(choicesHere.length - 1, current + PAGE)
+                  : Math.max(0, current - PAGE),
+              )
             } else if (event.key === 'Enter' && choicesHere[current]) {
               event.preventDefault()
               finish(choicesHere[current].id)
@@ -146,6 +187,8 @@ function Endpoint({
 }
 
 export function GraphPathPanel({
+  core,
+  workspaceBookIds,
   view,
   focus,
   selection,
@@ -160,9 +203,15 @@ export function GraphPathPanel({
   path: LinkPath | null | undefined
   onChange: (selection: PathSelection | undefined) => void
   onFit: () => void
-  onOpen: (id: string, options?: { newWindow?: boolean }) => void
-}) {
+  onOpen: OpenGraphNote
+} & InspectionProps) {
+  const inspect = useLinkInspection(view, { core, workspaceBookIds }, onOpen)
   const open = selection !== undefined
+  const untitled = t('note.untitled')
+  const markdown = useMemo(
+    () => (path ? pathMarkdown(view.notes, path, untitled) : undefined),
+    [view.notes, path, untitled],
+  )
   const steps = path ? [...path.edges] : []
   const [limit, setLimit] = useState(24)
   const choices = useMemo<Choice[]>(() => {
@@ -176,7 +225,7 @@ export function GraphPathPanel({
         return {
           id,
           title: counts.get(title)! > 1 ? display + ' · ' + id.slice(-6) : display,
-          search: display.normalize('NFKC').toLowerCase() + ' ' + id,
+          search: display.normalize('NFKC').toLowerCase(),
         }
       })
       .sort((a, b) => a.title.localeCompare(b.title))
@@ -242,6 +291,13 @@ export function GraphPathPanel({
                   </button>
                 )}
               </div>
+              {markdown && (
+                <CopyTextButton
+                  label={t('graph.copyPath')}
+                  text={markdown}
+                  warning="W_GRAPH_PATH_COPY_FAILED"
+                />
+              )}
               <p role="status">
                 {path
                   ? countOf(path.edges.size, currentLocale(), 'graph.linksOne', 'graph.linksOther')
@@ -254,6 +310,13 @@ export function GraphPathPanel({
                   {[...path.nodes].slice(0, limit).map((i, hop) => {
                     const n = view.notes[i]!
                     const edge = steps[hop - 1]
+                    const citation =
+                      edge &&
+                      inspect(
+                        view.notes[edge.source]!,
+                        view.notes[edge.target]!,
+                        edge.bidirectional,
+                      )
                     return (
                       <li key={n.id}>
                         <div className="graph-path-step">
@@ -275,7 +338,9 @@ export function GraphPathPanel({
                               )}
                             </span>
                           )}
+                          {citation?.toggle}
                         </div>
+                        {citation?.detail}
                       </li>
                     )
                   })}

@@ -9,6 +9,7 @@ import type { ExportFailure } from '../ExportNotice'
 import type { IconName } from '../icons/symbols'
 import type { MessageKey } from '../i18n'
 import { currentLocale } from '../i18n'
+import { formatNumber } from '../format'
 import type { PinnedTagStore } from '../pinnedTags'
 import type { SectionStore } from '../sidebarSections'
 
@@ -166,7 +167,7 @@ export const sameFilter = (a: NoteFilter | null, b: NoteFilter) =>
   (a.kind !== 'tag' || (b.kind === 'tag' && a.tagId === b.tagId)) &&
   (a.kind !== 'agent' || (b.kind === 'agent' && a.writer === b.writer))
 
-export const format = (n: number) => new Intl.NumberFormat(currentLocale()).format(n)
+export const format = (n: number, locale = currentLocale()) => formatNumber(n, locale)
 
 export function visibleRows(tree: BookNode[], collapsed: ReadonlySet<string>): BookNode[] {
   const out: BookNode[] = []

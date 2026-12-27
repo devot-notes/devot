@@ -17,6 +17,7 @@ import {
 } from './formatContext'
 import { escapeBangBefore, linkAddress, linkTo } from './formats'
 import { chooserOn, chooserPaste, showChooser } from './pasteChooser'
+import { pasteTableData } from './tablePaste'
 
 export const pasteUrlStyle = Facet.define<PasteUrlStyle, PasteUrlStyle>({
   combine: (values) => values[0] ?? 'plain',
@@ -94,9 +95,8 @@ function urlAtCursors(
 }
 
 /**
- * What pasting `text` does beyond the usual paste: a link over the
- * selection, or a lone URL as the setting says. Null when the editor's own
- * paste should run (text that is not one URL, a URL pasted as copied).
+ * Special handling for links, spreadsheet data and text in a container.
+ * Null when the editor's own paste should run.
  */
 export function pasteTransaction(
   state: EditorState,
@@ -104,7 +104,7 @@ export function pasteTransaction(
   style: PasteUrlStyle,
 ): TransactionSpec | null {
   const url = pastedUrl(text)
-  if (url === null) return containedPaste(state, text)
+  if (url === null) return pasteTableData(state, text) ?? containedPaste(state, text)
   return state.selection.ranges.some((r) => !r.empty)
     ? linkTo(state, url)
     : urlAtCursors(state, url, style)

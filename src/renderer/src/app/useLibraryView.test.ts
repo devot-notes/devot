@@ -169,3 +169,76 @@ it('reads the agent lists once at startup without publishing empty choices while
   expect(agentWrites).toHaveBeenCalledTimes(2)
   expect(authoredNotes).toHaveBeenCalledTimes(2)
 })
+
+it('keeps navigation IDs on rename and resolves fresh live, template and trash summaries separately', () => {
+  const selected = note(first, 'active')
+  const other = note(second, 'none')
+  const template = { ...note('template', 'none'), title: 'Layout' }
+  const removed = note('trash', 'completed')
+  const inputs: Parameters<typeof useLibraryView>[0] = {
+    lists: { ...lists, notes: [selected, other], templates: [template], trashRows: [removed] },
+    core: undefined,
+    lastState: undefined,
+    selected: first,
+    search: { query: '', searchIn: 'all' } as ReturnType<typeof useSearch>,
+  }
+  const hook = renderHook(useLibraryView, { props: inputs, strict: true })
+  const live = hook.current.liveById
+  const known = hook.current.knownNotes.current
+  const ids = hook.current.listedIds
+  const set = hook.current.listedSet
+  expect(set.has(first)).toBe(true)
+  expect(live.has(removed.id)).toBe(false)
+  expect(known.get(removed.id)).toBe(removed)
+  const renamed = { ...selected, title: 'New title' }
+  const replacement = { ...template, title: 'New layout' }
+  hook.rerender({
+    ...inputs,
+    lists: { ...inputs.lists, notes: [renamed, other], templates: [replacement] },
+  })
+  expect(hook.current.listedIds).toBe(ids)
+  expect(hook.current.listedSet).toBe(set)
+  expect(hook.current.selectedNote).toBe(renamed)
+  expect(hook.current.liveById.get(template.id)).toBe(replacement)
+  expect(hook.current.knownNotes.current.get(first)).toBe(renamed)
+  expect(live.get(first)).toBe(selected)
+  expect(known.get(template.id)).toBe(template)
+  expect([...hook.current.liveById.values()]).toEqual([renamed, other, replacement])
+  expect([...hook.current.knownNotes.current.values()]).toEqual([
+    renamed,
+    other,
+    replacement,
+    removed,
+  ])
+  hook.rerender({
+    ...inputs,
+    lists: { ...inputs.lists, notes: [other], templates: [], trashRows: [selected] },
+  })
+  expect(hook.current.listedIds).toEqual([second])
+  expect(hook.current.listedSet.has(first)).toBe(false)
+  expect(hook.current.selectedNote).toBeUndefined()
+  expect(hook.current.knownNotes.current.get(first)).toBe(selected)
+  expect(hook.current.knownNotes.current.has(removed.id)).toBe(false)
+})
+
+it('updates navigation and multi-selection order when edits really reorder or filter rows', () => {
+  const rows = [note(first, 'active'), note(second, 'none')]
+  const inputs: Parameters<typeof useLibraryView>[0] = {
+    lists: { ...lists, notes: rows },
+    core: undefined,
+    lastState: undefined,
+    selected: first,
+    search: { query: '', searchIn: 'all' } as ReturnType<typeof useSearch>,
+  }
+  const hook = renderHook(useLibraryView, { props: inputs })
+  const ids = hook.current.listedIds
+  const moved = ids[1]!
+  const next = rows.map((row) => (row.id === moved ? { ...row, updatedAt: 400 } : row))
+  act(() => hook.current.setMulti({ ids, lead: first, anchor: second }))
+  hook.rerender({ ...inputs, lists: { ...inputs.lists, notes: next } })
+  expect(hook.current.listedIds).toEqual([moved, ids[0]])
+  expect(hook.current.selectedNotes.find((n) => n.id === moved)?.updatedAt).toBe(400)
+  act(() => hook.current.setFilter({ kind: 'status', status: 'active' }))
+  expect(hook.current.listedIds).toEqual([first])
+  expect(hook.current.multiIds).toBeUndefined()
+})

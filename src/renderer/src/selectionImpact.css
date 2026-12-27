@@ -1,0 +1,57 @@
+.selection-impact {
+  flex: none;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pick-row[aria-selected='true'] > .selection-impact {
+  color: inherit;
+}
+
+.selection-tag-add {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--size-note-pill-remove);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-capsule);
+  color: inherit;
+  background: var(--color-fill-track);
+  font-size: var(--font-size-footnote);
+  font-variant-numeric: tabular-nums;
+}
+
+.selection-tag-add:is(:hover, :focus-visible) {
+  background: var(--color-fill-hover);
+}
+
+.selection-tag-add:focus-visible {
+  outline: var(--size-focus-ring) solid var(--color-focus-ring);
+}
+
+.selection-meta .picker-option > .selection-impact {
+  margin-inline-start: auto;
+}
+
+.selection-meta .picker-option > .selection-impact + .picker-key {
+  margin-inline-start: 0;
+  padding-inline-start: var(--space-2);
+}
+
+/* Keep a short label's removal target away from its separate add button. */
+.selection-meta .chip:has(.selection-tag-add) {
+  padding-inline-end: calc(
+    var(--size-note-pill-remove) + var(--size-note-pill-end-remove) + var(--space-1)
+  );
+}
+
+.selection-meta .chip:has(.selection-tag-add):is(:hover, :focus-within) > .chip-label {
+  --chip-label-cover: 0px;
+}
+
+.selection-actions .button > .selection-impact {
+  margin-inline-start: var(--space-3);
+}

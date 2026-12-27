@@ -318,7 +318,7 @@ export interface NoteBody {
   bodyMd: string
 }
 
-/** The start of a note whose body opens with a front matter fence, for reading its properties. */
+/** A bounded prefix for properties or preview warm-up. Never a complete body for editing. */
 export interface NoteHead {
   id: string
   /** At most MAX_HEAD_CHARS characters of the body. */
@@ -368,8 +368,8 @@ export interface StorageAdapter {
   openNote(id: string): Promise<OpenedRecord | null>
   /** One read for many notes (at most MAX_BODY_IDS), trashed ones included; purged and unknown IDs are left out. */
   getBodies(ids: readonly string[]): Promise<NoteBody[]>
-  /** The heads of `ids` (at most MAX_BODY_IDS) whose body opens with `---`, in their order, trashed notes included; purged and unknown IDs are left out. */
-  getHeads(ids: readonly string[]): Promise<NoteHead[]>
+  /** Heads of `ids` (at most MAX_BODY_IDS) in order, including trashed notes and skipping purged and unknown IDs. Only notes opening with `---` unless warming a preview. */
+  getHeads(ids: readonly string[], mode?: 'preview'): Promise<NoteHead[]>
   getTaskRows(
     ids: readonly string[],
     filter: TaskState,

@@ -331,10 +331,11 @@ export const memoryStorage: StorageAdapter = {
   },
   getTaskRows: (ids, filter, limit, term) =>
     taskRowsFromBodies(memoryStorage, ids, filter, limit, term),
-  async getHeads(ids) {
+  async getHeads(ids, mode) {
     return ids.flatMap((id) => {
       const n = storedNote(id)
-      if (!n || n.purgedAt !== undefined || !n.bodyMd.startsWith('---')) return []
+      if (!n || n.purgedAt !== undefined || (mode !== 'preview' && !n.bodyMd.startsWith('---')))
+        return []
       const prefix = [...n.bodyMd.slice(0, 2 * MAX_HEAD_CHARS + 1)]
       const head = prefix.slice(0, MAX_HEAD_CHARS).join('')
       const next = prefix[MAX_HEAD_CHARS]

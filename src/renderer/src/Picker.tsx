@@ -17,6 +17,7 @@ import { useOutsidePress } from './outsidePress'
 export interface PickerOption {
   id: string
   content: ReactNode
+  description?: string | undefined
   depth?: number
   className?: string
 }
@@ -209,6 +210,7 @@ export function PickerList(props: {
             data-index={i}
             role="option"
             aria-selected={i === shownActive}
+            aria-description={o.description}
             data-current={o.id === value || undefined}
             className={`picker-option${o.className ? ` ${o.className}` : ''}`}
             style={

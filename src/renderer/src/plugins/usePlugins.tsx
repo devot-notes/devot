@@ -378,10 +378,10 @@ export function usePlugins(core: Core | undefined, app: PluginWindow) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.repeat || isImeKey(e) || sheetOpen()) return
+      if (e.defaultPrevented || e.repeat || isImeKey(e)) return
       // A key the user has given an app command since stays the app's.
       const found = keys.find((k) => keyMatches(k.key, e) && !takenByApp(k.key))
-      if (!found) return
+      if (!found || sheetOpen()) return
       e.preventDefault()
       void act({ kind: 'command', plugin: found.plugin, id: found.command })
     }

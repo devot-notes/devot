@@ -1,6 +1,17 @@
 import type { messages as en } from '../en/ai'
 
 export const messages: Record<keyof typeof en, string> = {
+  'agentReview.allActivity': '全部操作',
+  'agentReview.issues': '需要处理',
+  'agentReview.direct': '直接写入',
+  'agentReview.approved': '审批记录',
+  'agentReview.undoActivity': '撤销记录',
+  'agentReview.oneIssue': '{total} 项中有 {count} 项需要处理',
+  'agentReview.manyIssues': '{total} 项中有 {count} 项需要处理',
+  'agentReview.showing': '显示 {count} / {total} 项',
+  'agentReview.filterActivity': '按智能体、笔记或错误筛选',
+  'agentReview.noActivityMatches': '没有匹配的操作。',
+  'agentReview.refresh': '刷新',
   'agentReview.history': '智能体活动',
   'agentReview.showHistory': '显示智能体活动',
   'agentReview.historyDetail':

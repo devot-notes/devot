@@ -3,7 +3,24 @@ import { NOTE_STATUSES, type NoteRecord } from '../storage'
 import { dirty, hlcOf, metaOf, untilWritten, withField, type MetaField } from './records'
 import type { Live, NoteContext } from './context'
 import type { Kernel } from './kernel'
-import type { MetaChange, NoteService } from './types'
+import type { ExpectedStatus, MetaChange, NoteService, StatusWrite } from './types'
+
+function matches(
+  record: Pick<NoteRecord, 'bookId' | 'status' | 'pinned'>,
+  change: MetaChange,
+): boolean {
+  if ('bookId' in change) return record.bookId === change.bookId
+  if ('status' in change) return record.status === change.status
+  return record.pinned === change.pinned
+}
+
+function checkStatus(record: Pick<NoteRecord, 'status' | 'statusHlc'>, expected: ExpectedStatus) {
+  if (
+    record.status !== expected.status ||
+    (expected.statusHlc !== undefined && record.statusHlc !== expected.statusHlc)
+  )
+    throw new Error('E_BATCH_STATUS_STALE')
+}
 
 export function metaMethods(
   ctx: NoteContext,
@@ -28,8 +45,13 @@ export function metaMethods(
   const { exclusive, failed, write, save, schedule } = k.saving
   const { requireBook } = k.books
   const { retitle } = k.edits
-  /** writeMeta for a note in memory. Returns the field's new HLC. */
-  const writeLive = async (note: Live, change: MetaChange): Promise<string> => {
+  /** writeMeta for a note in memory. A guarded caller holds the note's
+   * exclusive turn across its preflight and write. Returns the field's new HLC. */
+  const writeLive = async (
+    note: Live,
+    change: MetaChange,
+    expected?: ExpectedStatus,
+  ): Promise<string> => {
     const before = note.record
     const at = clock.tick()
     const field: MetaField = 'bookId' in change ? 'book' : 'status' in change ? 'status' : 'pinned'
@@ -40,7 +62,14 @@ export function metaMethods(
       ...('pinned' in change ? { pinned: change.pinned, pinnedHlc: at } : {}),
     }
     try {
-      await exclusive(note, () => write(note))
+      const validateRetry = expected
+        ? (stored: NoteRecord) => {
+            if (stored.deletedAt !== null) throw new Error('E_NOTE_NOT_FOUND')
+            checkStatus(stored, expected)
+          }
+        : undefined
+      if (validateRetry) await write(note, validateRetry)
+      else await exclusive(note, () => write(note))
     } catch (error) {
       // Not written: the field goes back, unless it changed again since.
       if (hlcOf(note.record, field) === at) note.record = withField(note.record, before, field)
@@ -54,11 +83,19 @@ export function metaMethods(
 
   /** writeMeta for a note not in memory: the stored record is rewritten with the field changed and its body as stored, so no Yjs document is built and the search index is left alone (schema v15). */
   // Writes of one note made this way go one at a time, and a load of it waits for them.
-  const writeStored = (id: string, change: MetaChange): Promise<void> => {
+  const writeStored = (
+    id: string,
+    change: MetaChange,
+    skipEqual = false,
+    expected?: ExpectedStatus,
+  ): Promise<boolean | StatusWrite> => {
     const run = (coldWrites.get(id) ?? Promise.resolve()).then(() =>
       untilWritten(async () => {
         const stored = await getStored(id)
         if (!stored) throw new Error('E_NOTE_NOT_FOUND')
+        // Checked inside the per-note write queue, also after a stale-write retry.
+        if (skipEqual && matches(stored, change)) return false as const
+        if (expected) checkStatus(stored, expected)
         const title = clipTitle(stored.title)
         const before = title === stored.title ? stored : { ...stored, title }
         const at = clock.tick()
@@ -78,6 +115,7 @@ export function metaMethods(
         relay({ kind: 'saved', noteId: id, updatedAt: record.updatedAt })
         recordEvents(undefined, before, record)
         sweep()
+        return expected ? { before: stored.statusHlc, after: at } : true
       }),
     )
     const settled = run.then(
@@ -192,8 +230,39 @@ export function metaMethods(
       if ('status' in change && !NOTE_STATUSES.includes(change.status)) {
         throw new Error('E_NOTE_STATUS_INVALID')
       }
-      if (!live.has(id) && !loading.has(id)) return writeStored(id, change)
-      await using(id, (note) => writeLive(note, change))
+      const { skipEqual, expected } = writeOptions ?? {}
+      if (!live.has(id) && !loading.has(id)) return writeStored(id, change, skipEqual, expected)
+      return using(id, async (note) => {
+        if (expected) {
+          // Acquire the turn before changing the in-memory status. A pending
+          // body save can otherwise pick it up on its own unguarded retry.
+          return exclusive(note, async () => {
+            // A later edit can return the status to the same value. Compare the field
+            // clock both on disk and in memory before a replay touches an open note.
+            const stored = await getStored(id)
+            if (!stored) throw new Error('E_NOTE_NOT_FOUND')
+            if (skipEqual && matches(stored, change)) return false as const
+            checkStatus(stored, expected)
+            checkStatus(note.record, expected)
+            const before = stored.statusHlc
+            const after = await writeLive(note, change, {
+              status: expected.status,
+              statusHlc: before,
+            })
+            return { before, after }
+          })
+        } else if (skipEqual && !dirty(note) && !note.writes) {
+          // A cached note can be behind another window. Do not overwrite a newer value
+          // for a row the user did not mean to change.
+          const [row] = await summaries([id])
+          if (!row) throw new Error('E_NOTE_NOT_FOUND')
+          if (matches(row, change)) return false as const
+          const key = 'bookId' in change ? 'bookId' : 'status' in change ? 'status' : 'pinned'
+          if (note.record[key] !== row[key]) throw new Error('E_NOTE_BODY_STALE')
+        }
+        await writeLive(note, change)
+        return true
+      })
     },
 
     checkBook: (bookId) => requireBook(bookId),

@@ -2,6 +2,7 @@
 import { act, type ComponentProps, type KeyboardEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { MAX_SEARCH_TERMS } from '../../core/search'
 import type { BookRecord, TagRecord } from '../../core/storage'
 import { SearchField } from './SearchField'
 
@@ -138,6 +139,88 @@ function mount(
 }
 
 describe('SearchField filter pills and autocomplete', () => {
+  it('keeps the keyboard selection in view and leaves modified arrows to the field', () => {
+    const tags = Array.from({ length: 20 }, (_, i) => ({
+      ...TAGS[0]!,
+      id: 't' + i,
+      name: 'Tag' + i,
+    }))
+    const ui = mount('', { tags })
+    ui.setValue('#')
+    const last = ui.suggestions()[19]!
+    const reveal = vi.spyOn(last, 'scrollIntoView')
+    for (let i = 0; i < 19; i += 1) ui.press('ArrowDown')
+    expect(ui.input().getAttribute('aria-activedescendant')).toBe(last.id)
+    expect(reveal).toHaveBeenCalledWith(expect.objectContaining({ block: 'nearest' }))
+    ui.press('ArrowUp', { shiftKey: true })
+    ui.press('ArrowUp', { metaKey: true })
+    ui.press('ArrowUp', { isComposing: true })
+    expect(last.getAttribute('aria-selected')).toBe('true')
+    ui.press('Enter')
+    expect(ui.value()).toBe('#Tag19 ')
+  })
+
+  it('preserves the chosen suggestion by ID when synced tags change order', () => {
+    const tags = [...TAGS, { ...TAGS[0]!, id: 'later', name: 'Later' }]
+    const props = { tags }
+    const ui = mount('', props)
+    ui.setValue('#')
+    ui.press('ArrowDown')
+    props.tags = [...tags].reverse()
+    ui.setExternalValue('#')
+    expect(ui.suggestions()[0]?.getAttribute('aria-selected')).toBe('true')
+    ui.press('Enter')
+    expect(ui.value()).toBe('#Later ')
+  })
+
+  it('never accepts a replacement after the chosen tag disappears', () => {
+    const props = { tags: [...TAGS, { ...TAGS[0]!, id: 'old', name: 'Old' }] }
+    const ui = mount('', props)
+    ui.setValue('#')
+    ui.press('ArrowDown')
+    props.tags = [...TAGS]
+    ui.setExternalValue('#')
+    expect(ui.input().hasAttribute('aria-activedescendant')).toBe(false)
+    ui.press('Enter')
+    expect(ui.value()).toBe('#')
+    ui.press('ArrowDown')
+    ui.press('Enter')
+    expect(ui.value()).toBe('#urgent ')
+  })
+
+  it('shows a named filter and preserves its stable query when a notebook moves or renames', () => {
+    const id = '01950000-0000-7000-8000-000000000001'
+    const child = { ...BOOKS[0]!, name: 'Review', id, parentId: BOOKS[1]!.id }
+    const props = { books: [...BOOKS, child] }
+    const query = `bookId:${id} sync`
+    const ui = mount(query, props)
+    expect(ui.pills()[0]?.textContent).toContain('Work / Review')
+    expect(ui.pills()[0]?.textContent).not.toContain(id)
+    expect(ui.host.querySelector('.search-pill-remove')?.getAttribute('aria-label')).toContain(
+      'Work / Review',
+    )
+    props.books = [...BOOKS, { ...child, name: 'Follow up', parentId: null }]
+    ui.setExternalValue(query)
+    expect(ui.pills()[0]?.textContent).toContain('Follow up')
+    ui.setValue('draft')
+    expect(ui.value()).toBe(`bookId:${id} draft`)
+  })
+
+  it('never hoists a completion beyond the parser limit over an active term', () => {
+    const prefix = 'is:active '.repeat(MAX_SEARCH_TERMS - 1)
+    const ui = mount(prefix, { tags: TAGS })
+    ui.setValue('plan tag:ur')
+    expect(ui.suggestions()).toHaveLength(0)
+    ui.press('Enter')
+    expect(ui.value()).toBe(prefix + 'plan tag:ur')
+    ui.setValue('tag:ur')
+    expect(ui.suggestions()).toHaveLength(1)
+    ui.press('Enter')
+    expect(ui.pills()).toHaveLength(MAX_SEARCH_TERMS)
+    ui.setValue('tag:ur')
+    expect(ui.suggestions()).toHaveLength(0)
+  })
+
   it('submits a query on plain Return only when neither suggestions nor the IME take it', () => {
     const onSubmit = vi.fn<() => boolean>().mockReturnValue(true)
     const ui = mount('', { books: BOOKS, onSubmit })

@@ -371,6 +371,15 @@ describe('fence languages', () => {
       expect(fenceLanguage(info)).toBe(LanguageDescription.matchLanguageName(languages, info, true))
   })
 
+  it('respects a declared language over a conflicting filename and ignores bare metadata', async () => {
+    const python = LanguageDescription.matchLanguageName(languages, 'python')!
+    await python.load()
+    expect(fenceLanguage('py:app.js')).toBe(python)
+    expect(fenceLanguage('title=app.js')).toBeNull()
+    expect(fenceLanguage('text')).toBeNull()
+    expect(fenceLanguage(':app.js')).toBeNull()
+  })
+
   it('parses a fence again on a keystroke elsewhere only while it shows and its language loads', async () => {
     const fence = '```cpp\nint a = 1;\n```\n'
     const doc = `${fence}\n${'A line of prose.\n\n'.repeat(400)}${fence}`

@@ -528,7 +528,7 @@ fn reads_front_matter_heads_of_notes_that_open_with_a_fence() {
             .unwrap();
     }
     let ids: Vec<String> = ["c", "missing", "b", "a"].map(String::from).into();
-    let heads = store.get_heads(&ids).unwrap();
+    let heads = store.get_heads(&ids, false).unwrap();
     assert_eq!(
         heads.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(),
         ["c", "a"]
@@ -537,6 +537,16 @@ fn reads_front_matter_heads_of_notes_that_open_with_a_fence() {
     assert_eq!(heads[0].head.chars().count(), MAX_HEAD_CHARS as usize);
     assert!(heads[0].continued);
     assert!(!heads[1].continued);
+
+    let preview = store.get_heads(&ids, true).unwrap();
+    assert_eq!(
+        preview.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(),
+        ["c", "b", "a"]
+    );
+    assert_eq!(preview[1].head, "Body\n---\n");
+    assert_eq!(preview[0].head.chars().count(), MAX_HEAD_CHARS as usize);
+    assert!(preview[0].continued);
+    assert!(!preview[1].continued);
 }
 
 #[test]
@@ -2512,7 +2522,12 @@ fn lists_and_searches_read_covering_indexes() {
         );
         assert!(!list.contains("TEMP B-TREE"), "{list}");
     }
-    for by_id in [NOTE_SUMMARIES_SQL, NOTE_BODIES_SQL, NOTE_HEADS_SQL] {
+    for by_id in [
+        NOTE_SUMMARIES_SQL,
+        NOTE_BODIES_SQL,
+        &NOTE_HEADS_SQL.replace("@preview", "0"),
+        &NOTE_HEADS_SQL.replace("@preview", "1"),
+    ] {
         let read = plan(&by_id.replace("@ids", "'[]'").replace("@chars", "8"), &[]);
         assert!(
             read.contains("USING INDEX sqlite_autoindex_notes_1 (id=?)"),
@@ -3098,6 +3113,61 @@ fn graph_window_reads_only_requested_neighbors_before_the_limit() {
     assert_eq!(outgoing.links, [pair("x", "y")]);
     assert_eq!(outgoing.unresolved, [pair("x", "gone")]);
     assert!(window(&["trash", "template"], Both, 5).notes.is_empty());
+}
+
+#[test]
+fn graph_skips_decoding_the_overflow_probe() {
+    let (_dir, mut store) = temp_store();
+    store
+        .put_note(&note("a", "Source", 1), &["b".into()])
+        .unwrap();
+    store.put_note(&note("b", "Target", 2), &[]).unwrap();
+    // A corrupt row beyond the display cap may signal overflow but is not part
+    // of this result. Decoding it would fail the read of valid visible rows.
+    store
+        .conn
+        .execute("INSERT INTO links VALUES ('a', CAST(x'ff' AS TEXT))", [])
+        .unwrap();
+    let graph = store.link_graph("templates", 1, None).unwrap();
+    assert!(graph.links_capped);
+    assert_eq!(graph.links, [("a".to_string(), "b".to_string())]);
+    assert!(graph.unresolved.is_empty());
+}
+
+#[test]
+fn graph_hydrates_shared_endpoints_once_in_stable_id_order() {
+    use super::{GraphDirection, GraphWindow};
+    let (_dir, store) = temp_store();
+    store
+        .conn
+        .execute_batch(
+            "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i < 1500)
+         INSERT INTO notes(id,title,title_hlc,ydoc,created_at,updated_at)
+         SELECT printf('s%04d',i), 'Source', '', x'', i, i FROM n;
+         INSERT INTO notes(id,title,title_hlc,ydoc,created_at,updated_at)
+         VALUES ('t1','First','',x'',1,1), ('t2','Second','',x'',1,1);
+         INSERT INTO links SELECT id, 't1' FROM notes WHERE title='Source';
+         INSERT INTO links SELECT id, 't2' FROM notes WHERE title='Source';
+         INSERT INTO links SELECT id, 'gone' FROM notes WHERE title='Source';
+         INSERT INTO tags(id,name,name_hlc,created_at,updated_at) VALUES ('t','Topic','',1,1);
+         INSERT INTO note_tags VALUES ('t1','t',1,'');",
+        )
+        .unwrap();
+    let selection = GraphWindow {
+        ids: (1..=1500).rev().map(|i| format!("s{i:04}")).collect(),
+        direction: GraphDirection::Both,
+    };
+    let full = store.link_graph("templates", 4500, None).unwrap();
+    let window = store
+        .link_graph("templates", 4500, Some(&selection))
+        .unwrap();
+    assert_eq!(window, full);
+    assert!(!window.links_capped);
+    assert_eq!(window.links.len(), 3000);
+    assert_eq!(window.unresolved.len(), 1500);
+    assert_eq!(window.notes.len(), 1502);
+    assert_eq!(window.notes[1500].tag_ids, ["t"]);
+    assert!(window.notes.windows(2).all(|n| n[0].id < n[1].id));
 }
 
 #[test]
@@ -6315,4 +6385,81 @@ fn task_rows_preserve_offsets_limits_and_order_before_and_after_indexing() {
         store.task_rows(&ids, TaskState::Task, 5, "").unwrap().len(),
         3
     );
+}
+
+/// Synthetic, on-disk graph timings. Run with --release --ignored --nocapture.
+/// Each warm sample includes reading the selected notes and all link endpoints,
+/// then encoding the exact response. No renderer, IPC or drawing here.
+#[test]
+#[ignore = "measurement; temporary graph databases up to 50k notes"]
+fn measure_graph_reads() {
+    use super::{GraphDirection, GraphWindow};
+    fn report(store: &Store, count: usize, shape: &str, scope: Option<&GraphWindow>) {
+        let mut reads = Vec::new();
+        let mut encoded = Vec::new();
+        let mut total = Vec::new();
+        let mut first = None;
+        for _ in 0..=30 {
+            let start = Instant::now();
+            let graph = store.link_graph("templates", 20_000, scope).unwrap();
+            let read = start.elapsed();
+            let bytes = serde_json::to_vec(&graph).unwrap();
+            let elapsed = start.elapsed();
+            let dims = (
+                graph.notes.len(),
+                graph.links.len(),
+                graph.notes_capped,
+                graph.links_capped,
+                bytes.len(),
+            );
+            assert!(!graph.notes.is_empty());
+            assert!(!graph.links.is_empty());
+            assert!(graph.links.len() <= 20_000);
+            assert!(graph.unresolved.is_empty());
+            if let Some(previous) = first {
+                assert_eq!(previous, dims);
+                reads.push(read);
+                encoded.push(elapsed - read);
+                total.push(elapsed);
+            } else {
+                first = Some(dims);
+                println!(
+                    "{count} {shape} (notes, links, capped notes, capped links, bytes)={dims:?}, first={elapsed:?}"
+                );
+            }
+        }
+        for (phase, mut times) in [("read", reads), ("encode", encoded), ("total", total)] {
+            times.sort_unstable();
+            let p50 = (times[14] + times[15]) / 2;
+            println!("{count} {shape} {phase} median={p50:?} p95={:?}", times[28]);
+        }
+    }
+    for count in [1000, 10_000, 50_000] {
+        let (_dir, store) = temp_store();
+        store.conn.execute_batch(&format!(
+           "BEGIN;
+            CREATE TEMP TABLE sample(i INTEGER PRIMARY KEY,id TEXT NOT NULL);
+            WITH RECURSIVE numbers(i) AS (VALUES(0) UNION ALL SELECT i+1 FROM numbers WHERE i+1<{count})
+            INSERT INTO sample SELECT i,printf('01900000-0000-7000-8000-%012d',i) FROM numbers;
+            INSERT INTO notes(id,title,title_hlc,body_md,ydoc,created_at,updated_at)
+            SELECT id, printf('Topic %06d',i),'','Synthetic note',x'',i,i FROM sample;
+            WITH jumps(n) AS (VALUES(1),(13),(317),(7919))
+            INSERT INTO links SELECT a.id,b.id FROM sample a CROSS JOIN jumps JOIN sample b ON b.i=(a.i+n)%{count};
+            COMMIT;"
+        )).unwrap();
+        let focus = GraphWindow {
+            ids: vec!["01900000-0000-7000-8000-000000000000".to_owned()],
+            direction: GraphDirection::Both,
+        };
+        report(&store, count, "global", None);
+        report(&store, count, "neighbors", Some(&focus));
+        store.conn.execute_batch(
+            "BEGIN;
+             DELETE FROM links;
+             INSERT INTO links SELECT id,'01900000-0000-7000-8000-000000000000' FROM sample WHERE i<>0;
+             DROP TABLE sample;
+             COMMIT;"
+        ).unwrap();
+        report(&store, count, "hub", Some(&focus));
+    }
 }

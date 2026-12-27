@@ -4,8 +4,10 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GraphView as GraphData } from '../../../core/graph'
 import type { Core } from '../core-client'
+import { DEFAULT_GLOBAL_SETTINGS, saveGlobalGraphSettings } from './settings'
 import { DB_CHANGED, NOTES_LOADED } from '../externalChanges'
 import { GraphView } from './GraphView'
+import * as clipboard from '../clipboard'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -67,7 +69,12 @@ afterEach(async () => {
 })
 
 function mount(
-  core: { linkGraph: unknown; semanticStatus: unknown },
+  core: {
+    linkGraph: unknown
+    semanticStatus: unknown
+    linkSource?: unknown
+    compareGraphNotes?: unknown
+  },
   extra: Partial<Parameters<typeof GraphView>[0]> = {},
 ) {
   host = document.createElement('div')
@@ -364,6 +371,187 @@ it('changes graph visibility from a settled snapshot without a fresh read', asyn
   expect(linkGraph).toHaveBeenCalledTimes(4)
 })
 
+it('releases only its own snapshot when leaving a graph and uses a new owner on return', async () => {
+  const releaseGraphSnapshot = vi
+    .fn<(owner: number) => Promise<void>>()
+    .mockRejectedValueOnce(new Error('E_CORE_CLOSED'))
+    .mockResolvedValue(undefined)
+  const linkGraph = vi.fn<(request: { snapshotOwner: number }) => Promise<GraphData>>(
+    async () => sampleView,
+  )
+  const core = {
+    releaseGraphSnapshot,
+    linkGraph,
+    semanticStatus: async () => ({ state: 'unavailable' }),
+  }
+  const { host: el } = mount(core)
+  await act(async () => {
+    await Promise.resolve()
+  })
+  const first = linkGraph.mock.calls[0]![0].snapshotOwner
+  expect(first).toBeGreaterThan(0)
+  const quiet = el.querySelector<HTMLButtonElement>('.graph-palette-seg button')!
+  await act(async () => quiet.click())
+  expect(linkGraph.mock.calls.at(-1)![0].snapshotOwner).toBe(first)
+  expect(releaseGraphSnapshot).not.toHaveBeenCalled()
+  await closeMounted()
+  expect(releaseGraphSnapshot).toHaveBeenCalledExactlyOnceWith(first)
+  mount(core)
+  await act(async () => {
+    await Promise.resolve()
+  })
+  expect(linkGraph.mock.calls.at(-1)![0].snapshotOwner).not.toBe(first)
+})
+
+it('coalesces database bursts, survives a failed refresh and retries on the next note load', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    let reject!: (error: Error) => void
+    const blocked = new Promise<GraphData>((_, fail) => {
+      reject = fail
+    })
+    const linkGraph = vi
+      .fn<(request: { reuseSnapshot: boolean }) => Promise<GraphData>>()
+      .mockResolvedValueOnce(sampleView)
+      .mockReturnValueOnce(blocked)
+      .mockRejectedValueOnce(new Error('E_DB_LOCKED'))
+      .mockResolvedValue(sampleView)
+    const { host: el } = mount({
+      linkGraph,
+      semanticStatus: async () => ({ state: 'unavailable' }),
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(linkGraph).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      for (let i = 0; i < 80; i++) window.dispatchEvent(new CustomEvent(DB_CHANGED))
+    })
+    expect(linkGraph).toHaveBeenCalledTimes(2)
+    expect(el.querySelector('[role="alert"]')).toBeNull()
+    await act(async () => reject(new Error('E_OLD_READ')))
+    expect(linkGraph).toHaveBeenCalledTimes(3)
+    expect(el.querySelector('[role="alert"]')).not.toBeNull()
+    expect(warn).not.toHaveBeenCalledWith('W_GRAPH_FAILED', 'E_OLD_READ')
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(NOTES_LOADED))
+    })
+    expect(linkGraph).toHaveBeenCalledTimes(4)
+    expect(linkGraph.mock.calls.every(([arg]) => !arg.reuseSnapshot)).toBe(true)
+    expect(el.querySelector('[role="alert"]')).toBeNull()
+    expect(el.querySelector('.graph-hud-stats')?.textContent).toContain('2 notes')
+  } finally {
+    warn.mockRestore()
+  }
+})
+
+it('drops a queued refresh after leaving the graph', async () => {
+  let done!: (view: GraphData) => void
+  const blocked = new Promise<GraphData>((resolve) => {
+    done = resolve
+  })
+  const linkGraph = vi
+    .fn<() => Promise<GraphData>>()
+    .mockReturnValueOnce(blocked)
+    .mockResolvedValue(sampleView)
+  mount({ linkGraph, semanticStatus: async () => ({ state: 'unavailable' }) })
+  await act(async () => {
+    await Promise.resolve()
+  })
+  await act(async () => {
+    window.dispatchEvent(new CustomEvent(DB_CHANGED))
+  })
+  await closeMounted()
+  await act(async () => done(sampleView))
+  expect(linkGraph).toHaveBeenCalledTimes(1)
+})
+
+it('loads explicit links immediately with the semantic layer off and ignores later status changes', async () => {
+  saveGlobalGraphSettings({ ...DEFAULT_GLOBAL_SETTINGS, showSemantic: false })
+  let finish!: (value: { state: 'ready' }) => void
+  const slow = new Promise<{ state: 'ready' }>((resolve) => {
+    finish = resolve
+  })
+  const semanticStatus = vi
+    .fn<() => Promise<unknown>>()
+    .mockReturnValueOnce(slow)
+    .mockResolvedValue({ state: 'indexing' })
+  const linkGraph = vi.fn<() => Promise<GraphData>>(async () => sampleView)
+  mount({ linkGraph, semanticStatus })
+  await act(async () => {
+    await Promise.resolve()
+  })
+  expect(linkGraph).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ showSemantic: false }),
+  )
+  await act(async () => finish({ state: 'ready' }))
+  await act(async () => {
+    for (let i = 0; i < 50; i++) window.dispatchEvent(new Event('focus'))
+  })
+  expect(semanticStatus.mock.calls.length).toBeLessThanOrEqual(3)
+  expect(linkGraph).toHaveBeenCalledTimes(1)
+})
+
+it('reveals explicit links when status stalls and refreshes once with semantic evidence when ready', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    let finish!: (value: { state: 'ready' }) => void
+    const slow = new Promise<{ state: 'ready' }>((resolve) => {
+      finish = resolve
+    })
+    const linkGraph = vi.fn<() => Promise<GraphData>>(async () => sampleView)
+    mount({ linkGraph, semanticStatus: () => slow })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    expect(linkGraph).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ showSemantic: false }),
+    )
+    await act(async () => finish({ state: 'ready' }))
+    expect(linkGraph).toHaveBeenCalledTimes(2)
+    expect(linkGraph).toHaveBeenLastCalledWith(
+      expect.objectContaining({ showSemantic: true, reuseSnapshot: false }),
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000)
+    })
+    expect(linkGraph).toHaveBeenCalledTimes(2)
+    await closeMounted()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('allows a fresh status probe on focus after a stalled probe and ignores the late answer', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    let finish!: (value: { state: 'locked' }) => void
+    const pending = new Promise<{ state: 'locked' }>((resolve) => {
+      finish = resolve
+    })
+    const semanticStatus = vi
+      .fn<() => Promise<unknown>>()
+      .mockReturnValueOnce(pending)
+      .mockResolvedValue({ state: 'ready' })
+    const linkGraph = vi.fn<() => Promise<GraphData>>(async () => sampleView)
+    mount({ linkGraph, semanticStatus })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    expect(linkGraph).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    expect(semanticStatus).toHaveBeenCalledTimes(2)
+    expect(linkGraph).toHaveBeenLastCalledWith(expect.objectContaining({ showSemantic: true }))
+    await act(async () => finish({ state: 'locked' }))
+    expect(linkGraph).toHaveBeenCalledTimes(2)
+    await closeMounted()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 async function closeMounted() {
   await act(async () => root!.unmount())
   root = null
@@ -512,8 +700,19 @@ it('finds visible paths locally, warns about partial results, and never claims g
     ...sampleView,
     capped: true,
   }))
+  const source = {
+    noteId: 'a',
+    targetId: 'b',
+    bookId: 'b1',
+    bodyVersion: 4,
+    at: 12,
+    before: 'See ',
+    label: 'Original',
+    after: ' here',
+  }
+  const linkSource = vi.fn<() => Promise<typeof source>>(async () => source)
   const { host: el, onOpenNote } = mount(
-    { linkGraph, semanticStatus: async () => ({ state: 'unavailable' }) },
+    { linkGraph, linkSource, semanticStatus: async () => ({ state: 'unavailable' }) },
     { initialFocus: 'b', workspaceBookIds: ['b1'] },
   )
   await act(async () => {
@@ -536,10 +735,31 @@ it('finds visible paths locally, warns about partial results, and never claims g
   const path = section.querySelector<HTMLElement>('.graph-path-results')!
   expect(path.textContent).toContain('1 link')
   expect(path.querySelector('.graph-path-direction')?.textContent).toBe('Backlink')
-  expect([...path.querySelectorAll('li button')].map((b) => b.textContent)).toEqual([
-    'Beta',
-    'Alpha',
-  ])
+  expect(
+    [...path.querySelectorAll('li .graph-path-step > button:first-child')].map(
+      (b) => b.textContent,
+    ),
+  ).toEqual(['Beta', 'Alpha'])
+  expect(linkSource).not.toHaveBeenCalled()
+  const copy = [...path.querySelectorAll('button')].find(
+    (item) => item.textContent === 'Copy path as Markdown',
+  )!
+  const write = vi.spyOn(clipboard, 'writeClipboardText').mockResolvedValue(undefined)
+  try {
+    await act(async () => copy.click())
+    expect(write).toHaveBeenCalledWith('1. [Beta](devot://note/b)\n2. ← [Alpha](devot://note/a)')
+    expect(copy.textContent).toBe('Copied')
+    expect(linkSource).not.toHaveBeenCalled()
+  } finally {
+    write.mockRestore()
+  }
+  const inspect = path.querySelector<HTMLButtonElement>('.graph-inspect')!
+  await act(async () => inspect.click())
+  expect(linkSource).toHaveBeenCalledWith('a', 'b', ['b1'])
+  expect(path.querySelector('.graph-source')?.textContent).toContain('See Original here')
+  expect(inspect.getAttribute('aria-expanded')).toBe('true')
+  await act(async () => inspect.click())
+  expect(path.querySelector('.graph-source')).toBeNull()
   await act(async () => section.querySelector<HTMLInputElement>('input[type=checkbox]')!.click())
   expect(section.textContent).toContain('No path among the visible notes')
   expect(section.textContent).toContain('partial')
@@ -613,4 +833,114 @@ it('preserves manual zoom when the controls drawer opens and closes', async () =
   await act(async () => el.querySelector<HTMLButtonElement>('.graph-zoom-pct')!.click())
   expect(zoom()).toBe(original)
   expect(linkGraph).toHaveBeenCalledTimes(1)
+})
+
+it('only opens verified source locations and drops an obsolete response when closed', async () => {
+  const source = {
+    noteId: 'a',
+    targetId: 'b',
+    bookId: 'b1',
+    bodyVersion: 4,
+    at: 12,
+    before: 'Current',
+    after: '!',
+  }
+  let resolve!: (s: typeof source) => void
+  const delayed = new Promise<typeof source>((r) => {
+    resolve = r
+  })
+  const linkSource = vi
+    .fn<() => Promise<typeof source>>(async () => source)
+    .mockImplementationOnce(() => delayed)
+  const { host: el, onOpenNote } = mount(
+    {
+      linkGraph: async () => sampleView,
+      semanticStatus: async () => ({ state: 'unavailable' }),
+      linkSource,
+    },
+    { initialFocus: 'b' },
+  )
+  await act(async () => {
+    await Promise.resolve()
+  })
+  const inspect = el.querySelector<HTMLButtonElement>('.graph-focus-panel .graph-inspect')!
+  await act(async () => inspect.click())
+  await act(async () => inspect.click())
+  await act(async () => inspect.click())
+  await act(async () => resolve({ ...source, before: 'Outdated' }))
+  expect(el.textContent).not.toContain('Outdated')
+  expect(el.querySelector('.graph-source')?.textContent).toContain('Current')
+  await act(async () => el.querySelector<HTMLButtonElement>('.graph-source button')!.click())
+  expect(onOpenNote).toHaveBeenCalledWith('a', { source })
+})
+
+it('ranks a visible title above hidden identifier fragments in path search', async () => {
+  const view = {
+    ...sampleView,
+    notes: [
+      { ...sampleView.notes[0]!, id: 'prefix0129', title: 'Birds 1294' },
+      { ...sampleView.notes[1]!, id: 'b', title: 'Survey 0129' },
+    ],
+  }
+  const { host: el } = mount({
+    linkGraph: async () => view,
+    semanticStatus: async () => ({ state: 'unavailable' }),
+  })
+  await act(async () => {
+    await Promise.resolve()
+  })
+  await act(async () => el.querySelector<HTMLButtonElement>('.graph-path-toggle')!.click())
+  const input = el.querySelector<HTMLInputElement>('input[aria-label="Start note"]')!
+  act(() => input.focus())
+  const enter = (term: string) =>
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, term)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  enter('0129')
+  const active = () => el.querySelector('.graph-endpoint [aria-selected=true]')?.textContent
+  expect(active()).toBe('Survey 0129')
+  enter('prefix0129')
+  expect(active()).toBe('Birds 1294')
+})
+
+it('reads a suggested pair on demand without presenting excerpts as a citation', async () => {
+  const compareGraphNotes = vi.fn<() => Promise<unknown>>(async () => [
+    { id: 'b', title: 'Beta', excerpt: 'Trees' },
+    { id: 'a', title: 'Alpha', excerpt: 'Habitat' },
+  ])
+  const { host: el } = mount(
+    {
+      linkGraph: async () => ({
+        ...sampleView,
+        links: [],
+        linkCount: 0,
+        edges: sampleView.edges.slice(1),
+      }),
+      semanticStatus: async () => ({ state: 'ready' }),
+      compareGraphNotes,
+    },
+    { initialFocus: 'b', workspaceBookIds: ['b1'] },
+  )
+  await act(async () => {
+    await Promise.resolve()
+  })
+  expect(compareGraphNotes).not.toHaveBeenCalled()
+  await act(async () =>
+    el.querySelector<HTMLButtonElement>('.graph-focus-panel .graph-inspect')!.click(),
+  )
+  expect(compareGraphNotes).toHaveBeenCalledWith('b', 'a', ['b1'])
+  expect([...el.querySelectorAll('.graph-source blockquote')].map((e) => e.textContent)).toEqual([
+    'Trees',
+    'Habitat',
+  ])
+  const write = vi.spyOn(clipboard, 'writeClipboardText').mockResolvedValue(undefined)
+  try {
+    await act(async () =>
+      el.querySelector<HTMLButtonElement>('.graph-source button:last-child')!.click(),
+    )
+    expect(write).toHaveBeenCalledWith('- [Beta](devot://note/b)\n- [Alpha](devot://note/a)')
+  } finally {
+    write.mockRestore()
+  }
 })

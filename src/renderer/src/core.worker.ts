@@ -17,6 +17,7 @@ import type {
   NoteStatus,
   SavedSearchService,
   TagService,
+  TemplateFillTarget,
   TemplateService,
   TemplateServiceOptions,
   PluginRendererSpec,
@@ -44,6 +45,7 @@ import { observeWrites } from '../../core/observeWrites'
 import type { DrawingAppearance } from '../../core/plugins/drawings'
 import type { PropertyValue } from '../../core/propertyTypes'
 import type { PreviewPlugins } from './workerPreview'
+import type { GraphRequest } from './graph/graphWire'
 import { createSavedSearchService } from '../../core/savedSearches'
 import { createTagService } from '../../core/tags'
 import { splitTemplates } from '../../core/libraryLists'
@@ -183,6 +185,7 @@ const coreApi = {
     remote: WireStorage,
     node: string,
     options: { lean?: boolean; relayAll?: boolean } = {},
+    starters?: TemplateServiceOptions['starters'],
   ) {
     const clock = createClock(node)
     const ids = createIdGenerator()
@@ -219,7 +222,7 @@ const coreApi = {
       tags,
       clock,
       newId: ids,
-      starters: async () => (await import('./starterTemplates')).starterTemplates(),
+      starters: starters ?? (async () => (await import('./starterTemplates')).starterTemplates()),
     })
     // Its own note service: its writes reach the notes held here as changes from outside
     // (the page merges them, see httpApiHost).
@@ -381,11 +384,26 @@ const coreApi = {
   restore: (id: string) => required().restore(id),
   listTrash: () => required().listTrash(),
   peekTrashed: (id: string) => required().peekTrashed(id),
+  compareGraphNotes: (...args: Parameters<NoteService['compareGraphNotes']>) =>
+    required().compareGraphNotes(...args),
+  linkSource: (id: string, targetId: string, scope?: readonly string[]) =>
+    required().linkSource(id, targetId, scope),
   backlinks: (id: string) => required().backlinks(id),
   mentions: (id: string) => required().mentions(id),
-  linkGraph: (options?: string | Parameters<ReturnType<typeof required>['linkGraph']>[0]) =>
-    required().linkGraph(options),
-  linkMention: (sourceId: string, targetId: string) => required().linkMention(sourceId, targetId),
+  linkGraph: async (options?: string | GraphRequest) => {
+    if (!options || typeof options === 'string' || !options.transferEdges) {
+      return required().linkGraph(options)
+    }
+    const { transferEdges: _transfer, ...request } = options
+    const [view, { transferGraph }] = await Promise.all([
+      required().linkGraph(request),
+      import('./graph/graphWire'),
+    ])
+    return transferGraph(view)
+  },
+  linkMention: (...args: Parameters<NoteService['linkMention']>) => required().linkMention(...args),
+  undoMention: (...args: Parameters<NoteService['undoMention']>) => required().undoMention(...args),
+  releaseGraphSnapshot: (owner: number) => required().releaseGraphSnapshot(owner),
   linkTargets: (ids: string[]) => required().linkTargets(ids),
   noteSummaries: (ids: string[]) => required().summaries(ids),
   purge: (id: string) => required().purge(id),
@@ -432,8 +450,12 @@ const coreApi = {
    */
   saveTemplate: async (id: string, edit: { title?: string; body?: string }) =>
     (await requiredTemplates()).save(id, edit),
-  templateDraft: async (id: string, now: number, bookId: string | null) =>
-    (await requiredTemplates()).draft(id, { now }, bookId),
+  templateDraft: async (
+    id: string,
+    now: number,
+    bookId: string | null,
+    target?: TemplateFillTarget,
+  ) => (await requiredTemplates()).draft(id, { now }, bookId, target),
   applyTemplate: async (id: string, now: number, bookId: string | null) =>
     (await requiredTemplates()).apply(id, { now }, bookId),
   applyTemplateTo: async (id: string, noteId: string, now: number) =>
@@ -496,6 +518,10 @@ const coreApi = {
     }
     const { exportMarkdown } = await loadExport()
     return exportMarkdown({ ...parts, target, untitled, sink })
+  },
+  /** Start loading the renderer while the page imports the visible preview. No note is read. */
+  preparePreview: async () => {
+    await requiredPreview()
   },
   renderPreview: async (markdown: string, options: PreviewOptions) =>
     (await requiredPreview()).renderPreview(markdown, options),

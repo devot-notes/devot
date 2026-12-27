@@ -34,6 +34,8 @@ export interface TagService {
   ensure(name: string): Promise<string>
   putOnNote(noteId: string, tagId: string): Promise<void>
   removeFromNote(noteId: string, tagId: string): Promise<void>
+  /** Returns false when the requested membership already holds, without ticking its clock. */
+  setMembershipIfChanged(noteId: string, tagId: string, present: boolean): Promise<boolean>
   rename(id: string, name: string): Promise<void>
   setColor(id: string, color: TagColorValue | null): Promise<void>
   remove(id: string): Promise<void>
@@ -88,10 +90,14 @@ export function createTagService(options: TagServiceOptions): TagService {
     return all
   }
 
-  const membershipHlc = async (noteId: string, tagId: string) => {
-    receiveStored(clock, [(await storage.getNoteTag(noteId, tagId))?.hlc])
-    return clock.tick()
-  }
+  const writeMembership = (noteId: string, tagId: string, present: boolean, skipEqual = false) =>
+    inTagTurn(storage, async () => {
+      const previous = await storage.getNoteTag(noteId, tagId)
+      receiveStored(clock, [previous?.hlc])
+      if (skipEqual && (previous?.present ?? false) === present) return false
+      await storage.putNoteTag({ noteId, tagId, present, hlc: clock.tick() })
+      return true
+    })
 
   const find = async (id: string) => {
     const tag = (await listTags()).find((t) => t.id === id)
@@ -152,8 +158,7 @@ export function createTagService(options: TagServiceOptions): TagService {
     },
 
     async putOnNote(noteId, tagId) {
-      const hlc = await membershipHlc(noteId, tagId)
-      await storage.putNoteTag({ noteId, tagId, present: true, hlc })
+      await writeMembership(noteId, tagId, true)
     },
 
     async ensure(name) {
@@ -162,9 +167,11 @@ export function createTagService(options: TagServiceOptions): TagService {
     },
 
     async removeFromNote(noteId, tagId) {
-      const hlc = await membershipHlc(noteId, tagId)
-      await storage.putNoteTag({ noteId, tagId, present: false, hlc })
+      await writeMembership(noteId, tagId, false)
     },
+
+    setMembershipIfChanged: (noteId, tagId, present) =>
+      writeMembership(noteId, tagId, present, true),
 
     async rename(id, name) {
       const clean = cleanTagName(name)

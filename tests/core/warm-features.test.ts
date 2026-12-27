@@ -6,6 +6,7 @@ import {
   libraryWarmFeatures,
   warmFeatures,
 } from '../../src/core/preview/warmFeatures'
+import { MAX_HEAD_CHARS } from '../../src/core/storage'
 import { tempSqliteAdapter } from '../support/sqlite-adapter'
 
 const fence = (lang: string) => `\`\`\`${lang}\nx\n\`\`\``
@@ -50,6 +51,34 @@ describe('warmFeatures', () => {
 })
 
 describe('libraryWarmFeatures', () => {
+  it('reads ordinary note heads without fetching full bodies or warming features deep inside', async () => {
+    const storage = tempSqliteAdapter('devot-warm-heads-')
+    const notes = createNoteService({
+      storage,
+      clock: createClock('mac1'),
+      newId: createIdGenerator(),
+    })
+    const id = await notes.create('Long')
+    const body =
+      fence('python') + '\n' + 'x'.repeat(MAX_HEAD_CHARS) + '\n' + fence('ruby') + ':tada:'
+    await notes.setBody(id, body)
+    await notes.flush()
+
+    const stored = await storage.getHeads([id])
+    expect(stored).toEqual([])
+    const forWarmUp = {
+      ...storage,
+      getBodies: async () => {
+        throw new Error('Unexpected full body read')
+      },
+    }
+    const features = await libraryWarmFeatures(forWarmUp, 'y'.repeat(MAX_HEAD_CHARS) + '$$x$$', [
+      id,
+    ])
+    expect(features).toEqual({ languages: ['python'], math: false, emoji: false })
+    expect((await storage.getBodies([id]))[0]?.bodyMd).toBe(body)
+  })
+
   it('warms what the open note and the first listed notes use, and nothing further down', async () => {
     const storage = tempSqliteAdapter('devot-warm-')
     const notes = createNoteService({

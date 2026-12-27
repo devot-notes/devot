@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { GraphEdge, GraphNodeKind } from '../../../core/graph'
-import { shortestLinkPath } from './linkPath'
+import { shortestLinkPath, pathMarkdown } from './linkPath'
 
 const edge = (
   source: number,
@@ -52,4 +52,21 @@ it('handles a long chain without recursion or retaining a path per search candid
   const path = shortestLinkPath({ notes, edges }, '0', '1499', true)!
   expect(path.nodes.size).toBe(1500)
   expect(path.edges.size).toBe(1499)
+})
+
+it('copies an entire route in traversal order, with direction and escaped note names', () => {
+  const graph = fixture()
+  const titles = ['A [draft]', 'B\nsecond line', 'C', '', 'A [draft]']
+  const notes = graph.notes.map((n, i) => ({ ...n, title: titles[i] ?? '' }))
+  const converted = pathMarkdown(notes, shortestLinkPath(graph, '0', '4', false)!, 'Untitled')
+  expect(converted).toEqual(
+    [
+      '1. [A \\[draft\\]](devot://note/0)',
+      '2. ← [Untitled](devot://note/3)',
+      '3. ↔ [A \\[draft\\]](devot://note/4)',
+    ].join('\n'),
+  )
+  expect(pathMarkdown(notes, shortestLinkPath(graph, '0', '4', true)!, 'Untitled')).toContain(
+    '2. → [B second line](devot://note/1)',
+  )
 })

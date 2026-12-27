@@ -8,9 +8,16 @@ import {
   type TransactionSpec,
 } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { noteMarkdown } from './markdown'
-import { TABLE_COMMANDS, inTable, tableCommand, type TableCommandId } from './tableCommands'
+import * as tables from './table'
+import {
+  TABLE_COMMANDS,
+  inTable,
+  tableBarStatus,
+  tableCommand,
+  type TableCommandId,
+} from './tableCommands'
 
 // Test documents mark the cursor with `^` (tables are full of `|`), and a
 // selected range with `«` and `»`.
@@ -471,5 +478,38 @@ describe('the key handlers', () => {
     const several = view(state(lines('| a^ | b^ |', '|-|-|')))
     expect(tableCommand('nextCell')(several.v)).toBe(false)
     expect(several.dispatched).toEqual([])
+  })
+})
+
+describe('table status in a long document', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+  it('reuses the parsed table for cursor moves and checks boundaries without editing data', () => {
+    const parse = vi.spyOn(tables, 'parseTable')
+    const edits = [
+      vi.spyOn(tables, 'moveColumn'),
+      vi.spyOn(tables, 'moveRow'),
+      vi.spyOn(tables, 'deleteColumn'),
+      vi.spyOn(tables, 'deleteRow'),
+    ]
+    const doc = lines(
+      '| a | b | c |',
+      '|---|:-:|---:|',
+      ...Array<string>(200).fill('| 1 | 2 | 3 |'),
+    )
+    const start = state(doc)
+    expect(inTable(start)).toBe(true)
+    for (const n of [10, 30, 90]) {
+      const next = start.update({ selection: { anchor: start.doc.line(n).from + 6 } }).state
+      expect(tableBarStatus(next)).toEqual({ align: 'center', disabled: new Set() })
+      expect(inTable(next)).toBe(true)
+    }
+    for (const edit of edits) expect(edit).not.toHaveBeenCalled()
+    expect(parse).toHaveBeenCalledOnce()
+    const changed = start.update({ changes: { from: 2, to: 3, insert: 'long' } }).state
+    expect(inTable(changed)).toBe(true)
+    expect(parse).toHaveBeenCalledTimes(2)
+    expect(inTable(EditorState.create({ doc: start.doc }))).toBe(false)
   })
 })

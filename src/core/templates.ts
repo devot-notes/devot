@@ -59,7 +59,7 @@ export function expandTemplate(text: string, context: TemplateContext): string {
   let uuid = context.uuid
   return text.replace(VARIABLE, (whole, rawName: string, format: string | undefined) => {
     const name = rawName.toLowerCase()
-    const fallback = DATE_FORMATS[name]
+    const fallback = Object.hasOwn(DATE_FORMATS, name) ? DATE_FORMATS[name] : undefined
     if (fallback !== undefined) {
       return formatDate(context.now, format?.trim() || fallback, context)
     }
@@ -149,6 +149,15 @@ export interface TemplateServiceOptions {
   starters?: () => readonly StarterTemplate[] | Promise<readonly StarterTemplate[]>
 }
 
+/** Only metadata already shown for the open note. Previewing never reads
+ * the target's body or writes to it. */
+export interface TemplateFillTarget {
+  title: string
+  bookId: string | null
+  status: NoteStatus
+  tags: readonly string[]
+}
+
 export interface TemplateService {
   list(): Promise<NoteSummary[]>
   listWithNotes(): Promise<{ notes: NoteSummary[]; templates: NoteSummary[] }>
@@ -158,6 +167,7 @@ export interface TemplateService {
     id: string,
     clock: TemplateClock,
     bookId?: string | null,
+    target?: TemplateFillTarget,
   ): Promise<TemplateDraft & { bookId: string | null }>
   /** A starter template is read-only: its edit is saved as a new template of the user's own, whose ID is returned. */
   save(id: string, edit: { title?: string; body?: string }): Promise<string>
@@ -202,7 +212,7 @@ export function createTemplateService(options: TemplateServiceOptions): Template
     id: string,
     at: TemplateClock,
     fallback: string | null = null,
-    existingTitle = '',
+    existingTitle?: string,
   ) => {
     const starter = isStarterTemplate(id) ? await starterTemplate(id) : undefined
     const template = starter
@@ -218,6 +228,8 @@ export function createTemplateService(options: TemplateServiceOptions): Template
       at,
       existingTitle,
     )
+    // Applying to an existing note never changes its notebook.
+    if (existingTitle !== undefined) return { ...made, bookId: fallback }
     const live = await books.list()
     const bookId =
       resolveNotebook(made.notebook, live) ??
@@ -236,7 +248,21 @@ export function createTemplateService(options: TemplateServiceOptions): Template
       return notes.create(title, TEMPLATES_BOOK_ID)
     },
 
-    draft,
+    async draft(id, at, fallback, target) {
+      if (!target) return draft(id, at, fallback)
+      const made = await draft(id, at, target.bookId, target.title)
+      const combined = [...target.tags]
+      for (const tag of made.tags) {
+        if (!combined.some((name) => sameName(name, tag))) combined.push(tag)
+      }
+      return {
+        ...made,
+        title: target.title || made.title,
+        notebook: null,
+        tags: combined,
+        status: target.status === 'none' ? made.status : target.status,
+      }
+    },
 
     async save(id, edit) {
       let target = id
@@ -258,7 +284,7 @@ export function createTemplateService(options: TemplateServiceOptions): Template
       const made = await draft(id, at, null, note.title)
       // Another note whose save fails must not stop the template; this note's own pending edits still save.
       await notes.flush().catch(() => {})
-      const status = (await storage.listNotes()).find((n) => n.id === noteId)?.status ?? 'none'
+      const status = (await storage.getSummaries([noteId]))[0]?.status ?? 'none'
       const copies = newFileCopies(made.body, newId)
       if (copies.length > 0) await storage.copyFiles(noteId, copies)
       await notes.fill(noteId, { title: made.title, markdown: replaceFileLinks(made.body, copies) })

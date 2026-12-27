@@ -1025,7 +1025,20 @@ button {
   color: var(--color-text-tertiary);
 }
 
+.section-header > span:first-child,
+.sidebar .source-count {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar .source-label {
+  min-width: min(4ch, 25%);
+}
+
 .section-tools {
+  flex: none;
   display: flex;
   align-items: center;
   gap: var(--space-1);
@@ -1084,7 +1097,17 @@ button {
   /* --book-depth (0 for the top level) is set per item through the CSSOM. */
   position: relative;
   outline: none;
-  --book-indent: calc(var(--size-sidebar-row-padding) + var(--book-depth, 0) * var(--space-7));
+  /* Keep the room a second-level child has at the smallest sidebar width.
+     Deeper rows retain their real aria-level and share the bounded guides. */
+  --book-label-room: calc(
+    var(--size-sidebar-min-width) - 2 * var(--size-sidebar-row-inset) -
+      var(--size-sidebar-row-padding) - 2 * var(--space-7)
+  );
+  --book-indent: clamp(
+    var(--size-sidebar-row-padding),
+    var(--size-sidebar-row-padding) + var(--book-depth, 0) * var(--space-7),
+    100% - var(--book-label-room)
+  );
 }
 
 .book-row {
@@ -2263,6 +2286,7 @@ button {
   overflow-wrap: anywhere;
 }
 
+.note-info-excerpt mark,
 .row mark {
   border-radius: var(--radius-mark);
   background: var(--color-match-bg);
@@ -4582,6 +4606,21 @@ button.note-info-row:focus-visible {
   margin-inline-start: var(--space-2);
 }
 
+.note-info-undo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-footnote);
+}
+.note-info-undo span {
+  flex: 1;
+  overflow-wrap: anywhere;
+  color: var(--color-text-secondary);
+}
+.note-info-undo button {
+  flex: none;
+}
+
 .note-info-mention-link:disabled {
   opacity: var(--opacity-disabled);
 }
@@ -4603,12 +4642,15 @@ button.note-info-row:focus-visible {
 }
 
 .note-info-excerpt {
-  display: block;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow-wrap: anywhere;
   overflow: hidden;
   color: var(--color-text-secondary);
   font-size: var(--font-size-caption);
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .note-info-mention-link {
@@ -5120,21 +5162,28 @@ button.note-info-row:focus-visible {
   outline-offset: 0;
 }
 
-.code-copy {
+.code-tools {
   position: absolute;
   top: var(--space-3);
   right: var(--space-3);
   display: flex;
   align-items: center;
+  gap: var(--space-2);
+}
+
+.code-tools > button {
+  display: flex;
+  align-items: center;
   justify-content: center;
-  width: var(--size-field-height);
+  min-width: var(--size-field-height);
   height: var(--size-field-height);
-  padding: 0;
+  padding: 0 var(--space-2);
   border: 0;
   border-radius: var(--radius-button);
   background: var(--color-surface-editor);
   box-shadow: 0 0 0 0.5px var(--color-line-hairline);
   color: var(--color-text-secondary);
+  font: var(--font-weight-semibold) var(--font-size-footnote) / 1 var(--font-family-ui);
   opacity: 0;
   scale: var(--popover-enter-scale);
   transition:
@@ -5143,38 +5192,103 @@ button.note-info-row:focus-visible {
     color var(--motion-duration-color) var(--motion-easing-standard);
 }
 
-.code-header > .code-copy {
+:root[data-motion='reduced'] .code-tools > button {
+  transition: none;
+}
+
+.code-header > .code-tools {
   position: static;
-  width: var(--space-9);
-  height: var(--space-9);
+  flex: none;
   margin: calc(-1 * var(--space-2)) 0 calc(-1 * var(--space-2)) auto;
+}
+
+.code-header .code-tools > button {
+  min-width: var(--space-9);
+  height: var(--space-9);
   background: transparent;
   box-shadow: none;
 }
 
-.code-title + .code-lang + .code-copy {
+.code-header:has(> .code-tools) > :is(.code-ref, .code-lines-label, .code-lang) {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.code-title + .code-lang + .code-tools,
+.code-header-source > .code-lang + .code-tools {
   margin-left: 0;
 }
 
-.code-header > .code-copy:hover {
-  background: var(--color-fill-row-selected-unemphasized);
-}
-
-.preview pre:hover > .code-copy,
-.preview .code-block:hover .code-copy,
-.code-copy:focus-visible,
-.code-copy:not([data-state='idle']) {
+.preview :is(pre, .code-block):hover .code-tools > button,
+.code-tools:focus-within > button,
+.code-tools .code-fold[aria-expanded='false'],
+.code-tools .code-copy:not([data-state='idle']) {
   opacity: 1;
   scale: 1;
 }
 
-.code-copy:hover {
+.code-tools > button:hover {
   color: var(--color-text-primary);
 }
 
-.code-copy:focus-visible {
+.code-header .code-tools > button:hover {
+  background: var(--color-fill-row-selected-unemphasized);
+}
+
+.code-tools > button:focus-visible {
   outline: var(--size-focus-ring) solid var(--color-focus-ring);
   outline-offset: 0;
+}
+
+/* The visual label stays out of find, selection and the note's text. */
+.code-wrap::before {
+  content: attr(data-label);
+}
+
+.code-tools .code-wrap[aria-pressed='true'] {
+  color: var(--color-accent-text);
+  text-decoration: underline;
+}
+
+.code-tools .code-wrap:disabled {
+  display: none;
+}
+
+.code-fold[aria-expanded='false'] > * {
+  rotate: -90deg;
+}
+
+/* Paper always gets the full source with its original numbering. The
+   independent gutter only lines up with the source when it is unwrapped. */
+@media screen {
+  .preview :is(pre, .code-block):has(.code-wrap[aria-pressed='true']) code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .preview .code-block:has(.code-wrap[aria-pressed='true']) > pre.with-line-numbers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .preview .code-block:has(.code-wrap[aria-pressed='true']) .code-gutter,
+  .preview .code-block:has(> .code-header .code-fold[aria-expanded='false']) > pre,
+  .preview pre:has(.code-fold[aria-expanded='false']) > code {
+    display: none;
+  }
+
+  .preview pre:has(.code-fold[aria-expanded='false']) > .code-tools {
+    position: static;
+    justify-content: flex-end;
+    padding: var(--space-3);
+  }
+
+  .preview pre .code-fold[aria-expanded='false']::before {
+    content: attr(aria-label);
+    margin-right: var(--space-2);
+  }
 }
 
 .code-copy[data-state='copied'] {
@@ -9856,16 +9970,59 @@ button.model-popup[aria-disabled='true'] {
   cursor: zoom-in;
 }
 
-.image-viewer[data-zoom='fit'] .image-viewer-image {
+.image-viewer-image:not([style]) {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
 }
 
-.image-viewer[data-zoom='actual'] .image-viewer-image {
-  max-width: none;
-  max-height: none;
+.image-viewer:not([data-zoom='fit']) .image-viewer-image {
   cursor: zoom-out;
+}
+
+.image-viewer-stage[data-pan] {
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.image-viewer-stage[data-pan='true'],
+.image-viewer-stage[data-pan='true'] .image-viewer-image {
+  cursor: grab;
+  touch-action: none;
+}
+
+.image-viewer-stage[data-dragging],
+.image-viewer-stage[data-dragging] .image-viewer-image {
+  cursor: grabbing;
+}
+
+.image-viewer-bar.media-tools {
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  height: auto;
+  min-height: var(--size-toolbar-height);
+  padding-block: var(--space-2);
+}
+
+.media-tools > button:last-child {
+  margin-left: auto;
+}
+
+.image-viewer-scale {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  font-variant-numeric: tabular-nums;
+}
+
+.image-viewer-scale output {
+  min-width: 5ch;
+  text-align: center;
 }
 
 .picker {
@@ -11738,27 +11895,15 @@ dialog[open].sheet.import {
   line-height: 1.2;
 }
 
-.diagram-tools {
-  display: flex;
-  gap: var(--space-2);
-  font-variant-numeric: tabular-nums;
-}
 .diagram-stage {
-  padding: 0;
-  user-select: none;
-}
-.diagram-stage[data-pan='true'] {
-  cursor: grab;
-  touch-action: none;
-}
-.diagram-stage[data-pan='true']:active {
-  cursor: grabbing;
-}
-.diagram-sheet {
-  flex: none;
-  box-sizing: border-box;
   padding: var(--space-6);
 }
+
+.diagram-sheet {
+  flex: none;
+  margin: auto;
+}
+
 .diagram-sheet > svg {
   width: 100% !important;
   height: 100% !important;

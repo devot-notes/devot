@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GraphView as GraphData } from '../../../core/graph'
 import type { Core } from '../core-client'
+import { DEFAULT_LOCAL_SETTINGS, saveLocalGraphSettings } from './settings'
 import { DB_CHANGED } from '../externalChanges'
 import { LocalGraphPanel } from './LocalGraphPanel'
 
@@ -246,4 +247,85 @@ it('retries a failed neighborhood read without leaving the inspector', async () 
   } finally {
     warn.mockRestore()
   }
+})
+
+it('releases hidden neighborhoods and never shows old data before the new read finishes', async () => {
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  root = createRoot(host)
+  const releaseGraphSnapshot = vi.fn<(owner: number) => Promise<void>>(async () => {})
+  const linkGraph = vi.fn<(request: { snapshotOwner: number }) => Promise<GraphData>>(
+    async () => localView,
+  )
+  const core = {
+    releaseGraphSnapshot,
+    linkGraph,
+    semanticStatus: async () => ({ state: 'unavailable' }),
+  } as unknown as Core
+  const show = async (shown: boolean) =>
+    act(async () => {
+      root!.render(<LocalGraphPanel core={core} noteId="a" shown={shown} onOpenNote={() => {}} />)
+    })
+  await show(true)
+  const first = linkGraph.mock.calls[0]![0].snapshotOwner
+  expect(first).toBeGreaterThan(0)
+  expect(host.querySelector('.local-graph-item')?.textContent).toContain('Beta')
+  await show(false)
+  expect(releaseGraphSnapshot).toHaveBeenCalledExactlyOnceWith(first)
+  let done!: (value: GraphData) => void
+  linkGraph.mockImplementationOnce(
+    () =>
+      new Promise<GraphData>((resolve) => {
+        done = resolve
+      }),
+  )
+  await show(true)
+  expect(linkGraph.mock.calls.at(-1)![0].snapshotOwner).not.toBe(first)
+  expect(host.querySelector('.local-graph-item')).toBeNull()
+  await act(async () => done(localView))
+  expect(host.querySelector('.local-graph-item')?.textContent).toContain('Beta')
+})
+
+it('supersedes pending neighborhood refreshes when changing the visible layers', async () => {
+  const { el, linkGraph } = await mountLocal(localView)
+  let done!: (view: GraphData) => void
+  const blocked = new Promise<GraphData>((resolve) => {
+    done = resolve
+  })
+  linkGraph.mockReturnValueOnce(blocked)
+  await act(async () => {
+    for (let i = 0; i < 30; i++) window.dispatchEvent(new CustomEvent(DB_CHANGED))
+  })
+  expect(linkGraph).toHaveBeenCalledTimes(2)
+  const toggle = [...el.querySelectorAll('label')]
+    .find((label) => label.textContent === 'Tag nodes')!
+    .querySelector('input')!
+  await act(async () => toggle.click())
+  expect(linkGraph).toHaveBeenLastCalledWith(
+    expect.objectContaining({ showTags: true, reuseSnapshot: false }),
+  )
+  await act(async () => done({ ...localView, notes: [], edges: [], links: [] }))
+  expect(linkGraph).toHaveBeenCalledTimes(3)
+  expect(el.querySelector('.local-graph-item')?.textContent).toContain('Beta')
+})
+
+it('starts a structural neighborhood without blocking on disabled semantic indexing', async () => {
+  saveLocalGraphSettings({ ...DEFAULT_LOCAL_SETTINGS, showSemantic: false })
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  root = createRoot(host)
+  const linkGraph = vi.fn<() => Promise<GraphData>>(async () => localView)
+  let ready!: (value: { state: 'ready' }) => void
+  const status = new Promise<{ state: 'ready' }>((resolve) => {
+    ready = resolve
+  })
+  const core = { linkGraph, semanticStatus: () => status } as unknown as Core
+  await act(async () => {
+    root!.render(<LocalGraphPanel core={core} noteId="a" shown onOpenNote={() => {}} />)
+  })
+  expect(linkGraph).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ focus: 'a', showSemantic: false }),
+  )
+  await act(async () => ready({ state: 'ready' }))
+  expect(linkGraph).toHaveBeenCalledTimes(1)
 })

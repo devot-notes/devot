@@ -1,3 +1,5 @@
+import type { LinkSource } from '../../../core/notes/types'
+import type { OpenGraphNote } from './LinkInspection'
 import { previewsFor } from '../notePreview'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { summaryMatcher } from '../../../core/savedSearches'
@@ -18,6 +20,8 @@ import { Icon } from '../icons/Icon'
 import { GraphPathPanel, type PathSelection } from './GraphPathPanel'
 import { shortestLinkPath } from './linkPath'
 import { GraphConnections } from './GraphConnections'
+import { shareGraphData } from './graphData'
+import { graphReads, readGraph, useGraphOwner, useGraphSemantic } from './graphReads'
 import { useSegmentSlide } from '../segmentSlide'
 import { GraphCanvas, type GraphCanvasHandle, type GraphViewport } from './GraphCanvas'
 import {
@@ -29,15 +33,12 @@ import {
 import type { FitInsets } from './view'
 
 type LoadState =
-  | { kind: 'loading'; generation: number }
-  | { kind: 'ready'; generation: number; scopeKey: string; view: GraphData }
-  | { kind: 'failed'; generation: number }
-
-type SemanticAvail = 'unknown' | 'unavailable' | 'locked' | 'starting' | 'indexing' | 'ready'
+  | { kind: 'loading' }
+  | { kind: 'ready'; core: Core; scopeKey: string; view: GraphData }
+  | { kind: 'failed' }
 
 const COLOR_MODES: readonly GraphColorMode[] = ['quiet', 'book', 'status', 'tag']
 const ZOOM_STEP = 1.25
-const SEMANTIC_POLL_MS = 2000
 
 // One return trip from a note, isolated by library and workspace. Filter text
 // and note IDs stay in memory and never enter persisted graph preferences.
@@ -60,7 +61,7 @@ export function GraphView(props: {
   initialFocus?: string | undefined
   workspaceName?: string | undefined
   workspaceBookIds?: readonly string[] | undefined
-  onOpenNote: (id: string, options?: { newWindow?: boolean }) => void
+  onOpenNote: OpenGraphNote
   onClose: () => void
 }) {
   const {
@@ -75,7 +76,7 @@ export function GraphView(props: {
   const canvasHandle = useRef<GraphCanvasHandle>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const paletteRef = useRef<HTMLDivElement>(null)
-  const generationRef = useRef(0)
+  const owner = useGraphOwner(core)
 
   const [settings, setSettings] = useState<GlobalGraphSettings>(() => loadGlobalGraphSettings())
   const [layoutForces, setLayoutForces] = useState(settings.forces)
@@ -107,14 +108,15 @@ export function GraphView(props: {
   )
   const [route, setRoute] = useState<PathSelection | undefined>(visit?.route)
   const [zoomPct, setZoomPct] = useState(100)
-  const [semanticState, setSemanticState] = useState<SemanticAvail>('unknown')
-  const [load, setLoad] = useState<LoadState>({ kind: 'loading', generation: 0 })
+  const { available: semanticAvailable, phase: semanticPhase } = useGraphSemantic(
+    core,
+    settings.showSemantic,
+  )
+  const [load, setLoad] = useState<LoadState>({ kind: 'loading' })
   const lastReadKeyRef = useRef<string | null>(null)
   // Visibility-only layers can use a settled read without a storage round trip.
   const snapshotReadyRef = useRef(false)
   const failedRef = useRef(false)
-
-  const semanticAvailable = semanticState === 'ready' || semanticState === 'indexing'
 
   const locale = currentLocale()
   useSegmentSlide(paletteRef, COLOR_MODES.indexOf(settings.colorMode))
@@ -134,31 +136,6 @@ export function GraphView(props: {
     const timer = window.setTimeout(() => setLayoutForces(settings.forces), 120)
     return () => window.clearTimeout(timer)
   }, [settings.forces, layoutForces])
-
-  const checkSemanticStatus = useCallback(() => {
-    if (!core) return
-    void core
-      .semanticStatus()
-      .then((st) => setSemanticState(st.state))
-      .catch(() => setSemanticState('unavailable'))
-  }, [core])
-
-  useEffect(() => {
-    if (!core) return
-    checkSemanticStatus()
-    window.addEventListener(DB_CHANGED, checkSemanticStatus)
-    window.addEventListener('focus', checkSemanticStatus)
-    return () => {
-      window.removeEventListener(DB_CHANGED, checkSemanticStatus)
-      window.removeEventListener('focus', checkSemanticStatus)
-    }
-  }, [core, checkSemanticStatus])
-
-  useEffect(() => {
-    if (!core || (semanticState !== 'starting' && semanticState !== 'indexing')) return
-    const timer = window.setInterval(checkSemanticStatus, SEMANTIC_POLL_MS)
-    return () => window.clearInterval(timer)
-  }, [core, semanticState, checkSemanticStatus])
 
   // Keyboard shortcuts scoped to Graph View: `/` focuses filter, Escape clears filter or closes controls.
   useEffect(() => {
@@ -206,21 +183,21 @@ export function GraphView(props: {
     scopeKey,
     query.trim(),
     query.trim() || activeWorkspaceIds ? settings.showOrphans : undefined,
-    showSemanticActive ? semanticState : 'off',
+    semanticPhase,
     focusId,
   ])
 
   useEffect(() => {
-    if (!core || semanticState === 'unknown') return
-    const loadGraph = (forceFresh: boolean) => {
-      const generation = ++generationRef.current
-      const reuseSnapshot =
-        !forceFresh && snapshotReadyRef.current && lastReadKeyRef.current === readKey
-      if (!reuseSnapshot) snapshotReadyRef.current = false
-      lastReadKeyRef.current = readKey
-      failedRef.current = false
-      void core
-        .linkGraph({
+    if (!core || semanticPhase === 'unknown') return
+    const reads = graphReads(
+      (forceFresh) => {
+        const reuseSnapshot =
+          !forceFresh && snapshotReadyRef.current && lastReadKeyRef.current === readKey
+        if (!reuseSnapshot) snapshotReadyRef.current = false
+        lastReadKeyRef.current = readKey
+        failedRef.current = false
+        return readGraph(core, {
+          snapshotOwner: owner.current,
           ...(activeWorkspaceIds ? { workspaceBookIds: activeWorkspaceIds } : {}),
           ...(query.trim() ? { query } : {}),
           ...(focusId !== undefined ? { retainFocus: focusId } : {}),
@@ -232,29 +209,34 @@ export function GraphView(props: {
           forces: layoutForces,
           reuseSnapshot,
         })
-        .then(
-          (view) => {
-            if (generationRef.current === generation) {
-              if (!reuseSnapshot) snapshotReadyRef.current = true
-              setLoad({ kind: 'ready', generation, scopeKey, view })
-            }
-          },
-          (e: unknown) => {
-            console.warn('W_GRAPH_FAILED', errorCode(e))
-            if (generationRef.current === generation) {
-              failedRef.current = true
-              setLoad({ kind: 'failed', generation })
-            }
-          },
-        )
-    }
-    retry.current = () => loadGraph(true)
-    loadGraph(false)
+      },
+      (view) => {
+        snapshotReadyRef.current = true
+        setLoad((last) => ({
+          kind: 'ready',
+          core,
+          scopeKey,
+          view: shareGraphData(
+            last.kind === 'ready' && last.core === core && last.scopeKey === scopeKey
+              ? last.view
+              : undefined,
+            view,
+          ),
+        }))
+      },
+      (error) => {
+        console.warn('W_GRAPH_FAILED', errorCode(error))
+        failedRef.current = true
+        setLoad({ kind: 'failed' })
+      },
+    )
+    retry.current = reads.retry
+    reads.start()
     const onDbChanged = () => {
       // The snapshot is stale from here until this fresh read lands.
       lastReadKeyRef.current = null
       snapshotReadyRef.current = false
-      loadGraph(true)
+      reads.changed()
     }
     // A save that failed and then went through lands as NOTES_LOADED: a failed view reads again.
     const onNotesLoaded = () => {
@@ -264,16 +246,17 @@ export function GraphView(props: {
     window.addEventListener(NOTES_LOADED, onNotesLoaded)
     return () => {
       retry.current = undefined
-      generationRef.current += 1
+      reads.dispose()
       window.removeEventListener(DB_CHANGED, onDbChanged)
       window.removeEventListener(NOTES_LOADED, onNotesLoaded)
     }
   }, [
     core,
-    semanticState,
+    semanticPhase,
     activeWorkspaceIds,
     scopeKey,
     readKey,
+    owner,
     query,
     focusId,
     settings.showOrphans,
@@ -284,7 +267,10 @@ export function GraphView(props: {
     layoutForces,
   ])
 
-  const baseView = load.kind === 'ready' && load.scopeKey === scopeKey ? load.view : undefined
+  const baseView =
+    load.kind === 'ready' && load.core === core && load.scopeKey === scopeKey
+      ? load.view
+      : undefined
   const groups = useMemo(
     () =>
       props.searches?.map(({ search, resolved }) => ({ search, match: summaryMatcher(resolved) })),
@@ -332,7 +318,7 @@ export function GraphView(props: {
   )
 
   const handleOpenNode = useCallback(
-    (id: string, options?: { newWindow?: boolean; focusOnly?: boolean }) => {
+    (id: string, options?: { newWindow?: boolean; focusOnly?: boolean; source?: LinkSource }) => {
       if (options?.focusOnly) {
         setSettings((prev) => (prev.controlsOpen ? prev : { ...prev, controlsOpen: true }))
         setFocusId((cur) => (cur === id ? undefined : id))
@@ -402,7 +388,11 @@ export function GraphView(props: {
           onZoomChange={handleZoomChange}
         />
 
-        {load.kind === 'failed' ? (
+        {load.kind === 'loading' ? (
+          <p role="status" className="graph-empty pending-text">
+            {t('graph.loading')}
+          </p>
+        ) : load.kind === 'failed' ? (
           <p role="alert" className="graph-empty">
             {t('graph.failed')}
             <button
@@ -410,7 +400,7 @@ export function GraphView(props: {
               className="graph-pill-btn"
               onClick={() => {
                 snapshotReadyRef.current = false
-                setLoad({ kind: 'loading', generation: generationRef.current })
+                setLoad({ kind: 'loading' })
                 retry.current?.()
               }}
             >
@@ -508,6 +498,8 @@ export function GraphView(props: {
                 </strong>
                 {pinned && (
                   <GraphConnections
+                    core={core}
+                    workspaceBookIds={activeWorkspaceIds}
                     key={pinned.id}
                     compact
                     view={view}
@@ -545,6 +537,8 @@ export function GraphView(props: {
             {!focusId && <p className="graph-focus-hint">{t('graph.focusHint')}</p>}
             {view && (
               <GraphPathPanel
+                core={core}
+                workspaceBookIds={activeWorkspaceIds}
                 view={view}
                 focus={pinned?.id}
                 selection={route}

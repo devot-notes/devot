@@ -1,3 +1,4 @@
+import { useLinkInspection, type OpenGraphNote, type InspectionProps } from './LinkInspection'
 import { useMemo, useState } from 'react'
 import type { GraphView as GraphData } from '../../../core/graph'
 import { format, t } from '../i18n'
@@ -14,6 +15,8 @@ interface DirectConnection {
 }
 
 export function GraphConnections({
+  core,
+  workspaceBookIds,
   view,
   noteId,
   compact = false,
@@ -22,8 +25,9 @@ export function GraphConnections({
   view: GraphData | undefined
   compact?: boolean
   noteId: string
-  onOpenNote: (id: string, options?: { newWindow?: boolean }) => void
-}) {
+  onOpenNote: OpenGraphNote
+} & InspectionProps) {
+  const inspect = useLinkInspection(view, { core, workspaceBookIds }, onOpenNote)
   const connections = useMemo<DirectConnection[]>(() => {
     if (!view) return []
     const focusIdx = view.notes.findIndex((n) => n.id === noteId)
@@ -50,6 +54,7 @@ export function GraphConnections({
     return [...seen.values()]
   }, [view, noteId])
 
+  const focused = view?.notes.find((n) => n.id === noteId)
   const pageSize = compact ? 5 : CONNECTION_PAGE
   const [filter, setFilter] = useState('')
   const [limit, setLimit] = useState(pageSize)
@@ -101,30 +106,45 @@ export function GraphConnections({
         </p>
       )}
       <ul>
-        {matches.slice(0, limit).map((item) => (
-          <li key={item.id}>
-            <button
-              type="button"
-              className="local-graph-item"
-              onClick={(e) => onOpenNote(item.id, { newWindow: e.shiftKey })}
-            >
-              <span className="local-graph-item-title">{item.title || t('note.untitled')}</span>
-              <span className="local-graph-item-dir">
-                {item.direction === 'semantic' && item.score !== undefined
-                  ? format(t('graph.similarity'), { score: item.score.toFixed(2) })
-                  : t(
-                      item.direction === 'both'
-                        ? 'graph.dirBoth'
-                        : item.direction === 'out'
-                          ? 'graph.dirOutgoing'
-                          : item.direction === 'in'
-                            ? 'graph.dirIncoming'
-                            : 'graph.dirSemantic',
-                    )}
-              </span>
-            </button>
-          </li>
-        ))}
+        {matches.slice(0, limit).map((item) => {
+          const citation = focused
+            ? item.direction === 'in'
+              ? inspect(item, focused, false)
+              : inspect(
+                  focused,
+                  item,
+                  item.direction === 'semantic' ? 'semantic' : item.direction === 'both',
+                )
+            : undefined
+          return (
+            <li key={item.id}>
+              <div className="graph-inspect-row">
+                <button
+                  type="button"
+                  className="local-graph-item"
+                  onClick={(e) => onOpenNote(item.id, { newWindow: e.shiftKey })}
+                >
+                  <span className="local-graph-item-title">{item.title || t('note.untitled')}</span>
+                  <span className="local-graph-item-dir">
+                    {item.direction === 'semantic' && item.score !== undefined
+                      ? format(t('graph.similarity'), { score: item.score.toFixed(2) })
+                      : t(
+                          item.direction === 'both'
+                            ? 'graph.dirBoth'
+                            : item.direction === 'out'
+                              ? 'graph.dirOutgoing'
+                              : item.direction === 'in'
+                                ? 'graph.dirIncoming'
+                                : 'graph.dirSemantic',
+                        )}
+                  </span>
+                </button>
+                {citation?.toggle}
+              </div>
+              {citation?.detail}
+            </li>
+          )
+        })}
       </ul>
       {matches.length > limit && (
         <button

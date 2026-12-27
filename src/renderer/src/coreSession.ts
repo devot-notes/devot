@@ -76,17 +76,20 @@ export function useCoreStart(
   useEffect(() => {
     let alive = true
     let started: Core | undefined
-    void startCore(onSaveProblems, showWrites, onCoreFailure, {
-      lean: !primary,
-      onWrote: () => {
-        lists.wrote()
-        libraryWrote()
-      },
-      onAuthored: authorshipChanged,
-      onRelay: (message) => relay.link.send(message),
-      onTakenIn: takeIn,
-    })
-      .then(async (c) => {
+    // Skip an effect already cleaned up by a remount. A worker initialization can write notebook order.
+    void Promise.resolve()
+      .then(async () => {
+        if (!alive) return
+        const c = await startCore(onSaveProblems, showWrites, onCoreFailure, {
+          lean: !primary,
+          onWrote: () => {
+            lists.wrote()
+            libraryWrote()
+          },
+          onAuthored: authorshipChanged,
+          onRelay: (message) => relay.link.send(message),
+          onTakenIn: takeIn,
+        })
         started = c
         if (!alive) return stopCore(c)
         adopt(c)

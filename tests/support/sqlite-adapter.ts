@@ -365,11 +365,11 @@ export const LIST_SQL = {
   /** Titles and bodies of the notes among `@ids` (a JSON array) that are not purged, in the order asked. */
   bodies: `SELECT n.id, n.title, n.body_md AS bodyMd FROM json_each(@ids) j JOIN notes n ON n.id = j.value
      WHERE n.purged_at IS NULL ORDER BY j.key`,
-  /** The start (`@chars`) of each of `@ids` that opens with a front matter fence. */
+  /** The start (`@chars`) of each of `@ids` that opens with a front matter fence, or all for preview. */
   heads: `SELECT n.id, substr(n.body_md, 1, @chars) AS head,
             substr(n.body_md, @chars + 1, 1) NOT IN ('', char(10), char(13)) AS continued
      FROM json_each(@ids) j JOIN notes n ON n.id = j.value
-     WHERE n.purged_at IS NULL AND substr(n.body_md, 1, 3) = '---' ORDER BY j.key`,
+     WHERE n.purged_at IS NULL AND (@preview OR substr(n.body_md, 1, 3) = '---') ORDER BY j.key`,
   /**
    * Backlinks (`@id`, `@excludeBook`, `@limit`): the list's index in its order, keeping the notes
    * the link index has as linking to the note, so it stops at a page and reads no row.
@@ -421,6 +421,13 @@ export const LIST_SQL = {
      FROM notes INDEXED BY notes_list
      WHERE deleted_at IS NULL AND (book_id IS NULL OR book_id <> @excludeBook)
      ORDER BY updated_at DESC, id DESC LIMIT @noteLimit`,
+  graphEndpoints: `SELECT n.id, n.title, n.book_id AS bookId, n.status, n.pinned, n.updated_at AS updatedAt,
+            (SELECT group_concat(nt.tag_id) FROM note_tags nt
+               JOIN tags t ON t.id = nt.tag_id AND t.deleted_at IS NULL
+              WHERE nt.note_id = n.id AND nt.present = 1) AS tagIds
+     FROM json_each(@ids) j JOIN notes n ON n.id = j.value
+     WHERE n.deleted_at IS NULL AND n.purged_at IS NULL
+       AND (n.book_id IS NULL OR n.book_id <> @excludeBook)`,
   /** Notes in the Trash (not purged), most recently deleted first. */
   trash: `SELECT id, title, deleted_at AS deletedAt, book_id AS bookId FROM notes INDEXED BY notes_trash
      WHERE deleted_at IS NOT NULL AND purged_at IS NULL ORDER BY deleted_at DESC, id DESC`,
@@ -919,7 +926,7 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
   const summaries = db.prepare<[{ ids: string }], SummaryRow>(LIST_SQL.summaries)
   const bodyRows = db.prepare<[{ ids: string }], NoteBody>(LIST_SQL.bodies)
   const headRows = db.prepare<
-    [{ ids: string; chars: number }],
+    [{ ids: string; chars: number; preview: number }],
     Omit<NoteHead, 'continued'> & { continued: number }
   >(LIST_SQL.heads)
   const get = db.prepare<[string], Row>('SELECT * FROM notes WHERE id = ? AND deleted_at IS NULL')
@@ -962,6 +969,10 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
     [{ excludeBook: string; noteLimit: number }],
     Omit<SummaryRow, 'bodyVersion' | 'createdAt'>
   >(LIST_SQL.graphNotes)
+  const graphEndpoints = db.prepare<
+    [{ excludeBook: string; ids: string }],
+    Omit<SummaryRow, 'bodyVersion' | 'createdAt'>
+  >(LIST_SQL.graphEndpoints)
   const readLinkGraph = db.transaction(
     (excludeBook: string, limit: number, selection?: GraphWindow) => {
       const noteLimit = 10_000
@@ -998,12 +1009,14 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
             ...unresolved.map(([source]) => source),
           ].filter((id) => !known.has(id)),
         )
-        if (missing.size)
-          noteRows.push(
-            ...summaries
-              .all({ ids: JSON.stringify([...missing]) })
-              .filter((n) => n.bookId !== excludeBook),
-          )
+        if (missing.size) {
+          for (const row of graphEndpoints.iterate({
+            ids: JSON.stringify([...missing]),
+            excludeBook,
+          })) {
+            noteRows.push(row)
+          }
+        }
       }
       const notes = noteRows
         .sort((a, b) => (a.id < b.id ? -1 : 1))
@@ -1440,9 +1453,13 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
     getBodies: async (ids) => bodyRows.all({ ids: JSON.stringify(ids) }),
     getTaskRows: (ids, filter, limit, term) =>
       taskRowsFromBodies(adapter, ids, filter, limit, term),
-    getHeads: async (ids) =>
+    getHeads: async (ids, mode) =>
       headRows
-        .all({ ids: JSON.stringify(ids), chars: MAX_HEAD_CHARS })
+        .all({
+          ids: JSON.stringify(ids),
+          chars: MAX_HEAD_CHARS,
+          preview: Number(mode === 'preview'),
+        })
         .map((row) => ({ ...row, continued: Boolean(row.continued) })),
     async putNote(note) {
       // What the app's note_put refuses, this refuses too.

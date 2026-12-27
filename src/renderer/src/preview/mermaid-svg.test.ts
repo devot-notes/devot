@@ -111,13 +111,16 @@ it('opens only registered diagrams and releases each independent viewer copy', a
   container.className = 'island'
   container.append(svg)
   const original = svg.outerHTML
-  const unregister = registerDiagram(container, svg, drawing('<rect width="20" />'))
+  const source = 'flowchart LR\n  A --> B'
+  const unregister = registerDiagram(container, svg, drawing('<rect width="20" />'), source)
   expect(svg.outerHTML).toBe(original)
   expect(container.getAttribute('role')).toBe('button')
   expect(diagramAt(container)).toBeDefined()
   const preview = diagramAt(svg.querySelector('rect')!)!
   const host = document.createElement('div')
+  expect(preview.source).toBe(source)
   const release = preview.mount(host)
+  expect(host.textContent).not.toContain(source)
   expect(host.querySelector('rect')).toBeTruthy()
   expect(host.firstChild).not.toBe(svg)
   release()

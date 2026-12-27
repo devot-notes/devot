@@ -27,7 +27,11 @@ const type = async (value: string) =>
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value)
     el.dispatchEvent(new Event('input', { bubbles: true }))
   })
-async function mount(read: (n: number) => Promise<PageContent>) {
+async function mount(
+  read: (n: number) => Promise<PageContent>,
+  append?: (text: string) => boolean,
+  initialQuery?: string,
+) {
   document.body.append(host)
   root = createRoot(host)
   const copy = vi.fn<(text: string) => void>()
@@ -37,7 +41,17 @@ async function mount(read: (n: number) => Promise<PageContent>) {
     useEffect(() => {
       navigate = go
     }, [go])
-    return <Reader read={read} page={page} total={3} go={go} copy={copy} />
+    return (
+      <Reader
+        initialQuery={initialQuery}
+        append={append}
+        read={read}
+        page={page}
+        total={3}
+        go={go}
+        copy={copy}
+      />
+    )
   }
   await act(async () => root!.render(<Harness />))
   return { copy, go: (n: number) => act(async () => navigate(n)) }
@@ -74,7 +88,11 @@ it('cancels a pending search when its query changes', async () => {
   expect(host.querySelector('mark')?.textContent).toBe('current')
 })
 it('copies only selected text inside the reader', async () => {
-  const { copy } = await mount(async () => ({ text: 'first line\nsecond', partial: false }))
+  const append = vi.fn<(s: string) => boolean>(() => true)
+  const { copy, go } = await mount(
+    async () => ({ text: 'first line\nsecond', partial: false }),
+    append,
+  )
   const area = host.querySelector<HTMLElement>('.pdf-transcript')!
   const range = document.createRange()
   range.setStart(area.firstChild!, 0)
@@ -89,6 +107,12 @@ it('copies only selected text inside the reader', async () => {
   expect(button.disabled).toBe(false)
   await act(async () => button.click())
   expect(copy).toHaveBeenCalledWith('first')
+  const save = host.querySelector<HTMLButtonElement>('.pdf-append')!
+  await act(async () => save.click())
+  expect(append).toHaveBeenCalledWith('first')
+  await go(2)
+  await act(async () => save.click())
+  expect(append).toHaveBeenCalledTimes(1)
   await act(async () => {
     selection.removeAllRanges()
     document.dispatchEvent(new Event('selectionchange'))
@@ -125,4 +149,16 @@ it('returns focus to the page number after committing or cancelling a jump', asy
     expect(document.activeElement).toBe(host.querySelector('button'))
   }
   expect(go).toHaveBeenCalledExactlyOnceWith(2)
+})
+
+it('highlights a cited passage on its page without reading other pages', async () => {
+  const read = vi.fn<(n: number) => Promise<PageContent>>(async () => ({
+    text: 'Here\nand there and here and there',
+    partial: false,
+  }))
+  await mount(read, undefined, 'Here and there')
+  expect(host.querySelector('mark[data-current]')?.textContent).toBe('Here\nand there')
+  await enter()
+  expect(host.querySelector('mark[data-current]')?.textContent).toBe('here and there')
+  expect(read).toHaveBeenCalledTimes(2)
 })

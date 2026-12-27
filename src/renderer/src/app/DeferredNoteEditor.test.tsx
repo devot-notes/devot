@@ -4,9 +4,15 @@ import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import { DeferredNoteEditor, prepareNoteEditor } from './DeferredNoteEditor'
 
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
 const events = vi.hoisted(() => [] as string[])
+const mounts = vi.hoisted(() => vi.fn<(show: unknown) => void>())
+const showAlertMenu = vi.hoisted(() => vi.fn<() => Promise<void>>())
+vi.mock('../editor/alertMenu', () => ({ useAlertMenu: () => showAlertMenu }))
 vi.mock('../NoteEditor', () => ({
-  NoteEditor: ({ noteId }: { noteId: string }) => {
+  NoteEditor: ({ noteId, showAlertMenu: show }: { noteId: string; showAlertMenu?: unknown }) => {
+    mounts(show)
     useLayoutEffect(() => {
       events.push('editor ' + noteId)
     }, [noteId])
@@ -26,6 +32,7 @@ it('shares the first editor import and mounts synchronously before the parent ca
       await loading
     })
     expect(events.splice(0)).toEqual(['editor direct'])
+    expect(mounts).toHaveBeenLastCalledWith(showAlertMenu)
   } finally {
     act(() => direct.unmount())
   }

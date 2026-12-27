@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Chevron } from '../Chevron'
 import { format as fill, t } from '../i18n'
+import { isImeKey } from '../ime'
 import type { CollapsibleSection } from '../sidebarSections'
 import type { SidebarView } from './view'
 
@@ -27,7 +28,9 @@ export const sectionHeader = (
       onDragLeave={topLevelDrop ? (e) => onDragLeave(e, null) : undefined}
       onDrop={topLevelDrop ? (e) => onDrop(e, null) : undefined}
     >
-      <span id={headingId}>{label}</span>
+      <span id={headingId} title={label}>
+        {label}
+      </span>
       <span className="section-tools">
         {tools}
         <button
@@ -44,7 +47,10 @@ export const sectionHeader = (
           aria-controls={isFolded ? undefined : listId}
           onClick={() => toggleSection(section)}
           onKeyDown={(e) => {
-            if (e.key === 'ArrowRight' && isFolded) {
+            if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || isImeKey(e.nativeEvent)) return
+            if (!isFolded && (e.key === 'ArrowRight' || e.key === 'ArrowDown')) {
+              if (v.keys.enterSection(section)) e.preventDefault()
+            } else if (e.key === 'ArrowRight' && isFolded) {
               e.preventDefault()
               toggleSection(section, true)
             } else if (e.key === 'ArrowLeft' && !isFolded) {

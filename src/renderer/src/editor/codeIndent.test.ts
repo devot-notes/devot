@@ -8,6 +8,8 @@ describe('codeStyle', () => {
   it('knows a language by its name or an alias, and treats the unknown as brace', () => {
     expect(codeStyle('py')).toEqual({ family: 'python', unit: '    ' })
     expect(codeStyle('Python title="x"')).toEqual({ family: 'python', unit: '    ' })
+    expect(codeStyle(' py:draft.go line=8')).toEqual({ family: 'python', unit: '    ' })
+    expect(codeStyle('filename=index.py')).toEqual({ family: 'brace' })
     expect(codeStyle('go').unit).toBe('\t')
     expect(codeStyle('ts').family).toBe('brace')
     expect(codeStyle('yml').family).toBe('yaml')

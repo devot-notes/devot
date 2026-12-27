@@ -42,6 +42,22 @@ describe('the editor menu', () => {
     ])
   })
 
+  it('offers code actions at the point of a context menu, even when the selection is in prose', () => {
+    const doc = 'intro\n\n~~~js:title.js\nbody\n~~~\n'
+    const at = doc.indexOf('body')
+    const target = editorMenuTarget(state(doc, 0), at, true)
+    expect(editorMenuShows('copyCode', target)).toBe(true)
+    expect(editorMenuShows('codeLanguage', target)).toBe(true)
+    const locked = EditorState.create({
+      doc,
+      extensions: [noteMarkdown, EditorState.readOnly.of(true)],
+    })
+    const read = editorMenuTarget(locked, at, true)
+    expect(editorMenuShows('copyCode', read)).toBe(true)
+    expect(editorMenuShows('codeLanguage', read)).toBe(false)
+    expect(editorMenuShows('copyCode', editorMenuTarget(state(doc, at), 0, true))).toBe(false)
+  })
+
   it('on a link starts with Open Link and Copy Link Address', () => {
     expect(groupsFor({ ...plain, link: 'https://example.com' })[0]).toEqual([
       'Open Link',

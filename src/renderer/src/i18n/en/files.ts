@@ -150,6 +150,7 @@ title: Daily Report {{date}}
 - [ ] 
 `,
   'templates.editCopy': 'Edit a Copy',
+  'templates.targetUnavailable': 'This note is no longer available.',
   'templates.noMatches': 'No templates match.',
   'templates.create': 'Create',
   'templates.chooseTitle': 'Choose a Template',

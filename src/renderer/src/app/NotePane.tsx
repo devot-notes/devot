@@ -1,3 +1,4 @@
+import type { LinkSource } from '../../../core/notes/types'
 import { lazy, Suspense, useMemo, useState } from 'react'
 import { Inspector } from '../outline/Inspector'
 import { LazyHistory } from '../LazyHistory'
@@ -20,7 +21,6 @@ import { commandKeys } from '../commands/registry'
 import { titleWithKey } from '../commands/titles'
 import type { Core } from '../core-client'
 import { LiveCountsFooter, type countsStore } from '../CountsFooter'
-import type { useAlertMenu } from '../editor/alertMenu'
 import type { AiEditStart } from '../editor/aiMenu'
 import type { EditorHandle } from '../editor/handle'
 import type { FindTarget } from '../find/target'
@@ -69,6 +69,7 @@ const NO_FOLDS: ReadonlySet<string> = new Set()
 
 /** The open note's side of the window: its toolbar, header, editor, preview and outline, or what shows instead. */
 export function NotePane({
+  onOpenSource,
   core,
   editing,
   selected,
@@ -109,7 +110,6 @@ export function NotePane({
   setPreviewPane,
   setEditorFind,
   setPreviewFind,
-  showAlertMenu,
   showImageMenu,
   setViewing,
   setAiEditing,
@@ -121,6 +121,7 @@ export function NotePane({
   loadHeadlines,
   openPalette,
 }: {
+  onOpenSource: (source: LinkSource) => void
   core: Core | undefined
   editing: boolean
   selected: string | undefined
@@ -161,7 +162,6 @@ export function NotePane({
   setPreviewPane: (pane: ScrollPane | null) => void
   setEditorFind: (target: FindTarget | null) => void
   setPreviewFind: (target: FindTarget | null) => void
-  showAlertMenu: ReturnType<typeof useAlertMenu>
   showImageMenu: ReturnType<typeof useImageMenu>
   setViewing: (image: ViewedImage | null) => void
   setAiEditing: (editing: { noteId: string; start: AiEditStart }) => void
@@ -456,7 +456,6 @@ export function NotePane({
               restoreRef={restoreRef}
               onFind={setEditorFind}
               onScrollPane={setEditorPane}
-              showAlertMenu={showAlertMenu}
               handleRef={editorRef}
               onHandle={setEditorHandle}
               onOpenImage={setViewing}
@@ -549,6 +548,7 @@ export function NotePane({
                       onExpand={(id) => requestGraph(id)}
                       onOpenNote={(id, options) => {
                         if (options?.newWindow) void open.openNoteWindow(id)
+                        else if (options?.source) onOpenSource(options.source)
                         else void select(id)
                       }}
                     />

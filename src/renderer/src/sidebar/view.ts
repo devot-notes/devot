@@ -8,6 +8,7 @@ import type { RowKeys } from './useRowKeys'
 
 /** What the sidebar's parts render from: its props, and the state and handlers of its hooks. */
 export interface SidebarView {
+  locale: string
   props: SidebarProps
   folds: Folds
   drops: Drops

@@ -6,7 +6,7 @@ import { isPhoneLayout, phoneDevice } from './phone/navigation'
 import { setIPhoneWording, setPhoneDevice } from './i18n'
 import { Localised, startLocale } from './liveLocale'
 import { watchCompositions } from './ime'
-import { startCore } from './core-client'
+import { prepareCoreWorker, startCore } from './core-client'
 import { forwardConsole, forwardUncaught, type LogEntry } from './log'
 import { editorSettings, startEditorSettings, subscribeEditorSettings } from './editorSettings'
 import { startShortcutSettings } from './commands/shortcutSettings'
@@ -26,6 +26,7 @@ const sendLog = (entry: LogEntry) => invoke('log_write', { ...entry })
 forwardConsole(console, sendLog)
 forwardUncaught(window, sendLog)
 
+if (!isPhoneLayout(navigator.userAgent)) prepareCoreWorker()
 await startLocale()
 setIPhoneWording(isPhoneLayout(navigator.userAgent))
 setPhoneDevice(phoneDevice(navigator.userAgent, navigator.maxTouchPoints))

@@ -22,11 +22,14 @@ import {
   type LookUpFont,
 } from '../textServices'
 import { aiEditSelection, aiMenuEntries, type AiEditChoice } from './aiMenu'
+import { codeTarget, type CodeTarget } from './codeBlocks'
 import { selectedText } from './extract'
 import { linkAt, opensLink } from './lineCommands'
 import { registryKeys } from './registryKeys'
 
 export type EditorAction =
+  | 'codeLanguage'
+  | 'copyCode'
   | 'openLink'
   | 'copyLink'
   | 'lookUp'
@@ -45,6 +48,7 @@ export type EditorAction =
   | `ai.${AiEditChoice}`
 
 export interface EditorMenuTarget {
+  code?: CodeTarget | undefined
   link: string | null
   selection: string | null
   canMakeNote: boolean
@@ -70,6 +74,19 @@ export const EDITOR_MENU: MenuGroups<EditorAction, EditorMenuTarget> = [
       shown: opensTargetLink,
     }),
     { action: 'copyLink', label: 'editorMenu.copyLink', shown: hasLink },
+  ],
+  [
+    {
+      action: 'codeLanguage',
+      label: 'editor.codeLanguage',
+      edits: true,
+      shown: (target) => target.code?.readOnly === false,
+    },
+    {
+      action: 'copyCode',
+      label: 'editor.copyCodeBlock',
+      shown: (target) => target.code !== undefined,
+    },
   ],
   [
     {
@@ -128,6 +145,7 @@ export function editorMenuTarget(
 ): EditorMenuTarget {
   const selected = selectedText(state)
   return {
+    code: pos === null ? undefined : codeTarget(state, pos),
     link: pos === null ? null : (linkAt(state, pos)?.href ?? null),
     selection: lookUpSelection(state.sliceDoc(state.selection.main.from, state.selection.main.to)),
     canMakeNote: canMakeNote && selected !== null,

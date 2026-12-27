@@ -27,6 +27,7 @@ import {
   type ListLayout,
   type ViewLayouts,
 } from '../lastState'
+import { createListOrder, createRowLookup, listLookup } from '../listIndex'
 import type { ListSelection } from '../listSelection'
 import { sameCounts, sameSearchRows } from '../listUpdates'
 import { applyOrder, orderChip, orderLabel, sortLocales, sortView, useListOrder } from '../noteSort'
@@ -369,18 +370,27 @@ export function useLibraryView({
     for (const n of counted) if (n.pinned) count += 1
     return count
   }, [counted])
-  const liveById = useMemo(() => {
+  const [lookup] = useState(createRowLookup<NoteSummary>)
+  const liveById = useMemo(() => lookup(notes, templates), [lookup, notes, templates])
+  const trashById = useMemo(() => {
+    if (!trashRows.length) return
     const map = new Map<string, NoteSummary>()
-    for (const n of notes) map.set(n.id, n)
-    for (const n of templates) map.set(n.id, n)
-    return map
-  }, [notes, templates])
-  const noteById = useMemo(() => {
-    if (trashRows.length === 0) return liveById
-    const map = new Map(liveById)
     for (const n of trashRows) map.set(n.id, n)
     return map
-  }, [liveById, trashRows])
+  }, [trashRows])
+  const noteById = useMemo(() => {
+    if (!trashById) return liveById
+    // The current selection and cross-window updates need only get/has.
+    // Copying every live row for a single trashed note doubles the index.
+    return listLookup(
+      (id) => trashById.get(id) ?? liveById.get(id),
+      () => {
+        const all = new Map(liveById)
+        for (const [id, row] of trashById) all.set(id, row)
+        return all
+      },
+    )
+  }, [liveById, trashById])
   const filterLabel =
     activeFilter === null
       ? undefined
@@ -442,6 +452,7 @@ export function useLibraryView({
   )
   const published = tableShown && tableListing?.view === listView ? tableListing : undefined
   if (tableListing && !published) setTableListing(undefined)
+  const [orderedIds] = useState(createListOrder)
   const listedIds = useMemo(() => {
     if (tableShown) return published?.ids ?? []
     if (boardShown) return boardOrder(boardColumns(boardNotes, boardStatusList))
@@ -451,19 +462,13 @@ export function useLibraryView({
       for (const n of shownRelated) out.push(n.id)
       return out
     }
-    if (inTrash) return trash.map((n) => n.id)
-    if (inTemplates) {
-      const out: string[] = []
-      for (const n of templateRows.pinned) out.push(n.id)
-      for (const n of templateRows.others) out.push(n.id)
-      return out
-    }
-    if (activeFilter?.kind === 'pinned') return groups.pinned.map((n) => n.id)
-    const out: string[] = []
-    for (const n of groups.pinned) out.push(n.id)
-    for (const n of groups.others) out.push(n.id)
-    return out
+    if (inTrash) return orderedIds([trash])
+    if (inTemplates) return orderedIds([templateRows.pinned, templateRows.others])
+    return orderedIds(
+      activeFilter?.kind === 'pinned' ? [groups.pinned] : [groups.pinned, groups.others],
+    )
   }, [
+    orderedIds,
     searching,
     shownResults,
     shownRelated,

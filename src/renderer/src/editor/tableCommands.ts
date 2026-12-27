@@ -2,7 +2,7 @@
 // formatted, as one transaction (`input.format`, isolated history). Outside a table every command does
 // nothing and its key goes on to the editor's other bindings (Tab keeps leaving the editor, Return a new line).
 import { completionStatus } from '@codemirror/autocomplete'
-import { ensureSyntaxTree } from '@codemirror/language'
+import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import {
   EditorSelection,
   Prec,
@@ -92,6 +92,36 @@ function tableNode(tree: Tree, positions: readonly [number, -1 | 1][]): SyntaxNo
   return null
 }
 
+type Source = Pick<Located, 'from' | 'to' | 'prefixes' | 'table'> & { first: number; tree: Tree }
+
+// Moving the caret can ask for the toolbar position and state several times.
+// Reuse the last table only for the same immutable text and syntax tree.
+const parsed = new WeakMap<EditorState['doc'], Source>()
+
+function atCursor(state: EditorState, source: Source): Located | null {
+  const { from, to, prefixes, table, first } = source
+  const head = state.selection.main.head
+  const cursorLine = state.doc.lineAt(head)
+  const line = cursorLine.number - first
+  if (line < 0 || line >= prefixes.length) return null
+  const prefix = prefixes[line]!.length
+  const text = cursorLine.text.slice(prefix)
+  const ch = head - cursorLine.from - prefix
+  const { column, offset, past } = cellAt(text, ch)
+  return {
+    from,
+    to,
+    prefixes,
+    table,
+    line,
+    column: Math.min(column, table.align.length - 1),
+    offset,
+    rowStart: ch <= 0,
+    rowEnd: past,
+    lineEnd: ch >= text.replace(/[ \t]+$/, '').length,
+  }
+}
+
 /**
  * The table around the main cursor, or null. Every line of a table holds a
  * pipe, so a line without one is outside any table (the common case, found
@@ -104,6 +134,14 @@ export function locate(state: EditorState): Located | null {
   const head = state.selection.main.head
   const cursorLine = doc.lineAt(head)
   if (!cursorLine.text.includes('|')) return null
+  const previous = parsed.get(doc)
+  if (
+    previous &&
+    head >= previous.from &&
+    head <= previous.to &&
+    previous.tree === syntaxTree(state)
+  )
+    return atCursor(state, previous)
   let last = cursorLine
   while (last.number < doc.lines) {
     const next = doc.line(last.number + 1)
@@ -133,22 +171,16 @@ export function locate(state: EditorState): Located | null {
   }
   const table = parseTable(texts)
   if (!table) return null
-  const line = cursorLine.number - first
-  if (line < 0 || line >= texts.length) return null
-  const ch = head - cursorLine.from - prefixes[line]!.length
-  const { column, offset, past } = cellAt(texts[line]!, ch)
-  return {
+  const source = {
     from: doc.line(first).from,
     to: doc.line(first + texts.length - 1).to,
+    first,
     prefixes,
     table,
-    line,
-    column: Math.min(column, table.align.length - 1),
-    offset,
-    rowStart: ch <= 0,
-    rowEnd: past,
-    lineEnd: ch >= texts[line]!.replace(/[ \t]+$/, '').length,
+    tree,
   }
+  parsed.set(doc, source)
+  return atCursor(state, source)
 }
 
 /** Lines of the table: 0 the header, 1 the delimiter row, then a line per row. */
@@ -347,20 +379,21 @@ export interface TableBarStatus {
   align: Align
 }
 
-const BAR_CHECKED: readonly TableCommandId[] = [
-  'moveRowUp',
-  'moveRowDown',
-  'moveColumnLeft',
-  'moveColumnRight',
-  'deleteRow',
-  'deleteColumn',
-]
-
 export function tableBarStatus(state: EditorState): TableBarStatus | null {
   const at = locate(state)
   if (!at) return null
-  const disabled = new Set(BAR_CHECKED.filter((id) => EDITS[id](at) === null))
-  if (at.table.rows.length < 2) disabled.add('deleteRow')
+  // Status is a boundary check. Never copy or rearrange the table just
+  // to decide whether the user could run a command.
+  const disabled = new Set<TableCommandId>()
+  const row = rowIndex(at)
+  const rows = at.table.rows.length
+  const columns = at.table.align.length
+  if (row < 1) disabled.add('moveRowUp')
+  if (row < 0 || row >= rows - 1) disabled.add('moveRowDown')
+  if (row < 0 || rows < 2) disabled.add('deleteRow')
+  if (at.column === 0) disabled.add('moveColumnLeft')
+  if (at.column === columns - 1) disabled.add('moveColumnRight')
+  if (columns < 2) disabled.add('deleteColumn')
   return { disabled, align: at.table.align[at.column] ?? 'none' }
 }
 

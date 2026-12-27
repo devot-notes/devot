@@ -10,15 +10,25 @@ export interface FenceInfo {
 const PAIR = /([A-Za-z][\w-]*)=(?:"([^"]*)"|'([^']*)'|(\S*))/y
 const WORD = /\S+/y
 
+function fenceHead(info: string): string {
+  const text = info.trimStart()
+  // A fence with no language can start straight with a pair.
+  return /^[A-Za-z][\w-]*=/.test(text) ? '' : /^\S*/.exec(text)![0]
+}
+
+/** The language as typed, without the optional colon and filename. */
+export function fenceLanguageWord(info: string): string {
+  const head = fenceHead(info)
+  const colon = head.indexOf(':')
+  return colon < 0 ? head : head.slice(0, colon)
+}
+
 /** Words that are not pairs (`{1,3}`) are skipped. A first word that is a pair (no language) belongs to the pairs. */
 export function tokenizeFenceInfo(info: string): FenceInfo {
   const text = info.trim()
-  // A fence with no language starts straight with a pair: ``` line=5
-  const bare = /^[A-Za-z][\w-]*=/.test(text)
-  const space = bare ? 0 : text.search(/\s/)
-  const head = bare ? '' : space < 0 ? text : text.slice(0, space)
+  const head = fenceHead(text)
   const meta = new Map<string, string>()
-  let at = space < 0 ? text.length : space
+  let at = head.length
   while (at < text.length) {
     if (/\s/.test(text.charAt(at))) {
       at += 1

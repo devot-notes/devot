@@ -41,6 +41,8 @@ import {
   takeEarlyKeys,
   type EarlyKeysTicket,
 } from './editor/earlyKeys'
+import { chooseCodeLanguage, codeForTarget } from './editor/codeBlocks'
+import { writeClipboardText } from './clipboard'
 import { newFromSelection, pastePlain } from './editor/noteKeys'
 import { editorScrollPane } from './editor/scrollPane'
 import {
@@ -375,6 +377,14 @@ export function NoteEditor({
     const view = editor.current?.view
     if (!view) return
     switch (action) {
+      case 'codeLanguage':
+        if (target.code) void chooseCodeLanguage(view, target.code)
+        return
+      case 'copyCode': {
+        const code = target.code && codeForTarget(view.state, target.code)
+        if (code) void writeClipboardText(code).catch(() => console.warn('W_CODE_COPY_FAILED'))
+        return
+      }
       case 'openLink':
         if (target.link !== null) view.state.facet(linkOpener)?.(target.link)
         return

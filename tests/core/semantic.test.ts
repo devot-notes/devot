@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import * as Y from 'yjs'
 import {
   BODY,
@@ -57,7 +57,7 @@ function setup(refusal?: string) {
     log: (...line) => logged.push(line),
   })
   const books = createBookService({ storage, clock, newId })
-  return { notes, books, asked, logged }
+  return { notes, books, asked, logged, storage }
 }
 
 async function note(notes: NoteService, title: string, body: string, bookId: string | null = null) {
@@ -135,6 +135,24 @@ describe('searchByMeaning', () => {
     expect(found.map((n) => n.title)).toEqual(['Balcony'])
     expect(s.asked.at(-1)?.text).toBe('water tomatoes')
     expect(s.asked.at(-1)?.filter.text).toEqual([{ field: 'any', value: 'draft', negate: true }])
+  })
+
+  it('skips resolving library names for filters alone but retains literal hashtag searches', async () => {
+    const { notes, books, storage, asked } = setup()
+    const bookId = await books.create('Work', null)
+    const scope = { bookId, filter: null }
+    const listBooks = vi.spyOn(storage, 'listBooks')
+    const listTags = vi.spyOn(storage, 'listTags')
+    for (const query of ['in:Work tag:meeting', 'pinned:true -#draft', 'is:active -body:archive']) {
+      expect(await notes.searchByMeaning(query, scope)).toEqual([])
+    }
+    expect(listBooks).not.toHaveBeenCalled()
+    expect(listTags).not.toHaveBeenCalled()
+    await notes.searchByMeaning('#literal', scope)
+    expect(listBooks).toHaveBeenCalledOnce()
+    expect(listTags).toHaveBeenCalledOnce()
+    expect(asked[0]?.text).toBe('#literal')
+    expect(asked[0]?.filter.sets[0]?.ids).toEqual([bookId])
   })
 
   it('asks storage nothing for a query of qualifiers alone or too short a word', async () => {

@@ -1,6 +1,7 @@
 import { TEMPLATES_BOOK_ID } from '../../core/books'
 import { UUID_V7 } from '../../core/ids'
 import {
+  MAX_SEARCH_TERMS,
   searchNameRoundTrips,
   groupedDraft,
   completionSpans,
@@ -29,6 +30,8 @@ export interface SearchPill {
   field: SearchPillField
   key: string
   value: string
+  /** A human-readable label for an ID clause. The query retains the original ID. */
+  label?: string
   negate: boolean
   tagColor?: TagColorValue | null
   start: number
@@ -80,6 +83,36 @@ const STATUS_ICON: Readonly<Record<NoteStatus, IconName>> = {
   dropped: 'status.dropped',
 }
 
+const visibleBook = (book: BookRecord) => book.id !== TEMPLATES_BOOK_ID && book.deletedAt === null
+
+/** Look only in this field's list. During sync a parent can be missing or cyclic. */
+function notebookLabels(books: readonly BookRecord[]) {
+  let byId: Map<string, BookRecord> | undefined
+  return (id: string) => {
+    byId ??= new Map(books.filter(visibleBook).map((book) => [book.id, book]))
+    const book = byId.get(id)
+    if (!book) return undefined
+    const seen = new Set([id])
+    const path = [book.name]
+    let parent = book.parentId
+    while (parent && !seen.has(parent)) {
+      seen.add(parent)
+      const next = byId.get(parent)
+      if (!next) break
+      path.push(next.name)
+      parent = next.parentId
+    }
+    const sibling = books.some(
+      (other) =>
+        visibleBook(other) &&
+        other.id !== id &&
+        other.parentId === book.parentId &&
+        sameName(other.name, book.name),
+    )
+    return path.reverse().join(' / ') + (sibling ? ' · ' + id.slice(-6) : '')
+  }
+}
+
 function pinnedBool(value: string): 'true' | 'false' | null {
   const key = value.trim().toLowerCase()
   if (key === 'true' || key === 'yes' || key === '1') return 'true'
@@ -125,10 +158,13 @@ export function splitSearchPills(
   // A pill would imply a global filter and removing it can strand an OR.
   if (groupedDraft(value)) return { pills: [], draft: value }
   const pills: SearchPill[] = []
+  const notebookLabel = notebookLabels(context.books ?? [])
   let at = 0
   let lastEnd = 0
 
-  while (at < value.length) {
+  // Only terms the parser will consider can be active filters. Leave the
+  // rest of a long paste in the draft for editing.
+  while (at < value.length && pills.length < MAX_SEARCH_TERMS) {
     while (at < value.length && SPACE.test(value[at]!)) at += 1
     if (at >= value.length) break
 
@@ -162,6 +198,7 @@ export function splitSearchPills(
     if (!clean) break
 
     let tagColor: TagColorValue | null | undefined
+    let label: string | undefined
     if (field === 'status' && statusFromName(clean) === null) break
     if (field === 'pinned' && pinnedBool(clean) === null) break
     if ((field === 'bookId' || field === 'tagId') && !UUID_V7.test(clean.toLowerCase())) break
@@ -173,7 +210,13 @@ export function splitSearchPills(
       tagColor = context.tags?.find((tag) => sameName(tag.name, clean))?.color
     } else if (field === 'tagId') {
       const id = clean.toLowerCase()
-      tagColor = context.tags?.find((tag) => tag.id.toLowerCase() === id)?.color
+      const tag = context.tags?.find(
+        (item) => item.deletedAt === null && item.id.toLowerCase() === id,
+      )
+      label = tag?.name
+      tagColor = tag?.color
+    } else if (field === 'bookId') {
+      label = notebookLabel(clean.toLowerCase())
     }
 
     pills.push({
@@ -182,6 +225,7 @@ export function splitSearchPills(
       field,
       key,
       value: clean,
+      ...(label ? { label } : {}),
       negate,
       ...(tagColor ? { tagColor } : {}),
       start,
@@ -249,23 +293,41 @@ function stripOpenQuote(raw: string): string {
   return raw
 }
 
+const SUGGESTION_LIMIT = 20
+const searchKey = (name: string) => name.normalize('NFC').toLowerCase()
+
 function rankMatch<T>(
   items: readonly T[],
   query: string,
   textOf: (item: T) => string,
   extraOf?: (item: T) => string,
 ): T[] {
-  const q = query.trim().toLowerCase()
-  if (!q) return items.slice(0, 20)
+  const q = searchKey(query.trim())
+  if (!q) return items.slice(0, SUGGESTION_LIMIT)
+  // A complete name may follow thousands of prefixes. Keep a page per
+  // rank so Return still accepts the name the user typed.
+  const exact: T[] = []
   const prefix: T[] = []
   const substr: T[] = []
   for (const item of items) {
-    const primary = textOf(item).toLowerCase()
-    const secondary = extraOf ? extraOf(item).toLowerCase() : ''
-    if (primary.startsWith(q) || secondary.startsWith(q)) prefix.push(item)
-    else if (primary.includes(q) || secondary.includes(q)) substr.push(item)
+    const primary = searchKey(textOf(item))
+    const secondary = extraOf ? searchKey(extraOf(item)) : ''
+    if (primary === q || secondary === q) {
+      exact.push(item)
+      if (exact.length === SUGGESTION_LIMIT) return exact
+    } else if (
+      prefix.length < SUGGESTION_LIMIT &&
+      (primary.startsWith(q) || secondary.startsWith(q))
+    ) {
+      prefix.push(item)
+    } else if (
+      prefix.length + substr.length < SUGGESTION_LIMIT &&
+      (primary.includes(q) || secondary.includes(q))
+    ) {
+      substr.push(item)
+    }
   }
-  return [...prefix, ...substr].slice(0, 20)
+  return [...exact, ...prefix, ...substr].slice(0, SUGGESTION_LIMIT)
 }
 
 /** Suggests filter completions for the token ending at `caret` in `draft`. */
@@ -273,9 +335,14 @@ export function searchSuggestions(
   draft: string,
   caret: number,
   context: SearchFieldContext = {},
+  pillCount = 0,
 ): SearchSuggestionMatch {
+  // Hoisting an unsearched term into a pill would evict an active clause.
+  if (pillCount >= MAX_SEARCH_TERMS) return { start: caret, end: caret, items: [] }
   const span = completionSpans(draft).find(
-    (s) => s.end === caret || (s.start < caret && s.end > caret && SPACE.test(draft[caret]!)),
+    (s, i) =>
+      i + pillCount < MAX_SEARCH_TERMS &&
+      (s.end === caret || (s.start < caret && s.end > caret && SPACE.test(draft[caret]!))),
   )
   if (!span || span.clause.group !== undefined || span.clause.field.startsWith('task'))
     return { start: caret, end: caret, items: [] }
@@ -292,17 +359,25 @@ export function searchSuggestions(
   const fragment = stripOpenQuote(m?.[2] ?? body.slice(1))
 
   if (key === 'in' || key === 'book') {
-    const liveBooks = (context.books ?? []).filter((b) => b.id !== TEMPLATES_BOOK_ID)
+    const liveBooks = (context.books ?? []).filter(visibleBook)
     const books = rankMatch(liveBooks, fragment, (b) => b.name)
+    const notebookLabel = notebookLabels(context.books ?? [])
     return {
       start,
       end,
       items: books.map((book) => {
-        const ref = namedOrIdClause(`${qual}:`, 'bookId:', 'book', book.name, book.id, negate)
+        // Typed names still match all namesakes. A picked suggestion denotes
+        // just that notebook, even if its twin fell outside the visible page.
+        const ambiguous = liveBooks.some(
+          (other) => other.id !== book.id && sameName(other.name, book.name),
+        )
+        const ref = ambiguous
+          ? { clause: `${neg}bookId:${book.id}`, prefix: `${neg}${qual}:` }
+          : namedOrIdClause(`${qual}:`, 'bookId:', 'book', book.name, book.id, negate)
         return {
           id: `book:${neg}${qual}:${book.id}`,
           ...ref,
-          label: book.name,
+          label: ambiguous ? (notebookLabel(book.id) ?? book.name) : book.name,
           icon: 'notebook',
         }
       }),

@@ -1,3 +1,4 @@
+import { createListIndex } from './listIndex'
 import { describe, expect, it } from 'vitest'
 import {
   keyTarget,
@@ -90,4 +91,47 @@ describe('the note list selection', () => {
     expect(keyTarget(undefined, 'a', 'c')).toBe('c')
     expect(keyTarget(sel(['b', 'c'], 'b'), undefined, 'c')).toBe('b')
   })
+})
+
+it('matches plain orders for stale anchors, filters, reordered IDs and modifier gestures', () => {
+  const makeIndex = createListIndex()
+  for (const rows of [[], order, order.toReversed(), ['c', 'e', 'b']]) {
+    const indexed = makeIndex([rows.map((id) => ({ id }))])
+    for (const current of [
+      undefined,
+      sel(['a', 'b', 'c'], 'b', 'c'),
+      sel(['d', 'e', 'a'], 'gone', 'e'),
+      sel(['a'], 'gone'),
+      sel(['a', 'e'], 'e', 'gone'),
+    ]) {
+      for (const open of [undefined, 'd', 'b']) {
+        expect(selectAll(current, open, indexed)).toEqual(selectAll(current, open, rows))
+        for (const by of [-1, 1] as const)
+          expect(selectStep(current, open, by, indexed)).toEqual(
+            selectStep(current, open, by, rows),
+          )
+        for (const id of rows) {
+          expect(selectRange(current, open, id, indexed)).toEqual(
+            selectRange(current, open, id, rows),
+          )
+          expect(selectToggle(current, open, id, indexed)).toEqual(
+            selectToggle(current, open, id, rows),
+          )
+        }
+      }
+    }
+  }
+})
+
+it('moves a sparse anchor and extends a short range at the end of a large list', () => {
+  const indexed = createListIndex()([Array.from({ length: 50_000 }, (_, i) => ({ id: String(i) }))])
+  const first = sel(['0', '1', '49996', '49999'], '1')
+  expect(selectToggle(first, '0', '1', indexed)).toEqual(sel(['0', '49996', '49999'], '49996'))
+  expect(selectToggle(first, '0', '29999', indexed)).toEqual(
+    sel(['0', '1', '29999', '49996', '49999'], '29999'),
+  )
+  let current = selectRange(undefined, '49997', '49999', indexed)
+  expect(current).toEqual(sel(['49997', '49998', '49999'], '49997', '49999'))
+  for (let i = 0; i < 250; i++) current = selectStep(current, '49997', i % 2 ? 1 : -1, indexed)!
+  expect(current).toEqual(sel(['49997', '49998', '49999'], '49997', '49999'))
 })

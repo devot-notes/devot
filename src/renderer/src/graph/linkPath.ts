@@ -1,3 +1,4 @@
+import { noteLink } from '../../../core/links'
 import type { GraphEdge, GraphNote } from '../../../core/graph'
 
 /** Both sets iterate from the start note to the end, and also support fast
@@ -56,4 +57,21 @@ export function shortestLinkPath(
     }
   }
   return null
+}
+
+/** Arrows describe the links in the graph, even when a step follows a backlink. */
+export function pathMarkdown(
+  notes: readonly Pick<GraphNote, 'id' | 'title'>[],
+  path: LinkPath,
+  untitled: string,
+): string {
+  const edges = [...path.edges]
+  return [...path.nodes]
+    .map((index, step) => {
+      const note = notes[index]!
+      const edge = edges[step - 1]
+      const direction = !edge ? '' : edge.bidirectional ? '↔ ' : edge.target === index ? '→ ' : '← '
+      return String(step + 1) + '. ' + direction + noteLink(note.title || untitled, note.id)
+    })
+    .join('\n')
 }

@@ -12,11 +12,13 @@ import {
 } from './text'
 
 interface ReaderProps {
+  initialQuery?: string | undefined
   read: (n: number) => Promise<PageContent>
   page: number
   total: number
   go: (page: number) => void
   copy: (selection: string) => void
+  append?: ((selection: string) => boolean) | undefined
 }
 
 function marked(text: string, query: string, matches: number[], index: number | null) {
@@ -54,22 +56,30 @@ function excerpt(element: HTMLElement | null) {
   return selection.toString().trim()
 }
 
-export function Reader({ read, page, total, go, copy }: ReaderProps) {
+export function Reader({ initialQuery, read, page, total, go, copy, append }: ReaderProps) {
   const field = useRef<HTMLInputElement>(null)
   const transcript = useRef<HTMLDivElement>(null)
   const pending = useRef<AbortController | null>(null)
   const [loaded, setLoaded] = useState<{ page: number; content: PageContent | null }>()
-  const [value, setValue] = useState('')
+  const [value, setValue] = useState(initialQuery ?? '')
   const [search, setSearch] = useState<{ page: number; query: string; hit: PageMatch | null }>()
   const [selected, setSelected] = useState(false)
+  const [saved, setSaved] = useState<{ page: number; ok: boolean }>()
+  useEffect(() => {
+    if (!saved) return
+    const timer = setTimeout(() => setSaved(undefined), 2400)
+    return () => clearTimeout(timer)
+  }, [saved])
   // A page change cancels the previous search, even if the user comes back.
   if (search && search.page !== page) setSearch(undefined)
   const query = normalizedQuery(value)
   const content = loaded?.page === page ? loaded.content : undefined
   const text = content?.text ?? ''
   const active = search?.page === page && search.query === query ? search.hit : undefined
-  const index = active?.index ?? null
   const matches = useMemo(() => pageMatches(text, query), [text, query])
+  const index =
+    active?.index ??
+    (initialQuery && query === normalizedQuery(initialQuery) && matches.length ? 0 : null)
   const shown = useMemo(() => marked(text, query, matches, index), [text, query, matches, index])
   useLayoutEffect(() => {
     field.current?.focus()
@@ -187,18 +197,42 @@ export function Reader({ read, page, total, go, copy }: ReaderProps) {
               : t('pdf.noText')}
         </p>
       )}
-      <button
-        type="button"
-        className="button pdf-quote"
-        disabled={!selected || !text}
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={() => {
-          const quote = excerpt(transcript.current)
-          if (quote) copy(quote)
-        }}
-      >
-        {t('pdf.copyQuote')}
-      </button>
+      <div className="pdf-quote-actions">
+        {saved?.page === page && (
+          <span role="status" className="pdf-status">
+            {t(saved.ok ? 'pdf.added' : 'pdf.addFailed')}
+          </span>
+        )}
+        {append && (
+          <button
+            type="button"
+            className="button pdf-append"
+            disabled={!selected || !text}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              const quote = excerpt(transcript.current)
+              if (!quote) return
+              const ok = append(quote)
+              setSaved({ page, ok })
+              if (ok) document.getSelection()?.removeAllRanges()
+            }}
+          >
+            {t('pdf.append')}
+          </button>
+        )}
+        <button
+          type="button"
+          className="button pdf-quote"
+          disabled={!selected || !text}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            const quote = excerpt(transcript.current)
+            if (quote) copy(quote)
+          }}
+        >
+          {t('pdf.copyQuote')}
+        </button>
+      </div>
     </aside>
   )
 }

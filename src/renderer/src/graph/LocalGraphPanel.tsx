@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import type { OpenGraphNote } from './LinkInspection'
+import { useEffect, useRef, useState } from 'react'
 import { errorCode } from '../../../core/errors'
 import {
   MAX_LOCAL_GRAPH_DEPTH,
@@ -10,70 +11,46 @@ import { DB_CHANGED } from '../externalChanges'
 import { countOf } from '../format'
 import { currentLocale, format, t } from '../i18n'
 import { GraphConnections } from './GraphConnections'
+import { shareGraphData } from './graphData'
+import { graphReads, readGraph, useGraphOwner, useGraphSemantic } from './graphReads'
 import { GraphCanvas } from './GraphCanvas'
 import { loadLocalGraphSettings, saveLocalGraphSettings, type LocalGraphSettings } from './settings'
 
 type LoadState =
-  | { kind: 'loading'; generation: number }
-  | { kind: 'ready'; generation: number; noteId: string; view: GraphData }
-  | { kind: 'failed'; generation: number }
+  | { kind: 'loading' }
+  | { kind: 'ready'; core: Core; noteId: string; view: GraphData }
+  | { kind: 'failed' }
 
-type SemanticAvail = 'unknown' | 'unavailable' | 'locked' | 'starting' | 'indexing' | 'ready'
-
-const SEMANTIC_POLL_MS = 2000
 const REFRESH_DELAY_MS = 120
 export function LocalGraphPanel(props: {
   core: Core | undefined
   noteId: string
   updatedAt?: number | undefined
   shown: boolean
-  onOpenNote: (id: string, options?: { newWindow?: boolean }) => void
+  onOpenNote: OpenGraphNote
   onExpand?: ((noteId: string) => void) | undefined
 }) {
   const { core, noteId, updatedAt, shown, onOpenNote, onExpand } = props
-  const generationRef = useRef(0)
+  const owner = useGraphOwner(shown ? core : undefined)
   const ready = useRef<{ core: Core; key: string } | undefined>(undefined)
   const lastInput = useRef<
     { noteId: string; depth: number; updatedAt: number | undefined } | undefined
   >(undefined)
   const retry = useRef<(() => void) | undefined>(undefined)
   const [settings, setSettings] = useState<LocalGraphSettings>(() => loadLocalGraphSettings())
-  const [load, setLoad] = useState<LoadState>({ kind: 'loading', generation: 0 })
-  const [semanticState, setSemanticState] = useState<SemanticAvail>('unknown')
-  const semanticAvailable = semanticState === 'ready' || semanticState === 'indexing'
+  const [load, setLoad] = useState<LoadState>({ kind: 'loading' })
+  const { available: semanticAvailable, phase: semanticPhase } = useGraphSemantic(
+    shown ? core : undefined,
+    settings.showSemantic,
+  )
   const locale = currentLocale()
 
   useEffect(() => {
     saveLocalGraphSettings(settings)
   }, [settings])
 
-  const checkSemanticStatus = useCallback(() => {
-    if (!core || !shown) return
-    void core
-      .semanticStatus()
-      .then((st) => setSemanticState(st.state))
-      .catch(() => setSemanticState('unavailable'))
-  }, [core, shown])
-
   useEffect(() => {
-    if (!core || !shown) return
-    checkSemanticStatus()
-    window.addEventListener(DB_CHANGED, checkSemanticStatus)
-    window.addEventListener('focus', checkSemanticStatus)
-    return () => {
-      window.removeEventListener(DB_CHANGED, checkSemanticStatus)
-      window.removeEventListener('focus', checkSemanticStatus)
-    }
-  }, [core, shown, checkSemanticStatus])
-
-  useEffect(() => {
-    if (!core || !shown || (semanticState !== 'starting' && semanticState !== 'indexing')) return
-    const timer = window.setInterval(checkSemanticStatus, SEMANTIC_POLL_MS)
-    return () => window.clearInterval(timer)
-  }, [core, shown, semanticState, checkSemanticStatus])
-
-  useEffect(() => {
-    if (!core || !shown || semanticState === 'unknown') {
+    if (!core || !shown || semanticPhase === 'unknown') {
       ready.current = undefined
       lastInput.current = undefined
       return
@@ -85,52 +62,64 @@ export function LocalGraphPanel(props: {
       settings.incoming,
       settings.outgoing,
       settings.neighborLinks,
-      settings.showSemantic && semanticState,
+      semanticPhase,
     ])
     const previous = lastInput.current
     lastInput.current = { noteId, depth: settings.depth, updatedAt }
-    const loadGraph = (forceFresh = false) => {
-      const generation = ++generationRef.current
-      const reuseSnapshot = !forceFresh && ready.current?.core === core && ready.current.key === key
-      ready.current = undefined
-      void core
-        .linkGraph({
+    const reads = graphReads(
+      (forceFresh) => {
+        const reuseSnapshot =
+          !forceFresh && ready.current?.core === core && ready.current.key === key
+        ready.current = undefined
+        return readGraph(core, {
+          snapshotOwner: owner.current,
           focus: noteId,
           reuseSnapshot,
           depth: settings.depth,
           incoming: settings.incoming,
           outgoing: settings.outgoing,
           neighborLinks: settings.neighborLinks,
-          showSemantic: settings.showSemantic && semanticAvailable,
+          showSemantic: semanticPhase !== 'off',
           showTags: settings.showTags,
           colorMode: settings.colorMode,
         })
-        .then(
-          (view) => {
-            if (generationRef.current === generation) {
-              ready.current = { core, key }
-              setLoad({ kind: 'ready', generation, noteId, view })
-            }
-          },
-          (e: unknown) => {
-            console.warn('W_LOCAL_GRAPH_FAILED', errorCode(e))
-            if (generationRef.current === generation) setLoad({ kind: 'failed', generation })
-          },
-        )
-    }
+      },
+      (view) => {
+        ready.current = { core, key }
+        setLoad((last) => ({
+          kind: 'ready',
+          core,
+          noteId,
+          view: shareGraphData(
+            last.kind === 'ready' && last.core === core && last.noteId === noteId
+              ? last.view
+              : undefined,
+            view,
+          ),
+        }))
+      },
+      (error) => {
+        console.warn('W_LOCAL_GRAPH_FAILED', errorCode(error))
+        setLoad({ kind: 'failed' })
+      },
+    )
     const editing =
       previous?.noteId === noteId &&
       (previous.depth !== settings.depth || previous.updatedAt !== updatedAt)
-    const pending = editing ? window.setTimeout(loadGraph, REFRESH_DELAY_MS) : undefined
-    if (!editing) loadGraph()
+    const pending = editing ? window.setTimeout(reads.start, REFRESH_DELAY_MS) : undefined
+    if (!editing) reads.start()
     const changed = () => {
       window.clearTimeout(pending)
-      loadGraph(true)
+      ready.current = undefined
+      reads.changed()
     }
-    retry.current = changed
+    retry.current = () => {
+      window.clearTimeout(pending)
+      reads.retry()
+    }
     window.addEventListener(DB_CHANGED, changed)
     return () => {
-      generationRef.current += 1
+      reads.dispose()
       retry.current = undefined
       window.clearTimeout(pending)
       window.removeEventListener(DB_CHANGED, changed)
@@ -140,18 +129,19 @@ export function LocalGraphPanel(props: {
     noteId,
     updatedAt,
     shown,
-    semanticState,
+    owner,
+    semanticPhase,
     settings.depth,
     settings.incoming,
     settings.outgoing,
     settings.neighborLinks,
-    settings.showSemantic,
     settings.showTags,
     settings.colorMode,
-    semanticAvailable,
   ])
 
-  const view = load.kind === 'ready' && load.noteId === noteId ? load.view : undefined
+  if ((!shown || !core) && load.kind !== 'loading') setLoad({ kind: 'loading' })
+  const view =
+    load.kind === 'ready' && load.core === core && load.noteId === noteId ? load.view : undefined
 
   const update = <K extends keyof LocalGraphSettings>(key: K, value: LocalGraphSettings[K]) =>
     setSettings((prev) => ({ ...prev, [key]: value }))
@@ -214,7 +204,7 @@ export function LocalGraphPanel(props: {
               type="button"
               className="graph-capped"
               onClick={() => {
-                setLoad({ kind: 'loading', generation: generationRef.current })
+                setLoad({ kind: 'loading' })
                 retry.current?.()
               }}
             >
@@ -328,7 +318,13 @@ export function LocalGraphPanel(props: {
         </div>
       </div>
 
-      <GraphConnections key={noteId} view={view} noteId={noteId} onOpenNote={onOpenNote} />
+      <GraphConnections
+        core={core}
+        key={noteId}
+        view={view}
+        noteId={noteId}
+        onOpenNote={onOpenNote}
+      />
     </div>
   )
 }

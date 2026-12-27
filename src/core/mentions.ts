@@ -2,6 +2,7 @@
 // a note link. Text that is not prose never counts: front matter, code, HTML, links and their
 // addresses, images and URLs. In a script written with spaces the title must stand as whole words;
 // in Chinese, Japanese or Thai, which run words together, anywhere in the text.
+import { isHtmlDocument } from './htmlDocument'
 import { frontMatterEnd } from './extract'
 import { readFence, type Fence } from './fences'
 import { escapeRegExp } from './escapeRegExp'
@@ -53,9 +54,6 @@ function skipped(body: string): [number, number][] {
   return out.sort((a, b) => a[0] - b[0])
 }
 
-const covered = (spans: readonly [number, number][], from: number, to: number) =>
-  spans.some(([a, b]) => a < to && from < b)
-
 function standsAlone(body: string, title: string, from: number, to: number): boolean {
   const first = title[0]!
   const last = title.at(-1)!
@@ -71,26 +69,47 @@ function standsAlone(body: string, title: string, from: number, to: number): boo
 /** The first place `body` mentions `title` as text, or null. */
 export function findMention(body: string, title: string): Mention | null {
   const name = title.trim()
-  if (!mentionable(name)) return null
+  if (isHtmlDocument(body) || !mentionable(name)) return null
   const pattern = new RegExp(name.split(/\s+/).map(escapeRegExp).join('\\s+'), 'giu')
   let spans: [number, number][] | undefined
+  let cursor = 0
   for (const match of body.matchAll(pattern)) {
     const from = match.index
     const to = from + match[0].length
     if (!standsAlone(body, name, from, to)) continue
     spans ??= skipped(body)
-    if (!covered(spans, from, to)) return { from, to }
+    // Both the exclusions and matches run in document order. Never recheck
+    // earlier code blocks for every remaining occurrence of a common term.
+    while (cursor < spans.length && spans[cursor]![1] <= from) cursor++
+    if (cursor === spans.length || spans[cursor]![0] >= to) return { from, to }
   }
   return null
 }
 
 /** The line around a mention, at most `chars` long, for a list to show. */
 export function mentionExcerpt(body: string, mention: Mention, chars = 120): string {
+  return mentionPreview(body, mention, chars).excerpt
+}
+
+/** UTF-16 offsets in the excerpt, including any leading ellipsis. */
+export function mentionPreview(body: string, mention: Mention, chars = 120) {
   const lineStart = body.lastIndexOf('\n', mention.from - 1) + 1
   const lineEnd = body.indexOf('\n', mention.to)
   const line = body.slice(lineStart, lineEnd < 0 ? body.length : lineEnd)
   const at = mention.from - lineStart
-  const from = Math.max(0, Math.min(at - Math.floor(chars / 3), line.length - chars))
-  const shown = line.slice(from, from + chars).trim()
-  return `${from > 0 ? '…' : ''}${shown}${from + chars < line.length ? '…' : ''}`
+  let from = Math.max(0, Math.min(at - Math.floor(chars / 3), line.length - chars))
+  if (from && /[\uDC00-\uDFFF]/.test(line[from]!)) from++
+  let end = from + chars
+  if (end < line.length && /[\uDC00-\uDFFF]/.test(line[end]!)) end--
+  const segment = line.slice(from, end)
+  const shown = segment.trim()
+  const start = at - from - (segment.length - segment.trimStart().length) + (from > 0 ? 1 : 0)
+  const excerpt = `${from > 0 ? '…' : ''}${shown}${end < line.length ? '…' : ''}`
+  return {
+    excerpt,
+    highlight: {
+      from: start,
+      to: Math.min(start + mention.to - mention.from, shown.length + (from > 0 ? 1 : 0)),
+    },
+  }
 }

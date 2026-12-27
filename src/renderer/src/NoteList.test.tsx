@@ -203,3 +203,58 @@ it('measures a different long view afresh instead of using heights from rows tha
     vi.unstubAllGlobals()
   }
 })
+
+it('keeps focus and reads fresh rows when edits preserve order or move section boundaries', async () => {
+  const tags = new Map()
+  const pinned = [note('p', true)]
+  let notes = Array.from({ length: 500 }, (_, i) => note('a' + i))
+  const draw = async () =>
+    act(async () =>
+      root.render(
+        <NoteList
+          view="all"
+          title="All Notes"
+          pinned={pinned}
+          notes={notes}
+          tags={tags}
+          selected="a499"
+          onSelect={onSelect}
+          onCreate={undefined}
+        />,
+      ),
+    )
+  await draw()
+  const end = row('a499')
+  await act(async () => end.focus())
+  notes = notes.slice()
+  notes[499] = { ...notes[499]!, title: 'Renamed' }
+  await draw()
+  expect(row('a499')).toBe(end)
+  expect(document.activeElement).toBe(end)
+  expect(end.textContent).toContain('Renamed')
+  expect(host.querySelectorAll('[data-note-id]').length).toBeLessThan(50)
+  const first = notes[0]!
+  notes = notes.slice(1)
+  await act(async () =>
+    root.render(
+      <NoteList
+        view="all"
+        title="All Notes"
+        pinned={[...pinned, { ...first, pinned: true }]}
+        notes={notes}
+        tags={tags}
+        selected="a499"
+        onSelect={onSelect}
+        onCreate={undefined}
+      />,
+    ),
+  )
+  expect(row('a0').nextElementSibling).toBe(header())
+  expect(document.activeElement).toBe(end)
+  await act(async () => {
+    end.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }),
+    )
+  })
+  expect(onSelect).toHaveBeenCalledWith('a498')
+})

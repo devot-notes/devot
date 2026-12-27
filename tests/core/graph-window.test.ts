@@ -301,3 +301,52 @@ it('includes old in-workspace neighbors of a retained focus ahead of unrelated r
   expect(ids(view)).toContain(peer)
   expect(ids(view)).not.toContain(outside)
 })
+
+it('keeps one snapshot per visible surface and releases only the closing owner', async () => {
+  const { notes, storage } = library()
+  const a = await notes.create('Alpha')
+  const options = { snapshotOwner: 1 }
+  const second = { snapshotOwner: 2 }
+  await notes.linkGraph(options)
+  await notes.linkGraph(second)
+  await notes.linkGraph({ ...options, colorMode: 'status', reuseSnapshot: true })
+  expect(storage.listLinkGraph).toHaveBeenCalledTimes(2)
+  notes.releaseGraphSnapshot(1)
+  const b = await notes.create('Beta')
+  const held = await notes.linkGraph({ ...second, colorMode: 'quiet', reuseSnapshot: true })
+  expect(ids(held)).toEqual([a])
+  expect(storage.listLinkGraph).toHaveBeenCalledTimes(2)
+  const fresh = await notes.linkGraph({ ...options, reuseSnapshot: true })
+  expect(ids(fresh)).toEqual([a, b].sort())
+  expect(storage.listLinkGraph).toHaveBeenCalledTimes(3)
+  notes.releaseGraphSnapshot(1)
+  notes.releaseGraphSnapshot(2)
+})
+
+it('never revives a released snapshot when a pending read finishes after close', async () => {
+  const { notes, storage } = library()
+  const a = await notes.create('Alpha')
+  const old = await storage.listLinkGraph(TEMPLATES_BOOK_ID, MAX_GRAPH_LINKS)
+  let finish!: (raw: typeof old) => void
+  let signal!: () => void
+  const started = new Promise<void>((resolve) => {
+    signal = resolve
+  })
+  storage.listLinkGraph.mockImplementationOnce(
+    () =>
+      new Promise<typeof old>((resolve) => {
+        finish = resolve
+        signal()
+      }),
+  )
+  const prior = notes.linkGraph({ snapshotOwner: 3 })
+  await started
+  notes.releaseGraphSnapshot(3)
+  const b = await notes.create('Beta')
+  finish(old)
+  await prior
+  const next = await notes.linkGraph({ snapshotOwner: 3, reuseSnapshot: true })
+  expect(ids(next)).toEqual([a, b].sort())
+  expect(storage.listLinkGraph).toHaveBeenCalledTimes(3)
+  notes.releaseGraphSnapshot(3)
+})

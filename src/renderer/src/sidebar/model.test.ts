@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { BookNode } from '../../../core/books'
 import {
   filterRowOf,
+  format,
   libraryRow,
   neighbours,
   sameFilter,
@@ -58,4 +59,15 @@ describe('sidebar rows', () => {
       sameFilter({ kind: 'status', status: 'active' }, { kind: 'status', status: 'dropped' }),
     ).toBe(false)
   })
+})
+
+it('reuses the locale formatter across large notebook and tag sections', () => {
+  const built = vi.spyOn(Intl, 'NumberFormat')
+  try {
+    for (let n = 0; n < 5000; n++) format(n)
+    expect(format(12345)).toBe('12,345')
+    expect(built.mock.calls.length).toBeLessThanOrEqual(1)
+  } finally {
+    built.mockRestore()
+  }
 })

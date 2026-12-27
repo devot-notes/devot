@@ -114,7 +114,10 @@ export function parseTable(lines: readonly string[]): Table | null {
   if (align.length === 0) return null
   const header = splitRow(head).map((c) => c.text)
   const rows = body.map((line) => splitRow(line).map((c) => c.text))
-  const width = Math.max(header.length, align.length, ...rows.map((r) => r.length))
+  const width = rows.reduce(
+    (max, row) => Math.max(max, row.length),
+    Math.max(header.length, align.length),
+  )
   const pad = <T>(cells: T[], fill: T): T[] => [
     ...cells,
     ...Array<T>(width - cells.length).fill(fill),
@@ -206,23 +209,25 @@ function padding(align: Align, room: number): [number, number] {
  * column's alignment, and the delimiter row keeps the alignment markers.
  */
 export function printTable(table: Table): Printed {
-  const widths = table.align.map((_, c) =>
-    Math.max(
-      MIN_WIDTH,
-      displayWidth(table.header[c] ?? ''),
-      ...table.rows.map((row) => displayWidth(row[c] ?? '')),
-    ),
-  )
+  // Keep cell widths for padding. Segmenting graphemes again for every
+  // non-ASCII cell makes editing long tables disproportionately expensive.
+  const widths = table.align.map(() => MIN_WIDTH)
+  const measure = (cells: readonly string[]) =>
+    cells.map((text, c) => {
+      const size = displayWidth(text)
+      widths[c] = Math.max(widths[c]!, size)
+      return size
+    })
+  const header = measure(table.header)
+  const rows = table.rows.map(measure)
   const lines: string[] = []
   const cells: { from: number; to: number }[][] = []
-  const print = (texts: readonly string[], aligned: boolean) => {
+  const print = (texts: readonly string[], sizes: readonly number[]) => {
     let line = '|'
     const spans: { from: number; to: number }[] = []
     texts.forEach((text, c) => {
       const width = widths[c]!
-      const [before, after] = aligned
-        ? padding(table.align[c]!, width - displayWidth(text))
-        : [0, width - displayWidth(text)]
+      const [before, after] = padding(table.align[c]!, width - sizes[c]!)
       line += ` ${' '.repeat(before)}`
       spans.push({ from: line.length, to: line.length + text.length })
       line += `${text}${' '.repeat(after)} |`
@@ -230,12 +235,12 @@ export function printTable(table: Table): Printed {
     lines.push(line)
     cells.push(spans)
   }
-  print(table.header, true)
+  print(table.header, header)
   print(
     table.align.map((a, c) => delimiterCell(a, widths[c]!)),
-    false,
+    widths,
   )
-  for (const row of table.rows) print(row, true)
+  table.rows.forEach((row, i) => print(row, rows[i]!))
   return { lines, cells }
 }
 

@@ -31,6 +31,30 @@ const LAUNCH_DELAY_MS = 2000
 /** A look costs one `stat` per file while nothing changed (Rust remembers each file's stamp). */
 const RESCAN_MS = 5000
 
+// The runner lives on the worker. Reuse its preparation across remounts and rapid setting changes.
+const preparations = new WeakMap<Core, Promise<void>>()
+
+function prepareMirror(core: Core) {
+  const existing = preparations.get(core)
+  if (existing) return existing
+  const logMirrorFailure = (code: string) => console.warn('W_MIRROR_FAILED', code)
+  const broughtBack = (noteIds: readonly string[]) =>
+    window.dispatchEvent(dbChanged(noteIds, 'mirror'))
+  const task = core
+    .startMirror(
+      Comlink.proxy(mirrorHost),
+      t('note.untitled'),
+      Comlink.proxy(logMirrorFailure),
+      Comlink.proxy(broughtBack),
+    )
+    .catch((error: unknown) => {
+      preparations.delete(core)
+      throw error
+    })
+  preparations.set(core, task)
+  return task
+}
+
 export interface MarkdownMirror {
   status: MirrorStatus
   choose: () => Promise<void>
@@ -45,7 +69,9 @@ export interface MarkdownMirror {
  */
 export function useMarkdownMirror(core: Core | undefined, ready: boolean): MarkdownMirror {
   const status = useMirrorStatus()
-  const [started, setStarted] = useState(false)
+  const enabled = status.folder !== null
+  const [owner, setOwner] = useState<Core>()
+  const started = ready && core !== undefined && owner === core
   const [failure, setFailure] = useState<{
     message: MessageKey
     code: string
@@ -56,26 +82,22 @@ export function useMarkdownMirror(core: Core | undefined, ready: boolean): Markd
   useEffect(() => startMirrorStatus(), [])
 
   useEffect(() => {
-    if (!core || !ready || started) return
+    if (!core || !ready || !enabled || started) return
     let alive = true
-    const logMirrorFailure = (code: string) => console.warn('W_MIRROR_FAILED', code)
-    const broughtBack = (noteIds: readonly string[]) =>
-      window.dispatchEvent(dbChanged(noteIds, 'mirror'))
-    core
-      .startMirror(
-        Comlink.proxy(mirrorHost),
-        t('note.untitled'),
-        Comlink.proxy(logMirrorFailure),
-        Comlink.proxy(broughtBack),
-      )
-      .then(
-        () => alive && setStarted(true),
-        () => console.warn('W_MIRROR_START_FAILED'),
-      )
+    prepareMirror(core).then(
+      () => {
+        if (!alive) return
+        launched.current = false
+        setOwner(() => core)
+      },
+      () => {
+        if (alive) console.warn('W_MIRROR_START_FAILED')
+      },
+    )
     return () => {
       alive = false
     }
-  }, [core, ready, started])
+  }, [core, ready, enabled, started])
 
   // Rust's generation moves when the folder or Include Attachments changes
   // (and when a paused mirror resumes, which reconciles by itself).
@@ -92,13 +114,13 @@ export function useMarkdownMirror(core: Core | undefined, ready: boolean): Markd
   }, [core, started, status.folder, status.generation])
 
   useEffect(() => {
-    if (!core || !started) return
+    if (!core || !enabled || !started) return
     const wake = () => void core.mirrorWake()
     window.addEventListener('focus', wake)
     return () => window.removeEventListener('focus', wake)
-  }, [core, started])
+  }, [core, enabled, started])
 
-  const readBack = status.folder !== null && status.readBack
+  const readBack = enabled && status.readBack
   useEffect(() => {
     if (!core || !started || !readBack) return
     const rescan = () => {

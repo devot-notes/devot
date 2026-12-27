@@ -412,6 +412,9 @@ describe('tree building is safe against bad data from sync', () => {
         putBook: async (record) => {
           written.push(record)
         },
+        putBooks: async (batch) => {
+          written.push(...batch)
+        },
       },
       clock: createClock('mac'),
       newId: createIdGenerator(),

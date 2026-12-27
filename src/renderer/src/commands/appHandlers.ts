@@ -6,7 +6,6 @@ import { visible, type Area } from '../areas'
 import { bookOptions, currentBookOption, NO_BOOK } from '../BookPicker'
 import { changeEditorSettings, editorSettings, stepEditorFontSize } from '../editorSettings'
 import type { EditorHandle } from '../editor/handle'
-import { LINE_COMMANDS } from '../editor/lineCommands'
 import {
   IMAGE_COMMANDS,
   imageActionApplies,
@@ -36,6 +35,16 @@ import { STATUS_COMMANDS } from '../statusKeys'
 import { restartNow } from '../UpdateNotice'
 import { checkForUpdates } from '../updates'
 import { COMMANDS, formatOf, insertOf, tableOf, type CommandHandlers } from './registry'
+
+// The editor owns the implementations. Its context menu and paste handlers have their own dispatch.
+const LINE_COMMANDS = COMMANDS.filter(
+  ({ id, scope }) =>
+    scope === 'editor' &&
+    id.startsWith('edit.') &&
+    id !== 'edit.contextMenu' &&
+    id !== 'edit.pastePlain' &&
+    id !== 'edit.pasteUrlAs',
+).map(({ id }) => id)
 
 type Run = void | Promise<unknown>
 type ExportAll = 'exportMarkdown' | 'exportHtml'

@@ -1,14 +1,15 @@
-import { frontMatterEnd, headline, taskProgress } from '../extract'
-import type { createGraphSnapshot } from '../graph'
-import { findBacklinks, linkText, noteLinks, noteUri } from '../links'
-import { findMention, mentionable, mentionExcerpt } from '../mentions'
+import { frontMatterEnd, headline, listExcerpt, taskProgress } from '../extract'
+import type { createGraphSnapshot, GraphLayoutCache } from '../graph'
+import { findBacklinks, linkContext, linkText, noteLinks, noteUri } from '../links'
+import { findMention, mentionable, mentionPreview } from '../mentions'
 import type { NoteLinkTarget } from '../preview/registry'
 import { excludeTemplates, SEARCH_LIMIT } from '../search'
 import { MAX_BODY_IDS, type NoteSummary } from '../storage'
+import { TEMPLATES_BOOK_ID } from '../templatesBook'
 import { BODY } from './body'
 import type { NoteContext } from './context'
 import type { Kernel } from './kernel'
-import type { NoteService } from './types'
+import type { MentionCheck, NoteService } from './types'
 
 // One `getSummaries` read.
 const MAX_LINK_TARGETS = MAX_BODY_IDS
@@ -26,32 +27,98 @@ export function embeddedBody(bodyMd: string): { markdown: string; clipped: boole
 
 /** Unlinked mentions listed for one note at most. */
 export const MAX_MENTIONS = 50
+const MENTION_BATCH = 25
 
-export type NoteMention = NoteSummary & { excerpt: string }
+export type NoteMention = NoteSummary & ReturnType<typeof mentionPreview> & { check: MentionCheck }
 
 export function linkMethods(
   ctx: NoteContext,
   k: Kernel,
 ): Pick<
   NoteService,
-  'backlinks' | 'linkTargets' | 'summaries' | 'mentions' | 'linkMention' | 'linkGraph'
+  | 'backlinks'
+  | 'compareGraphNotes'
+  | 'linkSource'
+  | 'linkTargets'
+  | 'summaries'
+  | 'mentions'
+  | 'linkMention'
+  | 'undoMention'
+  | 'linkGraph'
+  | 'releaseGraphSnapshot'
 > {
   const { storage, live } = ctx
   const { bodies, summaries, using } = k.memory
   const { saveAll } = k.saving
-  const { takeVersion, settled } = k.versions
-  const { collected, replaceBody } = k.edits
+  const { settled } = k.versions
+  let lastLink:
+    | {
+        sourceId: string
+        targetId: string
+        version: number
+        at: number
+        original: string
+        link: string
+      }
+    | undefined
 
-  const titleOf = async (id: string): Promise<string> => {
+  const liveTitle = (id: string) => {
     const note = live.get(id)
-    if (note) return note.record.title
-    return (await storage.getSummaries([id]))[0]?.title ?? ''
+    if (!note) return undefined
+    return note.record.title.trim() || headline(note.doc.getText(BODY).toString())
+  }
+  const storedTitle = async (target: NoteSummary | undefined) => {
+    if (!target) return ''
+    return (
+      target.title.trim() ||
+      headline((await storage.getHeads([target.id], 'preview'))[0]?.head ?? '')
+    )
   }
 
-  let graphGeneration = 0
-  let cachedSnapshot: { key: string; render: ReturnType<typeof createGraphSnapshot> } | undefined
+  type Snapshot = {
+    key: string
+    layout: GraphLayoutCache
+    render?: ReturnType<typeof createGraphSnapshot>
+  }
+  const snapshots = new Map<number | undefined, Snapshot>()
 
+  const graphPair = async (from: string, to: string, scope?: readonly string[]) => {
+    if (from === to) return null
+    const pair = await summaries([from, to])
+    const source = pair.find((n) => n.id === from)
+    const target = pair.find((n) => n.id === to)
+    if (
+      !source ||
+      !target ||
+      pair.some(
+        (n) =>
+          n.bookId === TEMPLATES_BOOK_ID || (scope && (!n.bookId || !scope.includes(n.bookId))),
+      )
+    )
+      return null
+    return [source, target] as const
+  }
   return {
+    async compareGraphNotes(from, to, scope) {
+      const pair = await graphPair(from, to, scope)
+      if (!pair) return null
+      const heads = await storage.getHeads([from, to], 'preview')
+      if (!pair.every((n) => heads.some((h) => h.id === n.id))) return null
+      return pair.map(({ id, title }) => {
+        const head = heads.find((h) => h.id === id)!.head
+        return { id, title: title.trim() || headline(head), excerpt: listExcerpt(head, title) }
+      })
+    },
+    async linkSource(noteId, targetId, workspaceBookIds) {
+      const pair = await graphPair(noteId, targetId, workspaceBookIds)
+      if (!pair) return null
+      const [source] = pair
+      const [body] = await bodies([noteId])
+      const hit = body && linkContext(body.bodyMd, targetId)
+      return hit
+        ? { ...hit, noteId, targetId, bookId: source.bookId, bodyVersion: source.bodyVersion }
+        : null
+    },
     backlinks: (id) => findBacklinks(storage, id),
 
     async linkGraph(options) {
@@ -72,12 +139,18 @@ export function linkMethods(
         req.neighborLinks,
       ])
 
-      if (req.reuseSnapshot && cachedSnapshot && cachedSnapshot.key === snapshotKey) {
-        return cachedSnapshot.render(req)
+      const cached = snapshots.get(req.snapshotOwner)
+      if (req.reuseSnapshot && cached?.render && cached.key === snapshotKey) {
+        return cached.render(req)
       }
 
-      const generation = ++graphGeneration
-      cachedSnapshot = undefined
+      // Install a new slot before awaiting. A superseded or closed read
+      // can finish for its caller but cannot replace another graph's slot.
+      const slot: Snapshot = {
+        key: snapshotKey,
+        layout: cached?.render && cached.key === snapshotKey ? cached.layout : {},
+      }
+      snapshots.set(req.snapshotOwner, slot)
       const [settledSaves, { loadGraphSnapshot }] = await Promise.all([
         saveAll(),
         import('./graphRead'),
@@ -87,13 +160,17 @@ export function linkMethods(
       )
       if (failedSave) throw failedSave.reason
 
-      const render = await loadGraphSnapshot(storage, req, summaries)
-      if (generation === graphGeneration) cachedSnapshot = { key: snapshotKey, render }
+      const render = await loadGraphSnapshot(storage, req, summaries, slot.layout)
+      slot.render = render
       return render(req)
     },
 
+    releaseGraphSnapshot(owner) {
+      snapshots.delete(owner)
+    },
+
     async mentions(id) {
-      const title = (await titleOf(id)).trim()
+      const title = liveTitle(id) ?? (await storedTitle((await summaries([id]))[0]))
       if (!mentionable(title)) return []
       await saveAll()
       const query = excludeTemplates({
@@ -102,33 +179,86 @@ export function linkMethods(
         pinned: null,
       })
       const hits = (await storage.searchNotes(query, SEARCH_LIMIT)).filter((hit) => hit.id !== id)
-      const bodyOf = new Map((await bodies(hits.map((hit) => hit.id))).map((b) => [b.id, b.bodyMd]))
       const found: NoteMention[] = []
-      for (const hit of hits) {
-        const body = bodyOf.get(hit.id)
-        if (body === undefined || noteLinks(body).includes(id)) continue
-        const mention = findMention(body, title)
-        if (!mention) continue
-        const { excerpt: _searched, ...summary } = hit
-        found.push({ ...summary, excerpt: mentionExcerpt(body, mention) })
-        if (found.length === MAX_MENTIONS) break
+      // Discard one batch before bringing the next large set of bodies into the worker.
+      for (let start = 0; start < hits.length; start += MENTION_BATCH) {
+        const batch = hits.slice(start, start + MENTION_BATCH)
+        const bodyOf = new Map(
+          (await bodies(batch.map((hit) => hit.id))).map((b) => [b.id, b.bodyMd]),
+        )
+        for (const hit of batch) {
+          const body = bodyOf.get(hit.id)
+          if (body === undefined || noteLinks(body).includes(id)) continue
+          const mention = findMention(body, title)
+          if (!mention) continue
+          const { excerpt: _searched, ...summary } = hit
+          found.push({
+            ...summary,
+            ...mentionPreview(body, mention),
+            check: { targetId: id, bodyVersion: hit.bodyVersion, at: mention.from, title },
+          })
+          if (found.length === MAX_MENTIONS) return found
+        }
       }
       return found
     },
 
-    async linkMention(sourceId, targetId) {
-      const title = (await titleOf(targetId)).trim()
+    async linkMention(sourceId, targetId, expected) {
+      if (sourceId === targetId) throw new Error('E_MENTION_NOT_FOUND')
       return using(sourceId, async (note) => {
+        if (!expected) await k.saving.save(note)
+        const pair = await summaries([sourceId, targetId])
+        const source = pair.find((n) => n.id === sourceId)
+        const target = pair.find((n) => n.id === targetId)
+        const title = await storedTitle(target)
+        if (
+          !source ||
+          !target ||
+          !title ||
+          pair.some((n) => n.bookId === TEMPLATES_BOOK_ID) ||
+          (expected &&
+            (targetId !== expected.targetId ||
+              source.bodyVersion !== expected.bodyVersion ||
+              title !== expected.title)) ||
+          (liveTitle(targetId) ?? title) !== title
+        )
+          throw new Error('E_MENTION_CHANGED')
         const body = note.doc.getText(BODY).toString()
         const mention = noteLinks(body).includes(targetId) ? null : findMention(body, title)
         if (!mention) throw new Error('E_MENTION_NOT_FOUND')
-        const shown = body.slice(mention.from, mention.to)
-        const link = `[${linkText(shown)}](${noteUri(targetId)})`
-        takeVersion(note)
-        const update = collected(note, () =>
-          replaceBody(note, body.slice(0, mention.from) + link + body.slice(mention.to)),
+        if (expected && mention.from !== expected.at) throw new Error('E_MENTION_CHANGED')
+        // The undo entry must not retain the source text through a substring.
+        const original = structuredClone([body.slice(mention.from, mention.to)])[0]!
+        const link = `[${linkText(original)}](${noteUri(targetId)})`
+        const version = source.bodyVersion
+        const update = await k.saving.spliceReviewed(note, version, mention.from, original, link)
+        lastLink = { sourceId, targetId, version, at: mention.from, original, link }
+        await settled()
+        return update
+      })
+    },
+
+    async undoMention(sourceId, targetId, previousVersion) {
+      return using(sourceId, async (note) => {
+        const action = lastLink
+        if (
+          !action ||
+          action.sourceId !== sourceId ||
+          action.targetId !== targetId ||
+          action.version !== previousVersion
         )
-        takeVersion(note)
+          throw new Error('E_MENTION_CHANGED')
+        const [stored] = await summaries([sourceId])
+        if (stored?.bodyVersion !== previousVersion + 1 || stored.bookId === TEMPLATES_BOOK_ID)
+          throw new Error('E_MENTION_CHANGED')
+        const update = await k.saving.spliceReviewed(
+          note,
+          previousVersion + 1,
+          action.at,
+          action.link,
+          action.original,
+        )
+        if (lastLink === action) lastLink = undefined
         await settled()
         return update
       })

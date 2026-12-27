@@ -222,3 +222,222 @@ describe('the search index', () => {
     sqlite.db.exec(`INSERT INTO notes_fts (notes_fts, rank) VALUES ('integrity-check', 1)`)
   })
 })
+
+it('avoids history, write and index work when a cold batch already has the requested value', async () => {
+  const path = tempSqlitePath('devot-batch-cost-')
+  const ids = await library(path, 100)
+  const s = servicesOn(path)
+  s.calls()
+  expect(await applyBatch(s.services, ids, { kind: 'pinned', pinned: false })).toEqual({
+    changed: [],
+    failed: [],
+  })
+  expect(s.calls()).toEqual({ getNote: 100 })
+})
+
+it('evaluates rapid inverse requests on a cold note in write order', async () => {
+  const path = tempSqlitePath('devot-batch-cost-')
+  const ids = await library(path, 1)
+  const s = servicesOn(path)
+  const first = applyBatch(s.services, ids, { kind: 'pinned', pinned: true })
+  const second = applyBatch(s.services, ids, { kind: 'pinned', pinned: false })
+  expect(await first).toEqual({ changed: ids, failed: [] })
+  expect(await second).toEqual({ changed: ids, failed: [] })
+  expect((await s.sqlite.getNote(ids[0]!))?.pinned).toBe(false)
+})
+
+it('does not claim a stale cached status that already changed in a different window', async () => {
+  const path = tempSqlitePath('devot-batch-cost-')
+  const ids = await library(path, 1)
+  const s = servicesOn(path)
+  await s.notes.open(ids[0]!)
+  const other = servicesOn(path)
+  await other.notes.writeMeta(ids[0]!, { status: 'active' })
+  const before = await other.sqlite.getNote(ids[0]!)
+  expect(await applyBatch(s.services, ids, { kind: 'status', status: 'active' })).toEqual({
+    changed: [],
+    failed: [],
+  })
+  expect(await other.sqlite.getNote(ids[0]!)).toEqual(before)
+})
+
+it('respects a newer field when an unchanged cached target has gone stale', async () => {
+  const path = tempSqlitePath('devot-batch-cost-')
+  const ids = await library(path, 1)
+  const s = servicesOn(path)
+  await s.notes.open(ids[0]!)
+  const other = servicesOn(path)
+  await other.notes.writeMeta(ids[0]!, { status: 'completed' })
+  expect(await applyBatch(s.services, ids, { kind: 'status', status: 'none' })).toEqual({
+    changed: [],
+    failed: [{ id: ids[0], code: 'E_NOTE_BODY_STALE' }],
+  })
+  expect((await other.sqlite.getNote(ids[0]!))?.status).toBe('completed')
+})
+
+it('checks live summaries without reading note bodies before changing tags', async () => {
+  const path = tempSqlitePath('devot-batch-cost-')
+  const ids = await library(path, 2)
+  const s = servicesOn(path)
+  await s.notes.open(ids[0]!)
+  const other = servicesOn(path)
+  await other.notes.trash(ids[0]!)
+  const tagId = await s.services.tags.ensure('review')
+  s.calls()
+  expect(await applyBatch(s.services, ids, { kind: 'putTag', tagId })).toEqual({
+    changed: [ids[1]],
+    failed: [{ id: ids[0], code: 'E_NOTE_NOT_FOUND' }],
+  })
+  expect(s.calls().getNote).toBeUndefined()
+  expect(await s.sqlite.getNoteTag(ids[0]!, tagId)).toBeNull()
+})
+
+it('keeps a rapid reversal after a tag lookup in invocation order', async () => {
+  const path = tempSqlitePath('devot-batch-cost-')
+  const ids = await library(path, 2)
+  const s = servicesOn(path)
+  const tagId = await s.services.tags.ensure('review')
+  const add = applyBatch(s.services, ids, { kind: 'putTag', tagId })
+  const remove = applyBatch(s.services, ids, { kind: 'removeTag', tagId })
+  expect(await add).toEqual({ changed: ids, failed: [] })
+  expect(await remove).toEqual({ changed: ids, failed: [] })
+  expect((await s.notes.list()).every((row) => !row.tagIds.includes(tagId))).toBe(true)
+})
+
+it('checks a board move against the stored status for every cold and open row', async () => {
+  const path = tempSqlitePath('devot-batch-cost-')
+  const ids = await library(path, 4)
+  const s = servicesOn(path)
+  const other = servicesOn(path)
+  await s.notes.open(ids[1]!)
+  await other.notes.writeMeta(ids[0]!, { status: 'dropped' })
+  await other.notes.writeMeta(ids[1]!, { status: 'active' })
+  await other.notes.writeMeta(ids[2]!, { status: 'completed' })
+  const expected = Object.fromEntries(ids.map((id) => [id, { status: 'none' as const }]))
+  const result = await applyBatch(s.services, ids, {
+    kind: 'status',
+    status: 'completed',
+    expected,
+  })
+  expect(result.changed).toEqual([ids[3]])
+  expect(result.failed.map((row) => row.id)).toEqual(ids.slice(0, 2))
+  const rows = await Promise.all(ids.map((id) => s.sqlite.getNote(id)))
+  expect(rows.map((row) => row?.status)).toEqual(['dropped', 'active', 'completed', 'completed'])
+})
+
+it('rejects incomplete board preconditions up front and releases the next operation', async () => {
+  const path = tempSqlitePath('devot-batch-cost-')
+  const ids = await library(path, 2)
+  const s = servicesOn(path)
+  const invalid = applyBatch(s.services, ids, {
+    kind: 'status',
+    status: 'active',
+    expected: { [ids[0]!]: { status: 'none' } },
+  })
+  const next = applyBatch(s.services, ids, { kind: 'pinned', pinned: true })
+  await expect(invalid).rejects.toThrow('E_BATCH_INVALID')
+  expect((await next).changed).toEqual(ids)
+  expect((await s.notes.list()).every((row) => row.status === 'none')).toBe(true)
+})
+
+it('checks a status clock even when another window changes away and back, leaving unrelated edits alone', async () => {
+  const path = tempSqlitePath('devot-batch-cost-')
+  const ids = await library(path, 3)
+  const s = servicesOn(path)
+  const other = servicesOn(path)
+  await s.notes.open(ids[1]!)
+  const moved = await applyBatch(s.services, ids, {
+    kind: 'status',
+    status: 'active',
+    expected: Object.fromEntries(ids.map((id) => [id, { status: 'none' as const }])),
+  })
+  expect(Object.keys(moved.statusHlcs ?? {})).toHaveLength(3)
+  for (const id of ids.slice(0, 2)) {
+    await other.notes.writeMeta(id, { status: 'dropped' })
+    await other.notes.writeMeta(id, { status: 'active' })
+  }
+  await other.notes.writeMeta(ids[2]!, { pinned: true })
+  const restored = await applyBatch(s.services, ids, {
+    kind: 'status',
+    status: 'none',
+    expected: Object.fromEntries(
+      ids.map((id) => [id, { status: 'active' as const, statusHlc: moved.statusHlcs![id]!.after }]),
+    ),
+  })
+  expect(restored.changed).toEqual([ids[2]])
+  expect(restored.failed.map(({ id }) => id)).toEqual(ids.slice(0, 2))
+  expect((await other.sqlite.getNote(ids[2]!))?.pinned).toBe(true)
+  for (const id of ids.slice(0, 2)) expect((await other.sqlite.getNote(id))?.status).toBe('active')
+})
+
+it.each([false, true])(
+  'rechecks an open note after a compare-and-set race and still saves its pending title (status conflict %s)',
+  async (conflict) => {
+    const path = tempSqlitePath('devot-batch-cost-')
+    const ids = await library(path, 1)
+    const id = ids[0]!
+    const s = servicesOn(path)
+    const other = servicesOn(path)
+    await s.notes.open(id)
+    const moved = await applyBatch(s.services, ids, {
+      kind: 'status',
+      status: 'active',
+      expected: { [id]: { status: 'none' } },
+    })
+    const put = s.sqlite.putNoteMeta.bind(s.sqlite)
+    let raced = false
+    s.sqlite.putNoteMeta = async (record) => {
+      if (!raced) {
+        raced = true
+        await other.notes.writeMeta(id, conflict ? { status: 'dropped' } : { pinned: true })
+      }
+      await put(record)
+    }
+    await s.notes.setTitle(id, 'A pending title')
+    const undo = await applyBatch(s.services, ids, {
+      kind: 'status',
+      status: 'none',
+      expected: { [id]: { status: 'active', statusHlc: moved.statusHlcs![id]!.after } },
+    })
+    expect(raced).toBe(true)
+    await s.notes.flush()
+    expect(await s.sqlite.getNote(id)).toMatchObject({
+      title: 'A pending title',
+      status: conflict ? 'dropped' : 'none',
+      pinned: !conflict,
+    })
+    expect(undo.changed).toEqual(conflict ? [] : ids)
+    expect(undo.failed.map(({ id: failed }) => failed)).toEqual(conflict ? ids : [])
+  },
+)
+
+it('keeps a queued undo out of the preceding body save while another window changes status', async () => {
+  const path = tempSqlitePath('devot-batch-cost-')
+  const ids = await library(path, 1)
+  const id = ids[0]!
+  const s = servicesOn(path)
+  const other = servicesOn(path)
+  await s.notes.open(id)
+  const moved = await applyBatch(s.services, ids, {
+    kind: 'status',
+    status: 'active',
+    expected: { [id]: { status: 'none' } },
+  })
+  const release = s.holdNextWrite()
+  await s.notes.setBody(id, 'New text')
+  const saving = s.notes.flush()
+  await sleep(0)
+  const undo = applyBatch(s.services, ids, {
+    kind: 'status',
+    status: 'none',
+    expected: { [id]: { status: 'active', statusHlc: moved.statusHlcs![id]!.after } },
+  })
+  await sleep(0)
+  await other.notes.writeMeta(id, { status: 'dropped' })
+  release()
+  await saving
+  const result = await undo
+  expect(await s.sqlite.getNote(id)).toMatchObject({ bodyMd: 'New text', status: 'dropped' })
+  expect(result.changed).toEqual([])
+  expect(result.failed).toEqual([{ id, code: 'E_BATCH_STATUS_STALE' }])
+})

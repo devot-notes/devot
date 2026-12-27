@@ -382,11 +382,15 @@ pub async fn notes_tasks(
         .map_err(|e| e.to_string())
 }
 
-/// The front matter heads of many notes in one call (the table layout's properties).
+/// Bounded heads for front matter, or any note for preview warm-up.
 #[tauri::command]
-pub async fn notes_heads(db: State<'_, Db>, ids: Vec<String>) -> Result<Vec<NoteHead>, String> {
+pub async fn notes_heads(
+    db: State<'_, Db>,
+    ids: Vec<String>,
+    preview: Option<bool>,
+) -> Result<Vec<NoteHead>, String> {
     validate_body_ids(&ids).map_err(String::from)?;
-    db.call(move |store| store.get_heads(&ids))
+    db.call(move |store| store.get_heads(&ids, preview.unwrap_or_default()))
         .await
         .map_err(|e| e.to_string())
 }
@@ -604,20 +608,37 @@ fn validate_graph_ids(ids: &[String]) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// The worker can receive UTF-8 bytes directly through the page. Older clients
+/// still get the same JSON response from this command.
+fn graph_response(
+    graph: &LinkGraph,
+    transfer: Option<bool>,
+) -> Result<tauri::ipc::Response, String> {
+    let json = serde_json::to_string(graph).map_err(|_| "E_COMMAND_FAILED".to_string())?;
+    Ok(if transfer.unwrap_or(false) {
+        tauri::ipc::Response::new(json.into_bytes())
+    } else {
+        tauri::ipc::Response::new(json)
+    })
+}
+
 #[tauri::command]
 pub async fn note_link_graph(
     db: State<'_, Db>,
     exclude_book_id: String,
     limit: u32,
     selection: Option<GraphWindow>,
-) -> Result<LinkGraph, String> {
+    transfer: Option<bool>,
+) -> Result<tauri::ipc::Response, String> {
     validate_link_graph(&exclude_book_id, limit).map_err(String::from)?;
     if let Some(window) = &selection {
         validate_graph_ids(&window.ids).map_err(String::from)?;
     }
-    db.call(move |store| store.link_graph(&exclude_book_id, limit, selection.as_ref()))
+    let graph = db
+        .call(move |store| store.link_graph(&exclude_book_id, limit, selection.as_ref()))
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    graph_response(&graph, transfer)
 }
 
 #[tauri::command]
@@ -767,6 +788,40 @@ mod tests {
                 Err("E_BACKLINKS_LIMIT_INVALID")
             );
         }
+    }
+
+    #[test]
+    fn graph_transfer_keeps_the_default_json_shape_and_returns_identical_utf8_bytes() {
+        use crate::storage::GraphNote;
+        use tauri::ipc::{InvokeResponseBody, IpcResponse};
+        let graph = LinkGraph {
+            notes_capped: true,
+            links_capped: false,
+            notes: vec![GraphNote {
+                id: "a".into(),
+                title: "A \u{7b14}\u{8bb0}".into(),
+                book_id: Some("work".into()),
+                status: "active".into(),
+                pinned: true,
+                updated_at: 2,
+                tag_ids: vec!["blue".into()],
+            }],
+            links: vec![("a".into(), "b".into())],
+            unresolved: vec![("a".into(), "missing".into())],
+        };
+        let json = serde_json::to_string(&graph).unwrap();
+        for mode in [None, Some(false)] {
+            let response = graph_response(&graph, mode).unwrap();
+            let InvokeResponseBody::Json(text) = response.body().unwrap() else {
+                panic!("expected JSON graph")
+            };
+            assert_eq!(text, json);
+        }
+        let response = graph_response(&graph, Some(true)).unwrap();
+        let InvokeResponseBody::Raw(bytes) = response.body().unwrap() else {
+            panic!("expected raw graph")
+        };
+        assert_eq!(bytes, json.as_bytes());
     }
 
     #[test]

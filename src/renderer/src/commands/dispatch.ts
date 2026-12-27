@@ -1,5 +1,5 @@
 import { useEffect, useInsertionEffect, useRef } from 'react'
-import { earlyKeysWaiting } from '../editor/earlyKeys'
+import { earlyKeysWaiting } from '../earlyInput'
 import { isImeKey } from '../ime'
 import { bridgeEvent } from '../windowEvents'
 import { rememberKey } from './keys'
@@ -55,7 +55,7 @@ export function useWindowCommands(handlers: CommandHandlers) {
   })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || isImeKey(e) || sheetOpen()) return
+      if (e.defaultPrevented || isImeKey(e)) return
       const press = {
         code: e.code,
         key: e.key,
@@ -78,7 +78,8 @@ export function useWindowCommands(handlers: CommandHandlers) {
       )
         return
       const handler = id && latest.current[id]
-      if (!handler) return
+      // A dialog query visits the entire preview. Ordinary typing has no window handler.
+      if (!handler || sheetOpen()) return
       e.preventDefault()
       if (!e.repeat) void handler.run()
     }

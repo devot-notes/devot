@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { undo } from '@codemirror/commands'
 import { EditorSelection, EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -231,6 +232,21 @@ describe('New Note pause', () => {
     !view.state.readOnly &&
     view.contentDOM.getAttribute('aria-hidden') === null
 
+  it('appends a citation in one undo step without taking the selection or editing a stale window', () => {
+    const { view, handle, shown } = shownNote()
+    view.dispatch({ selection: { anchor: 1, head: 3 } })
+    expect(handle.appendBlock!('Wrong', 'abc')).toBe(false)
+    expect(handle.appendBlock!('Target', '\n\n> Text')).toBe(true)
+    expect(view.state.doc.toString()).toBe('Target\n\n> Text')
+    expect(view.state.selection.main.to).toBe(3)
+    expect(undo(view)).toBe(true)
+    expect(view.state.doc.toString()).toBe('Target')
+    const release = handle.pauseForNewNote()
+    expect(handle.appendBlock!('Target', 'abc')).toBe(false)
+    release()
+    shown.now = false
+    expect(handle.appendBlock!('Target', 'abc')).toBe(false)
+  })
   it('keeps the caret in the body when inserting properties ahead of it', () => {
     const { view, handle } = shownNote()
     const prefix = '---\ntitle: Plan\n---\n'

@@ -18,20 +18,23 @@ export function useFolds(sections: SectionStore) {
     lists.current.set(key, el)
     if (revealNext.current.delete(key)) reveal(el)
   }
+  // A second action can arrive before the close animation completes. Reverse
+  // it before sending focus into descendants that would otherwise disappear.
+  const reopen = (key: string) => {
+    if (!closing.current.delete(key)) return false
+    const el = lists.current.get(key)
+    if (el) reveal(el)
+    return true
+  }
   const animated = (key: string, opening: boolean, change: () => void) => {
     if (closing.current.has(key)) {
-      if (!opening) return
-      // Still open underneath: the close turns back from where it is.
-      closing.current.delete(key)
-      const el = lists.current.get(key)
-      if (el) reveal(el)
+      if (opening) reopen(key)
       return
     }
     if (opening) return change()
     closing.current.add(key)
     conceal(lists.current.get(key), () => {
-      closing.current.delete(key)
-      change()
+      if (closing.current.delete(key)) change()
     })
   }
   const toggleSection = (section: CollapsibleSection, open?: boolean) => {
@@ -66,7 +69,27 @@ export function useFolds(sections: SectionStore) {
     })
   }
 
-  return { collapsed, folded, revealed, toggleSection, toggle, sectionToggles }
+  // Jump straight to a search result. Growing each parent from height zero
+  // would hide the focused row and cause a second scroll after the animation.
+  const revealPath = (section: 'books' | 'tags', parents: readonly string[]) => {
+    reopen(`section:${section}`)
+    if (foldedNow.current.has(section)) {
+      const next = new Set(foldedNow.current)
+      next.delete(section)
+      foldedNow.current = next
+      setFolded(next)
+      sections.save(next)
+    }
+    for (const id of parents) reopen(`book:${id}`)
+    if (!parents.some((id) => collapsedNow.current.has(id))) return
+    const next = new Set(collapsedNow.current)
+    for (const id of parents) next.delete(id)
+    collapsedNow.current = next
+    setCollapsed(next)
+    sections.saveBooks(next)
+  }
+
+  return { collapsed, folded, revealed, toggleSection, toggle, sectionToggles, revealPath, reopen }
 }
 
 export type Folds = ReturnType<typeof useFolds>

@@ -141,6 +141,7 @@ title: 日报 {{date}}
 - [ ] 
 `,
   'templates.editCopy': '编辑副本',
+  'templates.targetUnavailable': '这条笔记已不可用。',
   'templates.noMatches': '没有匹配的模板。',
   'templates.create': '创建',
   'templates.chooseTitle': '选择模板',

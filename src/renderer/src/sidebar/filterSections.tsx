@@ -1,11 +1,12 @@
-import type { ReactElement, ReactNode } from 'react'
+import { memo, type ReactElement, type ReactNode } from 'react'
 import type { TagColorValue } from '../../../core/storage'
 import { MAX_TAG_NAME_CHARS, type NoteFilter } from '../../../core/tags'
 import { trimWhitespace } from '../../../core/text'
 import { commandMatches, heldCommandKey } from '../commands/registry'
 import type { MenuPoint } from '../contextMenu'
 import { countOf } from '../format'
-import { currentLocale, t } from '../i18n'
+import { t } from '../i18n'
+import { isImeKey } from '../ime'
 import { Icon } from '../icons/Icon'
 import type { IconName } from '../icons/symbols'
 import { tagShortcut } from '../tagMenu'
@@ -16,6 +17,65 @@ import { NameField, TagGlyph } from './NameField'
 import { sectionHeader } from './sectionHeader'
 import { keepFocusOnMenu } from './useMenus'
 import type { SidebarView } from './view'
+
+const FilterContents = memo(function FilterContents({
+  icon,
+  label,
+  tagName,
+  tagColor,
+  pinned,
+  unseen,
+  count,
+  locale,
+}: {
+  icon: IconName | ReactElement
+  label: ReactNode
+  tagName: string | undefined
+  tagColor: TagColorValue | null
+  pinned: boolean
+  unseen: boolean
+  count: number
+  locale: string
+}) {
+  const total = format(count, locale)
+  return (
+    <>
+      {tagName !== undefined ? (
+        <TagGlyph color={tagColor} name={tagName} />
+      ) : typeof icon === 'string' ? (
+        <Icon name={icon} size="md" />
+      ) : (
+        icon
+      )}
+      <span
+        className="source-label"
+        dir="auto"
+        title={typeof label === 'string' ? label : undefined}
+      >
+        {label}
+      </span>
+      {pinned ? (
+        <span className="tag-pin" aria-hidden="true">
+          <Icon name="notes.pinned" size="xs" />
+        </span>
+      ) : null}
+      {unseen && count === 0 ? null : (
+        <span
+          className="source-count"
+          title={total.length >= 3 ? total : undefined}
+          aria-hidden={unseen || undefined}
+        >
+          {total}
+        </span>
+      )}
+      {unseen && count > 0 ? (
+        <span className="visually-hidden">
+          {countOf(count, locale, 'authorship.unseenOne', 'authorship.unseenOther')}
+        </span>
+      ) : null}
+    </>
+  )
+})
 
 export const filterRow = (
   v: SidebarView,
@@ -56,6 +116,7 @@ export const filterRow = (
       className={`source filter${extra ? ` ${extra}` : ''}${drop.className}${rowMenuTarget === key ? ' menu-target' : ''}`}
       data-pinned={tag?.pinned ? 'true' : undefined}
       aria-pressed={sameFilter(props.filter, filter)}
+      aria-description={tag?.pinned ? t('sidebar.pinned') : undefined}
       onClick={() => props.onFilter(sameFilter(props.filter, filter) ? null : filter)}
       onMouseDown={keepFocusOnMenu}
       onContextMenu={(e) => {
@@ -66,31 +127,16 @@ export const filterRow = (
         }
       }}
     >
-      {tag ? (
-        <TagGlyph color={tag.color} name={tag.name} />
-      ) : typeof icon === 'string' ? (
-        <Icon name={icon} size="md" />
-      ) : (
-        icon
-      )}
-      <span className="source-label" dir="auto">
-        {label}
-      </span>
-      {tag?.pinned ? (
-        <span className="tag-pin" aria-hidden="true">
-          <Icon name="notes.pinned" size="xs" />
-        </span>
-      ) : null}
-      {unseen && count === 0 ? null : (
-        <span className="source-count" aria-hidden={unseen || undefined}>
-          {format(count)}
-        </span>
-      )}
-      {unseen && count > 0 ? (
-        <span className="visually-hidden">
-          {countOf(count, currentLocale(), 'authorship.unseenOne', 'authorship.unseenOther')}
-        </span>
-      ) : null}
+      <FilterContents
+        icon={icon}
+        label={label}
+        tagName={tag?.name}
+        tagColor={tag?.color ?? null}
+        pinned={tag?.pinned === true}
+        unseen={unseen === true}
+        count={count}
+        locale={v.locale}
+      />
     </button>
   )
 }
@@ -131,7 +177,8 @@ export function tagsSection(v: SidebarView) {
               data-motion-key={`tag:${tag.id}`}
               onDoubleClick={() => props.readOnly || setEditingTag(tag.id)}
               onKeyDown={(e) => {
-                if (e.target !== e.currentTarget.firstElementChild) return
+                if (e.target !== e.currentTarget.firstElementChild || isImeKey(e.nativeEvent))
+                  return
                 if (heldCommandKey(e)) return e.preventDefault()
                 if (commandMatches('sidebar.rowMenu', e)) {
                   e.preventDefault()
@@ -151,11 +198,15 @@ export function tagsSection(v: SidebarView) {
                     name={tag.name}
                     max={MAX_TAG_NAME_CHARS}
                     label="tag.nameLabel"
-                    onDone={(name) => {
+                    onDone={(name, byKey) => {
                       setEditingTag(undefined)
                       const clean = name === null ? '' : trimWhitespace(name)
                       if (clean && clean !== tag.name) {
                         props.onRenameTag(tag.id, clean)
+                      }
+                      if (byKey) {
+                        const key = filterRowOf({ kind: 'tag', tagId: tag.id }).key
+                        queueMicrotask(() => v.elements.rowElements.current.get(key)?.focus())
                       }
                     }}
                   />

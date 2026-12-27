@@ -13,7 +13,7 @@ import {
   searchPlan,
   pinTagNames,
   renameTagInQuery,
-  resolveSearch,
+  resolveSearchBranches,
   type SearchScope,
 } from './search'
 import type {
@@ -222,15 +222,7 @@ export function savedSearchBranches(
   const { branches } = searchPlan(search.query)
   if (!branches.length) return []
   const nameable = context.books.filter((b) => b.id !== TEMPLATES_BOOK_ID)
-  return branches.flatMap((clauses) => {
-    const resolved = resolveSearch(clauses, {
-      books: context.books,
-      tags: context.tags,
-      scope: context.scope,
-      nameable,
-    })
-    return resolved ? [excludeTemplates(resolved)] : []
-  })
+  return resolveSearchBranches(branches, { ...context, nameable }).map(excludeTemplates)
 }
 
 // The sidebar counts every saved search over every listed note on each change, so each set is looked up by hash, not searched.

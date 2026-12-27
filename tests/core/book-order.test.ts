@@ -2,6 +2,7 @@ import Database from 'better-sqlite3'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { MAX_PUT_BOOKS } from '../../src/core/storage'
 import {
   buildBookTree,
   createAiService,
@@ -36,6 +37,10 @@ function setup(path = tempPath(), locale?: string) {
     putBook: (book) => {
       writes.push(book)
       return storage.putBook(book)
+    },
+    putBooks: (records) => {
+      writes.push(...records)
+      return storage.putBooks(records)
     },
   }
   const clock = createClock('mac1')
@@ -336,6 +341,48 @@ describe('the schema v10 migration', () => {
     writes.length = 0
     await books.settleOrder()
     expect(writes).toEqual([])
+  })
+
+  it('resumes an interrupted batch without moving still-unkeyed siblings behind a committed batch', async () => {
+    const { storage, clock, newId } = setup(version9([['Old', null]]).path)
+    const [sample] = await storage.listBooks()
+    const rows = Array.from({ length: MAX_PUT_BOOKS + 7 }, (_, i) => ({
+      ...sample!,
+      id: String(i),
+      name: 'Old ' + String(i).padStart(5, '0'),
+    }))
+    const saved = new Map(rows.map((row) => [row.id, row]))
+    const sizes: number[] = []
+    const books = createBookService({
+      clock,
+      newId,
+      storage: {
+        ...storage,
+        listBooks: async () => [...saved.values()],
+        putBook: async () => {
+          throw new Error('Unexpected single-row migration')
+        },
+        putBooks: async (batch) => {
+          sizes.push(batch.length)
+          if (sizes.length === 2) throw new Error('interrupted')
+          for (const book of batch) saved.set(book.id, book)
+        },
+      },
+    })
+    const order = async () => buildBookTree(await books.list()).map((book) => book.id)
+    const expected = rows.map((book) => book.id)
+    await expect(books.settleOrder()).rejects.toThrow('interrupted')
+    expect(sizes).toEqual([MAX_PUT_BOOKS, 7])
+    expect(await order()).toEqual(expected)
+    await books.settleOrder()
+    await books.settleOrder()
+    expect(sizes).toEqual([MAX_PUT_BOOKS, 7, 7])
+    expect(await order()).toEqual(expected)
+    expect(
+      [...saved.values()].every(
+        (book) => book.sortKey !== '' && book.sortKeyHlc === '' && book.updatedAt === 1,
+      ),
+    ).toBe(true)
   })
 
   it('keys accented and other-script names in the collation order shown before', async () => {

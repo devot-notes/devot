@@ -11,6 +11,7 @@ import {
   MAX_GRAPH_NOTES,
   noteLink,
   stepGraphPhysics,
+  type GraphLayoutCache,
   type LinkGraph,
 } from '../../src/core'
 import { TEMPLATES_BOOK_ID } from '../../src/core/templatesBook'
@@ -26,6 +27,64 @@ const raw = (links: [string, string][], titles: Record<string, string> = {}): Li
 })
 
 describe('graphOf', () => {
+  it('deduplicates by endpoint identity even when two pairs have the same joined text', () => {
+    const data = raw([
+      ['a\0b', 'c'],
+      ['a', 'b\0c'],
+      ['a', 'b\0c'],
+      ['b\0c', 'a'],
+    ])
+    const graph = graphOf(data, { showOrphans: false })
+    expect(graph.notes.map((n) => [n.id, n.inLinks, n.outLinks])).toEqual([
+      ['a', 1, 1],
+      ['a\0b', 0, 1],
+      ['b\0c', 1, 1],
+      ['c', 1, 0],
+    ])
+    expect(graph.edges.map((edge) => edge.bidirectional)).toEqual([false, true])
+    const single = graphOf(
+      { ...data, links: [['a\0b', 'c']] },
+      {
+        showSemantic: true,
+        semanticEdges: [
+          { source: 'a', target: 'b\0c', score: 0.9 },
+          { source: 'b\0c', target: 'a', score: 0.8 },
+          { source: 'c', target: 'a\0b', score: 0.7 },
+        ],
+      },
+    )
+    expect(single.semanticCount).toBe(1)
+    expect(single.edges.at(-1)).toMatchObject({
+      source: 0,
+      target: 2,
+      kind: 'semantic',
+      score: 0.9,
+    })
+  })
+
+  it('uses the last metadata row, keeps endpoints outside that window and ignores self-links', () => {
+    const graph = graphOf(
+      {
+        notes: [
+          { id: 'a', title: 'Old' },
+          { id: 'a', title: 'Latest' },
+          { id: 'b', title: 'Self' },
+        ],
+        links: [
+          ['a', 'x'],
+          ['y', 'a'],
+          ['b', 'b'],
+        ],
+      },
+      { showOrphans: false },
+    )
+    expect(graph.notes.map((n) => [n.id, n.title, n.links])).toEqual([
+      ['a', 'Latest', 2],
+      ['x', '', 1],
+      ['y', '', 1],
+    ])
+  })
+
   it('makes each link one undirected edge between the notes, counting their links', () => {
     const graph = graphOf(
       raw([
@@ -170,6 +229,31 @@ describe('layoutGraph', () => {
     expect(Math.abs(mean)).toBeLessThan(1e-6)
   })
 
+  it('preserves the spring law for both plain links and weighted graph edges', () => {
+    const links = Array.from(
+      { length: 120 },
+      (_, i) => [i % 32, (i + 1 + Math.floor(i / 32)) % 32] as const,
+    )
+    const edges = links.map(([source, target]) => ({ source, target, kind: 'link' as const }))
+    const forces = { distance: 102, link: 0.45, repel: 1.5, center: 0.85 }
+    const expected = layoutGraph(32, links, forces)
+    expect(layoutGraph(32, edges, forces)).toEqual(expected)
+    expect(
+      layoutGraph(
+        32,
+        edges.map((edge) => ({ ...edge, kind: 'semantic' })),
+        forces,
+      ),
+    ).not.toEqual(expected)
+    expect(
+      layoutGraph(
+        32,
+        edges.map((edge) => ({ ...edge, kind: 'tag' })),
+        forces,
+      ),
+    ).not.toEqual(expected)
+  })
+
   it('keeps disconnected components at the scale of the main graph through a drag', () => {
     const n = 360
     const edges = Array.from({ length: n }, (_, source) =>
@@ -237,6 +321,26 @@ describe('the link graph of a library', () => {
       await write(a, `${noteLink('Beta', b)} ${noteLink('Gone', gone)}`)
       await write(template, noteLink('Alpha', a))
       await notes.trash(gone)
+      expect(await notes.linkSource(a, b)).toMatchObject({
+        noteId: a,
+        targetId: b,
+        at: 7,
+        bookId: null,
+      })
+      expect(await notes.linkSource(a, gone)).toBeNull()
+      expect(await notes.linkSource(b, a)).toBeNull()
+      expect(await notes.linkSource(template, a)).toBeNull()
+      expect(await notes.linkSource(a, b, ['elsewhere'])).toBeNull()
+      expect(await notes.linkSource(a, b, [])).toBeNull()
+      await write(lone, 'Shared habitat ' + 'w'.repeat(12000))
+      const compare = await notes.compareGraphNotes(lone, b)
+      expect(compare?.map((n) => n.id)).toEqual([lone, b])
+      expect(compare?.[0]?.excerpt).toMatch(/^Shared habitat/)
+      expect(compare?.[0]?.excerpt.length).toBeLessThanOrEqual(200)
+      expect(await notes.compareGraphNotes(lone, gone)).toBeNull()
+      expect(await notes.compareGraphNotes(template, lone)).toBeNull()
+      expect(await notes.compareGraphNotes(a, lone, [])).toBeNull()
+      expect(await notes.compareGraphNotes(lone, lone)).toBeNull()
 
       const graph = await notes.linkGraph({ showOrphans: false })
       expect(graph.notes.map((n) => n.title).sort()).toEqual(['Alpha', 'Beta'])
@@ -563,6 +667,21 @@ describe('graphOf audit regressions', () => {
 })
 
 describe('stepGraphPhysics', () => {
+  it('separates all unpinned notes when a zoomed-out layout rounds them to the same place', () => {
+    const n = 12
+    const x = new Float64Array(n)
+    const y = new Float64Array(n)
+    const vx = new Float64Array(n)
+    const vy = new Float64Array(n)
+    stepGraphPhysics(x, y, vx, vy, [], -1, 0.35)
+    for (let i = 0; i < n; i++) expect(Math.hypot(x[i]!, y[i]!)).toBeGreaterThan(0)
+    // A reused tree must lose the previous frame's collision membership.
+    const fresh = [x.slice(), y.slice(), vx.slice(), vy.slice()] as const
+    stepGraphPhysics(x, y, vx, vy, [], 0, 0.3)
+    stepGraphPhysics(...fresh, [], 0, 0.3)
+    expect([x, y, vx, vy]).toEqual(fresh)
+  })
+
   it('keeps tightly clustered pairs finite even when the tree needs more than four cells per point', () => {
     const count = 256
     const x = Float64Array.from({ length: count }, (_, i) => Math.floor(i / 2) + (i % 2) * 0.00001)
@@ -604,6 +723,87 @@ describe('linkGraphView', () => {
 })
 
 describe('graph snapshot layout reuse', () => {
+  it('reuses only the numeric solution and never stale metadata, dragged positions or edge indices', () => {
+    const cache: GraphLayoutCache = {}
+    const chain = raw([
+      ['a', 'b'],
+      ['b', 'c'],
+      ['c', 'd'],
+    ])
+    const first = createGraphSnapshot(chain, {}, cache)()
+    const initial = cache.current
+    expect(initial).toBeDefined()
+    first.notes[1]!.x = 99_999
+    first.edges[1]!.source = 3
+    const same = structuredClone(chain)
+    same.notes[1]!.title = 'Renamed'
+    const updated = createGraphSnapshot(same, {}, cache)()
+    expect(cache.current).toBe(initial)
+    expect(updated).toEqual(linkGraphView(same))
+
+    // Index geometry is deterministic. IDs may change after a deletion or
+    // restore, but the result must still match a full solve for the new IDs.
+    const replacement = raw([
+      ['e', 'f'],
+      ['f', 'g'],
+      ['g', 'h'],
+    ])
+    expect(createGraphSnapshot(replacement, {}, cache)()).toEqual(linkGraphView(replacement))
+    const changed = raw([
+      ['a', 'b'],
+      ['b', 'd'],
+      ['c', 'd'],
+    ])
+    expect(createGraphSnapshot(changed, {}, cache)()).toEqual(linkGraphView(changed))
+    expect(cache.current).not.toBe(initial)
+    const semantic = { semanticEdges: [{ source: 'b', target: 'c', score: 0.95 }] }
+    const input = { ...chain, links: [chain.links[0]!, chain.links[2]!] }
+    const render = createGraphSnapshot(input, semantic, cache)
+    for (const options of [
+      { showSemantic: true },
+      { showSemantic: true, forces: { distance: 121 } },
+      { showSemantic: true, forces: { repel: 2.5 } },
+      { showSemantic: true, forces: { center: 2 } },
+      { showSemantic: true, forces: { link: 0.6 } },
+      { showSemantic: false },
+      { query: 'title:A' },
+      { focus: 'd' },
+    ]) {
+      expect(render(options)).toEqual(linkGraphView(input, { ...options, ...semantic }))
+    }
+  })
+
+  it('checks the kind and order of every spring and bounds retained bytes at both graph limits', () => {
+    const cache: GraphLayoutCache = {}
+    const graph = raw([
+      ['a', 'b'],
+      ['b', 'c'],
+    ])
+    const start = linkGraphView(graph, {}, cache)
+    const first = cache.current!
+    const partial = { ...graph, links: graph.links.slice(0, 1) }
+    const overlay = {
+      showSemantic: true,
+      semanticEdges: [{ source: 'b', target: 'c', score: 0.95 }],
+    }
+    const mixed = linkGraphView(partial, overlay, cache)
+    expect(mixed.edges.map(({ source, target }) => [source, target])).toEqual(start.links)
+    expect(mixed).toEqual(linkGraphView(partial, overlay))
+    expect(cache.current).not.toBe(first)
+    linkGraphView(graph, {}, cache)
+    const second = cache.current
+    const shuffled = { ...graph, links: [...graph.links].reverse() }
+    expect(linkGraphView(shuffled, {}, cache)).toEqual(linkGraphView(shuffled))
+    expect(cache.current).not.toBe(second)
+    const bytes =
+      first.springs.endpoints.byteLength +
+      first.springs.weights.byteLength +
+      first.x.byteLength +
+      first.y.byteLength
+    expect(bytes).toBe(16 * (start.edges.length + start.notes.length))
+    expect(16 * (MAX_GRAPH_LINKS + MAX_GRAPH_NOTES)).toBeLessThanOrEqual(350_000)
+  })
+
   it('recolors without re-laying out and invalidates for filters, layers, limits and forces', () => {
     const data = raw([
       ['a', 'b'],

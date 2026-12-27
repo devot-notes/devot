@@ -1,4 +1,5 @@
 import { releaseProxy } from 'comlink'
+import type { StarterTemplate } from '../../src/core/starterTemplates'
 import { expect, it, vi } from 'vitest'
 import type { CoreApi } from '../../src/renderer/src/core.worker'
 import { toWire } from '../../src/renderer/src/storage/wire'
@@ -44,11 +45,13 @@ it('starts one preview for concurrent requests and honors plugin changes before 
     core.forgetShownPieces()
     expect(starts).not.toHaveBeenCalled()
     const source = '~~~result\nvalue\n~~~'
+    const pending = core.preparePreview()
     const [rendered, live, warm] = await Promise.all([
       core.renderPreviewPieces(source, options, []),
       core.renderLivePreview('Live', options, [], 'scope'),
       core.warmPreviewPieces('Sample', options),
     ])
+    expect(await pending).toBeUndefined()
     expect(starts).toHaveBeenCalledTimes(1)
     expect(JSON.stringify(rendered)).toContain('First')
     expect(live.lines).toBe(1)
@@ -119,6 +122,56 @@ it('lists and counts without creating templates, then shares one template servic
     expect((await core.listWithTemplates()).templates.map((t) => t.id)).toEqual([second])
     expect(created).toHaveBeenCalledTimes(2)
   } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('uses the owning window’s catalog on demand for starter previews, creation and editing', async () => {
+  vi.stubGlobal('self', {
+    console: { warn: console.warn, error: console.error },
+    addEventListener: () => {},
+    postMessage: () => {},
+  })
+  const comlink = await vi.importActual<typeof import('comlink')>('comlink')
+  const channel = new MessageChannel()
+  const core = comlink.wrap<CoreApi>(channel.port2)
+  try {
+    await import('../../src/renderer/src/core.worker')
+    comlink.expose(exposed.worker!, channel.port1)
+    const id = 'starter:brainstorming'
+    const now = Date.now()
+    const storage = () => comlink.proxy(toWire(tempSqliteAdapter('devot-starter-wire-')))
+    let title = 'First'
+    const read = vi.fn<() => Promise<StarterTemplate[]>>(async () => [
+      { id, title, body: '# {{title}}' },
+    ])
+    await core.init(storage(), 'main', {}, comlink.proxy(read))
+    const personal = await core.createTemplate()
+    await core.templateDraft(personal, now, null)
+    expect(read).not.toHaveBeenCalled()
+    expect(await core.templateDraft(id, now, null)).toMatchObject({ title, body: '# First' })
+    title = 'Changed'
+    expect(await core.read(await core.applyTemplate(id, now, null))).toMatchObject({
+      title,
+      bodyMd: '# Changed',
+    })
+    expect(await core.read(await core.saveTemplate(id, {}))).toMatchObject({
+      title,
+      bodyMd: '# {{title}}',
+    })
+    const second = async () => [{ id, title: 'Second', body: 'Other' }]
+    await core.init(storage(), 'second', { lean: true }, comlink.proxy(second))
+    expect(await core.templateDraft(id, now, null)).toMatchObject({
+      title: 'Second',
+      body: 'Other',
+    })
+    await core.init(storage(), 'legacy')
+    expect(await core.templateDraft(id, now, null)).toMatchObject({ title: 'Brainstorming' })
+    expect(read).toHaveBeenCalledTimes(3)
+  } finally {
+    core[releaseProxy]()
+    channel.port1.close()
+    channel.port2.close()
     vi.unstubAllGlobals()
   }
 })

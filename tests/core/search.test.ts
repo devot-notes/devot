@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import * as Y from 'yjs'
 import {
   BODY,
@@ -24,7 +24,7 @@ import {
   type SearchScope,
   type TagRecord,
 } from '../../src/core'
-import { pinTagNames } from '../../src/core/search'
+import { pinTagNames, resolveSearchBranches } from '../../src/core/search'
 import { expectWithinBudget } from '../support/budget'
 import { coreServices } from '../support/core-services'
 import { tempSqliteAdapter } from '../support/sqlite-adapter'
@@ -274,6 +274,37 @@ describe('resolveSearch', () => {
       ],
       pinned: null,
     })
+  })
+
+  it('expands all namesakes in a large library within one search budget', (context) => {
+    const many = Array.from({ length: 10_000 }, (_, i) =>
+      book(String(i), i % 50 === 0 ? 'Inbox' : 'Notes', i % 50 === 1 ? String(i - 1) : null),
+    )
+    const clauses = parseSearch('in:Inbox')
+    const timings: number[] = []
+    for (let i = 0; i < 5; i += 1) {
+      const start = performance.now()
+      const query = resolveSearch(clauses, { books: many, tags })
+      timings.push(performance.now() - start)
+      expect(query?.sets[0]?.ids).toHaveLength(400)
+    }
+    expectWithinBudget(context, timings.sort((a, b) => a - b)[2]!, 50)
+  })
+
+  it('preserves branch order and keeps scope and name visibility local to one query', () => {
+    const { branches } = searchPlan('#sync -#unknown in:Work (red OR blue) (pear OR apple)')
+    const scope = { bookId: 'w', filter: null }
+    const queries = resolveSearchBranches(branches, { books, tags, scope })
+    expect(queries).toHaveLength(4)
+    expect(queries).toEqual(branches.map((branch) => resolveSearch(branch, { books, tags, scope })))
+    expect(resolveSearchBranches(branches, { books, tags, scope, nameable: [] })).toEqual([])
+    const plain = resolveSearchBranches(branches, { books, tags: [] })
+    expect(plain[0]?.text[0]?.value).toBe('#sync')
+    expect(plain[0]?.sets).toHaveLength(1)
+    queries[0]!.sets[0]!.ids.length = 0
+    queries[0]!.sets[1]!.ids.length = 0
+    expect(queries[1]!.sets[0]!.ids).toEqual(['w', 'p'])
+    expect(queries[1]!.sets[1]!.ids).toEqual(['s'])
   })
 
   it('matches nothing for an unknown name, and excludes nothing for an excluded one', () => {
@@ -554,6 +585,45 @@ describe('full-text search on SQLite', () => {
     expect(await titles(notes, 'task:"\u65b0\u7248 review"')).toEqual([])
     expect(parseSearch('"task-todo:release"')).toEqual([any('task-todo:release')])
     expect(parseSearch('task:')).toEqual([any('task:')])
+  })
+
+  it('looks up shared filters once for a group without retaining them for the next search', async () => {
+    const { notes, storage } = setup()
+    const name = vi.fn<() => string>(() => 'Work')
+    const tags = vi.spyOn(storage, 'listTags').mockResolvedValue([
+      {
+        id: '01950000-0000-7000-8000-000000000001',
+        get name() {
+          return name()
+        },
+      } as TagRecord,
+    ])
+    const reads = vi.spyOn(storage, 'searchNotes').mockResolvedValue([])
+    const query = 'tag:Work (red OR blue) (pear OR apple)'
+    await notes.search(query)
+    expect(tags).toHaveBeenCalledOnce()
+    expect(name).toHaveBeenCalledOnce()
+    expect(reads).toHaveBeenCalledTimes(4)
+    name.mockReturnValue('Renamed')
+    await notes.search(query)
+    expect(name).toHaveBeenCalledTimes(2)
+    expect(reads).toHaveBeenCalledTimes(4)
+  })
+
+  it('queries equivalent alternatives once without collapsing different scopes or terms', async () => {
+    const { notes, storage } = setup()
+    const reads = vi.spyOn(storage, 'searchNotes').mockResolvedValue([])
+    const query =
+      'title:report is:active OR title:report status:active OR body:report status:active OR title:report is:dropped'
+    await notes.search(query)
+    expect(reads).toHaveBeenCalledTimes(3)
+    expect(reads.mock.calls.map(([q]) => [q.text[0]!.field, q.sets[0]!.ids[0]])).toEqual([
+      ['title', 'active'],
+      ['body', 'active'],
+      ['title', 'dropped'],
+    ])
+    await notes.search('title:report is:active')
+    expect(reads).toHaveBeenCalledTimes(4)
   })
 
   it('binds adjacent terms before OR, respects nested groups and deduplicates overlaps', async () => {

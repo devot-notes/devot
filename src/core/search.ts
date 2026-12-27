@@ -26,7 +26,12 @@
 // never fails. Storage uses its trigram index for text of three characters
 // or more and scans for shorter text (common two-character Chinese words).
 
-import { bookWithDescendants, MAX_BOOK_NAME_CHARS, TEMPLATES_BOOK_ID } from './books'
+import {
+  bookWithDescendants,
+  booksWithDescendants,
+  MAX_BOOK_NAME_CHARS,
+  TEMPLATES_BOOK_ID,
+} from './books'
 import { expandGroups, type SearchToken } from './searchGroups'
 import { frontMatterEnd } from './frontMatterHead'
 import { UUID_V7 } from './ids'
@@ -729,10 +734,33 @@ export interface ResolveContext {
   nameable?: readonly Pick<BookRecord, 'id' | 'name' | 'parentId'>[] | undefined
 }
 
+interface BranchLookups {
+  scopeBooks?: string[]
+  names: Map<SearchClause, { clause: SettledClause; ids?: string[] }>
+}
+
+/** Group expansion shares the original clause objects. Look up each common
+ * name once, only within this search and its current notebook visibility. */
+export function resolveSearchBranches(
+  branches: readonly SearchClause[][],
+  context: ResolveContext,
+): NoteQuery[] {
+  const shared: BranchLookups | undefined = branches.length > 1 ? { names: new Map() } : undefined
+  return branches.flatMap((branch) => resolveBranch(branch, context, shared) ?? [])
+}
+
 /** Null when nothing can match: a name or ID that names nothing, or contradictory pinned clauses. */
 export function resolveSearch(
   clauses: readonly SearchClause[],
   context: ResolveContext,
+): NoteQuery | null {
+  return resolveBranch(clauses, context)
+}
+
+function resolveBranch(
+  clauses: readonly SearchClause[],
+  context: ResolveContext,
+  shared?: BranchLookups,
 ): NoteQuery | null {
   const { books, tags, scope } = context
   const nameable = context.nameable ?? books
@@ -741,19 +769,19 @@ export function resolveSearch(
   const properties: PropertyCondition[] = []
   let pinned: boolean | null = null
 
-  if (scope?.bookId)
-    sets.push({
-      kind: 'book',
-      ids: [...bookWithDescendants(books, scope.bookId)],
-      negate: false,
-    })
+  if (scope?.bookId) {
+    const ids = shared?.scopeBooks?.slice() ?? [...bookWithDescendants(books, scope.bookId)]
+    if (shared) shared.scopeBooks ??= ids
+    sets.push({ kind: 'book', ids, negate: false })
+  }
   const filter = scope?.filter
   if (filter?.kind === 'status') sets.push({ kind: 'status', ids: [filter.status], negate: false })
   if (filter?.kind === 'tag') sets.push({ kind: 'tag', ids: [filter.tagId], negate: false })
   if (filter?.kind === 'pinned') pinned = true
 
   for (const clause of clauses) {
-    const c = settleHashtag(clause, tags)
+    const lookup = shared?.names.get(clause)
+    const c = lookup?.clause ?? settleHashtag(clause, tags)
     if (
       c.field === 'any' ||
       c.field === 'title' ||
@@ -763,6 +791,7 @@ export function resolveSearch(
       c.field === 'task-done' ||
       isRangeField(c.field)
     ) {
+      if (shared && !lookup && clause.field === 'hashtag') shared.names.set(clause, { clause: c })
       text.push({ ...c, field: c.field })
       continue
     }
@@ -794,7 +823,8 @@ export function resolveSearch(
       continue
     }
     let ids: string[]
-    if (c.field === 'status' || c.field === 'link') ids = [c.value]
+    if (lookup?.ids) ids = [...lookup.ids]
+    else if (c.field === 'status' || c.field === 'link') ids = [c.value]
     else if (c.field === 'tag') ids = tags.filter((t) => sameName(t.name, c.value)).map((t) => t.id)
     else if (c.field === 'tagId') ids = tags.some((t) => t.id === c.value) ? [c.value] : []
     else if (c.field === 'bookId') {
@@ -802,12 +832,10 @@ export function resolveSearch(
       // one by its ID), with its sub-notebooks, as `book:` does.
       ids = nameable.some((b) => b.id === c.value) ? [...bookWithDescendants(books, c.value)] : []
     } else {
-      const found = new Set<string>()
-      for (const named of nameable.filter((b) => sameName(b.name, c.value))) {
-        for (const id of bookWithDescendants(books, named.id)) found.add(id)
-      }
-      ids = [...found]
+      const named = nameable.filter((b) => sameName(b.name, c.value)).map((b) => b.id)
+      ids = [...booksWithDescendants(books, named)]
     }
+    if (shared && !lookup) shared.names.set(clause, { clause: c, ids })
     const kind = c.field === 'bookId' ? 'book' : c.field === 'tagId' ? 'tag' : c.field
     if (ids.length > 0) sets.push({ kind, ids, negate: c.negate })
     else if (!c.negate) return null

@@ -5,7 +5,10 @@ import { EdgeLayer, EdgeScene } from './edgeLayer'
 it('reuses a dense pan only within the pad and invalidates for zoom, motion, paint and size', () => {
   const layer = new EdgeLayer()
   const g = { drawImage: vi.fn<() => void>() } as unknown as CanvasRenderingContext2D
-  const bg = { setTransform: vi.fn<() => void>() } as unknown as CanvasRenderingContext2D
+  const bg = {
+    setTransform: vi.fn<() => void>(),
+    clearRect() {},
+  } as unknown as CanvasRenderingContext2D
   const get = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(bg)
   const paint = vi.fn<() => void>()
   const frame = {
@@ -80,7 +83,7 @@ it('reuses the edge image across a dense hover sweep and repaints only incident 
     },
   }
   const g = context as unknown as CanvasRenderingContext2D
-  const bg = { setTransform() {} } as unknown as CanvasRenderingContext2D
+  const bg = { setTransform() {}, clearRect() {} } as unknown as CanvasRenderingContext2D
   const get = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(bg)
   const frame = {
     ratio: 2,
@@ -158,6 +161,152 @@ it('keeps large Retina viewports within budget by reducing only the cached edge 
     expect(transform.mock.calls[0]![0]).toBeGreaterThanOrEqual(1.25)
     expect(transform.mock.calls[0]![0]).toBeLessThan(2)
     expect(frame.ratio).toBe(2)
+  } finally {
+    get.mockRestore()
+  }
+})
+
+it('clears a same-size surface without reallocating pixels or position snapshots', () => {
+  const layer = new EdgeLayer()
+  const width = vi.spyOn(HTMLCanvasElement.prototype, 'width', 'set')
+  const height = vi.spyOn(HTMLCanvasElement.prototype, 'height', 'set')
+  const drawImage = vi.fn<(image: HTMLCanvasElement) => void>()
+  const g = { drawImage } as unknown as CanvasRenderingContext2D
+  const clearRect = vi.fn<(...args: number[]) => void>()
+  const bg = { setTransform() {}, clearRect } as unknown as CanvasRenderingContext2D
+  const get = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(bg)
+  const frame = {
+    ratio: 2,
+    width: 1332,
+    height: 922,
+    camera: { x: 0, y: 0, zoom: 1 },
+    ink: {},
+    showArrows: true,
+    xs: new Float64Array(1500),
+    ys: new Float64Array(1500),
+  }
+  const clone = vi.spyOn(frame.xs, 'slice')
+  const paint = vi.fn<() => void>()
+  try {
+    for (let i = 0; i < 60; i++) {
+      frame.camera.zoom += 0.01
+      frame.xs[1499] = i
+      layer.draw(g, frame, paint)
+    }
+    const image = drawImage.mock.calls[0]![0]
+    expect(width).toHaveBeenCalledTimes(1)
+    expect(height).toHaveBeenCalledTimes(1)
+    expect(clearRect).toHaveBeenCalledTimes(59)
+    expect(clearRect).toHaveBeenLastCalledWith(0, 0, image.width, image.height)
+    expect(clone.mock.calls.length).toBeLessThanOrEqual(1)
+    expect(paint).toHaveBeenCalledTimes(60)
+    frame.xs[1499] = 60
+    layer.draw(g, frame, paint)
+    layer.draw(g, frame, paint)
+    expect(paint).toHaveBeenCalledTimes(61)
+    frame.width = 6000
+    layer.draw(g, frame, paint)
+    expect(image.width * image.height).toBe(0)
+    expect(paint).toHaveBeenLastCalledWith(g, 40)
+  } finally {
+    width.mockRestore()
+    height.mockRestore()
+    clone.mockRestore()
+    get.mockRestore()
+  }
+})
+
+it('falls back to live drawing if an offscreen context is unavailable or lost', () => {
+  const layer = new EdgeLayer()
+  const g = { drawImage: vi.fn<() => void>() } as unknown as CanvasRenderingContext2D
+  const lost = {
+    setTransform() {},
+    isContextLost: () => true,
+  } as unknown as CanvasRenderingContext2D
+  const get = vi
+    .spyOn(HTMLCanvasElement.prototype, 'getContext')
+    .mockReturnValueOnce(null)
+    .mockReturnValue(lost)
+  const frame = {
+    ratio: 2,
+    width: 900,
+    height: 600,
+    camera: { x: 0, y: 0, zoom: 1 },
+    ink: {},
+    showArrows: true,
+    xs: new Float64Array(1500),
+    ys: new Float64Array(1500),
+  }
+  const paint = vi.fn<() => void>()
+  try {
+    layer.draw(g, frame, paint)
+    layer.draw(g, frame, paint)
+    expect(paint).toHaveBeenCalledTimes(2)
+    expect(paint).toHaveBeenLastCalledWith(g, 40)
+    expect(g.drawImage).not.toHaveBeenCalled()
+  } finally {
+    get.mockRestore()
+  }
+})
+
+it('scales cached curves during a pinch only while they cover the whole viewport', () => {
+  const layer = new EdgeLayer()
+  const drawImage =
+    vi.fn<(image: HTMLCanvasElement, x: number, y: number, w: number, h: number) => void>()
+  const g = { drawImage } as unknown as CanvasRenderingContext2D
+  const bg = { setTransform() {}, clearRect() {} } as unknown as CanvasRenderingContext2D
+  const get = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(bg)
+  const path = {}
+  const frame = {
+    ratio: 2,
+    width: 900,
+    height: 600,
+    camera: { x: 450, y: 300, zoom: 1 },
+    xs: Float64Array.of(2, 8),
+    ys: Float64Array.of(4, 6),
+    ink: {},
+    showArrows: true,
+    path,
+    zooming: false,
+  }
+  const paint = vi.fn<() => void>()
+  const draw = () => layer.draw(g, frame, paint)
+  try {
+    draw()
+    frame.zooming = true
+    frame.camera.zoom = 1.2
+    draw()
+    expect(paint).toHaveBeenCalledTimes(1)
+    const [image, x, y, w, h] = drawImage.mock.calls[1]!
+    expect(x).toBeCloseTo(450 - (450 + 128) * 1.2)
+    expect(y).toBeCloseTo(300 - (300 + 128) * 1.2)
+    expect(w).toBeCloseTo((image.width * 1.2) / 2)
+    expect(h).toBeCloseTo((image.height * 1.2) / 2)
+    frame.camera.zoom = 0.9
+    draw()
+    expect(paint).toHaveBeenCalledTimes(1)
+    // A zoom around one edge can expose pixels outside the padded image.
+    frame.camera.x = 650
+    draw()
+    expect(paint).toHaveBeenLastCalledWith(g, 40)
+    frame.camera.x = 450
+    frame.path = {}
+    draw()
+    frame.path = path
+    frame.xs[0] = 10
+    draw()
+    frame.xs[0] = 2
+    frame.camera.zoom = 2
+    draw()
+    expect(drawImage).toHaveBeenCalledTimes(3)
+    expect(paint).toHaveBeenCalledTimes(5)
+    // A stationary frame always refreshes at its exact scale.
+    frame.camera.zoom = 1.2
+    frame.zooming = false
+    draw()
+    expect(paint).toHaveBeenLastCalledWith(bg, 168)
+    expect(drawImage).toHaveBeenCalledTimes(4)
+    expect(drawImage).toHaveBeenLastCalledWith(image, -128, -128, image.width / 2, image.height / 2)
   } finally {
     get.mockRestore()
   }

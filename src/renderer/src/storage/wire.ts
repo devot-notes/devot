@@ -10,7 +10,13 @@
 // (note_put_meta). A version's Yjs state still crosses as base64 coded in the
 // worker (revision_put, revision_get), as does a note read whole (note_get).
 import * as Comlink from 'comlink'
-import type { NoteRecord, OpenedRecord, RevisionRecord, StorageAdapter } from '../../../core'
+import type {
+  LinkGraph,
+  NoteRecord,
+  OpenedRecord,
+  RevisionRecord,
+  StorageAdapter,
+} from '../../../core'
 import { fromBase64, toBase64 } from '../../../core/base64'
 import { noteLinks } from '../../../core/links'
 import { checkNote, checkNoteMeta } from '../../../core/noteLimits'
@@ -29,11 +35,14 @@ export interface WireNoteFrame {
 
 export interface WireStorage extends Omit<
   StorageAdapter,
-  'getNote' | 'openNote' | 'putNote' | 'getRevision' | 'putRevision'
+  'getNote' | 'openNote' | 'putNote' | 'getRevision' | 'putRevision' | 'listLinkGraph'
 > {
   getNote(id: string, options?: { trashed?: boolean }): Promise<WireNote | null>
   /** The note as `openedFrame` lays it out. */
   openNote(id: string): Promise<ArrayBuffer>
+  listLinkGraph(
+    ...args: Parameters<StorageAdapter['listLinkGraph']>
+  ): Promise<LinkGraph | ArrayBuffer>
   putNote(note: WireNoteFrame): Promise<void>
   getRevision(id: string): Promise<WireRevision | null>
   putRevision(revision: WireRevision): Promise<void>
@@ -41,6 +50,34 @@ export interface WireStorage extends Omit<
 
 const utf8 = new TextEncoder()
 const fromUtf8 = new TextDecoder()
+
+// Native graph reads can span tens of thousands of rows. Decode the frame
+// here in the worker, keeping the page out of both parsing and object cloning.
+function graphFromWire(reply: LinkGraph | ArrayBuffer): LinkGraph {
+  if (!(reply instanceof ArrayBuffer)) return reply
+  try {
+    const graph = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(reply)) as LinkGraph
+    const pair = (value: [string, string]) =>
+      Array.isArray(value) &&
+      value.length === 2 &&
+      typeof value[0] === 'string' &&
+      typeof value[1] === 'string'
+    if (
+      Array.isArray(graph.notes) &&
+      graph.notes.every((note) => typeof note.id === 'string' && typeof note.title === 'string') &&
+      Array.isArray(graph.links) &&
+      graph.links.every(pair) &&
+      (graph.unresolved === undefined ||
+        (Array.isArray(graph.unresolved) && graph.unresolved.every(pair))) &&
+      (graph.notesCapped === undefined || typeof graph.notesCapped === 'boolean') &&
+      (graph.linksCapped === undefined || typeof graph.linksCapped === 'boolean')
+    )
+      return graph
+  } catch {
+    // A decoder or parser error may quote private note text.
+  }
+  throw new Error('E_COMMAND_FAILED')
+}
 
 /**
  * A note as note_open sends it (`opened_frame` in src-tauri/src/commands/notes.rs): nothing for a
@@ -134,7 +171,7 @@ export function fromWire(wire: WireStorage): StorageAdapter {
     },
     openNote: async (id) => openedNote(await wire.openNote(id)),
     getBodies: (ids) => wire.getBodies(ids),
-    getHeads: (ids) => wire.getHeads(ids),
+    getHeads: (ids, mode) => wire.getHeads(ids, mode),
     getTaskRows: (ids, filter, limit, term) => wire.getTaskRows(ids, filter, limit, term),
     searchNotes: (query, limit, offset) => wire.searchNotes(query, limit, offset),
     semanticSearch: async (query) => {
@@ -151,8 +188,8 @@ export function fromWire(wire: WireStorage): StorageAdapter {
       ? { searchGraphNoteIds: (query, limit) => wire.searchGraphNoteIds!(query, limit) }
       : {}),
     listBacklinks: (id, excludeBookId, limit) => wire.listBacklinks(id, excludeBookId, limit),
-    listLinkGraph: (excludeBookId, limit, selection) =>
-      wire.listLinkGraph(excludeBookId, limit, selection),
+    listLinkGraph: async (excludeBookId, limit, selection) =>
+      graphFromWire(await wire.listLinkGraph(excludeBookId, limit, selection)),
     listTrash: () => wire.listTrash(),
     purgeNote: (id, at, hlc) => wire.purgeNote(id, at, hlc),
     purgeNotes: (ids, at, hlc) => wire.purgeNotes(ids, at, hlc),
