@@ -2,6 +2,7 @@ export const prefixes = [
   'editor',
   'mode',
   'write',
+  'writing',
   'toolbar',
   'preview',
   'revise',
