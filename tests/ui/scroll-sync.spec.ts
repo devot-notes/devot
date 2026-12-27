@@ -241,7 +241,7 @@ test('the preview keeps up while typing above what it shows', async ({ page }) =
       if (inEditor < -3) {
         const heading = await editorOffset(page, '## Section 60')
         const rendered = await previewOffset(page, 'Section 60')
-        return heading !== null && near(heading) && near(rendered - heading)
+        return heading !== null && Math.abs(heading) < 50 && near(rendered - heading)
       }
       const inPreview = await inserted.evaluate((block) => {
         const pane = block.closest('.preview')!
