@@ -349,6 +349,25 @@ it('fits a large connected component and a lone note across viewport changes', a
     const manual = camera()
     onSize()
     expect(camera()).toEqual(manual)
+    const chain = { ...view, notes: view.notes.slice(0, 2), edges: [], links: [], linkCount: 0 }
+    const show = async (route: boolean) =>
+      act(async () =>
+        root.render(
+          <GraphCanvas
+            ref={handle}
+            view={route ? chain : view}
+            isolated={route}
+            showArrows
+            fitInsets={insets}
+            ariaLabel="Graph"
+            onOpenNote={noop}
+          />,
+        ),
+      )
+    await show(true)
+    expect(camera().zoom).not.toBe(manual.zoom)
+    await show(false)
+    expect(camera()).toEqual(manual)
     viewport.width += 100
     viewport.height += 50
     onSize()

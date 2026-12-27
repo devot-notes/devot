@@ -109,25 +109,25 @@ export function openTodaysNote(deps: DailyNotesDeps): Promise<OpenedToday> {
 async function findOrMake(deps: DailyNotesDeps): Promise<OpenedToday> {
   const { notes, templates, books, settings, at } = deps
   const title = dailyTitle(settings.dailyTitleFormat, at, deps.clock)
-  const bookId = dailyNotebookId(settings.dailyNotebook, await books.list())
-  // The list is read from storage: a title typed a moment ago must be there.
+  const bookId =
+    settings.dailyNotebook === null
+      ? null
+      : dailyNotebookId(settings.dailyNotebook, await books.list())
+  // Include pending titles. When creation may use a template, check both the
+  // day's entry and the template against the same library snapshot.
   await notes.flush()
-  const found = findTodaysNote(await notes.list(), title, bookId)
+  const { dailyTemplate } = settings
+  const listed =
+    dailyTemplate !== null && deps.create !== false
+      ? await templates.listWithNotes()
+      : { notes: await notes.list(), templates: [] }
+  const found = findTodaysNote(listed.notes, title, bookId)
   if (found) return { id: found.id, created: false, bookId: found.bookId }
   if (deps.create === false) throw new Error('E_LICENCE_REQUIRED')
-  const template =
-    settings.dailyTemplate !== null &&
-    (await templates.list()).some((t) => t.id === settings.dailyTemplate)
-      ? settings.dailyTemplate
-      : null
-  let id: string
-  if (template === null) {
-    id = await notes.create(title, bookId)
-  } else {
-    id = await templates.apply(template, { now: at, ...deps.clock }, bookId)
-    await notes.setTitle(id, title)
-    if ((await notes.read(id)).bookId !== bookId) await notes.setBook(id, bookId)
-  }
+  const id =
+    dailyTemplate !== null && listed.templates.some((t) => t.id === dailyTemplate)
+      ? await templates.apply(dailyTemplate, { now: at, ...deps.clock }, bookId, title)
+      : await notes.create(title, bookId)
   await notes.flush()
   return { id, created: true, bookId }
 }

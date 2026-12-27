@@ -1,3 +1,5 @@
+import type { NoteSummary } from '../../../core/storage'
+import { TEMPLATES_BOOK_ID } from '../../../core/templatesBook'
 import { useLinkInspection, type OpenGraphNote, type InspectionProps } from './LinkInspection'
 import { useId, useMemo, useState } from 'react'
 import type { GraphView } from '../../../core/graph'
@@ -11,6 +13,7 @@ import './graphPath.css'
 export interface PathSelection {
   source: string | undefined
   target: string | undefined
+  extended?: boolean
   directed: boolean
 }
 
@@ -189,6 +192,8 @@ function Endpoint({
 export function GraphPathPanel({
   core,
   workspaceBookIds,
+  summaries,
+  status,
   view,
   focus,
   selection,
@@ -197,6 +202,8 @@ export function GraphPathPanel({
   onFit,
   onOpen,
 }: {
+  summaries?: ReadonlyMap<string, NoteSummary> | undefined
+  status?: 'partial' | 'failed' | 'ready' | 'pending' | undefined
   view: GraphView
   focus: string | undefined
   selection: PathSelection | undefined
@@ -214,22 +221,31 @@ export function GraphPathPanel({
   )
   const steps = path ? [...path.edges] : []
   const [limit, setLimit] = useState(24)
+  const extended = selection?.extended === true
+  const base = extended ? undefined : view.notes
+  const library = extended ? summaries : undefined
   const choices = useMemo<Choice[]>(() => {
     if (!open) return []
-    const notes = view.notes.filter((n) => n.kind === 'note')
+    const scope = workspaceBookIds && new Set(workspaceBookIds)
+    const notes = library
+      ? [...library.values()].filter(
+          (n) =>
+            n.bookId !== TEMPLATES_BOOK_ID &&
+            (!scope || (n.bookId !== null && scope.has(n.bookId))),
+        )
+      : (base?.filter((n) => n.kind === 'note') ?? [])
     const counts = new Map<string, number>()
     for (const n of notes) counts.set(n.title, (counts.get(n.title) ?? 0) + 1)
-    return notes
-      .map(({ id, title }) => {
-        const display = title || t('note.untitled')
-        return {
-          id,
-          title: counts.get(title)! > 1 ? display + ' · ' + id.slice(-6) : display,
-          search: display.normalize('NFKC').toLowerCase(),
-        }
-      })
-      .sort((a, b) => a.title.localeCompare(b.title))
-  }, [open, view.notes])
+    const list = notes.map(({ id, title }) => {
+      const display = title || t('note.untitled')
+      return {
+        id,
+        title: counts.get(title)! > 1 ? display + ' · ' + id.slice(-6) : display,
+        search: display.normalize('NFKC').toLowerCase(),
+      }
+    })
+    return library ? list : list.sort((a, b) => a.title.localeCompare(b.title))
+  }, [open, base, library, workspaceBookIds])
   const update = (next: PathSelection | undefined) => {
     setLimit(24)
     onChange(next)
@@ -249,7 +265,20 @@ export function GraphPathPanel({
       </button>
       {selection && (
         <>
-          <p>{t('graph.pathScope')}</p>
+          {summaries && (
+            <label className="graph-toggle-row">
+              <span>{t('graph.beyond')}</span>
+              <input
+                type="checkbox"
+                className="graph-switch-input"
+                aria-label={t('graph.beyond')}
+                checked={extended}
+                onChange={(e) => update({ ...selection, extended: e.target.checked })}
+              />
+              <span className="graph-switch" aria-hidden />
+            </label>
+          )}
+          <p>{t(extended ? 'graph.beyondHint' : 'graph.pathScope')}</p>
           <Endpoint
             label={t('graph.pathStart')}
             choices={choices}
@@ -299,11 +328,25 @@ export function GraphPathPanel({
                 />
               )}
               <p role="status">
-                {path
-                  ? countOf(path.edges.size, currentLocale(), 'graph.linksOne', 'graph.linksOther')
-                  : path === null
-                    ? t('graph.pathMissing')
-                    : t('graph.pathOutside')}
+                {path ? (
+                  countOf(path.edges.size, currentLocale(), 'graph.linksOne', 'graph.linksOther')
+                ) : extended ? (
+                  status === 'pending' ? (
+                    t('graph.loading')
+                  ) : status === 'failed' ? (
+                    <button type="button" onClick={() => update({ ...selection })}>
+                      {t('graph.retry')}
+                    </button>
+                  ) : status === 'partial' ? (
+                    t('graph.routeLimit')
+                  ) : (
+                    t('graph.routeNone')
+                  )
+                ) : path === null ? (
+                  t('graph.pathMissing')
+                ) : (
+                  t('graph.pathOutside')
+                )}
               </p>
               {path && (
                 <ol>
@@ -353,7 +396,9 @@ export function GraphPathPanel({
               )}
             </div>
           )}
-          {view.capped && <p>{t('graph.pathPartial')}</p>}
+          {extended
+            ? path && status === 'partial' && <p>{t('graph.routeLimit')}</p>
+            : view.capped && <p>{t('graph.pathPartial')}</p>}
         </>
       )}
     </section>

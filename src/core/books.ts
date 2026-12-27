@@ -281,33 +281,26 @@ export function booksWithDescendants(
   books: readonly Pick<BookRecord, 'id' | 'parentId'>[],
   roots: readonly string[],
 ): Set<string> {
-  if (!roots.length) return new Set()
   if (roots.length === 1) return bookWithDescendants(books, roots[0]!)
-  const parents = effectiveParents(books)
-  const unique = [...new Set(roots)]
-  const groups = unique.map((id) => new Set([id]))
-  const owner = new Map(unique.map((id, index) => [id, index]))
-  // Keep each group's original parent-scan order. A nested root and its
-  // descendants can only move to an earlier matching ancestor's group.
-  let changed = true
-  while (changed) {
-    changed = false
-    for (const [child, parent] of parents) {
-      if (parent === null) continue
-      const next = owner.get(parent)
-      if (next === undefined) continue
-      const previous = owner.get(child)
-      if (previous !== undefined) {
-        if (previous <= next) continue
-        groups[previous]!.delete(child)
+  const ids = new Set<string>()
+  if (!roots.length) return ids
+  const groups = siblingGroups(books, effectiveParents(books))
+  // Finish each root breadth-first before the next. A previously visited
+  // child already contributed its entire subtree in an earlier traversal.
+  for (const id of roots) {
+    if (ids.has(id)) continue
+    ids.add(id)
+    const pending = [id]
+    for (const parent of pending) {
+      const children = groups.get(parent)
+      if (!children) continue
+      for (const child of children) {
+        if (ids.has(child.id)) continue
+        ids.add(child.id)
+        pending.push(child.id)
       }
-      groups[next]!.add(child)
-      owner.set(child, next)
-      changed = true
     }
   }
-  const ids = new Set<string>()
-  for (const group of groups) for (const id of group) ids.add(id)
   return ids
 }
 

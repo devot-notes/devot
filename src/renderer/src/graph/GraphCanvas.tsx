@@ -585,6 +585,7 @@ function drawGraph(
 }
 
 export interface GraphCanvasProps {
+  isolated?: boolean
   initialViewport?: GraphViewport | undefined
   path?: LinkPath | undefined
   loadPreview?: LoadPreview | undefined
@@ -603,6 +604,7 @@ export interface GraphCanvasProps {
 const GraphCanvasImpl = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function GraphCanvas(
   {
     view: snapshot,
+    isolated = false,
     focus,
     showArrows,
     forces,
@@ -896,11 +898,50 @@ const GraphCanvasImpl = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function
     scheduleRedraw()
   })
 
+  const overview = useRef<
+    | {
+        positions: typeof posRef.current
+        camera: Camera
+        mode: typeof cameraMode.current
+        size: typeof lastSize.current
+        insets: number | FitInsets
+      }
+    | undefined
+  >(undefined)
   const fitted = useRef({ focus, fitInsets })
   // Seed positions and auto-fit only when graph data, fit insets, or focus actually change — never on zoom reports.
   useLayoutEffect(() => {
     const prev = posRef.current.view
     const previousInsets = fitted.current.fitInsets
+    // A library route temporarily replaces the canvas. Keep its camera
+    // independent, and retain dragged positions only for the same snapshot.
+    if (isolated && !overview.current && prev) {
+      overview.current = {
+        positions: posRef.current,
+        camera: { ...cameraRef.current },
+        size: lastSize.current,
+        mode: cameraMode.current,
+        insets: previousInsets,
+      }
+    } else if (!isolated && overview.current) {
+      const back = overview.current
+      overview.current = undefined
+      if (view && view.notes === back.positions.view?.notes) {
+        stopPhysics()
+        posRef.current = { ...back.positions, view }
+        posRef.current.vx.fill(0)
+        posRef.current.vy.fill(0)
+        interactionRef.current = { kind: 'idle', hovered: -1 }
+        cameraMode.current = back.mode
+        cameraRef.current = back.camera
+        lastSize.current = back.size
+        fitted.current = { focus, fitInsets }
+        resize(back.insets)
+        reportZoom(cameraRef.current.zoom)
+        scheduleRedraw()
+        return
+      }
+    }
     const sameFrame =
       fitted.current.focus === focus &&
       (previousInsets === fitInsets || cameraMode.current === 'manual')
@@ -968,7 +1009,17 @@ const GraphCanvasImpl = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function
       }
     }
     fitWithMode(true)
-  }, [view, focus, fitInsets, fitWithMode, stopPhysics, reportZoom, scheduleRedraw, resize])
+  }, [
+    view,
+    isolated,
+    focus,
+    fitInsets,
+    fitWithMode,
+    stopPhysics,
+    reportZoom,
+    scheduleRedraw,
+    resize,
+  ])
 
   // Repaint when keyboard highlight or arrow visibility toggles without resetting the camera.
   useEffect(() => {

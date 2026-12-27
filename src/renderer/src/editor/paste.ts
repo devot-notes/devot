@@ -103,8 +103,11 @@ export function pasteTransaction(
   text: string,
   style: PasteUrlStyle,
 ): TransactionSpec | null {
+  // A tab beside a URL may represent an empty spreadsheet cell.
+  const table = pasteTableData(state, text)
+  if (table) return table
   const url = pastedUrl(text)
-  if (url === null) return pasteTableData(state, text) ?? containedPaste(state, text)
+  if (url === null) return containedPaste(state, text)
   return state.selection.ranges.some((r) => !r.empty)
     ? linkTo(state, url)
     : urlAtCursors(state, url, style)

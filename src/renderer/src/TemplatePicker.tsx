@@ -1,5 +1,5 @@
 import { fieldStep } from './Picker'
-import { useEffect, useMemo, useState, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { BookRecord, NoteSummary, TemplateDraft, TemplateFillTarget } from '../../core'
 import { headline } from '../../core/extract'
 import { sameName } from '../../core/tagNames'
@@ -7,6 +7,7 @@ import type { Core } from './core-client'
 import { displayTitle, useHeadlines, type HeadlineLoader } from './headlines'
 import { format, t } from './i18n'
 import { isImeKey } from './ime'
+import { useLocale } from './liveLocale'
 import { Preview } from './preview/Preview'
 import { starterTemplates } from './starterTemplates'
 import { templateFilter, templateGroups } from './templates'
@@ -39,6 +40,8 @@ export function TemplatePicker(props: {
   onCancel: () => void
 }) {
   const { core, bookId, target } = props
+  const locale = useLocale()
+  const filter = useRef<HTMLInputElement>(null)
   const headlines = useHeadlines(props.headlines, props.templates)
   const dialog = useModalDialog({ onCancel: props.onCancel })
   const [query, setQuery] = useState('')
@@ -54,10 +57,10 @@ export function TemplatePicker(props: {
       ...starters.filter((item) => recent.has(item.id)),
     ]
     return {
-      ...templateGroups(choices, props.recent, '', props.locales),
+      ...templateGroups(choices, props.recent, '', props.locales.length ? props.locales : [locale]),
       builtIn: starters.filter((item) => !recent.has(item.id)),
     }
-  }, [props.templates, props.recent, props.locales])
+  }, [props.templates, props.recent, props.locales, locale])
   const groups = useMemo(() => {
     if (!query.trim()) return ordered
     const matches = templateFilter(query)
@@ -82,10 +85,13 @@ export function TemplatePicker(props: {
   // accept a different template because it took the old row's position.
   const index = active === undefined ? preferred : options.findIndex((item) => item.id === active)
   const current = options[index]
-  const currentId = current?.id
+  const [attempt, setAttempt] = useState(0)
+  // A template can change in another window without changing its ID.
+  // Keep the exact selection and catalog behind each preview response.
   const request = useMemo(() => {
-    if (currentId !== undefined && target !== null) return { id: currentId, bookId, target }
-  }, [currentId, bookId, target])
+    if (current && target !== null)
+      return { core, current, bookId, target, books: props.books, attempt }
+  }, [core, current, bookId, target, props.books, attempt])
   const [draft, setDraft] = useState<{ request: typeof request; draft: Draft | null }>()
 
   useEffect(() => {
@@ -95,19 +101,21 @@ export function TemplatePicker(props: {
   useEffect(() => {
     if (!request) return
     let alive = true
-    core.templateDraft(request.id, Date.now(), request.bookId, request.target).then(
+    request.core.templateDraft(request.current.id, Date.now(), request.bookId, request.target).then(
       (next) => alive && setDraft({ request, draft: next }),
       () => alive && setDraft({ request, draft: null }),
     )
     return () => {
       alive = false
     }
-  }, [core, request])
+  }, [request])
   const shown = draft && draft.request === request ? draft.draft : undefined
-  const shownTitle = shown ? displayTitle(shown.title, headline(shown.body)) : ''
-
+  const firstLine = shown ? headline(shown.body) : undefined
+  const shownTitle = shown ? displayTitle(shown.title, firstLine) : ''
+  const bookName = shown ? request?.books.find((b) => b.id === shown.bookId)?.name : undefined
+  const canPick = !!request && shown !== null
   const pick = () => {
-    if (request) props.onCreate(request.id)
+    if (canPick) props.onCreate(request.current.id)
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -131,13 +139,12 @@ export function TemplatePicker(props: {
       aria-selected={i === index}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => setActive(template.id)}
-      onDoubleClick={() => target !== null && props.onCreate(template.id)}
+      onDoubleClick={i === index ? pick : undefined}
     >
       <span className="pick-name">{displayTitle(template.title, headlines.get(template.id))}</span>
     </div>
   )
   const grouped = groups.recent.length > 0
-  const bookName = (id: string | null) => props.books.find((b) => b.id === id)?.name
 
   return (
     <dialog {...dialog} className="sheet templates" aria-labelledby="templates-title">
@@ -147,6 +154,7 @@ export function TemplatePicker(props: {
       <div className="templates-body">
         <div className="templates-pick">
           <input
+            ref={filter}
             className="pick-filter"
             type="text"
             role="combobox"
@@ -205,20 +213,46 @@ export function TemplatePicker(props: {
           </div>
           {options.length === 0 ? <p className="sheet-detail">{t('templates.noMatches')}</p> : null}
         </div>
-        <section className="templates-preview" aria-label={t('templates.preview')} tabIndex={0}>
+        <section
+          key={current?.id}
+          className="templates-preview"
+          aria-label={t('templates.preview')}
+          aria-busy={!!request && shown === undefined}
+          tabIndex={0}
+        >
           {target === null ? (
             <p className="sheet-detail" role="status">
               {t('templates.targetUnavailable')}
             </p>
+          ) : !current && options.length > 0 ? (
+            <p className="sheet-detail" role="status">
+              {t('templates.unavailable')}
+            </p>
+          ) : shown === null ? (
+            <>
+              <p className="sheet-error" role="alert">
+                {t('templates.previewFailed')}
+              </p>
+              <button
+                type="button"
+                className="button"
+                onClick={() => {
+                  setAttempt((value) => value + 1)
+                  filter.current?.focus()
+                }}
+              >
+                {t('templates.retry')}
+              </button>
+            </>
           ) : null}
           {shown ? (
             <>
-              {shownTitle === headline(shown.body) ? null : (
+              {shownTitle === firstLine ? null : (
                 <h3 className="templates-preview-title">{shownTitle}</h3>
               )}
               <p className="templates-preview-meta">
-                {bookName(shown.bookId) !== undefined ? (
-                  <span>{format(t('templates.notebook'), { name: bookName(shown.bookId)! })}</span>
+                {bookName !== undefined ? (
+                  <span>{format(t('templates.notebook'), { name: bookName })}</span>
                 ) : null}
                 {shown.tags.length > 0 ? (
                   <span>{format(t('templates.tags'), { tags: shown.tags.join(', ') })}</span>
@@ -240,7 +274,7 @@ export function TemplatePicker(props: {
         <button type="button" className="button" onClick={props.onCancel}>
           {t('dialog.cancel')}
         </button>
-        <button type="button" className="button button-default" disabled={!request} onClick={pick}>
+        <button type="button" className="button button-default" disabled={!canPick} onClick={pick}>
           {t(target !== undefined ? 'templates.use' : 'templates.create')}
         </button>
       </div>

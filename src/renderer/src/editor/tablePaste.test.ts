@@ -106,6 +106,67 @@ describe.each([
     checkHistory(protectedRow, after)
   })
 
+  it('replaces fully selected columns without touching their neighbors, also backwards', () => {
+    const s = state('| A | B | C | D |\n| - | :-: | --: | - |\n| a | ^b\\|x | c~ | d |', grid)
+    const before = s.update({
+      selection: { anchor: s.selection.main.to, head: s.selection.main.from },
+    }).state
+    const after = paste(before, '2\t3')
+    expect(locate(after)).toMatchObject({
+      line: 2,
+      column: 2,
+      table: { rows: [['a', '2', '3', 'd']], align: ['none', 'center', 'right', 'none'] },
+    })
+    checkHistory(before, after)
+  })
+
+  it('replaces whole rows, keeps the delimiter and never overwrites a row past the selection', () => {
+    const before = state(
+      '> | A | B |\n> | :- | -: |\n^> | a | b |\n> | c | d |\n~> | e | f |',
+      grid,
+    )
+    const after = paste(before, '1\t2\n3\t4\n5\t6')
+    expect(locate(after)).toMatchObject({
+      line: 4,
+      column: 1,
+      table: {
+        header: ['A', 'B'],
+        align: ['left', 'right'],
+        rows: [
+          ['1', '2'],
+          ['3', '4'],
+          ['5', '6'],
+          ['e', 'f'],
+        ],
+      },
+    })
+    expect(
+      after.doc
+        .toString()
+        .split('\n')
+        .every((line) => line.startsWith('> |')),
+    ).toBe(true)
+    checkHistory(before, after)
+  })
+
+  it('can update a whole table from its first cell through its last, keeping alignment', () => {
+    const before = state('| ^A | B |\n| :- | -: |\n| a | b~ |', grid)
+    const after = paste(before, 'New\tValue\nX\t4')
+    expect(locate(after)?.table).toEqual({
+      header: ['New', 'Value'],
+      align: ['left', 'right'],
+      rows: [['X', '4']],
+    })
+    checkHistory(before, after)
+  })
+
+  it('keeps empty cells next to a URL in a pasted spreadsheet row', () => {
+    const before = state('| A | B |\n| - | - |\n| ^ | |', grid)
+    const tr = before.update(pasteTransaction(before, '\thttps://example.org', 'link')!)
+    expect(locate(tr.state)?.table.rows).toEqual([['', 'https://example.org']])
+    checkHistory(before, tr.state)
+  })
+
   it('retains a quoted table, its header, alignment and trailing empty cells', () => {
     const before = state('> | ^A | B |\n> | :-- | --: |\n> | old | keep |', grid)
     const after = paste(before, 'new\t')
@@ -149,6 +210,11 @@ it('leaves literal text, Markdown, embedded code, prose, multiple cursors and ex
     '    ^',
     '| A | B |\n| -^- | -- |\n| a | b |',
     '| A | B |\n| -- | -- |\n| a^bc~ | |',
+    '| A | B |\n| -- | -- |\n| a^bc | def~ |',
+    '| A | B |\n| -- | -- |\n| ^abc | de~f |',
+    '| A | B |\n| -- | -- |\n| a | ^b |\n| c | d~ |',
+    '| A | B |\n| -- | -- |\n| ^a | b |\n| c~ | d |',
+    '| A | B |\n| -- | -- |\n| ^a | b |\n\nParagraph~',
   ]) {
     const s = state(doc)
     const result = pasteTransaction(s, TSV, 'plain')

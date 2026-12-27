@@ -3978,6 +3978,18 @@ public enum L10n {
     text("templates.targetUnavailable", "This note is no longer available.")
   }
 
+  public static func templatesUnavailable() -> String {
+    text("templates.unavailable", "This template is no longer available. Choose another template.")
+  }
+
+  public static func templatesPreviewFailed() -> String {
+    text("templates.previewFailed", "Could not load the template preview.")
+  }
+
+  public static func templatesRetry() -> String {
+    text("templates.retry", "Try Again")
+  }
+
   public static func templatesNoMatches() -> String {
     text("templates.noMatches", "No templates match.")
   }
@@ -5704,6 +5716,22 @@ public enum L10n {
 
   public static func graphSourceJump() -> String {
     text("graph.sourceJump", "Go to source line")
+  }
+
+  public static func graphBeyond() -> String {
+    text("graph.beyond", "Search beyond the canvas")
+  }
+
+  public static func graphBeyondHint() -> String {
+    text("graph.beyondHint", "Search up to 12 links apart in the active scope, ignoring canvas filters. A match temporarily replaces the graph.")
+  }
+
+  public static func graphRouteLimit() -> String {
+    text("graph.routeLimit", "Incomplete search. The link budget was reached or the notes changed.")
+  }
+
+  public static func graphRouteNone() -> String {
+    text("graph.routeNone", "No connecting path in this scope.")
   }
 
   public static func graphPathTitle() -> String {

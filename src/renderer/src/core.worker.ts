@@ -390,6 +390,7 @@ const coreApi = {
     required().linkSource(id, targetId, scope),
   backlinks: (id: string) => required().backlinks(id),
   mentions: (id: string) => required().mentions(id),
+  graphRoute: (...args: Parameters<NoteService['graphRoute']>) => required().graphRoute(...args),
   linkGraph: async (options?: string | GraphRequest) => {
     if (!options || typeof options === 'string' || !options.transferEdges) {
       return required().linkGraph(options)

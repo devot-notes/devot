@@ -252,9 +252,9 @@ const insertAt = <T>(items: readonly T[], at: number, item: T): T[] => [
   item,
   ...items.slice(at),
 ]
-const removeAt = <T>(items: readonly T[], at: number): T[] => [
+const removeAt = <T>(items: readonly T[], at: number, count = 1): T[] => [
   ...items.slice(0, at),
-  ...items.slice(at + 1),
+  ...items.slice(at + count),
 ]
 const moveTo = <T>(items: readonly T[], from: number, to: number): T[] =>
   insertAt(removeAt(items, from), to, items[from]!)
@@ -264,8 +264,8 @@ export function insertRow(table: Table, at: number): Table {
   return { ...table, rows: insertAt(table.rows, at, row) }
 }
 
-export function deleteRow(table: Table, at: number): Table {
-  return { ...table, rows: removeAt(table.rows, at) }
+export function deleteRow(table: Table, at: number, count = 1): Table {
+  return { ...table, rows: removeAt(table.rows, at, count) }
 }
 
 export function moveRow(table: Table, from: number, to: number): Table {
@@ -280,11 +280,11 @@ export function insertColumn(table: Table, at: number): Table {
   }
 }
 
-export function deleteColumn(table: Table, at: number): Table {
+export function deleteColumn(table: Table, at: number, count = 1): Table {
   return {
-    header: removeAt(table.header, at),
-    align: removeAt(table.align, at),
-    rows: table.rows.map((row) => removeAt(row, at)),
+    header: removeAt(table.header, at, count),
+    align: removeAt(table.align, at, count),
+    rows: table.rows.map((row) => removeAt(row, at, count)),
   }
 }
 
@@ -297,6 +297,9 @@ export function moveColumn(table: Table, from: number, to: number): Table {
   }
 }
 
-export function setAlign(table: Table, column: number, align: Align): Table {
-  return { ...table, align: table.align.map((a, c) => (c === column ? align : a)) }
+export function setAlign(table: Table, column: number, align: Align, count = 1): Table {
+  return {
+    ...table,
+    align: table.align.map((a, c) => (c >= column && c < column + count ? align : a)),
+  }
 }

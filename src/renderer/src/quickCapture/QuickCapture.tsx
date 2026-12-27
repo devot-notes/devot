@@ -32,7 +32,7 @@ import {
   readDraft,
   writeDraft,
 } from './draft'
-import { takePrefills, usePrefills, withPrefill, type Prefill } from './prefill'
+import { usePrefills, withPrefill } from './prefill'
 
 // One string, so the store's snapshot is stable between changes.
 const notebooksJson = () => JSON.stringify(readNotebooks())
@@ -195,8 +195,10 @@ export function QuickCapture() {
   ) as NotebookChoice[]
   const defaultNotebook = useEditorSetting('defaultNotebook')
   const [draft] = useState(readDraft)
-  const [title, setTitle] = useState(draft?.title ?? '')
-  const [body, setBody] = useState(draft?.body ?? '')
+  const [{ title, body }, setText] = useState({
+    title: draft?.title ?? '',
+    body: draft?.body ?? '',
+  })
   // Undefined until a notebook is picked: the default notebook shows then.
   const [picked, setPicked] = useState<string | null | undefined>(draft ? draft.bookId : undefined)
   const [status, setStatus] = useState<NoteStatus>(() => draft?.status ?? 'none')
@@ -228,12 +230,11 @@ export function QuickCapture() {
     [title, body, bookId, status, tags],
   )
 
-  const fill = (from: { title: string; body: string }, prefills: readonly Prefill[]) => {
-    const next = prefills.reduce(withPrefill, from)
-    setTitle(next.title)
-    setBody(next.body)
-  }
-  usePrefills((prefills) => fill({ title, body }, prefills), saving)
+  // Successive IPC replies can arrive in the same render. Each batch must
+  // build on everything queued before it, including the latest typed text.
+  const takeAfterSave = usePrefills((prefills) => {
+    setText((current) => prefills.reduce(withPrefill, current))
+  }, saving)
 
   const commitTags = (raw: string) => {
     const current = flushQuickTagDraft(tagsRef.current, raw)
@@ -339,8 +340,7 @@ export function QuickCapture() {
     }
     // Emptied before the window goes, so a window that stays never sends the note twice.
     clearDraft()
-    setTitle('')
-    setBody('')
+    setText({ title: '', body: '' })
     setPicked(undefined)
     setStatus('none')
     tagsRef.current = []
@@ -348,9 +348,9 @@ export function QuickCapture() {
     tagDraftRef.current = ''
     setTagDraft('')
     // A link that came while saving opens a capture of its own rather than vanishing with the window.
-    const more = await takePrefills()
+    const more = await takeAfterSave()
     setSaving(false)
-    if (more.length > 0) fill({ title: '', body: '' }, more)
+    if (more.length > 0) setText(more.reduce(withPrefill, { title: '', body: '' }))
     else void close()
   }
 
@@ -381,7 +381,9 @@ export function QuickCapture() {
           value={title}
           readOnly={saving}
           autoFocus
-          onChange={(e) => setTitle(e.currentTarget.value)}
+          onChange={({ currentTarget: { value } }) =>
+            setText((current) => ({ ...current, title: value }))
+          }
           onKeyDown={onTitleKeyDown}
         />
         <div className="note-meta quick-capture-meta">
@@ -476,7 +478,9 @@ export function QuickCapture() {
             placeholder={t('quickCapture.body')}
             value={body}
             readOnly={saving}
-            onChange={(e) => setBody(e.currentTarget.value)}
+            onChange={({ currentTarget: { value } }) =>
+              setText((current) => ({ ...current, body: value }))
+            }
           />
         </div>
         {error ? (

@@ -7,15 +7,21 @@ import {
   type Transaction,
   type TransactionSpec,
 } from '@codemirror/state'
-import type { EditorView } from '@codemirror/view'
+import { keymap, type EditorView } from '@codemirror/view'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setCommandKeys } from '../commands/registry'
 import { noteMarkdown } from './markdown'
+import { reconfigureRegistryKeys } from './registryKeys'
+import { writeBlocks } from './write/blocks'
+import { writeFocusTracking } from './write/focus'
+import { writeTables } from './write/tableGrid'
 import * as tables from './table'
 import {
   TABLE_COMMANDS,
   inTable,
   tableBarStatus,
   tableCommand,
+  tableKeymap,
   type TableCommandId,
 } from './tableCommands'
 
@@ -472,6 +478,55 @@ describe('the key handlers', () => {
     expect(inside.dispatched.map(show)).toEqual([
       lines(FORMATTED[0]!, FORMATTED[1]!, '| 1^   | 2   |'),
     ])
+  })
+
+  it('honors a change or removal of the next-row key in an open Write grid', () => {
+    const doc = lines('^a | b', '---|---', '1 | 2')
+    const initial = state(doc, [
+      noteMarkdown,
+      writeFocusTracking,
+      writeBlocks,
+      writeTables,
+      tableKeymap(),
+    ])
+    const bindings = (s: EditorState, key: string) =>
+      s
+        .facet(keymap)
+        .flat()
+        .filter((b) => b.key === key)
+    const rebind = (keys: string[]) => {
+      setCommandKeys(new Map([['table.nextRow', keys]]))
+      return initial.update({ effects: reconfigureRegistryKeys() }).state
+    }
+    try {
+      const defaults = bindings(state(doc), 'Enter').length
+      const starts = bindings(initial, 'Enter')
+      expect(starts).toHaveLength(defaults + 1)
+      const next = view(initial)
+      expect(starts[0]!.run!(next.v)).toBe(true)
+      expect(next.dispatched.map(show)).toEqual([
+        lines(FORMATTED[0]!, FORMATTED[1]!, '| 1^   | 2   |'),
+      ])
+      const changed = rebind(['Mod+Shift+Enter'])
+      expect(bindings(changed, 'Enter')).toHaveLength(defaults)
+      const rebound = view(changed)
+      expect(bindings(changed, 'Shift-Mod-Enter')[0]!.run!(rebound.v)).toBe(true)
+      expect(rebound.dispatched.map(show)).toEqual(next.dispatched.map(show))
+      expect(bindings(rebind([]), 'Enter')).toHaveLength(defaults)
+    } finally {
+      setCommandKeys(undefined)
+    }
+  })
+
+  it('leaves navigation and structural shortcuts alone while a composition is active', () => {
+    for (const flag of ['compositionStarted', 'composing']) {
+      const inside = view(state(lines('| a^ |', '|-|', '| b |')))
+      Object.assign(inside.v, { [flag]: true })
+      expect(tableCommand('nextRow')(inside.v)).toBe(false)
+      expect(tableCommand('nextCell')(inside.v)).toBe(false)
+      expect(tableCommand('insertColumnRight')(inside.v)).toBe(false)
+      expect(inside.dispatched).toEqual([])
+    }
   })
 
   it('leave several cursors to the editor', () => {

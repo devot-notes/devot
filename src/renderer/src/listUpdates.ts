@@ -146,17 +146,43 @@ export function keepUnchanged<T extends NoteSummary>(prev: T[], next: T[]): T[] 
   })
 }
 
+function applySummaries<T extends NoteSummary>(
+  list: T[],
+  read: readonly T[],
+  pending?: Set<string>,
+) {
+  if (!read.length) return list
+  const byId = new Map(read.map((n) => [n.id, n]))
+  let next = list
+  for (let i = 0; i < list.length; i++) {
+    const old = list[i]!
+    const fresh = byId.get(old.id)
+    if (!fresh) continue
+    if (!sameNote(old, fresh)) {
+      if (next === list) next = list.slice()
+      next[i] = fresh
+    }
+    if (pending?.delete(old.id) && !pending.size) break
+  }
+  return next
+}
+
 /** `list` with the rows of the notes read again (`read`) in their places; notes it does not list are left out. */
 export function withSummaries<T extends NoteSummary>(list: T[], read: readonly T[]): T[] {
-  const byId = new Map(read.map((n) => [n.id, n]))
-  let changed = false
-  const next = list.map((n) => {
-    const fresh = byId.get(n.id)
-    if (!fresh || sameNote(n, fresh)) return n
-    changed = true
-    return fresh
-  })
-  return changed ? next : list
+  return applySummaries(list, read)
+}
+
+/** Patch a live library only if every requested ID was returned once and
+ * is still a listed note. Only the requested IDs need a membership set. */
+export function patchListed(
+  list: NoteSummary[],
+  ids: readonly string[],
+  read: readonly NoteSummary[],
+): NoteSummary[] | undefined {
+  const pending = new Set(ids)
+  if (read.length !== pending.size || read.some((n) => n.bookId === TEMPLATES_BOOK_ID)) return
+  const next = applySummaries(list, read, pending)
+  return pending.size ? undefined : next
 }
 
 /** The IDs of the notes listed in only one of `prev` and `next`, or listed differently. */

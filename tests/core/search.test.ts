@@ -276,6 +276,26 @@ describe('resolveSearch', () => {
     })
   })
 
+  it('finishes each namesake level before deeper children, including nested roots', () => {
+    const rows = [0, 0, 0, 0, 0, 2, 5, 2].map((parent, i) =>
+      book(String(i), i === 2 || i === 5 ? 'Inbox' : 'Archive', String(parent)),
+    )
+    // 5 and 7 are siblings, while 5 has its own child. Its duplicate
+    // appearance as a root must not move 6 ahead of the shallower 7.
+    const query = resolveSearch(parseSearch('in:Inbox'), {
+      books: rows,
+      tags,
+      nameable: [rows[2]!, rows[5]!],
+    })
+    expect(query?.sets[0]?.ids).toEqual(['2', '5', '7', '6'])
+    const nestedFirst = resolveSearch(parseSearch('in:Inbox'), {
+      books: rows,
+      tags,
+      nameable: [rows[5]!, rows[2]!],
+    })
+    expect(nestedFirst?.sets[0]?.ids).toEqual(['5', '6', '2', '7'])
+  })
+
   it('expands all namesakes in a large library within one search budget', (context) => {
     const many = Array.from({ length: 10_000 }, (_, i) =>
       book(String(i), i % 50 === 0 ? 'Inbox' : 'Notes', i % 50 === 1 ? String(i - 1) : null),

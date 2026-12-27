@@ -89,7 +89,7 @@ it('expands namesakes in the same order as individual roots across nested, missi
         expect(resolved?.sets[0]?.ids ?? []).toEqual([...expected])
       },
     ),
-    { numRuns: 500 },
+    { numRuns: 20_000 },
   )
 })
 

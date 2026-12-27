@@ -7,24 +7,15 @@
 import {
   EditorSelection,
   EditorState,
-  Prec,
   StateField,
   type Extension,
   type Range,
   type Transaction,
 } from '@codemirror/state'
-import {
-  Decoration,
-  EditorView,
-  ViewPlugin,
-  WidgetType,
-  keymap,
-  type Command,
-  type ViewUpdate,
-} from '@codemirror/view'
+import { Decoration, EditorView, ViewPlugin, WidgetType, type ViewUpdate } from '@codemirror/view'
 import { displayWidth } from '../table'
 import { spec } from '../formatContext'
-import { locate, rewrite, tableCommand } from '../tableCommands'
+import { locate, rewrite, tableGridAt } from '../tableCommands'
 import { tableRowTypingOff } from '../tableTyping'
 import { scrollsOnItsOwn } from '../unwrap'
 import { writeBlockRule, type BlockLayers, type BlockPiece, type BlockRule } from './blocks'
@@ -481,16 +472,6 @@ const formatCells = EditorState.transactionFilter.of((tr) => {
   return [tr, { selection: EditorSelection.cursor(target), sequential: true }]
 })
 
-const nextRow = tableCommand('nextRow', true)
-
-/** Return in a grid's first cell goes to the next row too: there is no place before the row's pipe. */
-const gridReturn: Command = (view) => {
-  const caret = caretOf(view.state.selection)
-  if (caret === null) return false
-  const table = writeTablesOf(view.state).find((t) => t.from <= caret && caret <= t.to)
-  return table !== undefined && shownTable(view.state, table) && nextRow(view)
-}
-
 const FAR = 1e6
 
 /**
@@ -582,11 +563,11 @@ const gridSelectionClip = ViewPlugin.fromClass(
   },
 )
 
-const gridScrollsOnItsOwn = scrollsOnItsOwn.of((state, from, to) => {
+function gridOverlaps(state: EditorState, from: number, to = from): boolean {
   const tables = writeTablesOf(state)
   const table = tables[firstReaching(tables, from)]
   return table !== undefined && table.from <= to && shownTable(state, table)
-})
+}
 
 export const writeTables: Extension = [
   composedTables,
@@ -598,8 +579,8 @@ export const writeTables: Extension = [
   adoptColumns,
   gridSelectionClip,
   tableScroll,
-  gridScrollsOnItsOwn,
-  Prec.highest(keymap.of([{ key: 'Enter', run: gridReturn }])),
+  scrollsOnItsOwn.of(gridOverlaps),
+  tableGridAt.of(gridOverlaps),
 ]
 
 const token = (name: string) => `var(--color-${name})`

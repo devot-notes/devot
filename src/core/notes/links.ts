@@ -44,6 +44,7 @@ export function linkMethods(
   | 'mentions'
   | 'linkMention'
   | 'undoMention'
+  | 'graphRoute'
   | 'linkGraph'
   | 'releaseGraphSnapshot'
 > {
@@ -121,6 +122,10 @@ export function linkMethods(
     },
     backlinks: (id) => findBacklinks(storage, id),
 
+    async graphRoute(...args) {
+      const { graphRoute } = await import('./graphRoute')
+      return graphRoute(storage, ...args)
+    },
     async linkGraph(options) {
       const req = typeof options === 'string' ? { focus: options } : (options ?? {})
       const focus = req.focus

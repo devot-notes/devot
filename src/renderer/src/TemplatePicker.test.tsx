@@ -120,6 +120,7 @@ it('keeps an explicit selection through reordering without applying a replacemen
   await ui.update({ templates: [note('c', 'Aardvark'), note('a', 'Alpha'), note('b', 'Beta')] })
   expect(ui.active()?.textContent).toBe('Beta')
   await ui.update({ templates: [note('c', 'Aardvark'), note('a', 'Alpha')] })
+  expect(ui.preview()).toContain('Choose another template')
   await ui.key('Enter')
   expect(ui.onCreate).not.toHaveBeenCalled()
   await ui.key('ArrowDown')
@@ -153,4 +154,66 @@ it('requests a new preview for the current fill target, even when the selected t
   expect(ui.preview()).not.toContain('Draft a')
   await ui.key('Enter')
   expect(ui.onCreate).not.toHaveBeenCalled()
+})
+
+it('refreshes an edited template in place and ignores late previews of older versions', async () => {
+  let finish!: (value: Draft) => void
+  const pending = new Promise<Draft>((resolve) => {
+    finish = resolve
+  })
+  const ui = await mount()
+  expect(ui.preview()).toContain('Draft a')
+  ui.templateDraft.mockReturnValueOnce(pending)
+  const edited = { ...note('a', 'Alpha'), bodyVersion: 2, updatedAt: 2 }
+  await ui.update({ templates: [edited] })
+  expect(ui.preview()).not.toContain('Draft a')
+  expect(ui.host.querySelector('.templates-preview')?.getAttribute('aria-busy')).toBe('true')
+  ui.templateDraft.mockResolvedValueOnce(draft('latest'))
+  await ui.update({ templates: [{ ...edited, bodyVersion: 3, updatedAt: 3 }] })
+  expect(ui.preview()).toContain('Draft latest')
+  await act(async () => finish(draft('older')))
+  expect(ui.preview()).toContain('Draft latest')
+  await ui.filter('al')
+  await ui.filter('alp')
+  expect(ui.templateDraft).toHaveBeenCalledTimes(3)
+})
+
+it('retries a failed preview without leaking errors or allowing a failed choice to be accepted', async () => {
+  const ui = await mount()
+  ui.templateDraft.mockRejectedValueOnce(new Error('private details'))
+  await ui.key('ArrowDown')
+  expect(ui.preview()).not.toContain('private details')
+  expect(ui.host.querySelector('[role=alert]')?.textContent).toContain('preview')
+  const create = ui.host.querySelector<HTMLButtonElement>('.button-default')!
+  expect(create.disabled).toBe(true)
+  await ui.key('Enter')
+  await act(async () => {
+    ui.active()!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+  })
+  expect(ui.onCreate).not.toHaveBeenCalled()
+  await act(async () =>
+    ui.host.querySelector<HTMLButtonElement>('.templates-preview button')!.click(),
+  )
+  expect(ui.host.querySelector('[role=alert]')).toBeNull()
+  expect(document.activeElement).toBe(ui.host.querySelector('input'))
+  expect(ui.preview()).toContain('Draft b')
+  expect(create.disabled).toBe(false)
+  await ui.key('Enter')
+  expect(ui.onCreate).toHaveBeenCalledExactlyOnceWith('b')
+})
+
+it('keeps starter labels and previews in the active language after a live switch', async () => {
+  const { setLocale, currentLocale } = await import('./i18n')
+  const locale = currentLocale()
+  const ui = await mount({ templates: [] })
+  const first = starterTemplates()[0]!
+  try {
+    await act(() => setLocale('zh-hans'))
+    expect(ui.active()?.textContent).toBe(starterTemplates()[0]!.title)
+    expect(ui.active()?.textContent).not.toBe(first.title)
+    expect(ui.templateDraft).toHaveBeenCalledTimes(2)
+    expect(ui.templateDraft).toHaveBeenLastCalledWith(first.id, expect.any(Number), null, undefined)
+  } finally {
+    await act(() => setLocale(locale))
+  }
 })

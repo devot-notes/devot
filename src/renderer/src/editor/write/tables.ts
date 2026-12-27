@@ -387,12 +387,12 @@ export function tablesTouched(
 
 /** Every change of `changes` that touches `table` lies inside one of its cells. */
 function editsCells(changes: ChangeSet, table: WriteTable): 'none' | 'cells' | 'other' {
-  const cells = rowLines(table).flatMap((line) => line.cells)
   let result: 'none' | 'cells' | 'other' = 'none'
   changes.iterChangedRanges((fromA, toA) => {
     if (result === 'other' || toA < table.from || fromA > table.to) return
-    const inside = cells.some((c) => c.from <= fromA && toA <= c.to)
-    result = inside ? 'cells' : 'other'
+    const line = table.lines[firstReaching(table.lines, fromA)]
+    const cell = line?.cells[firstReaching(line.cells, fromA)]
+    result = cell && cell.from <= fromA && toA <= cell.to ? 'cells' : 'other'
   })
   return result
 }
@@ -440,23 +440,36 @@ function mapTable(table: WriteTable, changes: ChangeDesc): WriteTable {
   }
 }
 
-/**
- * The shown tables as they were when an input method's composition began,
- * mapped through it. Nothing is printed inside a composition, so a pipe it
- * typed would end its cell: the first edit after it prints these tables, the
- * cells read from where they were.
- */
+// Only a table whose cells actually changed needs printing. A pipe typed
+// during composition can change the parse, so its pre-composition cells
+// take precedence over the current grid until the next ordinary edit.
+function editedTables(tr: Transaction, pending: readonly WriteTable[] | null): WriteTable[] {
+  const { startState, changes } = tr
+  const result = tablesTouched(writeTablesOf(startState), changes).filter((table) => {
+    const before = pending?.[firstReaching(pending, table.from)]
+    if (before && before.from <= table.to) return false
+    return shownTable(startState, table) && editsCells(changes, table) === 'cells'
+  })
+  if (!pending) return result
+  for (const table of pending) {
+    if (shownTable(startState, table) && editsCells(changes, table) !== 'other') result.push(table)
+  }
+  return result.sort((a, b) => a.from - b.from)
+}
+
 export const composedTables = StateField.define<readonly WriteTable[] | null>({
   create: () => null,
   update(value, tr) {
+    if (!tr.docChanged) return value
     if (tr.isUserEvent('input.type.compose')) {
-      const start = tr.startState
-      const base = value ?? writeTablesOf(start).filter((t) => shownTable(start, t))
-      return base.map((t) => mapTable(t, tr.changes))
+      const edited = editedTables(tr, value)
+      return edited.length ? edited.map((t) => movedTable(t, tr.changes)) : null
     }
-    if (!value || !tr.docChanged) return value
-    if (tr.annotation(Transaction.userEvent) !== undefined) return null
-    return value.map((t) => mapTable(t, tr.changes))
+    if (!value || tr.annotation(Transaction.userEvent) !== undefined) return null
+    // Carry positions through unrelated remote edits, never replay an old
+    // cell layout over a table a collaborator has changed or removed.
+    const kept = value.filter((t) => !tr.changes.touchesRange(t.from, t.to))
+    return kept.length ? kept.map((t) => movedTable(t, tr.changes)) : null
   },
 })
 
@@ -476,9 +489,7 @@ export function formatAfter(tr: Transaction): TransactionSpec | null {
   /** The caret's line start in `doc`, and where it goes in the printed line. */
   let placed: { from: number; column: number } | null = null
   const composed = start.field(composedTables, false) ?? null
-  for (const table of composed ?? tablesTouched(writeTablesOf(start), tr.changes)) {
-    const edits = editsCells(tr.changes, table)
-    if (composed ? edits === 'other' : !shownTable(start, table) || edits !== 'cells') continue
+  for (const table of editedTables(tr, composed)) {
     if (table.lines.some((line) => line.extra)) continue
     const lines = table.lines.map((line) => ({
       prefix: line.prefix,

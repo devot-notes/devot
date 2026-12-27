@@ -74,6 +74,7 @@ function mount(
     semanticStatus: unknown
     linkSource?: unknown
     compareGraphNotes?: unknown
+    graphRoute?: unknown
   },
   extra: Partial<Parameters<typeof GraphView>[0]> = {},
 ) {
@@ -943,4 +944,57 @@ it('reads a suggested pair on demand without presenting excerpts as a citation',
   } finally {
     write.mockRestore()
   }
+})
+
+it('can seek through hidden notes while respecting workspace boundaries and discarding late answers', async () => {
+  const summaries = new Map(
+    [
+      ...sampleView.notes,
+      { ...sampleView.notes[0]!, id: 'x', title: 'Elsewhere', bookId: 'b2' },
+    ].map((n) => [n.id, { ...n, updatedAt: 1, createdAt: 1, bodyVersion: 1, pinned: false }]),
+  )
+  let finish!: (value: GraphData) => void
+  const graphRoute = vi.fn<(...args: unknown[]) => Promise<GraphData>>(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+  )
+  const { host: el } = mount(
+    {
+      linkGraph: async () => ({
+        ...sampleView,
+        notes: sampleView.notes.slice(1),
+        edges: [],
+        links: [],
+        linkCount: 0,
+      }),
+      graphRoute,
+      semanticStatus: async () => ({ state: 'unavailable' }),
+    },
+    { summaries, initialFocus: 'b', workspaceBookIds: ['b1'] },
+  )
+  await act(async () => {
+    await Promise.resolve()
+  })
+  const section = el.querySelector<HTMLElement>('.graph-path')!
+  await act(async () => section.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click())
+  const check = section.querySelector<HTMLInputElement>(
+    'input[aria-label="Search beyond the canvas"]',
+  )!
+  await act(async () => check.click())
+  const input = section.querySelector<HTMLInputElement>('input[aria-label="End note"]')!
+  await act(async () => input.focus())
+  expect(section.textContent).not.toContain('Elsewhere')
+  expect(section.textContent).toContain('Alpha')
+  await act(async () =>
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
+  )
+  expect(graphRoute).toHaveBeenCalledWith('b', 'a', false, ['b1'])
+  await act(async () => check.click())
+  await act(async () => finish(sampleView))
+  expect(section.querySelector('.graph-path-results ol')).toBeNull()
+  await act(async () => check.click())
+  await act(async () => finish(sampleView))
+  expect(section.querySelectorAll('.graph-path-results ol li')).toHaveLength(2)
 })

@@ -119,29 +119,55 @@ function newTable(state: EditorState, rows: string[][]): TransactionSpec | null 
   return spec({ from: line.from, insert: source + after }, EditorSelection.single(cursor))
 }
 
+// A text selection may replace whole cells within one line or complete
+// rows. Treat a final newline as part of the last row, never as permission
+// to replace a cell on the following line. The delimiter holds no data.
+function replacement(state: EditorState, at: Located) {
+  const { from, to, empty } = state.selection.main
+  const first = state.doc.lineAt(from)
+  const base = first.from + at.prefixes[at.line]!.length
+  const firstCells = splitRow(state.doc.sliceString(base, first.to))
+  const cell = firstCells[at.column]
+  if (!cell) return null
+  if (empty)
+    return from >= base + cell.from && from <= base + cell.to ? { width: 0, height: 0 } : null
+  if (from > base + cell.textFrom) return null
+
+  const last = state.doc.lineAt(to - 1)
+  if (last.to > at.to) return null
+  const line = at.line + last.number - first.number
+  if (line === 1) return null
+  const start = last.from + at.prefixes[line]!.length
+  const cells = line === at.line ? firstCells : splitRow(state.doc.sliceString(start, last.to))
+  const right = cells.findLastIndex((c) => start + (c.text ? c.textFrom : c.from) < to)
+  if (right < at.column) return null
+  const end = cells[right]!
+  if (end.text && to < start + end.textFrom + end.text.length) return null
+  if (line === at.line) return { width: right - at.column + 1, height: 1 }
+  if (at.column !== 0 || right !== cells.length - 1) return null
+  return { width: at.table.align.length, height: line - Math.max(1, at.line) + 1 }
+}
+
 function fill(state: EditorState, at: Located, grid: string[][]): TransactionSpec | null {
   if (at.line === 1) return null
-  const { from, to, empty } = state.selection.main
-  const line = state.doc.lineAt(state.selection.main.head)
-  const start = line.from + at.prefixes[at.line]!.length
-  const cell = splitRow(state.doc.sliceString(start, line.to))[at.column]
-  if (!cell || from < start + cell.from || to > start + cell.to) return null
-  const content = start + cell.textFrom
-  if (!empty && (from > content || to < content + cell.text.length)) return null
+  const replace = replacement(state, at)
+  if (!replace) return null
   const width = Math.max(at.table.align.length, at.column + grid[0]!.length)
   if (width > MAX_COLUMNS || width * (at.table.rows.length + grid.length + 2) > MAX_CELLS)
     return null
   const pad = (row: readonly string[]) => [...row, ...Array<string>(width - row.length).fill('')]
   const rows = [at.table.header, ...at.table.rows].map(pad)
   const first = at.line === 0 ? 0 : at.line - FIRST_ROW + 1
-  // Fill empty cells or a deliberately selected first cell. At the first
+  // Fill empty cells or deliberately selected cells. At the first
   // collision insert the remaining rows together, preserving existing data.
   let filled = 0
   for (const values of grid) {
     const target = rows[first + filled]
     if (
       !target ||
-      values.some((_, i) => target[at.column + i] !== '' && (empty || filled > 0 || i > 0))
+      values.some(
+        (_, i) => target[at.column + i] !== '' && (filled >= replace.height || i >= replace.width),
+      )
     )
       break
     for (const [i, value] of values.entries()) target[at.column + i] = value
@@ -178,10 +204,10 @@ export function pasteTableData(state: EditorState, text: string): TransactionSpe
     !text.trim()
   )
     return null
-  const line = state.doc.lineAt(state.selection.main.head)
+  const line = state.doc.lineAt(state.selection.main.from)
   if (line.length && !line.text.includes('|')) return null
   const grid = readGrid(text)
   if (!grid) return null
-  const at = locate(state)
+  const at = locate(state, state.selection.main.from)
   return at ? fill(state, at, grid) : newTable(state, grid)
 }

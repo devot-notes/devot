@@ -341,6 +341,14 @@ describe('the link graph of a library', () => {
       expect(await notes.compareGraphNotes(template, lone)).toBeNull()
       expect(await notes.compareGraphNotes(a, lone, [])).toBeNull()
       expect(await notes.compareGraphNotes(lone, lone)).toBeNull()
+      expect((await notes.graphRoute(a, b, true)).notes.map((n) => n.id).sort()).toEqual(
+        [a, b].sort(),
+      )
+      expect((await notes.graphRoute(b, a, true)).notes).toHaveLength(0)
+      expect((await notes.graphRoute(b, a, false)).notes).toHaveLength(2)
+      expect((await notes.graphRoute(a, b, false, [])).notes).toHaveLength(0)
+      expect((await notes.graphRoute(template, a, false)).notes).toHaveLength(0)
+      expect((await notes.graphRoute(a, gone, false)).notes).toHaveLength(0)
 
       const graph = await notes.linkGraph({ showOrphans: false })
       expect(graph.notes.map((n) => n.title).sort()).toEqual(['Alpha', 'Beta'])

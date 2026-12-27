@@ -251,6 +251,12 @@ export interface NoteService {
    */
   mentions(id: string): Promise<NoteMention[]>
   /** The graph of live notes and links outside Templates, laid out (linkGraphView); accepts a focus note ID or full graph options. */
+  graphRoute(
+    source: string,
+    target: string,
+    directed: boolean,
+    workspaceBookIds?: readonly string[],
+  ): Promise<GraphView>
   linkGraph(options?: string | LinkGraphRequest): Promise<GraphView>
   /** Discard a closed graph's raw window and layout, including pending reads. */
   releaseGraphSnapshot(owner: number): void

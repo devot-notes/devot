@@ -32,6 +32,7 @@ import {
   cellEdit,
   cellTints,
   cellSource,
+  composedTables,
   hiddenSpans,
   structureSpans,
   writeTablesOf,
@@ -83,6 +84,87 @@ const marked = (state: EditorState) => {
   const at = state.selection.main.head
   return doc.slice(0, at) + '^' + doc.slice(at)
 }
+
+describe('deferred formatting after composition', () => {
+  const compact = 'A|B\n-|-\n1|2'
+  const stacked = [compact, compact, compact, 'Tail'].join('\n\n')
+  const compose = (state: EditorState, at: number, insert: string) =>
+    step(state, {
+      changes: { from: at, insert },
+      selection: { anchor: at + insert.length },
+      userEvent: 'input.type.compose',
+    })
+
+  it('never rewrites a distant table after composition in prose', () => {
+    const body = [stacked, stacked, stacked].join('\n\n')
+    const state = compose(stateOf('Intro\n\n' + body), 5, '\u3002')
+    expect(type(state, '!').doc.toString()).toBe('Intro\u3002!\n\n' + body)
+    expect(state.field(composedTables)).toBeNull()
+  })
+
+  it('retains only the composed table and also formats a new edit in another one', () => {
+    const second = stacked.indexOf('1|2', compact.length) + 1
+    const state = compose(stateOf(stacked), second, '|')
+    const at = state.doc.toString().indexOf('1|2') + 1
+    const typed = type(step(state, { selection: { anchor: at } }), 'x')
+    const first = formatted(compact.replace('1', '1x'))
+    const middle = formatted(compact.replace('1', '1\\|'))
+    expect(typed.doc.toString()).toBe([first, middle, compact, 'Tail'].join('\n\n'))
+    expect(state.field(composedTables)).toHaveLength(1)
+    expect(typed.field(composedTables)).toBeNull()
+    expect(marked(typed)).toContain('1x^')
+  })
+
+  it('uses the original cell across composition updates even when a pipe changes the parse', () => {
+    const from = compact.indexOf('1') + 1
+    const state = compose(stateOf(stacked), from, '|')
+    const replaced = step(state, {
+      changes: { from, to: from + 1, insert: '|\u4e2d' },
+      selection: { anchor: from + 2 },
+      userEvent: 'input.type.compose',
+    })
+    const typed = type(replaced, 'x')
+    const first = formatted(compact.replace('1', '1\\|\u4e2dx'))
+    expect(typed.doc.toString()).toBe([first, compact, compact, 'Tail'].join('\n\n'))
+    expect(replaced.field(composedTables)).toHaveLength(1)
+    expect(marked(typed)).toContain('1\\|\u4e2dx^')
+  })
+
+  it('keeps pending edits in separate tables mapped over a remote insertion before them', () => {
+    const doc = 'Intro\n\n' + stacked
+    const one = compose(stateOf(doc), doc.lastIndexOf('1|2') + 1, '|')
+    const two = compose(one, doc.indexOf('1|2') + 1, '|')
+    const after = step(two, { changes: { from: 0, insert: 'Before\n\n' } })
+    const typed = type(step(after, { selection: { anchor: after.doc.length } }), '!')
+    const changed = formatted(compact.replace('1', '1\\|'))
+    expect(typed.doc.toString()).toBe(
+      ['Before', 'Intro', changed, compact, changed, 'Tail!'].join('\n\n'),
+    )
+    expect(after.field(composedTables)).toHaveLength(2)
+  })
+
+  it('drops stale cell positions when a remote edit replaces the table', () => {
+    const state = compose(stateOf(compact + '\n\nTail'), compact.indexOf('1') + 1, '|')
+    const after = step(state, { changes: { from: 0, to: compact.length + 1, insert: 'Replaced' } })
+    const typed = type(step(after, { selection: { anchor: after.doc.length } }), '!')
+    expect(typed.doc.toString()).toBe('Replaced\n\nTail!')
+    expect(after.field(composedTables)).toBeNull()
+  })
+
+  it('does not defer formatting for a table being edited as source with multiple cursors', () => {
+    const at = compact.indexOf('1')
+    const before = step(stateOf(stacked), {
+      selection: EditorSelection.create([
+        EditorSelection.cursor(at),
+        EditorSelection.cursor(at + 2),
+      ]),
+    })
+    const state = compose(before, at, 'x')
+    const typed = type(step(state, { selection: { anchor: state.doc.length } }), '!')
+    expect(typed.doc.toString()).toBe(stacked.replace('1', 'x1') + '!')
+    expect(state.field(composedTables)).toBeNull()
+  })
+})
 
 describe('the cells of a table in Write mode', () => {
   it('map each cell to its text between the pipes', () => {

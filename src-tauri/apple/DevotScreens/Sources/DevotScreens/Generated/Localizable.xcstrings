@@ -16151,6 +16151,40 @@
         }
       }
     },
+    "graph.beyond" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search beyond the canvas"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跨画布查找"
+          }
+        }
+      }
+    },
+    "graph.beyondHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search up to 12 links apart in the active scope, ignoring canvas filters. A match temporarily replaces the graph."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在当前范围内最多查找 12 跳，忽略画布筛选。找到后会暂时只显示路径。"
+          }
+        }
+      }
+    },
     "graph.capped" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17524,6 +17558,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重试"
+          }
+        }
+      }
+    },
+    "graph.routeLimit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incomplete search. The link budget was reached or the notes changed."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜索未完成，已达到查找上限或笔记有变动。"
+          }
+        }
+      }
+    },
+    "graph.routeNone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No connecting path in this scope."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前范围内没有找到连接路径。"
           }
         }
       }
@@ -49233,6 +49301,23 @@
         }
       }
     },
+    "templates.previewFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not load the template preview."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法载入模板预览。"
+          }
+        }
+      }
+    },
     "templates.recent" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -49246,6 +49331,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "最近使用"
+          }
+        }
+      }
+    },
+    "templates.retry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try Again"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重试"
           }
         }
       }
@@ -49467,6 +49569,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这条笔记已不可用。"
+          }
+        }
+      }
+    },
+    "templates.unavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This template is no longer available. Choose another template."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个模板已不可用。请选择其他模板。"
           }
         }
       }

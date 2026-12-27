@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest'
-import type { NoteSummary } from '../../../core'
+import type { BookRecord, NoteSummary } from '../../../core'
+import { filterNotes, noteGroups, type NoteFilter } from '../../../core/tags'
 import { useNoteGroups } from './useListedNotes'
 import { retitled, withSummaries, withWrites } from '../listUpdates'
-import type { ListOrder } from '../noteSort'
+import { applyOrder, type ListOrder } from '../noteSort'
 import { collected } from '../../../../tests/support/collected'
 import { renderHook, unmountAll } from '../../../../tests/support/render-hook'
 
@@ -93,4 +94,201 @@ it('reuses a previously ordered filter when revisited and drops its result when 
   const added = { ...notes[0]!, tagIds: ['one'] }
   hook.rerender({ list: [added, ...notes.slice(1)], tagId: 'one' })
   expect(hook.current.pinned).toEqual([added])
+})
+
+it('replays repeated edits on a revisited title sort without re-reading unrelated titles', () => {
+  const books: never[] = []
+  const locales = ['en']
+  const order = { key: 'title', direction: 'asc' } as const
+  const active = { kind: 'status', status: 'active' } as const
+  let reads = 0
+  let notes = summaries(10_000).map((item): NoteSummary => ({
+    ...item,
+    status: 'active',
+    get title() {
+      reads++
+      return item.title
+    },
+  }))
+  const hook = renderHook(
+    ({ list, all }: { list: NoteSummary[]; all: boolean }) =>
+      useNoteGroups(list, books, null, all ? null : active, order, locales),
+    { props: { list: notes, all: true }, strict: true },
+  )
+  hook.rerender({ list: notes, all: false })
+  for (let i = 0; i < 6; i++) {
+    notes = retitled(notes, notes[1]!.id, 'A renamed ' + i)
+    hook.rerender({ list: notes, all: false })
+  }
+  notes = withSummaries(notes, [{ ...notes[2]!, pinned: true, status: 'none' }])
+  hook.rerender({ list: notes, all: false })
+  expect(hook.current.pinned).not.toContain(notes[2])
+  reads = 0
+  hook.rerender({ list: notes, all: true })
+  expect(reads).toBeLessThan(300)
+  expect(hook.current.others[0]).toBe(notes[1])
+  expect(hook.current.pinned).toContain(notes[2])
+  expect(hook.current.others).not.toContain(notes[2])
+})
+
+it('drops an inactive view once its pending edits reach the bound and frees the old rows', async () => {
+  const books: never[] = []
+  const locales = ['en']
+  const pinned = { kind: 'pinned' } as const
+  let notes = summaries(300)
+  const hook = renderHook(
+    ({ list, all }: { list: NoteSummary[]; all: boolean }) =>
+      useNoteGroups(list, books, null, all ? null : pinned, ORDER, locales),
+    { props: { list: notes, all: true } },
+  )
+  notes = retitled(notes, notes[2]!.id, 'Start')
+  hook.rerender({ list: notes, all: true })
+  const earlier = [new WeakRef(hook.current), new WeakRef(notes)]
+  hook.rerender({ list: notes, all: false })
+  for (let i = 0; i < 65; i++) {
+    notes = retitled(notes, notes[i]!.id, 'Changed ' + i)
+    hook.rerender({ list: notes, all: false })
+  }
+  expect(await collected(earlier)).toBe(true)
+  hook.rerender({ list: notes, all: true })
+  expect(hook.current.others.find((n) => n.id === notes[1]!.id)).toBe(notes[1])
+})
+
+it('never reuses stale membership across workspace moves, filters, book changes or reorder', () => {
+  const locale = ['en']
+  const template = (id: string, parentId: string | null) =>
+    ({ id, parentId, name: id, deletedAt: null }) as BookRecord
+  let books = [template('parent', null), template('child', 'parent'), template('outside', null)]
+  let list = summaries(96).map((item, i): NoteSummary => ({
+    ...item,
+    bookId: i % 2 ? 'parent' : 'child',
+    tagIds: i % 3 ? ['tag'] : [],
+  }))
+  type Choice = { bookId: string | null; by: NoteFilter | null; sort: ListOrder }
+  const choices: Choice[] = [
+    { bookId: 'parent', by: null, sort: { key: 'title', direction: 'asc' } },
+    { bookId: 'child', by: { kind: 'tag', tagId: 'tag' }, sort: ORDER },
+    {
+      bookId: 'outside',
+      by: { kind: 'status', status: 'active' },
+      sort: { key: 'title', direction: 'desc' },
+    },
+    { bookId: null, by: { kind: 'pinned' }, sort: 'relevance' },
+    { bookId: null, by: null, sort: 'relevance' },
+  ]
+  const hook = renderHook(
+    ({ bookId, by, sort }: Choice) => useNoteGroups(list, books, bookId, by, sort, locale),
+    { props: choices[0]! },
+  )
+  const verify = (choice: Choice) => {
+    hook.rerender(choice)
+    const expected = noteGroups(applyOrder(filterNotes(list, books, choice), choice.sort, locale))
+    expect(hook.current).toEqual(expected)
+  }
+  for (const choice of choices) verify(choice)
+  for (let pass = 0; pass < 48; pass++) {
+    const i = (pass * 17) % list.length
+    list = list.slice()
+    const row = list[i]!
+    list[i] = {
+      ...row,
+      bookId: pass % 3 ? 'outside' : 'child',
+      title: 'Moved ' + pass,
+      pinned: !row.pinned,
+      status: 'active',
+      tagIds: row.tagIds.length ? [] : ['tag'],
+      updatedAt: 200 + pass,
+    }
+    if (pass === 11) books = [books[0]!, template('child', 'outside'), books[2]!]
+    if (pass === 20) list.reverse()
+    if (pass === 31) list.pop()
+    verify(choices[pass % choices.length]!)
+  }
+  for (const choice of choices) verify(choice)
+  for (const pick of [list[1]!, list[2]!])
+    verify({
+      bookId: null,
+      by: { kind: 'agent', writer: 'one', noteIds: new Set([pick.id]) },
+      sort: ORDER,
+    })
+})
+
+it('filters an existing order for nested and leaf notebooks without comparing titles again', () => {
+  const locale = ['en']
+  const books = [
+    { id: 'root', name: 'Root', parentId: null, deletedAt: null },
+    { id: 'child', name: 'Child', parentId: 'root', deletedAt: null },
+    { id: 'outside', name: 'Outside', parentId: null, deletedAt: null },
+  ] as BookRecord[]
+  const order = { key: 'title', direction: 'asc' } as const
+  let reads = 0
+  const notes = summaries(2_000).map((item, i): NoteSummary => ({
+    ...item,
+    bookId: i % 5 ? 'child' : 'outside',
+    tagIds: i % 3 ? ['tag'] : [],
+    get title() {
+      reads++
+      return item.title
+    },
+  }))
+  type Filter = { bookId: string | null; by: NoteFilter | null }
+  const hook = renderHook(
+    ({ bookId, by }: Filter) => useNoteGroups(notes, books, bookId, by, order, locale),
+    { props: { bookId: null, by: null } as Filter },
+  )
+  const tag = { kind: 'tag', tagId: 'tag' } as const
+  for (const option of [
+    { bookId: null, by: tag },
+    { bookId: 'root', by: null },
+    { bookId: 'root', by: tag },
+    { bookId: 'child', by: tag },
+    { bookId: 'outside', by: null },
+  ]) {
+    reads = 0
+    hook.rerender(option)
+    expect(reads).toBe(0)
+    expect(hook.current).toEqual(
+      noteGroups(applyOrder(filterNotes(notes, books, option), order, locale)),
+    )
+  }
+})
+
+it.each(['asc', 'desc'] as const)(
+  'reverses a cold title direction from %s, including untitled and collating ties',
+  (direction) => {
+    const books: BookRecord[] = []
+    const locale = ['en']
+    let reads = 0
+    const notes = summaries(3000).map((item, i): NoteSummary => ({
+      ...item,
+      get title() {
+        reads++
+        return i % 29 === 0 ? '' : (i % 3 ? 'R\u00e9sum\u00e9 ' : 'resume ') + ((i * 7919) % 1511)
+      },
+    }))
+    const hook = renderHook(
+      (order: ListOrder) => useNoteGroups(notes, books, null, null, order, locale),
+      { props: { key: 'title', direction } as ListOrder },
+    )
+    reads = 0
+    const reverse = { key: 'title', direction: direction === 'asc' ? 'desc' : 'asc' } as const
+    hook.rerender(reverse)
+    expect(reads).toBeLessThan(5 * notes.length)
+    expect(hook.current).toEqual(noteGroups(applyOrder(notes, reverse, locale)))
+  },
+)
+
+it('does not project from an inactive order awaiting an edit', () => {
+  const books: BookRecord[] = []
+  const locales = ['en']
+  let notes = summaries(4)
+  const hook = renderHook(
+    (filter: NoteFilter | null) => useNoteGroups(notes, books, null, filter, ORDER, locales),
+    { props: null as NoteFilter | null },
+  )
+  hook.rerender({ kind: 'pinned' })
+  notes = withSummaries(notes, [{ ...notes[2]!, tagIds: ['new'] }])
+  hook.rerender({ kind: 'pinned' })
+  hook.rerender({ kind: 'tag', tagId: 'new' })
+  expect(hook.current.others).toEqual([notes[2]])
 })

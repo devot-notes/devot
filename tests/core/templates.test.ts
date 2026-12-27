@@ -527,6 +527,35 @@ describe('applying a template to a note', () => {
     ).toEqual([...preview.tags].sort())
   })
 
+  it.each([false, true])(
+    'stops before changing a live target another window has trashed (has image: %s)',
+    async (hasImage) => {
+      const path = freshPath()
+      const d = device(path)
+      const other = device(path, 'mac2')
+      const source = await template(d, 'Plan', 'From template')
+      if (hasImage) {
+        await d.storage.putFile({ id: FILE_ID, noteId: source, name: 'shot.png' }, PNG)
+        await d.notes.setBody(source, `From template ![](devot://file/${FILE_ID})`)
+      }
+      const target = await d.notes.create('Report', null)
+      await d.notes.setBody(target, 'Mine')
+      await d.notes.flush()
+      const fill = vi.spyOn(d.notes, 'fill')
+      const copies = vi.spyOn(d.storage, 'copyFiles')
+      const summaries = d.storage.getSummaries.bind(d.storage)
+      vi.spyOn(d.storage, 'getSummaries').mockImplementationOnce(async (ids) => {
+        await other.notes.trash(target)
+        return summaries(ids)
+      })
+
+      await expect(d.templates.applyTo(source, target, CLOCK)).rejects.toThrow('E_NOTE_NOT_FOUND')
+      expect(copies).not.toHaveBeenCalled()
+      expect(fill).not.toHaveBeenCalled()
+      expect(await d.storage.getNote(target, { trashed: true })).toMatchObject({ bodyMd: 'Mine' })
+    },
+  )
+
   it('fills just the target without listing the library or resolving an unused notebook', async () => {
     const d = device(freshPath())
     const id = await template(d, 'Plan', '---\nnotebook: Other\nstatus: active\n---\n# {{title}}')

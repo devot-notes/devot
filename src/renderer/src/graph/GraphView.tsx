@@ -18,6 +18,7 @@ import { countOf } from '../format'
 import { currentLocale, format, t } from '../i18n'
 import { Icon } from '../icons/Icon'
 import { GraphPathPanel, type PathSelection } from './GraphPathPanel'
+import { useGraphRoute } from './useGraphRoute'
 import { shortestLinkPath } from './linkPath'
 import { GraphConnections } from './GraphConnections'
 import { shareGraphData } from './graphData'
@@ -140,6 +141,7 @@ export function GraphView(props: {
   // Keyboard shortcuts scoped to Graph View: `/` focuses filter, Escape clears filter or closes controls.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.key !== '/' && event.key !== 'Escape') return
       if (event.defaultPrevented || sheetOpen()) return
       const target = event.target
       const inField = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
@@ -276,7 +278,7 @@ export function GraphView(props: {
       props.searches?.map(({ search, resolved }) => ({ search, match: summaryMatcher(resolved) })),
     [props.searches],
   )
-  const view = useMemo(() => {
+  const overview = useMemo(() => {
     const summaries = props.summaries
     if (!baseView || !summaries || !groups) return baseView
     const enabled = groups.flatMap(({ search, match }) => {
@@ -295,12 +297,24 @@ export function GraphView(props: {
     }
   }, [groups, props.summaries, baseView, settings.groupColors])
 
+  const extended = useGraphRoute(
+    core,
+    baseView,
+    settings.controlsOpen ? route : undefined,
+    activeWorkspaceIds,
+  )
+  const routeView = typeof extended === 'object' && extended.notes.length ? extended : undefined
+  const view = routeView ?? overview
   const path = useMemo(
     () =>
-      view && settings.controlsOpen && route?.source && route.target
+      view &&
+      settings.controlsOpen &&
+      route?.source &&
+      route.target &&
+      (!route.extended || routeView)
         ? shortestLinkPath(view, route.source, route.target, route.directed)
         : undefined,
-    [view, settings.controlsOpen, route],
+    [view, settings.controlsOpen, route, routeView],
   )
 
   const handleZoomChange = useCallback((z: number) => {
@@ -370,6 +384,7 @@ export function GraphView(props: {
       <div className="graph-view-stage" data-loading={load.kind === 'loading' || undefined}>
         <GraphCanvas
           ref={canvasHandle}
+          isolated={!!routeView}
           initialViewport={visit?.viewport}
           path={path ?? undefined}
           loadPreview={core ? previewsFor(core) : undefined}
@@ -424,7 +439,10 @@ export function GraphView(props: {
                 value={queryDraft}
                 aria-label={t('graph.filterLabel')}
                 placeholder={t('graph.filterPlaceholder')}
-                onChange={(e) => setQueryDraft(e.target.value)}
+                onChange={(e) => {
+                  if (route?.extended) setRoute(undefined)
+                  setQueryDraft(e.target.value)
+                }}
               />
               {queryDraft ? (
                 <button
@@ -537,6 +555,10 @@ export function GraphView(props: {
             {!focusId && <p className="graph-focus-hint">{t('graph.focusHint')}</p>}
             {view && (
               <GraphPathPanel
+                summaries={props.summaries}
+                status={
+                  typeof extended === 'object' ? (extended.capped ? 'partial' : 'ready') : extended
+                }
                 core={core}
                 workspaceBookIds={activeWorkspaceIds}
                 view={view}

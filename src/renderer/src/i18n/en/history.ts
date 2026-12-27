@@ -284,6 +284,11 @@ export const messages = {
   'graph.sourceLoading': 'Finding the link…',
   'graph.sourceMissing': 'This link is no longer available.',
   'graph.sourceJump': 'Go to source line',
+  'graph.beyond': 'Search beyond the canvas',
+  'graph.beyondHint':
+    'Search up to 12 links apart in the active scope, ignoring canvas filters. A match temporarily replaces the graph.',
+  'graph.routeLimit': 'Incomplete search. The link budget was reached or the notes changed.',
+  'graph.routeNone': 'No connecting path in this scope.',
   'graph.pathTitle': 'Shortest link path',
   'graph.pathScope':
     'Only visible links between notes count. Filters and workspace boundaries can hide paths.',

@@ -1,6 +1,6 @@
 // Today's note (issue #478) on real SQLite: found by title in the daily notebook, else made from the daily template with its
 // variables filled, so running it twice in a day gives the same note; a notebook or template that is gone counts as none.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   createTemplateService,
   dailyTitle,
@@ -148,6 +148,51 @@ describe("opening today's note", () => {
     const plain = await today({ dailyNotebook: journal, dailyTemplate: template })
     expect(plain.created).toBe(true)
     expect(await notes.read(plain.id)).toMatchObject({ title: '2026-11-02', bodyMd: '' })
+  })
+
+  it.each([false, true])(
+    'creates a templated day in its final destination on the first write (journal: %s)',
+    async (journal) => {
+      const { notes, books, templates, storage, today } = world()
+      const dailyNotebook = journal ? await books.create('Journal', null) : null
+      await books.create('Other', null)
+      const dailyTemplate = await templates.create('Prompt')
+      await notes.setBody(
+        dailyTemplate,
+        '---\ntitle: Other title\nnotebook: Other\nstatus: active\ntags: [daily]\n---\n# {{title}}\n{{date}} at {{time}}',
+      )
+      await notes.flush()
+      const create = vi.spyOn(notes, 'create')
+      const list = vi.spyOn(storage, 'listNotes')
+      const retitle = vi.spyOn(notes, 'setTitle')
+      const move = vi.spyOn(notes, 'setBook')
+      const settings = { dailyTemplate, dailyNotebook, dailyTitleFormat: 'dayMonthYear' as const }
+      const made = await today(settings)
+      expect(create).toHaveBeenCalledExactlyOnceWith('02 Nov 2026', dailyNotebook)
+      expect(list).toHaveBeenCalledOnce()
+      expect(retitle).not.toHaveBeenCalled()
+      expect(move).not.toHaveBeenCalled()
+      expect(await storage.getNote(made.id)).toMatchObject({
+        bookId: dailyNotebook,
+        title: '02 Nov 2026',
+        bodyMd: '# 02 Nov 2026\n2026-11-02 at 10:00',
+        status: 'active',
+      })
+      expect((await storage.getSummaries([made.id]))[0]?.tagIds).toHaveLength(1)
+      expect(await today(settings)).toEqual({ ...made, created: false })
+      expect(create).toHaveBeenCalledOnce()
+      expect(list).toHaveBeenCalledTimes(2)
+    },
+  )
+
+  it('uses a single library listing when the configured template has vanished', async () => {
+    const { templates, notes, storage, today } = world()
+    const dailyTemplate = await templates.create('Gone')
+    await notes.trash(dailyTemplate)
+    const list = vi.spyOn(storage, 'listNotes')
+    const made = await today({ dailyTemplate })
+    expect(list).toHaveBeenCalledOnce()
+    expect(await notes.read(made.id)).toMatchObject({ title: '2026-11-02', bodyMd: '' })
   })
 
   it('fills a calendar entry from the selected date, including the offset on that date', async () => {

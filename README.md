@@ -136,6 +136,8 @@ This list follows the current source; see the [release notes](https://github.com
 - **Related by Meaning** shows semantic matches below keyword results using the system's on-device sentence model where available, without an AI provider or internet connection.
 - **Image text search (OCR)** finds notes by text inside attached screenshots, receipts and photos on Mac and iPhone; recognition runs on-device and never mutates the note or syncs extracted text.
 - Link notes with `[[`, inspect backlinks and unlinked mentions, embed notes and explore connections in Graph view.
+- In **Graph View → Controls → Shortest link path**, choose two notes. **Search beyond the canvas** can find intermediate notes hidden by the current filter. Inspect a step to jump to its source or copy the path as Markdown. See [graph scope and limits](docs/graph.md#following-the-evidence).
+- Open a PDF attachment and choose **Find and Quote**. Select text and choose **Append Quote to Note** to add a Markdown quotation with a page link. Choose the passage in **PDF Contents** to find it again. This uses the PDF text layer.
 - Open notes from other apps with `devot://` links.
 - Command palette for commands and note search, with customisable keyboard shortcuts.
 
