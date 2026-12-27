@@ -606,8 +606,10 @@ export function PhoneNote(props: {
               frontMatterInInfo={native !== undefined && note?.bookId !== TEMPLATES_BOOK_ID}
               onOpenNote={openNote}
               onOpenImage={setViewing}
-              onToggleTask={(at) =>
-                requireEditing({ op: 'task', id: noteId }, () => editor.current?.toggleTask(at))
+              onToggleTask={(at, source) =>
+                requireEditing({ op: 'task', id: noteId }, () =>
+                  editor.current?.toggleTask(at, source),
+                )
               }
             />
           </div>

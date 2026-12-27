@@ -23,7 +23,7 @@ let editorLocked = false
 let loadedText = ''
 const toggled: { at: number; locked: boolean }[] = []
 const handle = {
-  toggleTask: vi.fn<(at: number) => void>((at) => {
+  toggleTask: vi.fn<(at: number, source: string) => void>((at) => {
     toggled.push({ at, locked: editorLocked })
   }),
   suggest: vi.fn<() => void>(),
@@ -52,12 +52,12 @@ vi.mock('../NoteEditor', () => ({
 }))
 
 vi.mock('../preview/Preview', () => ({
-  Preview: (props: { onToggleTask?: (at: number) => void }) => (
+  Preview: (props: { markdown: string; onToggleTask?: (at: number, source: string) => void }) => (
     <input
       type="checkbox"
       aria-label="Task"
       data-task-at="3"
-      onClick={() => props.onToggleTask?.(3)}
+      onClick={() => props.onToggleTask?.(3, props.markdown)}
     />
   ),
 }))
@@ -251,7 +251,7 @@ describe('a note while editing is locked', () => {
     await open(RUNNING)
     await tap(named('Preview'))
     await tap(named('Task'))
-    expect(handle.toggleTask).toHaveBeenCalledWith(3)
+    expect(handle.toggleTask).toHaveBeenCalledWith(3, loadedText)
   })
 
   it('shows the sheet for the title and writes nothing', async () => {

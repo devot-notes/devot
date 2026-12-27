@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { NoteStatus, NoteSummary } from '../../../core'
+import type { BookRecord, NoteStatus, NoteSummary } from '../../../core'
 import { renderHook, settle, unmountAll } from '../../../../tests/support/render-hook'
 import { useLibraryView } from './useLibraryView'
 import type { useSearch } from '../useSearch'
@@ -241,4 +241,148 @@ it('updates navigation and multi-selection order when edits really reorder or fi
   act(() => hook.current.setFilter({ kind: 'status', status: 'active' }))
   expect(hook.current.listedIds).toEqual([first])
   expect(hook.current.multiIds).toBeUndefined()
+})
+
+it('compares authorship memberships in linear work across stable and reordered refreshes', async () => {
+  const ids = Array.from({ length: 500 }, (_, index) => String(index))
+  let authored = ids
+  let reads = 0
+  const core = {
+    agentWrites: async () => [],
+    authoredNotes: async () =>
+      new Proxy(authored, {
+        get(target, key, receiver) {
+          if (typeof key === 'string' && /^\d+$/.test(key)) reads++
+          return Reflect.get(target, key, receiver)
+        },
+      }),
+  } as unknown as Core
+  const inputs: Parameters<typeof useLibraryView>[0] = {
+    lists: { ...lists, listsLoaded: true },
+    core,
+    lastState: undefined,
+    selected: undefined,
+    search: { query: '', searchIn: 'all' } as ReturnType<typeof useSearch>,
+  }
+  const hook = renderHook(useLibraryView, { props: inputs })
+  await settle()
+  const view = hook.current.agentWrites.view
+  expect(view.authored.size).toBe(ids.length)
+  for (const next of [ids.slice(), ids.slice().reverse()]) {
+    reads = 0
+    authored = next
+    await act(() => hook.current.agentWrites.reload())
+    expect(hook.current.agentWrites.view).toBe(view)
+    expect(reads).toBeLessThan(4 * ids.length)
+  }
+  authored = [...ids.slice(1), 'new']
+  await act(() => hook.current.agentWrites.reload())
+  expect(hook.current.agentWrites.view.authored).toEqual(new Set(authored))
+  authored = ids.slice(4)
+  await act(() => hook.current.agentWrites.reload())
+  expect(hook.current.agentWrites.view.authored).toEqual(new Set(authored))
+})
+
+const workspaceBooks = [
+  { id: 'workspace', name: 'Workspace', parentId: null, deletedAt: null },
+  { id: 'nested', name: 'Nested', parentId: 'workspace', deletedAt: null },
+  { id: 'outside', name: 'Outside', parentId: null, deletedAt: null },
+] as BookRecord[]
+
+function workspaceInputs(notes: NoteSummary[], core?: Core): Parameters<typeof useLibraryView>[0] {
+  return {
+    lastState: { view: { kind: 'book', id: 'workspace' }, mode: 'split', filter: null },
+    lists: { ...lists, notes, books: workspaceBooks, listsLoaded: true, savedSearches: [] },
+    selected: undefined,
+    core,
+    search: { query: '', searchIn: 'all' } as ReturnType<typeof useSearch>,
+  }
+}
+
+it('scopes counts in one pass without reading all IDs for empty authorship', () => {
+  let ids = 0
+  let memberships = 0
+  const notes = Array.from({ length: 1000 }, (_, i) => ({
+    ...note(String(i), 'active'),
+    get id() {
+      ids++
+      return String(i)
+    },
+    get bookId() {
+      memberships++
+      return i % 2 ? 'nested' : 'outside'
+    },
+  }))
+  const hook = renderHook(useLibraryView, { props: workspaceInputs(notes) })
+  expect(hook.current.statuses.get('active')).toBe(1000)
+  ids = memberships = 0
+  act(() => hook.current.setWorkspace('workspace'))
+  expect(hook.current.statuses.get('active')).toBe(500)
+  expect(ids).toBe(0)
+  expect(memberships).toBeLessThanOrEqual(notes.length)
+})
+
+it('limits author and unseen changes to the workspace when membership and writes change', async () => {
+  let members: string[] = []
+  const core = {
+    agentWrites: async () =>
+      members.map((id) => ({
+        noteId: id,
+        writeId: 'w' + id,
+        kind: 'mcp',
+        name: id,
+        at: 5,
+        created: false,
+        seen: false,
+      })),
+    authoredNotes: async () => members,
+  } as unknown as Core
+  const inside = { ...active, bookId: 'nested' }
+  const outside = { ...done, bookId: 'outside' }
+  const hook = renderHook(useLibraryView, { props: workspaceInputs([inside, outside], core) })
+  await settle()
+  act(() => hook.current.setWorkspace('workspace'))
+  expect(hook.current.agents).toHaveLength(0)
+  members = [active.id, done.id, 'gone']
+  await act(() => hook.current.agentWrites.reload())
+  expect(hook.current.unseenAgents.noteIds).toEqual(new Set([active.id]))
+  expect(hook.current.agents.map((agent) => agent.name)).toEqual([active.id])
+  hook.rerender(
+    workspaceInputs(
+      [
+        { ...inside, bookId: null },
+        { ...outside, bookId: 'workspace' },
+      ],
+      core,
+    ),
+  )
+  expect(hook.current.unseenAgents.noteIds).toEqual(new Set([done.id]))
+  expect(hook.current.agents.map((agent) => agent.name)).toEqual([done.id])
+  members = []
+  await act(() => hook.current.agentWrites.reload())
+  expect(hook.current.unseenAgents.count).toBe(0)
+  expect(hook.current.agents).toHaveLength(0)
+})
+
+it('shares the full visible order for Select All, and rechecks stale anchors and IDs', () => {
+  const notes = Array.from({ length: 1000 }, (_, index) => note(String(index), 'active'))
+  const inputs = {
+    ...workspaceInputs(notes),
+    lastState: undefined,
+  } as Parameters<typeof useLibraryView>[0]
+  const hook = renderHook(useLibraryView, { props: inputs, strict: true })
+  const ids = hook.current.listedIds
+  const anchor = ids[40]!
+  const lead = ids.at(-1)!
+  act(() => hook.current.setMulti({ ids: ids.slice(), anchor, lead }))
+  expect(hook.current.multiIds).toBe(ids)
+  expect(hook.current.selectedNotes.map((item) => item.id)).toEqual(ids)
+  expect(hook.current.shownSelection).toMatchObject({ anchor, lead })
+  act(() => hook.current.setMulti({ ids: ids.slice(), anchor: 'gone', lead: 'missing' }))
+  expect(hook.current.shownSelection).toMatchObject({ anchor: ids[0], lead: ids[0] })
+  const stale = ids.slice()
+  stale[0] = 'gone'
+  act(() => hook.current.setMulti({ ids: stale, anchor, lead }))
+  expect(hook.current.multiIds).toEqual(ids.slice(1))
+  expect(hook.current.selectedNotes).toHaveLength(999)
 })

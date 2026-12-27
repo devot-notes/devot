@@ -139,14 +139,27 @@ function show(core: Core, markdown: string, noteId: string) {
 }
 
 /** `show` for a preview that follows a text store, as Split view's does. */
-function follow(core: Core, markdown: string, noteId: string) {
+function follow(
+  core: Core,
+  markdown: string,
+  noteId: string,
+  onToggleTask?: ComponentProps<typeof Body>['onToggleTask'],
+) {
   const at = document.createElement('div')
   document.body.append(at)
   root = createRoot(at)
   const text = textStore(markdown, (run) => setTimeout(run, 0))
   const open = (id: string) =>
     act(() => {
-      root!.render(<Preview core={core} text={text} noteId={id} onOpenNote={() => undefined} />)
+      root!.render(
+        <Preview
+          core={core}
+          text={text}
+          onToggleTask={onToggleTask}
+          noteId={id}
+          onOpenNote={() => undefined}
+        />,
+      )
     })
   open(noteId)
   const type = (next: string) => act(() => text.changed(() => next))
@@ -1410,4 +1423,21 @@ describe('a note’s kept drawings', () => {
     expect(asked[from]).toEqual([])
     expect(body().textContent).toContain('Tail edit')
   }, 60_000)
+})
+
+it('does not apply an old preview checkbox to different content at the same offset', async () => {
+  const { core, renders } = fakeCore()
+  const toggle = vi.fn<(at: number, source: string) => void>()
+  const source = 'Note\n- [ ] Tea'
+  const { body, type } = follow(core, source, 'a', toggle)
+  await firstRender(renders)
+  const box = body().querySelector<HTMLInputElement>('input[data-task-at]')!
+  for (const other of ['Note\n- [ ] Jam', '~~~x\n  [ ]\n~~~', 'Note\n> [ ] sample']) {
+    type(other)
+    act(() => box.click())
+  }
+  expect(toggle).not.toHaveBeenCalled()
+  type(source)
+  act(() => box.click())
+  expect(toggle).toHaveBeenCalledWith(8, source)
 })

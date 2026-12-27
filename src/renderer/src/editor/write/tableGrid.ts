@@ -20,6 +20,7 @@ import { tableRowTypingOff } from '../tableTyping'
 import { scrollsOnItsOwn } from '../unwrap'
 import { writeBlockRule, type BlockLayers, type BlockPiece, type BlockRule } from './blocks'
 import { firstReaching } from './changes'
+import { setWriteFocus } from './focus'
 import { tableScroll } from './tableScroll'
 import {
   DELIMITER,
@@ -348,6 +349,9 @@ type Drawing = Record<keyof BlockLayers, Placed[]>
 export const tableDrawings = StateField.define<Map<string, Drawing>>({
   create: () => new Map(),
   update: (drawings) => drawings,
+  // Selection filters run in the old mode. The field kept in source mode
+  // must handle the very step that installs the grid.
+  provide: () => EditorState.transactionFilter.of(placeGridCaret),
 })
 const DRAWINGS_KEPT = 1000
 // The same table (one note text and tree) is placed once: a caret move places no table again.
@@ -458,19 +462,26 @@ const formatCells = EditorState.transactionFilter.of((tr) => {
     const format = formatAfter(tr)
     return format ? [tr, format] : tr
   }
-  if (tr.docChanged || !tr.selection) return tr
+  return tr
+})
+
+function placeGridCaret(tr: Transaction) {
+  if (tr.docChanged) return tr
+  const entering = tr.reconfigured && !tr.startState.facet(tableGridAt).length
+  if (!tr.selection && !entering && !tr.effects.some((e) => e.is(setWriteFocus) && e.value))
+    return tr
   // A caret moved onto a table's pipes or delimiter row (Home, End, the
   // note's start, a Backspace kept from the line break under the table)
   // goes into the nearest cell.
   const caret = caretOf(tr.newSelection)
-  if (caret === null) return tr
+  if (caret === null || !tr.state.facet(tableGridAt).length) return tr
   const tables = writeTablesOf(tr.state)
   const table = tables[firstReaching(tables, caret)]
   if (!table || !shownTable(tr.state, table)) return tr
   const target = caretInCell(table, caret)
   if (target === null || target === caret) return tr
   return [tr, { selection: EditorSelection.cursor(target), sequential: true }]
-})
+}
 
 const FAR = 1e6
 

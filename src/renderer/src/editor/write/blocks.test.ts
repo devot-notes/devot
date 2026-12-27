@@ -2,6 +2,7 @@ import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import {
   EditorSelection,
   EditorState,
+  StateEffect,
   type Extension,
   type Range,
   type TransactionSpec,
@@ -15,7 +16,7 @@ import {
   type Random,
 } from '../../../../../tests/support/random-notes'
 import { noteMarkdown } from '../markdown'
-import { drawnBlocks, writeBlocks } from './blocks'
+import { drawnBlocks, writeBlockRule, writeBlocks } from './blocks'
 import { setWriteFocus, writeFocus, writeFocusTracking } from './focus'
 import { writeMode } from './index'
 import { writeTables } from './tableGrid'
@@ -186,6 +187,87 @@ describe('the blocks after a step', () => {
     if (kind > 0.85) ranges[0] = EditorSelection.cursor(ranges[0]!.head)
     return { selection: EditorSelection.create(ranges), userEvent: 'select' }
   }
+
+  it('defers drawing during composition and repaints only affected blocks afterwards', () => {
+    const section =
+      '## Day\n\n> Words here\n\nA|B\n-|-\n1|2\n\n~~~mermaid\ngraph TD; A-->B\n~~~\n\n'
+    const doc = section.repeat(120)
+    const at = doc.indexOf('Words', doc.length / 2)
+    const reads: [number, number][] = []
+    const watch = writeBlockRule.of({
+      pieces(_s, _revealed, from, to) {
+        reads.push([from, to])
+        return []
+      },
+    })
+    let s = stateOf(doc, at, [writeTables, watch])
+    reads.length = 0
+    for (const insert of ['z', '\u4e2d']) {
+      s = s.update({
+        changes: { from: at, insert },
+        selection: { anchor: at + 1 },
+        userEvent: 'input.type.compose',
+      }).state
+    }
+    s = s.update({ changes: { from: 0, insert: 'Intro\n\n' } }).state
+    ensureSyntaxTree(s, s.doc.length, 1e9)
+    s = s.update({}).state
+    expect(reads).toEqual([])
+    s = s.update({
+      changes: { from: s.selection.main.head, insert: '.' },
+      userEvent: 'input.type',
+    }).state
+    expect(reads.length).toBeGreaterThan(0)
+    expect(reads.reduce((total, [a, b]) => total + b - a, 0)).toBeLessThan(doc.length / 4)
+    expect(drawn(s).map((r) => [r.from, r.to])).toEqual(drawn(fresh(s)).map((r) => [r.from, r.to]))
+  })
+
+  it('defers a full rebuild when a rule is installed mid-composition', () => {
+    const state = stateOf(NOTE)
+    const reads: [number, number][] = []
+    const composing = state.update({
+      changes: { from: NOTE.length, insert: 'x' },
+      userEvent: 'input.type.compose',
+    }).state
+    const changed = composing.update({
+      effects: StateEffect.appendConfig.of(
+        writeBlockRule.of({
+          pieces(_s, _revealed, from, to) {
+            reads.push([from, to])
+            return []
+          },
+        }),
+      ),
+    }).state
+    expect(reads).toEqual([])
+    const next = changed.update({ selection: { anchor: 0 }, userEvent: 'select' }).state
+    expect(reads).toEqual([[0, next.doc.length]])
+  })
+
+  it('matches a fresh redraw after composed edits interleaved with remote changes', () => {
+    const next = seeded(81)
+    for (let note = 0; note < 24; note++) {
+      let state = fresh(EditorState.create({ doc: randomNote(next), extensions }))
+      for (let i = 0; i < 6; i++) {
+        for (const event of ['input.type.compose', undefined, 'input.type.compose']) {
+          const change = randomChange(next, state.doc.toString())
+          state = state.update({
+            changes: change,
+            ...(event
+              ? { userEvent: event, selection: { anchor: change.from + change.insert.length } }
+              : {}),
+          }).state
+        }
+        state = state.update({ selection: { anchor: 0 }, userEvent: 'select' }).state
+        const anew = fresh(state)
+        if (syntaxTree(state).toString() !== syntaxTree(anew).toString()) continue
+        const actual = drawn(state)
+        const expected = drawn(anew)
+        expect(actual.map((r) => [r.from, r.to])).toEqual(expected.map((r) => [r.from, r.to]))
+        expect(actual.every((r, k) => r.value.eq(expected[k]!.value))).toBe(true)
+      }
+    }
+  })
 
   it('are what drawing the note from nothing gives', () => {
     const next = seeded(3)

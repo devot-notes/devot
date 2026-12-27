@@ -1,3 +1,4 @@
+import { readPins, savePins, withPins } from './pins'
 import { fieldStep } from '../Picker'
 import {
   useEffect,
@@ -208,8 +209,12 @@ export function CommandPalette(props: {
     }
   }, [hasSearch])
 
+  const [pins, setPins] = useState(readPins)
+  const [temporary, setTemporary] = useState(false)
+  const browsing = state.scope === null && !state.query.trim()
   const lineCount = props.lineCount ?? 0
   const syncGroups = useMemo(() => {
+    if (browsing) return withPins(paletteResults(state, entries), entries.command, pins)
     if (state.scope !== 'line') return paletteResults(state, entries)
     const line = lineOfQuery(state.query, lineCount)
     const goTo: PaletteEntry[] =
@@ -224,7 +229,7 @@ export function CommandPalette(props: {
             },
           ]
     return paletteResults(state, { ...entries, line: goTo })
-  }, [state, entries, lineCount])
+  }, [state, entries, lineCount, browsing, pins])
   const groups = useMemo(() => {
     if (!hasSearch) return syncGroups
     return mergeBodyMatches(syncGroups, bodyMatches)
@@ -267,6 +272,16 @@ export function CommandPalette(props: {
     if (action) close(() => action.run())
   }
 
+  const togglePin = (entry: PaletteEntry) => {
+    if (entry.kind !== 'command') return
+    const ids = temporary ? pins : readPins()
+    const next = pins.includes(entry.id)
+      ? ids.filter((id) => id !== entry.id)
+      : [entry.id, ...ids.filter((id) => id !== entry.id)]
+    setTemporary(!savePins(next))
+    setPins(next)
+    input.current?.focus()
+  }
   const stepBack = () => {
     const next = escapeStep(state)
     if (next === null) close()
@@ -276,6 +291,18 @@ export function CommandPalette(props: {
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     // Keys that pick or confirm an input method's candidate are not ours.
     if (isImeKey(e.nativeEvent)) return
+    if (
+      e.key === 'Enter' &&
+      e.altKey &&
+      !e.shiftKey &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      current?.kind === 'command'
+    ) {
+      e.preventDefault()
+      if (!e.repeat) togglePin(current)
+      return
+    }
     const next = fieldStep(e.key, index, results.length)
     if (next !== undefined) {
       e.preventDefault()
@@ -319,6 +346,9 @@ export function CommandPalette(props: {
   const scope = state.scope
   const placeholder = scope === null ? t('palette.placeholder') : t(PLACEHOLDER[scope])
   const showHeaders = scope === null
+  const groupName = (kind: PaletteKind) =>
+    browsing && kind === 'command' ? t('palette.pinned') : t(GROUP_LABEL[kind])
+  const pinned = current?.kind === 'command' && pins.includes(current.id)
   const showTabHint = current?.kind === 'source'
 
   return (
@@ -393,10 +423,10 @@ export function CommandPalette(props: {
         aria-label={t('palette.results')}
       >
         {groups.map((group, g) => (
-          <div key={group.kind} role="group" aria-label={t(GROUP_LABEL[group.kind])}>
+          <div key={group.kind} role="group" aria-label={groupName(group.kind)}>
             {showHeaders || group.kind === 'content' ? (
               <div className="palette-group" aria-hidden="true">
-                {t(GROUP_LABEL[group.kind])}
+                {groupName(group.kind)}
               </div>
             ) : null}
             {group.results.map((r, j) => {
@@ -416,7 +446,13 @@ export function CommandPalette(props: {
                       : undefined
                   }
                   onMouseMove={() => i !== index && setActive(i)}
-                  onClick={(e) => pick(r, { shift: e.shiftKey, meta: e.metaKey })}
+                  onClick={(e) =>
+                    r.kind === 'command' &&
+                    (e.altKey ||
+                      (e.target instanceof Element && e.target.closest('.palette-pin-target')))
+                      ? togglePin(r)
+                      : pick(r, { shift: e.shiftKey, meta: e.metaKey })
+                  }
                 >
                   {r.bookIcon ? (
                     <BookIcon icon={r.bookIcon.icon} color={r.bookIcon.color} size="sm" />
@@ -465,6 +501,16 @@ export function CommandPalette(props: {
                       {r.detail ? <span className="palette-detail">{r.detail}</span> : null}
                     </span>
                   )}
+                  {r.kind === 'command' && (
+                    <span
+                      className="palette-pin-target"
+                      data-pinned={pins.includes(r.id) || undefined}
+                      aria-hidden="true"
+                      title={t(pins.includes(r.id) ? 'palette.unpin' : 'palette.pin')}
+                    >
+                      <Icon name="notes.pinned" size="sm" />
+                    </span>
+                  )}
                   {r.shortcut ? <kbd className="palette-key">{r.shortcut}</kbd> : null}
                 </div>
               )
@@ -493,6 +539,20 @@ export function CommandPalette(props: {
             <kbd>{shortcutLabel(hint.keys)}</kbd> {hint.label}
           </span>
         ))}
+        {current?.kind === 'command' && (
+          <button
+            type="button"
+            className="palette-hint palette-pin"
+            aria-pressed={pinned}
+            title={current.label}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => togglePin(current)}
+          >
+            <kbd>{shortcutLabel('Alt+Enter')}</kbd>
+            {t(pinned ? 'palette.unpin' : 'palette.pin')}
+          </button>
+        )}
+        {temporary && <span role="status">{t('palette.pinUnavailable')}</span>}
         {showTabHint ? (
           <span className="palette-hint">
             <kbd>{shortcutLabel('Tab')}</kbd> {t('palette.openSource')}

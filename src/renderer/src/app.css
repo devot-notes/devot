@@ -11434,6 +11434,40 @@ button.popup:focus-visible {
   white-space: nowrap;
 }
 
+.palette-pin-target {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--size-segment-height);
+  height: var(--size-segment-height);
+  cursor: pointer;
+  border-radius: var(--radius-capsule);
+}
+.palette-row:not(:hover) .palette-pin-target:not([data-pinned]) {
+  visibility: hidden;
+}
+.palette-pin-target:hover {
+  background: var(--color-fill-tool-hover);
+}
+
+.palette-pin {
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+.palette-pin:hover,
+.palette-pin:focus-visible,
+.palette-pin[aria-pressed='true'] {
+  color: var(--color-accent-text);
+}
+.palette-pin:focus-visible {
+  outline: var(--size-focus-ring) solid var(--color-focus-ring);
+  outline-offset: var(--size-focus-ring);
+}
+
 .palette-hint[data-active='true'] {
   color: var(--color-accent-text);
 }

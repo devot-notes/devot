@@ -141,6 +141,14 @@ describe('appHandlers', () => {
     expect(act.create).toHaveBeenCalled()
   })
 
+  it('leaves the library membership index lazy outside the board', () => {
+    const ids = new Set(['a'])
+    const contains = vi.spyOn(ids, 'has')
+    const handlers = appHandlers(state({ selected: 'a', listedSet: ids }), actions())
+    expect(handlers['status.next']).toBeUndefined()
+    expect(contains).not.toHaveBeenCalled()
+  })
+
   it('steps board cards for the open listed note', async () => {
     const act = actions()
     const handlers = appHandlers(

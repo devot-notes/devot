@@ -572,7 +572,9 @@ export function NoteWindow() {
                   onImageMenu={showImageMenu}
                   onScrollPane={setPreviewPane}
                   onToggleTask={
-                    readOnly ? undefined : (at) => void editorRef.current?.toggleTask(at)
+                    readOnly
+                      ? undefined
+                      : (at, source) => void editorRef.current?.toggleTask(at, source)
                   }
                   blocksEditable={!readOnly}
                 />

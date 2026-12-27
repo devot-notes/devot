@@ -29,6 +29,8 @@ export const messages = {
   'sidebar.dailyMissing':
     'This note is no longer available. Open the calendar to choose another date.',
   'sidebar.dailyCreate': 'Create Note',
+  'sidebar.dailyPrevious': 'Previous Entry',
+  'sidebar.dailyNext': 'Next Entry',
   'sidebar.dailyDuplicates': '{count} matches. The first listed note opens.',
   'sidebar.dailyLeaves': 'Continuing will leave the current workspace.',
   'sidebar.workspaceLabel': 'Workspace {name}',

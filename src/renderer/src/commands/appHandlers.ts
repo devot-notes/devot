@@ -289,11 +289,13 @@ export function appHandlers(at: AppCommandState, act: AppCommandActions): Comman
       label: at.tableShown ? 'command.showList' : 'command.showTable',
     }
   }
-  const boardTargets =
-    multiIds ?? (selected !== undefined && at.listedSet.has(selected) ? [selected] : undefined)
-  if (at.boardShown && boardTargets) {
-    handlers['status.next'] = { run: () => act.stepCards(boardTargets, 1) }
-    handlers['status.previous'] = { run: () => act.stepCards(boardTargets, -1) }
+  if (at.boardShown) {
+    const boardTargets =
+      multiIds ?? (selected !== undefined && at.listedSet.has(selected) ? [selected] : undefined)
+    if (boardTargets) {
+      handlers['status.next'] = { run: () => act.stepCards(boardTargets, 1) }
+      handlers['status.previous'] = { run: () => act.stepCards(boardTargets, -1) }
+    }
   }
   if (at.coreReady) {
     handlers['note.new'] = {

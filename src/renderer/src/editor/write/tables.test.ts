@@ -13,7 +13,7 @@ import { noteMarkdown } from '../markdown'
 import { parseTable, printTable } from '../table'
 import { unwrapLines, unwrapMode } from '../unwrap'
 import { drawnBlocks, writeBlocks, type BlockLayers } from './blocks'
-import { writeFocusTracking } from './focus'
+import { setWriteFocus, writeFocusTracking } from './focus'
 import {
   SheetAdoption,
   bandsClip,
@@ -84,6 +84,71 @@ const marked = (state: EditorState) => {
   const at = state.selection.main.head
   return doc.slice(0, at) + '^' + doc.slice(at)
 }
+
+describe('entering a Write grid from source or split view', () => {
+  const slot = new Compartment()
+  const source = (doc: string, anchor: number, head = anchor) =>
+    EditorState.create({
+      doc,
+      selection: { anchor, head },
+      extensions: [noteMarkdown, history(), writeFocusTracking, tableDrawings, slot.of([])],
+    })
+  const showGrid = (s: EditorState) =>
+    step(s, { effects: slot.reconfigure([writeBlocks, writeTables]) })
+
+  it('types in the first cell instead of breaking a table when the caret was before its opening pipe', () => {
+    const before = source(TABLE, 0)
+    const grid = showGrid(before)
+    expect(grid.doc.eq(before.doc)).toBe(true)
+    const after = type(grid, 'x')
+    expect(after.doc.toString()).toBe(formatted(TABLE.replace('Name', 'xName')))
+    let undone = after
+    undo({ state: after, dispatch: (tr) => (undone = tr.state) })
+    expect(undone.doc.toString()).toBe(TABLE)
+    expect(undone.selection.eq(grid.selection)).toBe(true)
+  })
+
+  it('keeps the first character after switching with the caret in a hidden delimiter or quote', () => {
+    const quoted = TABLE.split('\n')
+      .map((line) => '> ' + line)
+      .join('\n')
+    const doc = 'Intro\n\n' + quoted + '\n\nTail'
+    for (const at of [doc.indexOf('>') + 1, doc.indexOf('----') + 1, doc.lastIndexOf('|') + 1]) {
+      const before = source(doc, at)
+      const grid = showGrid(before)
+      const typed = type(grid, 'x')
+      expect(typed.doc.toString()).toContain('x')
+      expect(writeTablesOf(typed)).toHaveLength(1)
+      expect(
+        typed.doc
+          .toString()
+          .split('\n')
+          .slice(2, 6)
+          .every((row) => row.startsWith('> |')),
+      ).toBe(true)
+      const edit = step(grid, { effects: slot.reconfigure([]), selection: { anchor: at } })
+      expect(edit.selection.main.head).toBe(at)
+    }
+  })
+
+  it('normalizes an initial caret at a hidden marker on first focus', () => {
+    const focused = step(stateOf(TABLE, TABLE.indexOf('---')), { effects: setWriteFocus.of(true) })
+    expect(type(focused, 'x').doc.toString()).toBe(formatted(TABLE.replace('Qty', 'Qtyx')))
+  })
+
+  it('keeps real cells, selections and a fenced sample intact', () => {
+    const fenced = '~~~text\n' + TABLE + '\n~~~'
+    for (const s of [
+      source(TABLE, TABLE.indexOf('Tea') + 1),
+      source(TABLE, TABLE.indexOf('----'), TABLE.indexOf('Qty')),
+      source(fenced, fenced.indexOf('---')),
+    ]) {
+      const grid = showGrid(s)
+      expect(grid.selection.eq(s.selection)).toBe(true)
+      expect(grid.doc.eq(s.doc)).toBe(true)
+    }
+  })
+})
 
 describe('deferred formatting after composition', () => {
   const compact = 'A|B\n-|-\n1|2'

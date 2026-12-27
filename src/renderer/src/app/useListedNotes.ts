@@ -3,9 +3,8 @@ import type { BookRecord, NoteSummary } from '../../../core'
 import { bookWithDescendants } from '../../../core/books'
 import { noteOrder } from '../../../core/sort'
 import { filterNotes, noteGroups, type NoteFilter } from '../../../core/tags'
-import { changedInPlace, countsAlike, movedInOrder } from '../listUpdates'
+import { changedInPlace, countsAlike, movedInOrder, promotedEdit } from '../listUpdates'
 import { applyOrder, sortView, type ListOrder } from '../noteSort'
-import { useKept } from '../stable'
 
 /**
  * `notes`, or the list kept from an earlier render while the notes count
@@ -13,11 +12,17 @@ import { useKept } from '../stable'
  * counts, so the counts are not taken again. Read its notes' counted fields only.
  */
 export function useCountedNotes(notes: NoteSummary[]): NoteSummary[] {
-  return useKept(
-    notes,
-    (kept, next) =>
-      changedInPlace(kept, next)?.every(([was, now]) => countsAlike(was, now)) ?? false,
+  // A text edit keeps an older list for counts. Compare that pair once,
+  // even while selection and other window state keep changing.
+  const [kept, keep] = useState(notes)
+  const same = useMemo(
+    () =>
+      kept === notes || changedInPlace(kept, notes)?.every(([was, now]) => countsAlike(was, now)),
+    [kept, notes],
   )
+  if (same) return kept
+  keep(notes)
+  return notes
 }
 
 type Grouped = ReturnType<typeof noteGroups<NoteSummary>>
@@ -30,7 +35,7 @@ type View = readonly [
 ]
 
 type Edit = readonly [NoteSummary, NoteSummary]
-type Cached = { groups: Grouped; pending?: Map<string, Edit> }
+type Cached = { groups: Grouped; relevance: boolean; pending?: Map<string, Edit> }
 type ViewCache = {
   notes: readonly NoteSummary[]
   books: readonly BookRecord[]
@@ -83,16 +88,24 @@ const MAX_PENDING = 64
 function advance(cache: ViewCache, notes: NoteSummary[], books: readonly BookRecord[]) {
   if (cache.notes === notes && cache.books === books) return []
   const edited = cache.books === books ? changedInPlace(cache.notes, notes, MAX_PENDING) : undefined
+  const promoted = !edited && cache.books === books ? promotedEdit(cache.notes, notes) : undefined
+  const changes = promoted ? [promoted] : edited
   cache.notes = notes
   cache.books = books
-  if (!edited) {
+  if (!changes) {
     cache.entries.clear()
     return
   }
-  if (!edited.length) return edited
+  if (!changes.length) return edited
   for (const [key, entry] of cache.entries) {
+    // Relevance follows source order. A promoted row may change its place
+    // there even if the summary itself is unchanged.
+    if (promoted && entry.relevance) {
+      cache.entries.delete(key)
+      continue
+    }
     const pending = (entry.pending ??= new Map<string, Edit>())
-    for (const change of edited) {
+    for (const change of changes) {
       const [was, next] = change
       const first = pending.get(was.id)
       pending.set(was.id, first ? [first[0], next] : change)
@@ -102,6 +115,8 @@ function advance(cache: ViewCache, notes: NoteSummary[], books: readonly BookRec
       }
     }
   }
+  // Only cached, explicitly sorted entries can reuse a promoted row.
+  // Other views need a fresh pass in the new source order.
   return edited
 }
 
@@ -219,7 +234,7 @@ function groupsOf(notes: NoteSummary[], view: View, cache: ViewCache): Grouped {
   cache.last = { view, groups }
   if (key !== null) {
     cache.entries.delete(key)
-    cache.entries.set(key, { groups })
+    cache.entries.set(key, { groups, relevance: order === 'relevance' })
     if (cache.entries.size > VIEW_CACHE_LIMIT) {
       cache.entries.delete(cache.entries.keys().next().value!)
     }

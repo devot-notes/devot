@@ -10,6 +10,8 @@ export const messages: Record<keyof typeof en, string> = {
   'sidebar.dailyMarked': '{date}，已有笔记',
   'sidebar.dailyMissing': '这篇笔记已不可用，请重新打开日历选择日期。',
   'sidebar.dailyCreate': '新建笔记',
+  'sidebar.dailyPrevious': '上一篇日记',
+  'sidebar.dailyNext': '下一篇日记',
   'sidebar.dailyDuplicates': '共 {count} 篇同名笔记，将打开列表中的第一篇。',
   'sidebar.dailyLeaves': '这篇笔记不在当前工作区内，继续将退出工作区。',
   'sidebar.workspaceLabel': '工作区 {name}',

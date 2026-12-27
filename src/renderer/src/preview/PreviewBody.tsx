@@ -126,7 +126,7 @@ interface PreviewProps {
    */
   initialScroll?: () => number | undefined
   onScroll?: (top: number) => void
-  onToggleTask?: ((at: number) => void) | undefined
+  onToggleTask?: ((at: number, source: string) => void) | undefined
   /** Plugin drawings show an Edit button that changes the note. */
   blocksEditable?: boolean
 }
@@ -1008,6 +1008,7 @@ export function Preview({
     const edit = blocksEditable ? target.closest(`[${EDIT_ATTRIBUTE}]`) : null
     const drawing = edit?.closest('[data-block-from]')
     if (drawing) {
+      if (piecesOf.current !== noteId || shown.current !== read()) return
       const from = noteOffset(pieces.current, drawing, 'data-block-from')
       const to = noteOffset(pieces.current, drawing, 'data-block-to')
       if (from !== undefined && to !== undefined) editPluginBlock(drawing, { from, to })
@@ -1018,7 +1019,10 @@ export function Preview({
       // The box shows what the note says: the change comes back as a render.
       event.preventDefault()
       const at = noteOffset(pieces.current, box, 'data-task-at')
-      if (at !== undefined) onToggleTask?.(at)
+      // Even a partial first paint records the full input. The same offset
+      // may already point into a replacement task or an example in a fence.
+      if (at !== undefined && piecesOf.current === noteId && shown.current === read())
+        onToggleTask?.(at, shown.current)
       return
     }
     const remote = target.closest('[data-remote-image-load]')

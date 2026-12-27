@@ -2218,6 +2218,22 @@ public enum L10n {
     text("palette.back", "Back")
   }
 
+  public static func palettePinned() -> String {
+    text("palette.pinned", "Pinned Commands")
+  }
+
+  public static func palettePin() -> String {
+    text("palette.pin", "Pin command")
+  }
+
+  public static func paletteUnpin() -> String {
+    text("palette.unpin", "Unpin command")
+  }
+
+  public static func palettePinUnavailable() -> String {
+    text("palette.pinUnavailable", "Could not save pins on this device.")
+  }
+
   public static func paletteOpenSource() -> String {
     text("palette.openSource", "Open Source")
   }
@@ -10264,6 +10280,14 @@ public enum L10n {
 
   public static func sidebarDailyCreate() -> String {
     text("sidebar.dailyCreate", "Create Note")
+  }
+
+  public static func sidebarDailyPrevious() -> String {
+    text("sidebar.dailyPrevious", "Previous Entry")
+  }
+
+  public static func sidebarDailyNext() -> String {
+    text("sidebar.dailyNext", "Next Entry")
   }
 
   public static func sidebarDailyDuplicates(count p0: String) -> String {

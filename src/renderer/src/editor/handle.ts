@@ -77,7 +77,7 @@ export interface EditorHandle {
   /** Gives the image at `source` a size as one change; false when that text is no longer that image. */
   setImageSize: (source: ImageSource, size: ImageSize) => boolean
   /** Ticks or unticks the task whose mark is at `at` as one change; false when no box is there any more. */
-  toggleTask: (at: number) => boolean
+  toggleTask: (at: number, source: string) => boolean
   /** Review Changes: the places the writes in `writeIds` changed, as the replica has them now (reviewSteps). */
   reviewSteps: (writeIds: ReadonlySet<string>) => ReviewStep[]
   /** The writes Undo of `writeId` takes back with it, newest first (undoGroup). */
@@ -249,8 +249,8 @@ export function editorHandle(
     },
     viewImage: () => viewImageAt(ready),
     setImageSize: (source, size) => setImageSize(ready, source, size),
-    toggleTask: (at) => {
-      const change = taskToggle(ready.state, at)
+    toggleTask: (at, source) => {
+      const change = taskToggle(ready.state, at, source)
       if (change) ready.dispatch(change)
       return change !== null
     },

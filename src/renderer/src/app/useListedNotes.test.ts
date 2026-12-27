@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { BookRecord, NoteSummary } from '../../../core'
 import { filterNotes, noteGroups, type NoteFilter } from '../../../core/tags'
-import { useNoteGroups } from './useListedNotes'
+import { useCountedNotes, useNoteGroups } from './useListedNotes'
 import { retitled, withSummaries, withWrites } from '../listUpdates'
 import { applyOrder, type ListOrder } from '../noteSort'
 import { collected } from '../../../../tests/support/collected'
@@ -291,4 +291,65 @@ it('does not project from an inactive order awaiting an edit', () => {
   hook.rerender({ kind: 'pinned' })
   hook.rerender({ kind: 'tag', tagId: 'new' })
   expect(hook.current.others).toEqual([notes[2]])
+})
+
+it('does not scan the last edit again when the selection changes', () => {
+  const notes = summaries(200)
+  const hook = renderHook(useCountedNotes, { props: notes, strict: true })
+  const renamed = retitled(notes, notes[120]!.id, 'New title')
+  let reads = 0
+  Object.defineProperty(renamed, 100, {
+    get() {
+      reads++
+      return notes[100]
+    },
+  })
+  hook.rerender(renamed)
+  expect(hook.current).toBe(notes)
+  reads = 0
+  for (let i = 0; i < 10; i++) hook.rerender(renamed)
+  expect(reads).toBe(0)
+  const moved = withSummaries(renamed, [{ ...renamed[120]!, bookId: 'elsewhere' }])
+  hook.rerender(moved)
+  expect(hook.current).toBe(moved)
+  hook.rerender(renamed)
+  expect(hook.current).toBe(renamed)
+})
+
+it('keeps sorted views incremental when a refreshed row moves forward in storage order', () => {
+  const books: BookRecord[] = []
+  const locales = ['en']
+  const title = { key: 'title', direction: 'asc' } as const
+  let reads = 0
+  let notes = summaries(5000).map((item) => ({
+    ...item,
+    get title() {
+      reads++
+      return item.title
+    },
+  }))
+  const tag = { kind: 'tag', tagId: 'added' } as const
+  type View = { order: ListOrder; filter?: NoteFilter }
+  const hook = renderHook(
+    ({ order, filter }: View) => useNoteGroups(notes, books, null, filter ?? null, order, locales),
+    { props: { order: 'relevance' } as View },
+  )
+  hook.rerender({ order: title, filter: tag })
+  hook.rerender({ order: title })
+  const promoted = { ...notes.at(-1)!, title: 'A', pinned: true, tagIds: ['added'] }
+  notes = [promoted, ...notes.slice(0, -1)]
+  reads = 0
+  hook.rerender({ order: title })
+  expect(reads).toBeLessThan(100)
+  expect(hook.current).toEqual(noteGroups(applyOrder(notes, title, locales)))
+  hook.rerender({ order: title, filter: tag })
+  expect(hook.current.pinned).toEqual([promoted])
+  hook.rerender({ order: 'relevance' })
+  expect(hook.current).toEqual(noteGroups(notes))
+  const recent = { ...notes.at(-1)!, title: 'Another', pinned: false }
+  notes = [recent, ...notes.slice(0, -1)]
+  hook.rerender({ order: 'relevance' })
+  expect(hook.current.others[0]).toBe(recent)
+  hook.rerender({ order: title })
+  expect(hook.current).toEqual(noteGroups(applyOrder(notes, title, locales)))
 })

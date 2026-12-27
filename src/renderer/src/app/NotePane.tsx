@@ -507,7 +507,11 @@ export function NotePane({
                 onScrollPane={setPreviewPane}
                 onOpenImage={setViewing}
                 onImageMenu={showImageMenu}
-                onToggleTask={editing ? (at) => void editorRef.current?.toggleTask(at) : undefined}
+                onToggleTask={
+                  editing
+                    ? (at, source) => void editorRef.current?.toggleTask(at, source)
+                    : undefined
+                }
                 blocksEditable={editing}
                 initialScroll={takePreviewScroll}
                 onScroll={previewScrolled}

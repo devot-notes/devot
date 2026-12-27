@@ -261,3 +261,38 @@ it('reconciles reordered, removed, inserted and edited middle rows while retaini
   expect(result[3]).toBe(next[3])
   expect(result[5]).toBe(prev[5])
 })
+
+it('reconciles one newly promoted summary without indexing the whole moved range', () => {
+  let reads = 0
+  function row(i: number, title = 'Title'): NoteSummary {
+    return {
+      ...note(String(i), { title }),
+      get id() {
+        reads++
+        return String(i)
+      },
+    }
+  }
+  const before = Array.from({ length: 2000 }, (_, i) => row(i))
+  const incoming = Array.from({ length: 2000 }, (_, i) => row(i))
+  const promoted = row(1996, 'Updated')
+  incoming.splice(1996, 1)
+  incoming.splice(1, 0, promoted)
+  const previous = row(1996)
+  const next = keepUnchanged(before, incoming)
+  expect(reads).toBeLessThan(3 * before.length)
+  expect(next[0]).toBe(before[0])
+  expect(next[1]).toBe(promoted)
+  expect(next[2]).toBe(before[1])
+  expect(next[1996]).toBe(before[1995])
+  expect(next[1997]).toBe(before[1997])
+  reads = 0
+  expect(changedNotes(before, next)).toEqual(['1996'])
+  expect(reads).toBeLessThan(20)
+  incoming[1] = previous
+  expect(keepUnchanged(before, incoming)[1]).toBe(before[1996])
+  expect(changedNotes(before, incoming)).toEqual([])
+  incoming[50] = row(49, 'Also edited')
+  expect(changedNotes(before, incoming)).toEqual(['49'])
+  expect(keepUnchanged(before, incoming)[50]).toBe(incoming[50])
+})

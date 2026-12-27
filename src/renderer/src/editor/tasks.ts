@@ -6,8 +6,17 @@ import type { EditorState, TransactionSpec } from '@codemirror/state'
  * The change that ticks or unticks the task whose mark is at `at`, or null
  * when the text there is no longer a task's box or the note is read-only.
  */
-export function taskToggle(state: EditorState, at: number): TransactionSpec | null {
+export function taskToggle(
+  state: EditorState,
+  at: number,
+  expected?: string,
+): TransactionSpec | null {
   if (state.readOnly || !Number.isInteger(at) || at < 1 || at + 2 > state.doc.length) return null
+  if (
+    expected !== undefined &&
+    (state.doc.length !== expected.length || state.doc.toString() !== expected)
+  )
+    return null
   const box = state.doc.sliceString(at - 1, at + 2)
   if (!/^\[[ xX]\]$/.test(box)) return null
   return {
