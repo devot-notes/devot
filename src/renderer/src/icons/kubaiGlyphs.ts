@@ -97,282 +97,289 @@ import icon72 from 'kubai-icons/icons/chevron-right'
 import icon73 from 'kubai-icons/icons/chevron-up'
 import icon74 from 'kubai-icons/icons/circle'
 import icon75 from 'kubai-icons/icons/circle-check'
-import icon76 from 'kubai-icons/icons/circle-x'
-import icon77 from 'kubai-icons/icons/clapperboard'
-import icon78 from 'kubai-icons/icons/clipboard'
-import icon79 from 'kubai-icons/icons/clock'
-import icon80 from 'kubai-icons/icons/cloud'
-import icon81 from 'kubai-icons/icons/cloud-lightning'
-import icon82 from 'kubai-icons/icons/cloud-rain'
-import icon83 from 'kubai-icons/icons/cloud-snow'
-import icon84 from 'kubai-icons/icons/clover'
-import icon85 from 'kubai-icons/icons/club'
-import icon86 from 'kubai-icons/icons/code'
-import icon87 from 'kubai-icons/icons/coffee'
-import icon88 from 'kubai-icons/icons/coins'
-import icon89 from 'kubai-icons/icons/compass'
-import icon90 from 'kubai-icons/icons/component'
-import icon91 from 'kubai-icons/icons/container'
-import icon92 from 'kubai-icons/icons/cookie'
-import icon93 from 'kubai-icons/icons/cooking-pot'
-import icon94 from 'kubai-icons/icons/copy'
-import icon95 from 'kubai-icons/icons/corner-down-right'
-import icon96 from 'kubai-icons/icons/cpu'
-import icon97 from 'kubai-icons/icons/credit-card'
-import icon98 from 'kubai-icons/icons/crop'
-import icon99 from 'kubai-icons/icons/crown'
-import icon100 from 'kubai-icons/icons/cup-soda'
-import icon101 from 'kubai-icons/icons/database'
-import icon102 from 'kubai-icons/icons/diamond'
-import icon103 from 'kubai-icons/icons/dog'
-import icon104 from 'kubai-icons/icons/door-open'
-import icon105 from 'kubai-icons/icons/download'
-import icon106 from 'kubai-icons/icons/drill'
-import icon107 from 'kubai-icons/icons/droplet'
-import icon108 from 'kubai-icons/icons/dumbbell'
-import icon109 from 'kubai-icons/icons/ear'
-import icon110 from 'kubai-icons/icons/egg'
-import icon111 from 'kubai-icons/icons/eraser'
-import icon112 from 'kubai-icons/icons/external-link'
-import icon113 from 'kubai-icons/icons/eye'
-import icon114 from 'kubai-icons/icons/factory'
-import icon115 from 'kubai-icons/icons/fan'
-import icon116 from 'kubai-icons/icons/ferris-wheel'
-import icon117 from 'kubai-icons/icons/file'
-import icon118 from 'kubai-icons/icons/file-code'
-import icon119 from 'kubai-icons/icons/file-image'
-import icon120 from 'kubai-icons/icons/file-text'
-import icon121 from 'kubai-icons/icons/files'
-import icon122 from 'kubai-icons/icons/film'
-import icon123 from 'kubai-icons/icons/filter'
-import icon124 from 'kubai-icons/icons/fingerprint'
-import icon125 from 'kubai-icons/icons/fish'
-import icon126 from 'kubai-icons/icons/flag'
-import icon127 from 'kubai-icons/icons/flame'
-import icon128 from 'kubai-icons/icons/flashlight'
-import icon129 from 'kubai-icons/icons/flower'
-import icon130 from 'kubai-icons/icons/folder'
-import icon131 from 'kubai-icons/icons/folder-open'
-import icon132 from 'kubai-icons/icons/folder-plus'
-import icon133 from 'kubai-icons/icons/folders'
-import icon134 from 'kubai-icons/icons/footprints'
-import icon135 from 'kubai-icons/icons/forklift'
-import icon136 from 'kubai-icons/icons/frown'
-import icon137 from 'kubai-icons/icons/fuel'
-import icon138 from 'kubai-icons/icons/gamepad'
-import icon139 from 'kubai-icons/icons/gem'
-import icon140 from 'kubai-icons/icons/ghost'
-import icon141 from 'kubai-icons/icons/gift'
-import icon142 from 'kubai-icons/icons/git-branch'
-import icon143 from 'kubai-icons/icons/git-merge'
-import icon144 from 'kubai-icons/icons/git-pull-request'
-import icon145 from 'kubai-icons/icons/glasses'
-import icon146 from 'kubai-icons/icons/globe'
-import icon147 from 'kubai-icons/icons/graduation-cap'
-import icon148 from 'kubai-icons/icons/hammer'
-import icon149 from 'kubai-icons/icons/hand'
-import icon150 from 'kubai-icons/icons/hard-drive'
-import icon151 from 'kubai-icons/icons/hash'
-import icon152 from 'kubai-icons/icons/heading'
-import icon153 from 'kubai-icons/icons/headphones'
-import icon154 from 'kubai-icons/icons/heart'
-import icon155 from 'kubai-icons/icons/heart-pulse'
-import icon156 from 'kubai-icons/icons/heater'
-import icon157 from 'kubai-icons/icons/hexagon'
-import icon158 from 'kubai-icons/icons/highlighter'
-import icon159 from 'kubai-icons/icons/history'
-import icon160 from 'kubai-icons/icons/home'
-import icon161 from 'kubai-icons/icons/hotel'
-import icon162 from 'kubai-icons/icons/hourglass'
-import icon163 from 'kubai-icons/icons/image'
-import icon164 from 'kubai-icons/icons/images'
-import icon165 from 'kubai-icons/icons/inbox'
-import icon166 from 'kubai-icons/icons/info'
-import icon167 from 'kubai-icons/icons/italic'
-import icon168 from 'kubai-icons/icons/joystick'
-import icon169 from 'kubai-icons/icons/kanban'
-import icon170 from 'kubai-icons/icons/key'
-import icon171 from 'kubai-icons/icons/key-round'
-import icon172 from 'kubai-icons/icons/keyboard'
-import icon173 from 'kubai-icons/icons/lamp'
-import icon174 from 'kubai-icons/icons/landmark'
-import icon175 from 'kubai-icons/icons/languages'
-import icon176 from 'kubai-icons/icons/laptop'
-import icon177 from 'kubai-icons/icons/laugh'
-import icon178 from 'kubai-icons/icons/layers'
-import icon179 from 'kubai-icons/icons/layout-dashboard'
-import icon180 from 'kubai-icons/icons/leaf'
-import icon181 from 'kubai-icons/icons/library'
-import icon182 from 'kubai-icons/icons/lightbulb'
-import icon183 from 'kubai-icons/icons/link'
-import icon184 from 'kubai-icons/icons/list'
-import icon185 from 'kubai-icons/icons/list-checks'
-import icon186 from 'kubai-icons/icons/list-ordered'
-import icon187 from 'kubai-icons/icons/lock'
-import icon188 from 'kubai-icons/icons/lock-keyhole'
-import icon189 from 'kubai-icons/icons/luggage'
-import icon190 from 'kubai-icons/icons/magnet'
-import icon191 from 'kubai-icons/icons/mail'
-import icon192 from 'kubai-icons/icons/mail-open'
-import icon193 from 'kubai-icons/icons/map'
-import icon194 from 'kubai-icons/icons/map-pin'
-import icon195 from 'kubai-icons/icons/map-pinned'
-import icon196 from 'kubai-icons/icons/maximize'
-import icon197 from 'kubai-icons/icons/medal'
-import icon198 from 'kubai-icons/icons/megaphone'
-import icon199 from 'kubai-icons/icons/meh'
-import icon200 from 'kubai-icons/icons/memory-stick'
-import icon201 from 'kubai-icons/icons/message-circle'
-import icon202 from 'kubai-icons/icons/message-square'
-import icon203 from 'kubai-icons/icons/messages-square'
-import icon204 from 'kubai-icons/icons/mic'
-import icon205 from 'kubai-icons/icons/microscope'
-import icon206 from 'kubai-icons/icons/microwave'
-import icon207 from 'kubai-icons/icons/minimize'
-import icon208 from 'kubai-icons/icons/monitor'
-import icon209 from 'kubai-icons/icons/moon'
-import icon210 from 'kubai-icons/icons/more-horizontal'
-import icon211 from 'kubai-icons/icons/mountain'
-import icon212 from 'kubai-icons/icons/mouse'
-import icon213 from 'kubai-icons/icons/music'
-import icon214 from 'kubai-icons/icons/navigation'
-import icon215 from 'kubai-icons/icons/network'
-import icon216 from 'kubai-icons/icons/newspaper'
-import icon217 from 'kubai-icons/icons/notebook'
-import icon218 from 'kubai-icons/icons/notepad'
-import icon219 from 'kubai-icons/icons/package'
-import icon220 from 'kubai-icons/icons/paint-bucket'
-import icon221 from 'kubai-icons/icons/paint-roller'
-import icon222 from 'kubai-icons/icons/paintbrush'
-import icon223 from 'kubai-icons/icons/palette'
-import icon224 from 'kubai-icons/icons/paperclip'
-import icon225 from 'kubai-icons/icons/pen'
-import icon226 from 'kubai-icons/icons/pen-tool'
-import icon227 from 'kubai-icons/icons/pencil'
-import icon228 from 'kubai-icons/icons/phone'
-import icon229 from 'kubai-icons/icons/phone-call'
-import icon230 from 'kubai-icons/icons/piggy-bank'
-import icon231 from 'kubai-icons/icons/pill'
-import icon232 from 'kubai-icons/icons/pin'
-import icon233 from 'kubai-icons/icons/pin-off'
-import icon234 from 'kubai-icons/icons/pipette'
-import icon235 from 'kubai-icons/icons/pizza'
-import icon236 from 'kubai-icons/icons/plane'
-import icon237 from 'kubai-icons/icons/plane-landing'
-import icon238 from 'kubai-icons/icons/plane-takeoff'
-import icon239 from 'kubai-icons/icons/play'
-import icon240 from 'kubai-icons/icons/plug'
-import icon241 from 'kubai-icons/icons/podcast'
-import icon242 from 'kubai-icons/icons/power'
-import icon243 from 'kubai-icons/icons/presentation'
-import icon244 from 'kubai-icons/icons/printer'
-import icon245 from 'kubai-icons/icons/puzzle'
-import icon246 from 'kubai-icons/icons/quote'
-import icon247 from 'kubai-icons/icons/rabbit'
-import icon248 from 'kubai-icons/icons/radio'
-import icon249 from 'kubai-icons/icons/radio-tower'
-import icon250 from 'kubai-icons/icons/rainbow'
-import icon251 from 'kubai-icons/icons/receipt'
-import icon252 from 'kubai-icons/icons/regex'
-import icon253 from 'kubai-icons/icons/rocket'
-import icon254 from 'kubai-icons/icons/rotate-ccw'
-import icon255 from 'kubai-icons/icons/route'
-import icon256 from 'kubai-icons/icons/rss'
-import icon257 from 'kubai-icons/icons/ruler'
-import icon258 from 'kubai-icons/icons/sailboat'
-import icon259 from 'kubai-icons/icons/satellite'
-import icon260 from 'kubai-icons/icons/save'
-import icon261 from 'kubai-icons/icons/scan'
-import icon262 from 'kubai-icons/icons/scissors'
-import icon263 from 'kubai-icons/icons/scroll'
-import icon264 from 'kubai-icons/icons/search'
-import icon265 from 'kubai-icons/icons/send'
-import icon266 from 'kubai-icons/icons/server'
-import icon267 from 'kubai-icons/icons/settings'
-import icon268 from 'kubai-icons/icons/shapes'
-import icon269 from 'kubai-icons/icons/share'
-import icon270 from 'kubai-icons/icons/shield'
-import icon271 from 'kubai-icons/icons/ship'
-import icon272 from 'kubai-icons/icons/shirt'
-import icon273 from 'kubai-icons/icons/shopping-bag'
-import icon274 from 'kubai-icons/icons/shopping-cart'
-import icon275 from 'kubai-icons/icons/shovel'
-import icon276 from 'kubai-icons/icons/sidebar'
-import icon277 from 'kubai-icons/icons/signpost'
-import icon278 from 'kubai-icons/icons/siren'
-import icon279 from 'kubai-icons/icons/sliders'
-import icon280 from 'kubai-icons/icons/smartphone'
-import icon281 from 'kubai-icons/icons/smile'
-import icon282 from 'kubai-icons/icons/snowflake'
-import icon283 from 'kubai-icons/icons/sofa'
-import icon284 from 'kubai-icons/icons/soup'
-import icon285 from 'kubai-icons/icons/spade'
-import icon286 from 'kubai-icons/icons/sparkles'
-import icon287 from 'kubai-icons/icons/speaker'
-import icon288 from 'kubai-icons/icons/speech'
-import icon289 from 'kubai-icons/icons/sprout'
-import icon290 from 'kubai-icons/icons/square'
-import icon291 from 'kubai-icons/icons/stamp'
-import icon292 from 'kubai-icons/icons/star'
-import icon293 from 'kubai-icons/icons/stethoscope'
-import icon294 from 'kubai-icons/icons/sticker'
-import icon295 from 'kubai-icons/icons/sticky-note'
-import icon296 from 'kubai-icons/icons/store'
-import icon297 from 'kubai-icons/icons/strikethrough'
-import icon298 from 'kubai-icons/icons/sun'
-import icon299 from 'kubai-icons/icons/sync'
-import icon300 from 'kubai-icons/icons/syringe'
-import icon301 from 'kubai-icons/icons/table'
-import icon302 from 'kubai-icons/icons/tablet'
-import icon303 from 'kubai-icons/icons/tag'
-import icon304 from 'kubai-icons/icons/tags'
-import icon305 from 'kubai-icons/icons/target'
-import icon306 from 'kubai-icons/icons/telescope'
-import icon307 from 'kubai-icons/icons/tent'
-import icon308 from 'kubai-icons/icons/terminal'
-import icon309 from 'kubai-icons/icons/test-tube'
-import icon310 from 'kubai-icons/icons/text-size'
-import icon311 from 'kubai-icons/icons/thermometer'
-import icon312 from 'kubai-icons/icons/thumbs-down'
-import icon313 from 'kubai-icons/icons/thumbs-up'
-import icon314 from 'kubai-icons/icons/ticket'
-import icon315 from 'kubai-icons/icons/timer'
-import icon316 from 'kubai-icons/icons/tractor'
-import icon317 from 'kubai-icons/icons/traffic-cone'
-import icon318 from 'kubai-icons/icons/trash'
-import icon319 from 'kubai-icons/icons/tree-pine'
-import icon320 from 'kubai-icons/icons/trending-up'
-import icon321 from 'kubai-icons/icons/triangle'
-import icon322 from 'kubai-icons/icons/triangle-alert'
-import icon323 from 'kubai-icons/icons/trophy'
-import icon324 from 'kubai-icons/icons/truck'
-import icon325 from 'kubai-icons/icons/turtle'
-import icon326 from 'kubai-icons/icons/tv'
-import icon327 from 'kubai-icons/icons/type'
-import icon328 from 'kubai-icons/icons/umbrella'
-import icon329 from 'kubai-icons/icons/user'
-import icon330 from 'kubai-icons/icons/user-check'
-import icon331 from 'kubai-icons/icons/user-plus'
-import icon332 from 'kubai-icons/icons/user-round'
-import icon333 from 'kubai-icons/icons/users'
-import icon334 from 'kubai-icons/icons/users-round'
-import icon335 from 'kubai-icons/icons/utensils'
-import icon336 from 'kubai-icons/icons/variable'
-import icon337 from 'kubai-icons/icons/video'
-import icon338 from 'kubai-icons/icons/voicemail'
-import icon339 from 'kubai-icons/icons/volleyball'
-import icon340 from 'kubai-icons/icons/wallet'
-import icon341 from 'kubai-icons/icons/wand'
-import icon342 from 'kubai-icons/icons/warehouse'
-import icon343 from 'kubai-icons/icons/washing-machine'
-import icon344 from 'kubai-icons/icons/watch'
-import icon345 from 'kubai-icons/icons/waves'
-import icon346 from 'kubai-icons/icons/webhook'
-import icon347 from 'kubai-icons/icons/wifi'
-import icon348 from 'kubai-icons/icons/wind'
-import icon349 from 'kubai-icons/icons/wine'
-import icon350 from 'kubai-icons/icons/wrench'
-import icon351 from 'kubai-icons/icons/zap'
+import icon76 from 'kubai-icons/icons/circle-minus'
+import icon77 from 'kubai-icons/icons/circle-plus'
+import icon78 from 'kubai-icons/icons/circle-x'
+import icon79 from 'kubai-icons/icons/clapperboard'
+import icon80 from 'kubai-icons/icons/clipboard'
+import icon81 from 'kubai-icons/icons/clock'
+import icon82 from 'kubai-icons/icons/cloud'
+import icon83 from 'kubai-icons/icons/cloud-lightning'
+import icon84 from 'kubai-icons/icons/cloud-rain'
+import icon85 from 'kubai-icons/icons/cloud-snow'
+import icon86 from 'kubai-icons/icons/clover'
+import icon87 from 'kubai-icons/icons/club'
+import icon88 from 'kubai-icons/icons/code'
+import icon89 from 'kubai-icons/icons/coffee'
+import icon90 from 'kubai-icons/icons/coins'
+import icon91 from 'kubai-icons/icons/compass'
+import icon92 from 'kubai-icons/icons/component'
+import icon93 from 'kubai-icons/icons/container'
+import icon94 from 'kubai-icons/icons/cookie'
+import icon95 from 'kubai-icons/icons/cooking-pot'
+import icon96 from 'kubai-icons/icons/copy'
+import icon97 from 'kubai-icons/icons/corner-down-right'
+import icon98 from 'kubai-icons/icons/cpu'
+import icon99 from 'kubai-icons/icons/credit-card'
+import icon100 from 'kubai-icons/icons/crop'
+import icon101 from 'kubai-icons/icons/crown'
+import icon102 from 'kubai-icons/icons/cup-soda'
+import icon103 from 'kubai-icons/icons/database'
+import icon104 from 'kubai-icons/icons/diamond'
+import icon105 from 'kubai-icons/icons/dog'
+import icon106 from 'kubai-icons/icons/door-open'
+import icon107 from 'kubai-icons/icons/download'
+import icon108 from 'kubai-icons/icons/drill'
+import icon109 from 'kubai-icons/icons/droplet'
+import icon110 from 'kubai-icons/icons/dumbbell'
+import icon111 from 'kubai-icons/icons/ear'
+import icon112 from 'kubai-icons/icons/egg'
+import icon113 from 'kubai-icons/icons/eraser'
+import icon114 from 'kubai-icons/icons/external-link'
+import icon115 from 'kubai-icons/icons/eye'
+import icon116 from 'kubai-icons/icons/factory'
+import icon117 from 'kubai-icons/icons/fan'
+import icon118 from 'kubai-icons/icons/ferris-wheel'
+import icon119 from 'kubai-icons/icons/file'
+import icon120 from 'kubai-icons/icons/file-code'
+import icon121 from 'kubai-icons/icons/file-image'
+import icon122 from 'kubai-icons/icons/file-text'
+import icon123 from 'kubai-icons/icons/files'
+import icon124 from 'kubai-icons/icons/film'
+import icon125 from 'kubai-icons/icons/filter'
+import icon126 from 'kubai-icons/icons/fingerprint'
+import icon127 from 'kubai-icons/icons/fish'
+import icon128 from 'kubai-icons/icons/flag'
+import icon129 from 'kubai-icons/icons/flame'
+import icon130 from 'kubai-icons/icons/flashlight'
+import icon131 from 'kubai-icons/icons/flower'
+import icon132 from 'kubai-icons/icons/folder'
+import icon133 from 'kubai-icons/icons/folder-open'
+import icon134 from 'kubai-icons/icons/folder-plus'
+import icon135 from 'kubai-icons/icons/folders'
+import icon136 from 'kubai-icons/icons/footprints'
+import icon137 from 'kubai-icons/icons/forklift'
+import icon138 from 'kubai-icons/icons/frown'
+import icon139 from 'kubai-icons/icons/fuel'
+import icon140 from 'kubai-icons/icons/gallery-view'
+import icon141 from 'kubai-icons/icons/gamepad'
+import icon142 from 'kubai-icons/icons/gem'
+import icon143 from 'kubai-icons/icons/ghost'
+import icon144 from 'kubai-icons/icons/gift'
+import icon145 from 'kubai-icons/icons/git-branch'
+import icon146 from 'kubai-icons/icons/git-merge'
+import icon147 from 'kubai-icons/icons/git-pull-request'
+import icon148 from 'kubai-icons/icons/glasses'
+import icon149 from 'kubai-icons/icons/globe'
+import icon150 from 'kubai-icons/icons/graduation-cap'
+import icon151 from 'kubai-icons/icons/grid'
+import icon152 from 'kubai-icons/icons/hammer'
+import icon153 from 'kubai-icons/icons/hand'
+import icon154 from 'kubai-icons/icons/hard-drive'
+import icon155 from 'kubai-icons/icons/hash'
+import icon156 from 'kubai-icons/icons/heading'
+import icon157 from 'kubai-icons/icons/headphones'
+import icon158 from 'kubai-icons/icons/heart'
+import icon159 from 'kubai-icons/icons/heart-pulse'
+import icon160 from 'kubai-icons/icons/heater'
+import icon161 from 'kubai-icons/icons/hexagon'
+import icon162 from 'kubai-icons/icons/highlighter'
+import icon163 from 'kubai-icons/icons/history'
+import icon164 from 'kubai-icons/icons/home'
+import icon165 from 'kubai-icons/icons/hotel'
+import icon166 from 'kubai-icons/icons/hourglass'
+import icon167 from 'kubai-icons/icons/image'
+import icon168 from 'kubai-icons/icons/images'
+import icon169 from 'kubai-icons/icons/inbox'
+import icon170 from 'kubai-icons/icons/info'
+import icon171 from 'kubai-icons/icons/italic'
+import icon172 from 'kubai-icons/icons/joystick'
+import icon173 from 'kubai-icons/icons/kanban'
+import icon174 from 'kubai-icons/icons/key'
+import icon175 from 'kubai-icons/icons/key-round'
+import icon176 from 'kubai-icons/icons/keyboard'
+import icon177 from 'kubai-icons/icons/lamp'
+import icon178 from 'kubai-icons/icons/landmark'
+import icon179 from 'kubai-icons/icons/languages'
+import icon180 from 'kubai-icons/icons/laptop'
+import icon181 from 'kubai-icons/icons/laugh'
+import icon182 from 'kubai-icons/icons/layers'
+import icon183 from 'kubai-icons/icons/layout-dashboard'
+import icon184 from 'kubai-icons/icons/leaf'
+import icon185 from 'kubai-icons/icons/library'
+import icon186 from 'kubai-icons/icons/lightbulb'
+import icon187 from 'kubai-icons/icons/link'
+import icon188 from 'kubai-icons/icons/list'
+import icon189 from 'kubai-icons/icons/list-checks'
+import icon190 from 'kubai-icons/icons/list-ordered'
+import icon191 from 'kubai-icons/icons/lock'
+import icon192 from 'kubai-icons/icons/lock-keyhole'
+import icon193 from 'kubai-icons/icons/luggage'
+import icon194 from 'kubai-icons/icons/magnet'
+import icon195 from 'kubai-icons/icons/mail'
+import icon196 from 'kubai-icons/icons/mail-open'
+import icon197 from 'kubai-icons/icons/map'
+import icon198 from 'kubai-icons/icons/map-pin'
+import icon199 from 'kubai-icons/icons/map-pinned'
+import icon200 from 'kubai-icons/icons/maximize'
+import icon201 from 'kubai-icons/icons/medal'
+import icon202 from 'kubai-icons/icons/megaphone'
+import icon203 from 'kubai-icons/icons/meh'
+import icon204 from 'kubai-icons/icons/memory-stick'
+import icon205 from 'kubai-icons/icons/message-circle'
+import icon206 from 'kubai-icons/icons/message-square'
+import icon207 from 'kubai-icons/icons/messages-square'
+import icon208 from 'kubai-icons/icons/mic'
+import icon209 from 'kubai-icons/icons/microscope'
+import icon210 from 'kubai-icons/icons/microwave'
+import icon211 from 'kubai-icons/icons/minimize'
+import icon212 from 'kubai-icons/icons/monitor'
+import icon213 from 'kubai-icons/icons/moon'
+import icon214 from 'kubai-icons/icons/more-horizontal'
+import icon215 from 'kubai-icons/icons/mountain'
+import icon216 from 'kubai-icons/icons/mouse'
+import icon217 from 'kubai-icons/icons/music'
+import icon218 from 'kubai-icons/icons/navigation'
+import icon219 from 'kubai-icons/icons/network'
+import icon220 from 'kubai-icons/icons/newspaper'
+import icon221 from 'kubai-icons/icons/notebook'
+import icon222 from 'kubai-icons/icons/notepad'
+import icon223 from 'kubai-icons/icons/package'
+import icon224 from 'kubai-icons/icons/paint-bucket'
+import icon225 from 'kubai-icons/icons/paint-roller'
+import icon226 from 'kubai-icons/icons/paintbrush'
+import icon227 from 'kubai-icons/icons/palette'
+import icon228 from 'kubai-icons/icons/paperclip'
+import icon229 from 'kubai-icons/icons/pen'
+import icon230 from 'kubai-icons/icons/pen-tool'
+import icon231 from 'kubai-icons/icons/pencil'
+import icon232 from 'kubai-icons/icons/pencil-check'
+import icon233 from 'kubai-icons/icons/pencil-plus'
+import icon234 from 'kubai-icons/icons/phone'
+import icon235 from 'kubai-icons/icons/phone-call'
+import icon236 from 'kubai-icons/icons/piggy-bank'
+import icon237 from 'kubai-icons/icons/pill'
+import icon238 from 'kubai-icons/icons/pin'
+import icon239 from 'kubai-icons/icons/pin-off'
+import icon240 from 'kubai-icons/icons/pipette'
+import icon241 from 'kubai-icons/icons/pizza'
+import icon242 from 'kubai-icons/icons/plane'
+import icon243 from 'kubai-icons/icons/plane-landing'
+import icon244 from 'kubai-icons/icons/plane-takeoff'
+import icon245 from 'kubai-icons/icons/play'
+import icon246 from 'kubai-icons/icons/plug'
+import icon247 from 'kubai-icons/icons/podcast'
+import icon248 from 'kubai-icons/icons/power'
+import icon249 from 'kubai-icons/icons/presentation'
+import icon250 from 'kubai-icons/icons/printer'
+import icon251 from 'kubai-icons/icons/puzzle'
+import icon252 from 'kubai-icons/icons/quote'
+import icon253 from 'kubai-icons/icons/rabbit'
+import icon254 from 'kubai-icons/icons/radio'
+import icon255 from 'kubai-icons/icons/radio-tower'
+import icon256 from 'kubai-icons/icons/rainbow'
+import icon257 from 'kubai-icons/icons/receipt'
+import icon258 from 'kubai-icons/icons/regex'
+import icon259 from 'kubai-icons/icons/rocket'
+import icon260 from 'kubai-icons/icons/rotate-ccw'
+import icon261 from 'kubai-icons/icons/route'
+import icon262 from 'kubai-icons/icons/rss'
+import icon263 from 'kubai-icons/icons/ruler'
+import icon264 from 'kubai-icons/icons/sailboat'
+import icon265 from 'kubai-icons/icons/satellite'
+import icon266 from 'kubai-icons/icons/save'
+import icon267 from 'kubai-icons/icons/scan'
+import icon268 from 'kubai-icons/icons/scissors'
+import icon269 from 'kubai-icons/icons/scroll'
+import icon270 from 'kubai-icons/icons/search'
+import icon271 from 'kubai-icons/icons/send'
+import icon272 from 'kubai-icons/icons/server'
+import icon273 from 'kubai-icons/icons/settings'
+import icon274 from 'kubai-icons/icons/shapes'
+import icon275 from 'kubai-icons/icons/share'
+import icon276 from 'kubai-icons/icons/shield'
+import icon277 from 'kubai-icons/icons/ship'
+import icon278 from 'kubai-icons/icons/shirt'
+import icon279 from 'kubai-icons/icons/shopping-bag'
+import icon280 from 'kubai-icons/icons/shopping-cart'
+import icon281 from 'kubai-icons/icons/shovel'
+import icon282 from 'kubai-icons/icons/sidebar'
+import icon283 from 'kubai-icons/icons/signpost'
+import icon284 from 'kubai-icons/icons/siren'
+import icon285 from 'kubai-icons/icons/sliders'
+import icon286 from 'kubai-icons/icons/smartphone'
+import icon287 from 'kubai-icons/icons/smile'
+import icon288 from 'kubai-icons/icons/snowflake'
+import icon289 from 'kubai-icons/icons/sofa'
+import icon290 from 'kubai-icons/icons/soup'
+import icon291 from 'kubai-icons/icons/spade'
+import icon292 from 'kubai-icons/icons/sparkles'
+import icon293 from 'kubai-icons/icons/speaker'
+import icon294 from 'kubai-icons/icons/speech'
+import icon295 from 'kubai-icons/icons/split-view'
+import icon296 from 'kubai-icons/icons/sprout'
+import icon297 from 'kubai-icons/icons/square'
+import icon298 from 'kubai-icons/icons/stamp'
+import icon299 from 'kubai-icons/icons/star'
+import icon300 from 'kubai-icons/icons/stethoscope'
+import icon301 from 'kubai-icons/icons/sticker'
+import icon302 from 'kubai-icons/icons/sticky-note'
+import icon303 from 'kubai-icons/icons/store'
+import icon304 from 'kubai-icons/icons/strikethrough'
+import icon305 from 'kubai-icons/icons/sun'
+import icon306 from 'kubai-icons/icons/sync'
+import icon307 from 'kubai-icons/icons/syringe'
+import icon308 from 'kubai-icons/icons/table'
+import icon309 from 'kubai-icons/icons/tablet'
+import icon310 from 'kubai-icons/icons/tag'
+import icon311 from 'kubai-icons/icons/tags'
+import icon312 from 'kubai-icons/icons/target'
+import icon313 from 'kubai-icons/icons/telescope'
+import icon314 from 'kubai-icons/icons/tent'
+import icon315 from 'kubai-icons/icons/terminal'
+import icon316 from 'kubai-icons/icons/test-tube'
+import icon317 from 'kubai-icons/icons/text-size'
+import icon318 from 'kubai-icons/icons/thermometer'
+import icon319 from 'kubai-icons/icons/thumbs-down'
+import icon320 from 'kubai-icons/icons/thumbs-up'
+import icon321 from 'kubai-icons/icons/ticket'
+import icon322 from 'kubai-icons/icons/timer'
+import icon323 from 'kubai-icons/icons/tractor'
+import icon324 from 'kubai-icons/icons/traffic-cone'
+import icon325 from 'kubai-icons/icons/trash'
+import icon326 from 'kubai-icons/icons/tree-pine'
+import icon327 from 'kubai-icons/icons/trending-up'
+import icon328 from 'kubai-icons/icons/triangle'
+import icon329 from 'kubai-icons/icons/triangle-alert'
+import icon330 from 'kubai-icons/icons/trophy'
+import icon331 from 'kubai-icons/icons/truck'
+import icon332 from 'kubai-icons/icons/turtle'
+import icon333 from 'kubai-icons/icons/tv'
+import icon334 from 'kubai-icons/icons/type'
+import icon335 from 'kubai-icons/icons/umbrella'
+import icon336 from 'kubai-icons/icons/user'
+import icon337 from 'kubai-icons/icons/user-check'
+import icon338 from 'kubai-icons/icons/user-plus'
+import icon339 from 'kubai-icons/icons/user-round'
+import icon340 from 'kubai-icons/icons/users'
+import icon341 from 'kubai-icons/icons/users-round'
+import icon342 from 'kubai-icons/icons/utensils'
+import icon343 from 'kubai-icons/icons/variable'
+import icon344 from 'kubai-icons/icons/video'
+import icon345 from 'kubai-icons/icons/voicemail'
+import icon346 from 'kubai-icons/icons/volleyball'
+import icon347 from 'kubai-icons/icons/wallet'
+import icon348 from 'kubai-icons/icons/wand'
+import icon349 from 'kubai-icons/icons/warehouse'
+import icon350 from 'kubai-icons/icons/washing-machine'
+import icon351 from 'kubai-icons/icons/watch'
+import icon352 from 'kubai-icons/icons/waves'
+import icon353 from 'kubai-icons/icons/webhook'
+import icon354 from 'kubai-icons/icons/wifi'
+import icon355 from 'kubai-icons/icons/wind'
+import icon356 from 'kubai-icons/icons/wine'
+import icon357 from 'kubai-icons/icons/wrench'
+import icon358 from 'kubai-icons/icons/zap'
 
 export const KUBAI_LAYERED: Readonly<Record<string, KubaiIconData>> = {
   'accessibility': icon0,
@@ -451,282 +458,289 @@ export const KUBAI_LAYERED: Readonly<Record<string, KubaiIconData>> = {
   'chevron-up': icon73,
   'circle': icon74,
   'circle-check': icon75,
-  'circle-x': icon76,
-  'clapperboard': icon77,
-  'clipboard': icon78,
-  'clock': icon79,
-  'cloud': icon80,
-  'cloud-lightning': icon81,
-  'cloud-rain': icon82,
-  'cloud-snow': icon83,
-  'clover': icon84,
-  'club': icon85,
-  'code': icon86,
-  'coffee': icon87,
-  'coins': icon88,
-  'compass': icon89,
-  'component': icon90,
-  'container': icon91,
-  'cookie': icon92,
-  'cooking-pot': icon93,
-  'copy': icon94,
-  'corner-down-right': icon95,
-  'cpu': icon96,
-  'credit-card': icon97,
-  'crop': icon98,
-  'crown': icon99,
-  'cup-soda': icon100,
-  'database': icon101,
-  'diamond': icon102,
-  'dog': icon103,
-  'door-open': icon104,
-  'download': icon105,
-  'drill': icon106,
-  'droplet': icon107,
-  'dumbbell': icon108,
-  'ear': icon109,
-  'egg': icon110,
-  'eraser': icon111,
-  'external-link': icon112,
-  'eye': icon113,
-  'factory': icon114,
-  'fan': icon115,
-  'ferris-wheel': icon116,
-  'file': icon117,
-  'file-code': icon118,
-  'file-image': icon119,
-  'file-text': icon120,
-  'files': icon121,
-  'film': icon122,
-  'filter': icon123,
-  'fingerprint': icon124,
-  'fish': icon125,
-  'flag': icon126,
-  'flame': icon127,
-  'flashlight': icon128,
-  'flower': icon129,
-  'folder': icon130,
-  'folder-open': icon131,
-  'folder-plus': icon132,
-  'folders': icon133,
-  'footprints': icon134,
-  'forklift': icon135,
-  'frown': icon136,
-  'fuel': icon137,
-  'gamepad': icon138,
-  'gem': icon139,
-  'ghost': icon140,
-  'gift': icon141,
-  'git-branch': icon142,
-  'git-merge': icon143,
-  'git-pull-request': icon144,
-  'glasses': icon145,
-  'globe': icon146,
-  'graduation-cap': icon147,
-  'hammer': icon148,
-  'hand': icon149,
-  'hard-drive': icon150,
-  'hash': icon151,
-  'heading': icon152,
-  'headphones': icon153,
-  'heart': icon154,
-  'heart-pulse': icon155,
-  'heater': icon156,
-  'hexagon': icon157,
-  'highlighter': icon158,
-  'history': icon159,
-  'home': icon160,
-  'hotel': icon161,
-  'hourglass': icon162,
-  'image': icon163,
-  'images': icon164,
-  'inbox': icon165,
-  'info': icon166,
-  'italic': icon167,
-  'joystick': icon168,
-  'kanban': icon169,
-  'key': icon170,
-  'key-round': icon171,
-  'keyboard': icon172,
-  'lamp': icon173,
-  'landmark': icon174,
-  'languages': icon175,
-  'laptop': icon176,
-  'laugh': icon177,
-  'layers': icon178,
-  'layout-dashboard': icon179,
-  'leaf': icon180,
-  'library': icon181,
-  'lightbulb': icon182,
-  'link': icon183,
-  'list': icon184,
-  'list-checks': icon185,
-  'list-ordered': icon186,
-  'lock': icon187,
-  'lock-keyhole': icon188,
-  'luggage': icon189,
-  'magnet': icon190,
-  'mail': icon191,
-  'mail-open': icon192,
-  'map': icon193,
-  'map-pin': icon194,
-  'map-pinned': icon195,
-  'maximize': icon196,
-  'medal': icon197,
-  'megaphone': icon198,
-  'meh': icon199,
-  'memory-stick': icon200,
-  'message-circle': icon201,
-  'message-square': icon202,
-  'messages-square': icon203,
-  'mic': icon204,
-  'microscope': icon205,
-  'microwave': icon206,
-  'minimize': icon207,
-  'monitor': icon208,
-  'moon': icon209,
-  'more-horizontal': icon210,
-  'mountain': icon211,
-  'mouse': icon212,
-  'music': icon213,
-  'navigation': icon214,
-  'network': icon215,
-  'newspaper': icon216,
-  'notebook': icon217,
-  'notepad': icon218,
-  'package': icon219,
-  'paint-bucket': icon220,
-  'paint-roller': icon221,
-  'paintbrush': icon222,
-  'palette': icon223,
-  'paperclip': icon224,
-  'pen': icon225,
-  'pen-tool': icon226,
-  'pencil': icon227,
-  'phone': icon228,
-  'phone-call': icon229,
-  'piggy-bank': icon230,
-  'pill': icon231,
-  'pin': icon232,
-  'pin-off': icon233,
-  'pipette': icon234,
-  'pizza': icon235,
-  'plane': icon236,
-  'plane-landing': icon237,
-  'plane-takeoff': icon238,
-  'play': icon239,
-  'plug': icon240,
-  'podcast': icon241,
-  'power': icon242,
-  'presentation': icon243,
-  'printer': icon244,
-  'puzzle': icon245,
-  'quote': icon246,
-  'rabbit': icon247,
-  'radio': icon248,
-  'radio-tower': icon249,
-  'rainbow': icon250,
-  'receipt': icon251,
-  'regex': icon252,
-  'rocket': icon253,
-  'rotate-ccw': icon254,
-  'route': icon255,
-  'rss': icon256,
-  'ruler': icon257,
-  'sailboat': icon258,
-  'satellite': icon259,
-  'save': icon260,
-  'scan': icon261,
-  'scissors': icon262,
-  'scroll': icon263,
-  'search': icon264,
-  'send': icon265,
-  'server': icon266,
-  'settings': icon267,
-  'shapes': icon268,
-  'share': icon269,
-  'shield': icon270,
-  'ship': icon271,
-  'shirt': icon272,
-  'shopping-bag': icon273,
-  'shopping-cart': icon274,
-  'shovel': icon275,
-  'sidebar': icon276,
-  'signpost': icon277,
-  'siren': icon278,
-  'sliders': icon279,
-  'smartphone': icon280,
-  'smile': icon281,
-  'snowflake': icon282,
-  'sofa': icon283,
-  'soup': icon284,
-  'spade': icon285,
-  'sparkles': icon286,
-  'speaker': icon287,
-  'speech': icon288,
-  'sprout': icon289,
-  'square': icon290,
-  'stamp': icon291,
-  'star': icon292,
-  'stethoscope': icon293,
-  'sticker': icon294,
-  'sticky-note': icon295,
-  'store': icon296,
-  'strikethrough': icon297,
-  'sun': icon298,
-  'sync': icon299,
-  'syringe': icon300,
-  'table': icon301,
-  'tablet': icon302,
-  'tag': icon303,
-  'tags': icon304,
-  'target': icon305,
-  'telescope': icon306,
-  'tent': icon307,
-  'terminal': icon308,
-  'test-tube': icon309,
-  'text-size': icon310,
-  'thermometer': icon311,
-  'thumbs-down': icon312,
-  'thumbs-up': icon313,
-  'ticket': icon314,
-  'timer': icon315,
-  'tractor': icon316,
-  'traffic-cone': icon317,
-  'trash': icon318,
-  'tree-pine': icon319,
-  'trending-up': icon320,
-  'triangle': icon321,
-  'triangle-alert': icon322,
-  'trophy': icon323,
-  'truck': icon324,
-  'turtle': icon325,
-  'tv': icon326,
-  'type': icon327,
-  'umbrella': icon328,
-  'user': icon329,
-  'user-check': icon330,
-  'user-plus': icon331,
-  'user-round': icon332,
-  'users': icon333,
-  'users-round': icon334,
-  'utensils': icon335,
-  'variable': icon336,
-  'video': icon337,
-  'voicemail': icon338,
-  'volleyball': icon339,
-  'wallet': icon340,
-  'wand': icon341,
-  'warehouse': icon342,
-  'washing-machine': icon343,
-  'watch': icon344,
-  'waves': icon345,
-  'webhook': icon346,
-  'wifi': icon347,
-  'wind': icon348,
-  'wine': icon349,
-  'wrench': icon350,
-  'zap': icon351,
+  'circle-minus': icon76,
+  'circle-plus': icon77,
+  'circle-x': icon78,
+  'clapperboard': icon79,
+  'clipboard': icon80,
+  'clock': icon81,
+  'cloud': icon82,
+  'cloud-lightning': icon83,
+  'cloud-rain': icon84,
+  'cloud-snow': icon85,
+  'clover': icon86,
+  'club': icon87,
+  'code': icon88,
+  'coffee': icon89,
+  'coins': icon90,
+  'compass': icon91,
+  'component': icon92,
+  'container': icon93,
+  'cookie': icon94,
+  'cooking-pot': icon95,
+  'copy': icon96,
+  'corner-down-right': icon97,
+  'cpu': icon98,
+  'credit-card': icon99,
+  'crop': icon100,
+  'crown': icon101,
+  'cup-soda': icon102,
+  'database': icon103,
+  'diamond': icon104,
+  'dog': icon105,
+  'door-open': icon106,
+  'download': icon107,
+  'drill': icon108,
+  'droplet': icon109,
+  'dumbbell': icon110,
+  'ear': icon111,
+  'egg': icon112,
+  'eraser': icon113,
+  'external-link': icon114,
+  'eye': icon115,
+  'factory': icon116,
+  'fan': icon117,
+  'ferris-wheel': icon118,
+  'file': icon119,
+  'file-code': icon120,
+  'file-image': icon121,
+  'file-text': icon122,
+  'files': icon123,
+  'film': icon124,
+  'filter': icon125,
+  'fingerprint': icon126,
+  'fish': icon127,
+  'flag': icon128,
+  'flame': icon129,
+  'flashlight': icon130,
+  'flower': icon131,
+  'folder': icon132,
+  'folder-open': icon133,
+  'folder-plus': icon134,
+  'folders': icon135,
+  'footprints': icon136,
+  'forklift': icon137,
+  'frown': icon138,
+  'fuel': icon139,
+  'gallery-view': icon140,
+  'gamepad': icon141,
+  'gem': icon142,
+  'ghost': icon143,
+  'gift': icon144,
+  'git-branch': icon145,
+  'git-merge': icon146,
+  'git-pull-request': icon147,
+  'glasses': icon148,
+  'globe': icon149,
+  'graduation-cap': icon150,
+  'grid': icon151,
+  'hammer': icon152,
+  'hand': icon153,
+  'hard-drive': icon154,
+  'hash': icon155,
+  'heading': icon156,
+  'headphones': icon157,
+  'heart': icon158,
+  'heart-pulse': icon159,
+  'heater': icon160,
+  'hexagon': icon161,
+  'highlighter': icon162,
+  'history': icon163,
+  'home': icon164,
+  'hotel': icon165,
+  'hourglass': icon166,
+  'image': icon167,
+  'images': icon168,
+  'inbox': icon169,
+  'info': icon170,
+  'italic': icon171,
+  'joystick': icon172,
+  'kanban': icon173,
+  'key': icon174,
+  'key-round': icon175,
+  'keyboard': icon176,
+  'lamp': icon177,
+  'landmark': icon178,
+  'languages': icon179,
+  'laptop': icon180,
+  'laugh': icon181,
+  'layers': icon182,
+  'layout-dashboard': icon183,
+  'leaf': icon184,
+  'library': icon185,
+  'lightbulb': icon186,
+  'link': icon187,
+  'list': icon188,
+  'list-checks': icon189,
+  'list-ordered': icon190,
+  'lock': icon191,
+  'lock-keyhole': icon192,
+  'luggage': icon193,
+  'magnet': icon194,
+  'mail': icon195,
+  'mail-open': icon196,
+  'map': icon197,
+  'map-pin': icon198,
+  'map-pinned': icon199,
+  'maximize': icon200,
+  'medal': icon201,
+  'megaphone': icon202,
+  'meh': icon203,
+  'memory-stick': icon204,
+  'message-circle': icon205,
+  'message-square': icon206,
+  'messages-square': icon207,
+  'mic': icon208,
+  'microscope': icon209,
+  'microwave': icon210,
+  'minimize': icon211,
+  'monitor': icon212,
+  'moon': icon213,
+  'more-horizontal': icon214,
+  'mountain': icon215,
+  'mouse': icon216,
+  'music': icon217,
+  'navigation': icon218,
+  'network': icon219,
+  'newspaper': icon220,
+  'notebook': icon221,
+  'notepad': icon222,
+  'package': icon223,
+  'paint-bucket': icon224,
+  'paint-roller': icon225,
+  'paintbrush': icon226,
+  'palette': icon227,
+  'paperclip': icon228,
+  'pen': icon229,
+  'pen-tool': icon230,
+  'pencil': icon231,
+  'pencil-check': icon232,
+  'pencil-plus': icon233,
+  'phone': icon234,
+  'phone-call': icon235,
+  'piggy-bank': icon236,
+  'pill': icon237,
+  'pin': icon238,
+  'pin-off': icon239,
+  'pipette': icon240,
+  'pizza': icon241,
+  'plane': icon242,
+  'plane-landing': icon243,
+  'plane-takeoff': icon244,
+  'play': icon245,
+  'plug': icon246,
+  'podcast': icon247,
+  'power': icon248,
+  'presentation': icon249,
+  'printer': icon250,
+  'puzzle': icon251,
+  'quote': icon252,
+  'rabbit': icon253,
+  'radio': icon254,
+  'radio-tower': icon255,
+  'rainbow': icon256,
+  'receipt': icon257,
+  'regex': icon258,
+  'rocket': icon259,
+  'rotate-ccw': icon260,
+  'route': icon261,
+  'rss': icon262,
+  'ruler': icon263,
+  'sailboat': icon264,
+  'satellite': icon265,
+  'save': icon266,
+  'scan': icon267,
+  'scissors': icon268,
+  'scroll': icon269,
+  'search': icon270,
+  'send': icon271,
+  'server': icon272,
+  'settings': icon273,
+  'shapes': icon274,
+  'share': icon275,
+  'shield': icon276,
+  'ship': icon277,
+  'shirt': icon278,
+  'shopping-bag': icon279,
+  'shopping-cart': icon280,
+  'shovel': icon281,
+  'sidebar': icon282,
+  'signpost': icon283,
+  'siren': icon284,
+  'sliders': icon285,
+  'smartphone': icon286,
+  'smile': icon287,
+  'snowflake': icon288,
+  'sofa': icon289,
+  'soup': icon290,
+  'spade': icon291,
+  'sparkles': icon292,
+  'speaker': icon293,
+  'speech': icon294,
+  'split-view': icon295,
+  'sprout': icon296,
+  'square': icon297,
+  'stamp': icon298,
+  'star': icon299,
+  'stethoscope': icon300,
+  'sticker': icon301,
+  'sticky-note': icon302,
+  'store': icon303,
+  'strikethrough': icon304,
+  'sun': icon305,
+  'sync': icon306,
+  'syringe': icon307,
+  'table': icon308,
+  'tablet': icon309,
+  'tag': icon310,
+  'tags': icon311,
+  'target': icon312,
+  'telescope': icon313,
+  'tent': icon314,
+  'terminal': icon315,
+  'test-tube': icon316,
+  'text-size': icon317,
+  'thermometer': icon318,
+  'thumbs-down': icon319,
+  'thumbs-up': icon320,
+  'ticket': icon321,
+  'timer': icon322,
+  'tractor': icon323,
+  'traffic-cone': icon324,
+  'trash': icon325,
+  'tree-pine': icon326,
+  'trending-up': icon327,
+  'triangle': icon328,
+  'triangle-alert': icon329,
+  'trophy': icon330,
+  'truck': icon331,
+  'turtle': icon332,
+  'tv': icon333,
+  'type': icon334,
+  'umbrella': icon335,
+  'user': icon336,
+  'user-check': icon337,
+  'user-plus': icon338,
+  'user-round': icon339,
+  'users': icon340,
+  'users-round': icon341,
+  'utensils': icon342,
+  'variable': icon343,
+  'video': icon344,
+  'voicemail': icon345,
+  'volleyball': icon346,
+  'wallet': icon347,
+  'wand': icon348,
+  'warehouse': icon349,
+  'washing-machine': icon350,
+  'watch': icon351,
+  'waves': icon352,
+  'webhook': icon353,
+  'wifi': icon354,
+  'wind': icon355,
+  'wine': icon356,
+  'wrench': icon357,
+  'zap': icon358,
 }
 
 const paints: Record<string, string> = {"stop-color:color-mix(in srgb,var(--ki-c,currentColor) 62.9%,#fff)":"ki-p0","stop-color:color-mix(in srgb,var(--ki-c,currentColor) 74.7%,#fff)":"ki-p1","stop-color:color-mix(in srgb,var(--ki-c,currentColor) 29.6%,#fff)":"ki-p2","stop-color:color-mix(in srgb,var(--ki-c,currentColor) 47.9%,#fff)":"ki-p3","flood-color:color-mix(in srgb,var(--ki-c,currentColor) 67.8%,#fff)":"ki-p4","stroke:var(--ki-e,var(--ki-c,currentColor))":"ki-p5","fill:var(--ki-w,#fff)":"ki-p6","stroke:var(--ki-w,#fff)":"ki-p7","stroke:color-mix(in srgb,var(--ki-e,var(--ki-c,currentColor)) 72.9%,#000)":"ki-p8","stroke:color-mix(in srgb,var(--ki-c,currentColor) 68.6%,#fff)":"ki-p9","fill:color-mix(in srgb,var(--ki-e,var(--ki-c,currentColor)) 72.9%,#000)":"ki-p10","fill:var(--kl-fill,color-mix(in srgb,currentColor 20%,transparent))":"ki-fill","stop-color:color-mix(in srgb,var(--ki-c,currentColor) 73.2%,#fff)":"ki-p12","stop-color:color-mix(in srgb,var(--ki-c,currentColor) 90.7%,#000)":"ki-p13","stop-color:color-mix(in srgb,var(--ki-c,currentColor) 60.3%,#fff)":"ki-p14","fill:var(--ki-b,#33363D)":"ki-p15","stop-color:color-mix(in srgb,color-mix(in srgb,var(--ki-e,var(--ki-c,currentColor)) 72.9%,#000),#fff var(--ki-l,0%))":"ki-p16","stop-color:color-mix(in srgb,var(--ki-e,var(--ki-c,currentColor)) 72.9%,#000)":"ki-p17","stop-color:color-mix(in srgb,var(--ki-c,currentColor) 45.1%,#fff)":"ki-p18","stop-color:color-mix(in srgb,var(--ki-c,currentColor) 68.6%,#fff)":"ki-p19","fill:color-mix(in srgb,var(--ki-c,currentColor) 73.2%,#fff)":"ki-p20","fill:color-mix(in srgb,var(--ki-e,var(--ki-c,currentColor)) 90.7%,#000)":"ki-p21","fill:color-mix(in srgb,var(--ki-c,currentColor) 68.6%,#fff)":"ki-p22","stop-color:color-mix(in srgb,color-mix(in srgb,var(--ki-e,var(--ki-c,currentColor)) 90.7%,#000),#fff var(--ki-l,0%))":"ki-p23","stop-color:color-mix(in srgb,var(--ki-e,var(--ki-c,currentColor)) 90.7%,#000)":"ki-p24","stop-color:color-mix(in srgb,var(--ki-e,var(--ki-c,currentColor)),#fff var(--ki-l,0%))":"ki-p25","stop-color:var(--ki-e,var(--ki-c,currentColor))":"ki-p26","fill:color-mix(in srgb,var(--ki-c,currentColor) 45.1%,#fff)":"ki-p27","stroke:color-mix(in srgb,var(--ki-c,currentColor) 26.2%,#fff)":"ki-p28","stroke:color-mix(in srgb,var(--ki-c,currentColor) 73.2%,#fff)":"ki-p29"}
@@ -747,13 +761,12 @@ export const KUBAI_GLYPHS: Readonly<Record<string, string>> = {
   'anchor': painted(icon8),
   'antenna': painted(icon9),
   'aperture': painted(icon10),
-  "app-window-mac": "<defs><mask id=\"__K__-t0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M5.25 8.5A1.25 1.25 0 1 1 7.75 8.5A1.25 1.25 0 1 1 5.25 8.5Z\" fill=\"#000\"/><path d=\"M9.25 8.5A1.25 1.25 0 1 1 11.75 8.5A1.25 1.25 0 1 1 9.25 8.5Z\" fill=\"#000\"/><path d=\"M13.25 8.5A1.25 1.25 0 1 1 15.75 8.5A1.25 1.25 0 1 1 13.25 8.5Z\" fill=\"#000\"/></mask></defs><g mask=\"url(#__K__-t0)\"><path d=\"M2 9.85C2 7.435 2 5.904 2.952 4.952C3.904 4 5.435 4 7.85 4L16.15 4C18.565 4 20.096 4 21.048 4.952C22 5.904 22 7.435 22 9.85L22 14.15C22 16.565 22 18.096 21.048 19.048C20.096 20 18.565 20 16.15 20L7.85 20C5.435 20 3.904 20 2.952 19.048C2 18.096 2 16.565 2 14.15Z\" class=\"ki-fill\"/></g><path d=\"M2 9.85C2 7.435 2 5.904 2.952 4.952C3.904 4 5.435 4 7.85 4L16.15 4C18.565 4 20.096 4 21.048 4.952C22 5.904 22 7.435 22 9.85L22 14.15C22 16.565 22 18.096 21.048 19.048C20.096 20 18.565 20 16.15 20L7.85 20C5.435 20 3.904 20 2.952 19.048C2 18.096 2 16.565 2 14.15Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M5.25 8.5A1.25 1.25 0 1 1 7.75 8.5A1.25 1.25 0 1 1 5.25 8.5Z\" fill=\"currentColor\"/><path d=\"M9.25 8.5A1.25 1.25 0 1 1 11.75 8.5A1.25 1.25 0 1 1 9.25 8.5Z\" fill=\"currentColor\"/><path d=\"M13.25 8.5A1.25 1.25 0 1 1 15.75 8.5A1.25 1.25 0 1 1 13.25 8.5Z\" fill=\"currentColor\"/>",
+  "app-window-mac": "<g class=\"ki-line\"><defs><mask id=\"__K__-t0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M5.25 8.5A1.25 1.25 0 1 1 7.75 8.5A1.25 1.25 0 1 1 5.25 8.5Z\" fill=\"#000\"/><path d=\"M9.25 8.5A1.25 1.25 0 1 1 11.75 8.5A1.25 1.25 0 1 1 9.25 8.5Z\" fill=\"#000\"/><path d=\"M13.25 8.5A1.25 1.25 0 1 1 15.75 8.5A1.25 1.25 0 1 1 13.25 8.5Z\" fill=\"#000\"/></mask></defs><g mask=\"url(#__K__-t0)\"><path d=\"M2 9.85C2 7.435 2 5.904 2.952 4.952C3.904 4 5.435 4 7.85 4L16.15 4C18.565 4 20.096 4 21.048 4.952C22 5.904 22 7.435 22 9.85L22 14.15C22 16.565 22 18.096 21.048 19.048C20.096 20 18.565 20 16.15 20L7.85 20C5.435 20 3.904 20 2.952 19.048C2 18.096 2 16.565 2 14.15Z\" class=\"ki-fill\"/></g><path d=\"M2 9.85C2 7.435 2 5.904 2.952 4.952C3.904 4 5.435 4 7.85 4L16.15 4C18.565 4 20.096 4 21.048 4.952C22 5.904 22 7.435 22 9.85L22 14.15C22 16.565 22 18.096 21.048 19.048C20.096 20 18.565 20 16.15 20L7.85 20C5.435 20 3.904 20 2.952 19.048C2 18.096 2 16.565 2 14.15Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M5.25 8.5A1.25 1.25 0 1 1 7.75 8.5A1.25 1.25 0 1 1 5.25 8.5Z\" fill=\"currentColor\"/><path d=\"M9.25 8.5A1.25 1.25 0 1 1 11.75 8.5A1.25 1.25 0 1 1 9.25 8.5Z\" fill=\"currentColor\"/><path d=\"M13.25 8.5A1.25 1.25 0 1 1 15.75 8.5A1.25 1.25 0 1 1 13.25 8.5Z\" fill=\"currentColor\"/></g>",
   'apple': painted(icon11),
   'archive': painted(icon12),
   'archive-x': painted(icon13),
   'armchair': painted(icon14),
   'arrow-down': painted(icon15),
-  "arrow-down-to-line": "<path d=\"M20 20L4 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12 2L12 16M17.5 10.5L12 16L6.5 10.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
   'arrow-left': painted(icon16),
   'arrow-right': painted(icon17),
   'arrow-up': painted(icon18),
@@ -761,7 +774,7 @@ export const KUBAI_GLYPHS: Readonly<Record<string, string>> = {
   'at-sign': painted(icon20),
   'atom': painted(icon21),
   'audio-lines': painted(icon22),
-  "audio-waveform": "<path d=\"M4 13L4 9A2 2 0 0 1 6 7L6 7A2 2 0 0 1 8 9L8 19A2 2 0 0 0 10 21L10 21A2 2 0 0 0 12 19L12 5A2 2 0 0 1 14 3L14 3A2 2 0 0 1 16 5L16 16A2 2 0 0 0 18 18L18 18A2 2 0 0 0 20 16L20 11\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
+  "audio-waveform": "<g class=\"ki-line\"><path d=\"M4 13L4 9A2 2 0 0 1 6 7L6 7A2 2 0 0 1 8 9L8 19A2 2 0 0 0 10 21L10 21A2 2 0 0 0 12 19L12 5A2 2 0 0 1 14 3L14 3A2 2 0 0 1 16 5L16 16A2 2 0 0 0 18 18L18 18A2 2 0 0 0 20 16L20 11\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
   'award': painted(icon23),
   'axe': painted(icon24),
   'baby': painted(icon25),
@@ -771,9 +784,9 @@ export const KUBAI_GLYPHS: Readonly<Record<string, string>> = {
   'bandage': painted(icon29),
   'banknote': painted(icon30),
   'barcode': painted(icon31),
-  "baseline": "<path d=\"M6 16L12 3L18 16M7.846 12L16.154 12\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M4 21L20 21\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
+  "baseline": "<g class=\"ki-line\"><path d=\"M6 16L12 3L18 16M7.846 12L16.154 12\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M4 21L20 21\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
   'bath': painted(icon32),
-  "battery": "<defs><mask id=\"__K__-t0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M6 10C6 9.951 6 9.527 6.264 9.264C6.527 9 6.951 9 7 9L7 9C7.049 9 7.473 9 7.736 9.264C8 9.527 8 9.951 8 10L8 14C8 14.049 8 14.473 7.736 14.736C7.473 15 7.049 15 7 15L7 15C6.951 15 6.527 15 6.264 14.736C6 14.473 6 14.049 6 14Z\" fill=\"#000\"/><path d=\"M10 10C10 9.951 10 9.527 10.264 9.264C10.527 9 10.951 9 11 9L11 9C11.049 9 11.473 9 11.736 9.264C12 9.527 12 9.951 12 10L12 14C12 14.049 12 14.473 11.736 14.736C11.473 15 11.049 15 11 15L11 15C10.951 15 10.527 15 10.264 14.736C10 14.473 10 14.049 10 14Z\" fill=\"#000\"/><path d=\"M14 10C14 9.951 14 9.527 14.264 9.264C14.527 9 14.951 9 15 9L15 9C15.049 9 15.473 9 15.736 9.264C16 9.527 16 9.951 16 10L16 14C16 14.049 16 14.473 15.736 14.736C15.473 15 15.049 15 15 15L15 15C14.951 15 14.527 15 14.264 14.736C14 14.473 14 14.049 14 14Z\" fill=\"#000\"/></mask></defs><g mask=\"url(#__K__-t0)\"><path d=\"M2 10.95C2 8.907 2 7.611 2.805 6.805C3.611 6 4.907 6 6.95 6L15.05 6C17.093 6 18.389 6 19.195 6.805C20 7.611 20 8.907 20 10.95L20 13.05C20 15.093 20 16.389 19.195 17.195C18.389 18 17.093 18 15.05 18L6.95 18C4.907 18 3.611 18 2.805 17.195C2 16.389 2 15.093 2 13.05Z\" class=\"ki-fill\"/></g><path d=\"M2 10.95C2 8.907 2 7.611 2.805 6.805C3.611 6 4.907 6 6.95 6L15.05 6C17.093 6 18.389 6 19.195 6.805C20 7.611 20 8.907 20 10.95L20 13.05C20 15.093 20 16.389 19.195 17.195C18.389 18 17.093 18 15.05 18L6.95 18C4.907 18 3.611 18 2.805 17.195C2 16.389 2 15.093 2 13.05Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M20 10L21 10C21.679 10 22.268 10 22.634 10.366C23 10.732 23 11.321 23 12L23 12C23 12.679 23 13.268 22.634 13.634C22.268 14 21.679 14 21 14L20 14Z\" fill=\"currentColor\"/><path d=\"M6 10C6 9.951 6 9.527 6.264 9.264C6.527 9 6.951 9 7 9L7 9C7.049 9 7.473 9 7.736 9.264C8 9.527 8 9.951 8 10L8 14C8 14.049 8 14.473 7.736 14.736C7.473 15 7.049 15 7 15L7 15C6.951 15 6.527 15 6.264 14.736C6 14.473 6 14.049 6 14Z\" fill=\"currentColor\"/><path d=\"M10 10C10 9.951 10 9.527 10.264 9.264C10.527 9 10.951 9 11 9L11 9C11.049 9 11.473 9 11.736 9.264C12 9.527 12 9.951 12 10L12 14C12 14.049 12 14.473 11.736 14.736C11.473 15 11.049 15 11 15L11 15C10.951 15 10.527 15 10.264 14.736C10 14.473 10 14.049 10 14Z\" fill=\"currentColor\"/><path d=\"M14 10C14 9.951 14 9.527 14.264 9.264C14.527 9 14.951 9 15 9L15 9C15.049 9 15.473 9 15.736 9.264C16 9.527 16 9.951 16 10L16 14C16 14.049 16 14.473 15.736 14.736C15.473 15 15.049 15 15 15L15 15C14.951 15 14.527 15 14.264 14.736C14 14.473 14 14.049 14 14Z\" fill=\"currentColor\"/>",
+  "battery": "<g class=\"ki-line\"><defs><mask id=\"__K__-t0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M6 10C6 9.951 6 9.527 6.264 9.264C6.527 9 6.951 9 7 9L7 9C7.049 9 7.473 9 7.736 9.264C8 9.527 8 9.951 8 10L8 14C8 14.049 8 14.473 7.736 14.736C7.473 15 7.049 15 7 15L7 15C6.951 15 6.527 15 6.264 14.736C6 14.473 6 14.049 6 14Z\" fill=\"#000\"/><path d=\"M10 10C10 9.951 10 9.527 10.264 9.264C10.527 9 10.951 9 11 9L11 9C11.049 9 11.473 9 11.736 9.264C12 9.527 12 9.951 12 10L12 14C12 14.049 12 14.473 11.736 14.736C11.473 15 11.049 15 11 15L11 15C10.951 15 10.527 15 10.264 14.736C10 14.473 10 14.049 10 14Z\" fill=\"#000\"/><path d=\"M14 10C14 9.951 14 9.527 14.264 9.264C14.527 9 14.951 9 15 9L15 9C15.049 9 15.473 9 15.736 9.264C16 9.527 16 9.951 16 10L16 14C16 14.049 16 14.473 15.736 14.736C15.473 15 15.049 15 15 15L15 15C14.951 15 14.527 15 14.264 14.736C14 14.473 14 14.049 14 14Z\" fill=\"#000\"/></mask></defs><g mask=\"url(#__K__-t0)\"><path d=\"M2 10.95C2 8.907 2 7.611 2.805 6.805C3.611 6 4.907 6 6.95 6L15.05 6C17.093 6 18.389 6 19.195 6.805C20 7.611 20 8.907 20 10.95L20 13.05C20 15.093 20 16.389 19.195 17.195C18.389 18 17.093 18 15.05 18L6.95 18C4.907 18 3.611 18 2.805 17.195C2 16.389 2 15.093 2 13.05Z\" class=\"ki-fill\"/></g><path d=\"M2 10.95C2 8.907 2 7.611 2.805 6.805C3.611 6 4.907 6 6.95 6L15.05 6C17.093 6 18.389 6 19.195 6.805C20 7.611 20 8.907 20 10.95L20 13.05C20 15.093 20 16.389 19.195 17.195C18.389 18 17.093 18 15.05 18L6.95 18C4.907 18 3.611 18 2.805 17.195C2 16.389 2 15.093 2 13.05Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M20 10L21 10C21.679 10 22.268 10 22.634 10.366C23 10.732 23 11.321 23 12L23 12C23 12.679 23 13.268 22.634 13.634C22.268 14 21.679 14 21 14L20 14Z\" fill=\"currentColor\"/><path d=\"M6 10C6 9.951 6 9.527 6.264 9.264C6.527 9 6.951 9 7 9L7 9C7.049 9 7.473 9 7.736 9.264C8 9.527 8 9.951 8 10L8 14C8 14.049 8 14.473 7.736 14.736C7.473 15 7.049 15 7 15L7 15C6.951 15 6.527 15 6.264 14.736C6 14.473 6 14.049 6 14Z\" fill=\"currentColor\"/><path d=\"M10 10C10 9.951 10 9.527 10.264 9.264C10.527 9 10.951 9 11 9L11 9C11.049 9 11.473 9 11.736 9.264C12 9.527 12 9.951 12 10L12 14C12 14.049 12 14.473 11.736 14.736C11.473 15 11.049 15 11 15L11 15C10.951 15 10.527 15 10.264 14.736C10 14.473 10 14.049 10 14Z\" fill=\"currentColor\"/><path d=\"M14 10C14 9.951 14 9.527 14.264 9.264C14.527 9 14.951 9 15 9L15 9C15.049 9 15.473 9 15.736 9.264C16 9.527 16 9.951 16 10L16 14C16 14.049 16 14.473 15.736 14.736C15.473 15 15.049 15 15 15L15 15C14.951 15 14.527 15 14.264 14.736C14 14.473 14 14.049 14 14Z\" fill=\"currentColor\"/></g>",
   'battery-charging': painted(icon33),
   'bed': painted(icon34),
   'bed-double': painted(icon35),
@@ -789,7 +802,7 @@ export const KUBAI_GLYPHS: Readonly<Record<string, string>> = {
   'book': painted(icon45),
   'book-marked': painted(icon46),
   'book-open': painted(icon47),
-  "book-text": "<path d=\"M4 7.4C4 5.171 4 3.757 4.879 2.879C5.757 2 7.171 2 9.4 2L12.8 2C15.772 2 17.657 2 18.828 3.172C20 4.343 20 6.228 20 9.2L20 14.8C20 17.772 20 19.657 18.828 20.828C17.657 22 15.772 22 12.8 22L8.5 22C6.643 22 5.464 22 4.732 21.268C4 20.536 4 19.357 4 17.5Z\" class=\"ki-fill\"/><path d=\"M4 7.4C4 5.171 4 3.757 4.879 2.879C5.757 2 7.171 2 9.4 2L12.8 2C15.772 2 17.657 2 18.828 3.172C20 4.343 20 6.228 20 9.2L20 14.8C20 17.772 20 19.657 18.828 20.828C17.657 22 15.772 22 12.8 22L8.5 22C6.643 22 5.464 22 4.732 21.268C4 20.536 4 19.357 4 17.5Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M20 17L6.5 17C5.119 17 4 18.119 4 19.5L4 19.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M8.5 6L15.5 6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M8.5 10L13 10\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
+  "book-text": "<g class=\"ki-line\"><path d=\"M4 7.4C4 5.171 4 3.757 4.879 2.879C5.757 2 7.171 2 9.4 2L12.8 2C15.772 2 17.657 2 18.828 3.172C20 4.343 20 6.228 20 9.2L20 14.8C20 17.772 20 19.657 18.828 20.828C17.657 22 15.772 22 12.8 22L8.5 22C6.643 22 5.464 22 4.732 21.268C4 20.536 4 19.357 4 17.5Z\" class=\"ki-fill\"/><path d=\"M4 7.4C4 5.171 4 3.757 4.879 2.879C5.757 2 7.171 2 9.4 2L12.8 2C15.772 2 17.657 2 18.828 3.172C20 4.343 20 6.228 20 9.2L20 14.8C20 17.772 20 19.657 18.828 20.828C17.657 22 15.772 22 12.8 22L8.5 22C6.643 22 5.464 22 4.732 21.268C4 20.536 4 19.357 4 17.5Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M20 17L6.5 17C5.119 17 4 18.119 4 19.5L4 19.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M8.5 6L15.5 6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M8.5 10L13 10\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
   'bookmark': painted(icon48),
   'bot': painted(icon49),
   'braces': painted(icon50),
@@ -808,344 +821,346 @@ export const KUBAI_GLYPHS: Readonly<Record<string, string>> = {
   'castle': painted(icon63),
   'cat': painted(icon64),
   'chart-bar': painted(icon65),
-  "chart-bar:fill": "<path d=\"M3 21L21 21\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M6 18L6 10\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"butt\" stroke-linejoin=\"round\"/><path d=\"M12 18L12 2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"butt\" stroke-linejoin=\"round\"/><path d=\"M18 18L18 7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"butt\" stroke-linejoin=\"round\"/>",
+  "chart-bar:fill": "<g class=\"ki-line\"><path d=\"M3 21L21 21\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M6 18L6 10\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"butt\" stroke-linejoin=\"round\"/><path d=\"M12 18L12 2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"butt\" stroke-linejoin=\"round\"/><path d=\"M18 18L18 7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"butt\" stroke-linejoin=\"round\"/></g>",
   'chart-line': painted(icon66),
   'chart-pie': painted(icon67),
-  "check": "<path d=\"M2.991 11.784L9.316 18.11L20.991 5.29\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
+  "check": "<g class=\"ki-line\"><path d=\"M2.991 11.784L9.316 18.11L20.991 5.29\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
   'chef-hat': painted(icon68),
   'cherry': painted(icon69),
   'chevron-down': painted(icon70),
   'chevron-left': painted(icon71),
   'chevron-right': painted(icon72),
   'chevron-up': painted(icon73),
-  "chevrons-up-down": "<path d=\"M18 9L12 3L6 9\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M6 15L12 21L18 15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
+  "chevrons-up-down": "<g class=\"ki-line\"><path d=\"M18 9L12 3L6 9\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M6 15L12 21L18 15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
   'circle': painted(icon74),
-  "circle-arrow-down": "<defs><mask id=\"__K__-t0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/></mask></defs><g mask=\"url(#__K__-t0)\"><path d=\"M2 12A10 10 0 1 1 22 12A10 10 0 1 1 2 12Z\" class=\"ki-fill\"/></g><path d=\"M2 12A10 10 0 1 1 22 12A10 10 0 1 1 2 12Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12 4.3L12 18.3M19.5 10.8L12 18.3L4.5 10.8\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" transform=\"translate(12 12) scale(0.5) translate(-12 -12)\"/>",
+  "circle-arrow-down": "<g class=\"ki-line\"><defs><mask id=\"__K__-t0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/></mask></defs><g mask=\"url(#__K__-t0)\"><path d=\"M2 12A10 10 0 1 1 22 12A10 10 0 1 1 2 12Z\" class=\"ki-fill\"/></g><path d=\"M2 12A10 10 0 1 1 22 12A10 10 0 1 1 2 12Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12 4.3L12 18.3M19.5 10.8L12 18.3L4.5 10.8\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" transform=\"translate(12 12) scale(0.5) translate(-12 -12)\"/></g>",
   'circle-check': painted(icon75),
-  "circle-dashed:outline": "<path d=\"M21.764 9.84A10 10 0 0 1 21.764 14.16M20.431 17.377A10 10 0 0 1 17.377 20.431M14.16 21.764A10 10 0 0 1 9.84 21.764M6.623 20.431A10 10 0 0 1 3.569 17.377M2.236 14.16A10 10 0 0 1 2.236 9.84M3.569 6.623A10 10 0 0 1 6.623 3.569M9.84 2.236A10 10 0 0 1 14.16 2.236M17.377 3.569A10 10 0 0 1 20.431 6.623\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  "circle-ellipsis": "<defs><mask id=\"__K__-t0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M5.3 12A1.6 1.6 0 1 1 8.5 12A1.6 1.6 0 1 1 5.3 12Z\" fill=\"#000\"/><path d=\"M10.4 12A1.6 1.6 0 1 1 13.6 12A1.6 1.6 0 1 1 10.4 12Z\" fill=\"#000\"/><path d=\"M15.5 12A1.6 1.6 0 1 1 18.7 12A1.6 1.6 0 1 1 15.5 12Z\" fill=\"#000\"/></mask></defs><g mask=\"url(#__K__-t0)\"><path d=\"M2 12A10 10 0 1 1 22 12A10 10 0 1 1 2 12Z\" class=\"ki-fill\"/></g><path d=\"M2 12A10 10 0 1 1 22 12A10 10 0 1 1 2 12Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M5.3 12A1.6 1.6 0 1 1 8.5 12A1.6 1.6 0 1 1 5.3 12Z\" fill=\"currentColor\"/><path d=\"M10.4 12A1.6 1.6 0 1 1 13.6 12A1.6 1.6 0 1 1 10.4 12Z\" fill=\"currentColor\"/><path d=\"M15.5 12A1.6 1.6 0 1 1 18.7 12A1.6 1.6 0 1 1 15.5 12Z\" fill=\"currentColor\"/>",
-  "circle-pause": "<defs><mask id=\"__K__-t0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M4.3 4.85C4.3 3.276 5.576 2 7.15 2L7.15 2C8.724 2 10 3.276 10 4.85L10 19.15C10 20.724 8.724 22 7.15 22L7.15 22C5.576 22 4.3 20.724 4.3 19.15Z\" fill=\"#000\" transform=\"translate(12 12) scale(0.5) translate(-12 -12)\"/><path d=\"M14 4.85C14 3.276 15.276 2 16.85 2L16.85 2C18.424 2 19.7 3.276 19.7 4.85L19.7 19.15C19.7 20.724 18.424 22 16.85 22L16.85 22C15.276 22 14 20.724 14 19.15Z\" fill=\"#000\" transform=\"translate(12 12) scale(0.5) translate(-12 -12)\"/></mask></defs><g mask=\"url(#__K__-t0)\"><path d=\"M2 12A10 10 0 1 1 22 12A10 10 0 1 1 2 12Z\" class=\"ki-fill\"/></g><path d=\"M2 12A10 10 0 1 1 22 12A10 10 0 1 1 2 12Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M4.3 4.85C4.3 3.276 5.576 2 7.15 2L7.15 2C8.724 2 10 3.276 10 4.85L10 19.15C10 20.724 8.724 22 7.15 22L7.15 22C5.576 22 4.3 20.724 4.3 19.15Z\" fill=\"currentColor\" transform=\"translate(12 12) scale(0.5) translate(-12 -12)\"/><path d=\"M14 4.85C14 3.276 15.276 2 16.85 2L16.85 2C18.424 2 19.7 3.276 19.7 4.85L19.7 19.15C19.7 20.724 18.424 22 16.85 22L16.85 22C15.276 22 14 20.724 14 19.15Z\" fill=\"currentColor\" transform=\"translate(12 12) scale(0.5) translate(-12 -12)\"/>",
-  'circle-x': painted(icon76),
-  "circle:fill": "<path d=\"M2 12A10 10 0 1 1 22 12A10 10 0 1 1 2 12Z\" fill=\"currentColor\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linejoin=\"round\"/>",
-  "circle:outline": "<path d=\"M2 12A10 10 0 1 1 22 12A10 10 0 1 1 2 12Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  'clapperboard': painted(icon77),
-  'clipboard': painted(icon78),
-  'clock': painted(icon79),
-  'cloud': painted(icon80),
-  'cloud-lightning': painted(icon81),
-  'cloud-rain': painted(icon82),
-  'cloud-snow': painted(icon83),
-  'clover': painted(icon84),
-  'club': painted(icon85),
-  'code': painted(icon86),
-  'coffee': painted(icon87),
-  'coins': painted(icon88),
-  "columns-2": "<path d=\"M2 9.85C2 7.435 2 5.904 2.952 4.952C3.904 4 5.435 4 7.85 4L16.15 4C18.565 4 20.096 4 21.048 4.952C22 5.904 22 7.435 22 9.85L22 14.15C22 16.565 22 18.096 21.048 19.048C20.096 20 18.565 20 16.15 20L7.85 20C5.435 20 3.904 20 2.952 19.048C2 18.096 2 16.565 2 14.15Z\" class=\"ki-fill\"/><path d=\"M2 9.85C2 7.435 2 5.904 2.952 4.952C3.904 4 5.435 4 7.85 4L16.15 4C18.565 4 20.096 4 21.048 4.952C22 5.904 22 7.435 22 9.85L22 14.15C22 16.565 22 18.096 21.048 19.048C20.096 20 18.565 20 16.15 20L7.85 20C5.435 20 3.904 20 2.952 19.048C2 18.096 2 16.565 2 14.15Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12 5L12 19\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  'compass': painted(icon89),
-  'component': painted(icon90),
-  "cone": "<path d=\"M4.07 19.169L11.08 2.754A1 1 0 0 1 12.92 2.754L19.93 19.169A8 2.5 0 1 1 4.07 19.169Z\" class=\"ki-fill\"/><path d=\"M4.07 19.169L11.08 2.754A1 1 0 0 1 12.92 2.754L19.93 19.169A8 2.5 0 1 1 4.07 19.169Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M4.07 19.169A8 2.5 0 0 1 19.93 19.169\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  "construction": "<path d=\"M3 8.25C3 7.321 3 6.732 3.366 6.366C3.732 6 4.321 6 5.25 6L18.75 6C19.679 6 20.268 6 20.634 6.366C21 6.732 21 7.321 21 8.25L21 9.75C21 10.679 21 11.268 20.634 11.634C20.268 12 19.679 12 18.75 12L5.25 12C4.321 12 3.732 12 3.366 11.634C3 11.268 3 10.679 3 9.75Z\" class=\"ki-fill\"/><path d=\"M7 13L7 21M17 13L17 21M5 21L9 21M15 21L19 21\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M3 8.25C3 7.321 3 6.732 3.366 6.366C3.732 6 4.321 6 5.25 6L18.75 6C19.679 6 20.268 6 20.634 6.366C21 6.732 21 7.321 21 8.25L21 9.75C21 10.679 21 11.268 20.634 11.634C20.268 12 19.679 12 18.75 12L5.25 12C4.321 12 3.732 12 3.366 11.634C3 11.268 3 10.679 3 9.75Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M7 12L13 6M13.5 12L19.5 6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  "contact": "<defs><mask id=\"__K__-t0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M9.75 10.25A2.25 2.25 0 1 1 14.25 10.25A2.25 2.25 0 1 1 9.75 10.25Z\" fill=\"#000\" stroke=\"#000\" stroke-width=\"2\" stroke-linejoin=\"round\"/></mask></defs><g mask=\"url(#__K__-t0)\"><path d=\"M2 9.85C2 7.435 2 5.904 2.952 4.952C3.904 4 5.435 4 7.85 4L16.15 4C18.565 4 20.096 4 21.048 4.952C22 5.904 22 7.435 22 9.85L22 14.15C22 16.565 22 18.096 21.048 19.048C20.096 20 18.565 20 16.15 20L7.85 20C5.435 20 3.904 20 2.952 19.048C2 18.096 2 16.565 2 14.15Z\" class=\"ki-fill\"/></g><path d=\"M9.75 10.25A2.25 2.25 0 1 1 14.25 10.25A2.25 2.25 0 1 1 9.75 10.25Z\" class=\"ki-fill\"/><path d=\"M2 9.85C2 7.435 2 5.904 2.952 4.952C3.904 4 5.435 4 7.85 4L16.15 4C18.565 4 20.096 4 21.048 4.952C22 5.904 22 7.435 22 9.85L22 14.15C22 16.565 22 18.096 21.048 19.048C20.096 20 18.565 20 16.15 20L7.85 20C5.435 20 3.904 20 2.952 19.048C2 18.096 2 16.565 2 14.15Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M9.75 10.25A2.25 2.25 0 1 1 14.25 10.25A2.25 2.25 0 1 1 9.75 10.25Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M6.877 20A5.5 5.5 0 0 1 17.123 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  'container': painted(icon91),
-  'cookie': painted(icon92),
-  'cooking-pot': painted(icon93),
-  'copy': painted(icon94),
-  'corner-down-right': painted(icon95),
-  'cpu': painted(icon96),
-  'credit-card': painted(icon97),
-  'crop': painted(icon98),
-  "crosshair": "<path d=\"M2 12A10 10 0 1 1 22 12A10 10 0 1 1 2 12Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12 2L12 8M12 22L12 16M2 12L8 12M22 12L16 12\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  'crown': painted(icon99),
-  'cup-soda': painted(icon100),
-  'database': painted(icon101),
-  'diamond': painted(icon102),
-  'dog': painted(icon103),
-  'door-open': painted(icon104),
-  'download': painted(icon105),
-  'drill': painted(icon106),
-  'droplet': painted(icon107),
-  "droplets": "<path d=\"M4.75 2.3L7.189 6.979A2.75 2.75 0 1 1 2.311 6.979Z\" class=\"ki-fill\"/><path d=\"M16 4.8L21.066 12.786A6 6 0 1 1 10.934 12.786Z\" class=\"ki-fill\"/><path d=\"M4.75 2.3L7.189 6.979A2.75 2.75 0 1 1 2.311 6.979Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M16 4.8L21.066 12.786A6 6 0 1 1 10.934 12.786Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  'dumbbell': painted(icon108),
-  'ear': painted(icon109),
-  'egg': painted(icon110),
-  'eraser': painted(icon111),
-  'external-link': painted(icon112),
-  'eye': painted(icon113),
-  'factory': painted(icon114),
-  'fan': painted(icon115),
-  'ferris-wheel': painted(icon116),
-  'file': painted(icon117),
-  'file-code': painted(icon118),
-  'file-image': painted(icon119),
-  'file-text': painted(icon120),
-  "file-text:fill": "<defs><mask id=\"__K__-m0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M8 8L16 8\" fill=\"none\" stroke=\"#000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M8 12L16 12\" fill=\"none\" stroke=\"#000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M8 16L12.4 16\" fill=\"none\" stroke=\"#000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></mask></defs><g mask=\"url(#__K__-m0)\"><path d=\"M4 7.85C4 5.435 4 3.904 4.952 2.952C5.904 2 7.435 2 9.85 2L14.15 2C16.565 2 18.096 2 19.048 2.952C20 3.904 20 5.435 20 7.85L20 16.15C20 18.565 20 20.096 19.048 21.048C18.096 22 16.565 22 14.15 22L9.85 22C7.435 22 5.904 22 4.952 21.048C4 20.096 4 18.565 4 16.15Z\" fill=\"currentColor\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linejoin=\"round\"/></g>",
-  "file-type": "<path d=\"M4 7.85C4 5.435 4 3.904 4.952 2.952C5.904 2 7.435 2 9.85 2L14.15 2C16.565 2 18.096 2 19.048 2.952C20 3.904 20 5.435 20 7.85L20 16.15C20 18.565 20 20.096 19.048 21.048C18.096 22 16.565 22 14.15 22L9.85 22C7.435 22 5.904 22 4.952 21.048C4 20.096 4 18.565 4 16.15Z\" class=\"ki-fill\"/><path d=\"M4 7.85C4 5.435 4 3.904 4.952 2.952C5.904 2 7.435 2 9.85 2L14.15 2C16.565 2 18.096 2 19.048 2.952C20 3.904 20 5.435 20 7.85L20 16.15C20 18.565 20 20.096 19.048 21.048C18.096 22 16.565 22 14.15 22L9.85 22C7.435 22 5.904 22 4.952 21.048C4 20.096 4 18.565 4 16.15Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M8 7L16 7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12 7L12 17\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  'files': painted(icon121),
-  'film': painted(icon122),
-  'filter': painted(icon123),
-  'fingerprint': painted(icon124),
-  'fish': painted(icon125),
-  'flag': painted(icon126),
-  "flag-triangle-right": "<path d=\"M5 4.277C5 3.75 5 3.45 5.212 3.301C5.424 3.151 5.706 3.252 6.202 3.429L16.117 6.966C18.471 7.805 19.448 8.154 19.448 9C19.448 9.846 18.471 10.195 16.117 11.034L6.202 14.571C5.706 14.748 5.424 14.849 5.212 14.699C5 14.55 5 14.25 5 13.723Z\" class=\"ki-fill\"/><path d=\"M5 3L5 21\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M5 4.277C5 3.75 5 3.45 5.212 3.301C5.424 3.151 5.706 3.252 6.202 3.429L16.117 6.966C18.471 7.805 19.448 8.154 19.448 9C19.448 9.846 18.471 10.195 16.117 11.034L6.202 14.571C5.706 14.748 5.424 14.849 5.212 14.699C5 14.55 5 14.25 5 13.723Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  'flame': painted(icon127),
-  'flashlight': painted(icon128),
-  'flower': painted(icon129),
-  'folder': painted(icon130),
-  'folder-open': painted(icon131),
-  'folder-plus': painted(icon132),
-  "folder:fill": "<path d=\"M2 6.06C2 4.797 2 3.996 2.498 3.498C2.996 3 3.797 3 5.06 3L7.602 3C8.138 3 8.521 3 8.829 3.148C9.137 3.296 9.376 3.595 9.711 4.013L10.76 5.324C10.983 5.603 11.142 5.803 11.347 5.901C11.553 6 11.808 6 12.165 6L17.05 6C19.093 6 20.389 6 21.195 6.805C22 7.611 22 8.907 22 10.95L22 15.15C22 17.565 22 19.096 21.048 20.048C20.096 21 18.565 21 16.15 21L7.85 21C5.435 21 3.904 21 2.952 20.048C2 19.096 2 17.565 2 15.15Z\" fill=\"currentColor\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linejoin=\"round\"/>",
-  'folders': painted(icon133),
-  'footprints': painted(icon134),
-  'forklift': painted(icon135),
-  "frame": "<path d=\"M2 6L22 6M2 18L22 18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M6 2L6 22M18 2L18 22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  'frown': painted(icon136),
-  'fuel': painted(icon137),
-  'gamepad': painted(icon138),
-  'gem': painted(icon139),
-  'ghost': painted(icon140),
-  'gift': painted(icon141),
-  'git-branch': painted(icon142),
-  'git-merge': painted(icon143),
-  'git-pull-request': painted(icon144),
-  'glasses': painted(icon145),
-  'globe': painted(icon146),
-  'graduation-cap': painted(icon147),
-  "grid-3x3": "<path d=\"M3 10.2C3 7.228 3 5.343 4.172 4.172C5.343 3 7.228 3 10.2 3L13.8 3C16.772 3 18.657 3 19.828 4.172C21 5.343 21 7.228 21 10.2L21 13.8C21 16.772 21 18.657 19.828 19.828C18.657 21 16.772 21 13.8 21L10.2 21C7.228 21 5.343 21 4.172 19.828C3 18.657 3 16.772 3 13.8Z\" class=\"ki-fill\"/><path d=\"M3 10.2C3 7.228 3 5.343 4.172 4.172C5.343 3 7.228 3 10.2 3L13.8 3C16.772 3 18.657 3 19.828 4.172C21 5.343 21 7.228 21 10.2L21 13.8C21 16.772 21 18.657 19.828 19.828C18.657 21 16.772 21 13.8 21L10.2 21C7.228 21 5.343 21 4.172 19.828C3 18.657 3 16.772 3 13.8Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M9 4L9 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M15 4L15 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M4 9L20 9\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M4 15L20 15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  'hammer': painted(icon148),
-  'hand': painted(icon149),
-  'hard-drive': painted(icon150),
-  'hash': painted(icon151),
-  'heading': painted(icon152),
-  'headphones': painted(icon153),
-  'heart': painted(icon154),
-  'heart-pulse': painted(icon155),
-  'heater': painted(icon156),
-  'hexagon': painted(icon157),
-  'highlighter': painted(icon158),
-  'history': painted(icon159),
-  'home': painted(icon160),
-  'hotel': painted(icon161),
-  'hourglass': painted(icon162),
-  'image': painted(icon163),
-  'images': painted(icon164),
-  'inbox': painted(icon165),
-  'info': painted(icon166),
-  'italic': painted(icon167),
-  'joystick': painted(icon168),
-  'kanban': painted(icon169),
-  'key': painted(icon170),
-  'key-round': painted(icon171),
-  "key-square": "<defs><mask id=\"__K__-t0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M4.273 15.6A4.127272727272727 4.127272727272727 0 1 1 12.527 15.6A4.127272727272727 4.127272727272727 0 1 1 4.273 15.6Z\" fill=\"#000\" stroke=\"#000\" stroke-width=\"4.545\" stroke-linejoin=\"round\" transform=\"translate(12 12) scale(0.44) translate(-12 -12)\"/></mask></defs><g mask=\"url(#__K__-t0)\"><path d=\"M3 10.2C3 7.228 3 5.343 4.172 4.172C5.343 3 7.228 3 10.2 3L13.8 3C16.772 3 18.657 3 19.828 4.172C21 5.343 21 7.228 21 10.2L21 13.8C21 16.772 21 18.657 19.828 19.828C18.657 21 16.772 21 13.8 21L10.2 21C7.228 21 5.343 21 4.172 19.828C3 18.657 3 16.772 3 13.8Z\" class=\"ki-fill\"/></g><path d=\"M4.273 15.6A4.127272727272727 4.127272727272727 0 1 1 12.527 15.6A4.127272727272727 4.127272727272727 0 1 1 4.273 15.6Z\" class=\"ki-fill\" transform=\"translate(12 12) scale(0.44) translate(-12 -12)\"/><path d=\"M3 10.2C3 7.228 3 5.343 4.172 4.172C5.343 3 7.228 3 10.2 3L13.8 3C16.772 3 18.657 3 19.828 4.172C21 5.343 21 7.228 21 10.2L21 13.8C21 16.772 21 18.657 19.828 19.828C18.657 21 16.772 21 13.8 21L10.2 21C7.228 21 5.343 21 4.172 19.828C3 18.657 3 16.772 3 13.8Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M4.273 15.6A4.127272727272727 4.127272727272727 0 1 1 12.527 15.6A4.127272727272727 4.127272727272727 0 1 1 4.273 15.6Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"4.545\" stroke-linecap=\"round\" stroke-linejoin=\"round\" transform=\"translate(12 12) scale(0.44) translate(-12 -12)\"/><path d=\"M11.318 12.682L21.729 2.271M19.572 4.428L21.269 6.125M17.31 6.69L19.007 8.388\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"4.545\" stroke-linecap=\"round\" stroke-linejoin=\"round\" transform=\"translate(12 12) scale(0.44) translate(-12 -12)\"/>",
-  'keyboard': painted(icon172),
-  'lamp': painted(icon173),
-  'landmark': painted(icon174),
-  'languages': painted(icon175),
-  'laptop': painted(icon176),
-  "lasso": "<path d=\"M3.55 15.95A1.5 1.5 0 1 1 6.55 15.95A1.5 1.5 0 1 1 3.55 15.95Z\" class=\"ki-fill\"/><path d=\"M3.171 12.595A10 6.7 0 1 1 7.305 15.366\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M3.55 15.95A1.5 1.5 0 1 1 6.55 15.95A1.5 1.5 0 1 1 3.55 15.95Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M5.05 17.45Q5.05 20.8 7.9 22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  'laugh': painted(icon177),
-  'layers': painted(icon178),
-  'layout-dashboard': painted(icon179),
-  "layout-grid": "<path d=\"M3 8.478C3 7.757 3 5.636 4.318 4.318C5.636 3 7.757 3 8.478 3L8.478 3C8.679 3 9.268 3 9.634 3.366C10 3.732 10 4.321 10 4.522L10 7.75C10 8.679 10 9.268 9.634 9.634C9.268 10 8.679 10 7.75 10L4.522 10C4.321 10 3.732 10 3.366 9.634C3 9.268 3 8.679 3 8.478Z\" class=\"ki-fill\"/><path d=\"M14 4.522C14 4.321 14 3.732 14.366 3.366C14.732 3 15.321 3 15.522 3L15.522 3C16.243 3 18.364 3 19.682 4.318C21 5.636 21 7.757 21 8.478L21 8.478C21 8.679 21 9.268 20.634 9.634C20.268 10 19.679 10 19.478 10L16.25 10C15.321 10 14.732 10 14.366 9.634C14 9.268 14 8.679 14 7.75Z\" class=\"ki-fill\"/><path d=\"M3 15.522C3 15.321 3 14.732 3.366 14.366C3.732 14 4.321 14 4.522 14L7.75 14C8.679 14 9.268 14 9.634 14.366C10 14.732 10 15.321 10 16.25L10 19.478C10 19.679 10 20.268 9.634 20.634C9.268 21 8.679 21 8.478 21L8.478 21C7.757 21 5.636 21 4.318 19.682C3 18.364 3 16.243 3 15.522Z\" class=\"ki-fill\"/><path d=\"M14 16.25C14 15.321 14 14.732 14.366 14.366C14.732 14 15.321 14 16.25 14L19.478 14C19.679 14 20.268 14 20.634 14.366C21 14.732 21 15.321 21 15.522L21 15.522C21 16.243 21 18.364 19.682 19.682C18.364 21 16.243 21 15.522 21L15.522 21C15.321 21 14.732 21 14.366 20.634C14 20.268 14 19.679 14 19.478Z\" class=\"ki-fill\"/><path d=\"M3 8.478C3 7.757 3 5.636 4.318 4.318C5.636 3 7.757 3 8.478 3L8.478 3C8.679 3 9.268 3 9.634 3.366C10 3.732 10 4.321 10 4.522L10 7.75C10 8.679 10 9.268 9.634 9.634C9.268 10 8.679 10 7.75 10L4.522 10C4.321 10 3.732 10 3.366 9.634C3 9.268 3 8.679 3 8.478Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M14 4.522C14 4.321 14 3.732 14.366 3.366C14.732 3 15.321 3 15.522 3L15.522 3C16.243 3 18.364 3 19.682 4.318C21 5.636 21 7.757 21 8.478L21 8.478C21 8.679 21 9.268 20.634 9.634C20.268 10 19.679 10 19.478 10L16.25 10C15.321 10 14.732 10 14.366 9.634C14 9.268 14 8.679 14 7.75Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M3 15.522C3 15.321 3 14.732 3.366 14.366C3.732 14 4.321 14 4.522 14L7.75 14C8.679 14 9.268 14 9.634 14.366C10 14.732 10 15.321 10 16.25L10 19.478C10 19.679 10 20.268 9.634 20.634C9.268 21 8.679 21 8.478 21L8.478 21C7.757 21 5.636 21 4.318 19.682C3 18.364 3 16.243 3 15.522Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M14 16.25C14 15.321 14 14.732 14.366 14.366C14.732 14 15.321 14 16.25 14L19.478 14C19.679 14 20.268 14 20.634 14.366C21 14.732 21 15.321 21 15.522L21 15.522C21 16.243 21 18.364 19.682 19.682C18.364 21 16.243 21 15.522 21L15.522 21C15.321 21 14.732 21 14.366 20.634C14 20.268 14 19.679 14 19.478Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  'leaf': painted(icon180),
-  'library': painted(icon181),
-  'lightbulb': painted(icon182),
-  'link': painted(icon183),
-  'list': painted(icon184),
-  'list-checks': painted(icon185),
-  'list-ordered': painted(icon186),
-  "list-todo": "<path d=\"M3 4.9C3 4.529 3 4.293 3.146 4.146C3.293 4 3.529 4 3.9 4L6.1 4C6.471 4 6.707 4 6.854 4.146C7 4.293 7 4.529 7 4.9L7 7.1C7 7.471 7 7.707 6.854 7.854C6.707 8 6.471 8 6.1 8L3.9 8C3.529 8 3.293 8 3.146 7.854C3 7.707 3 7.471 3 7.1Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M3 18.4L4.8 20.2L7.5 16.2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M11 3L21 3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M11 9L21 9\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M11 15L21 15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M11 21L21 21\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  "list-tree": "<path d=\"M3 3L21 3M11 12L21 12M11 21L21 21\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M3 3L3 10C3 10.53 3.211 11.039 3.586 11.414C3.961 11.789 4.47 12 5 12L7 12M3 10L3 19C3 19.53 3.211 20.039 3.586 20.414C3.961 20.789 4.47 21 5 21L7 21\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  'lock': painted(icon187),
-  'lock-keyhole': painted(icon188),
-  'luggage': painted(icon189),
-  'magnet': painted(icon190),
-  'mail': painted(icon191),
-  'mail-open': painted(icon192),
-  'map': painted(icon193),
-  'map-pin': painted(icon194),
-  'map-pinned': painted(icon195),
-  'maximize': painted(icon196),
-  'medal': painted(icon197),
-  'megaphone': painted(icon198),
-  'meh': painted(icon199),
-  'memory-stick': painted(icon200),
-  'message-circle': painted(icon201),
-  'message-square': painted(icon202),
-  "message-square-warning": "<defs><mask id=\"__K__-t0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M10.56 15A1.44 1.44 0 1 1 13.44 15A1.44 1.44 0 1 1 10.56 15Z\" fill=\"#000\"/></mask></defs><g mask=\"url(#__K__-t0)\"><path d=\"M2 11.2C2 8.228 2 6.343 3.172 5.172C4.343 4 6.228 4 9.2 4L14.8 4C17.772 4 19.657 4 20.828 5.172C22 6.343 22 8.228 22 11.2L22 12.8C22 15.772 22 17.657 20.828 18.828C19.657 20 17.772 20 14.8 20L2 20Z\" class=\"ki-fill\"/></g><path d=\"M2 11.2C2 8.228 2 6.343 3.172 5.172C4.343 4 6.228 4 9.2 4L14.8 4C17.772 4 19.657 4 20.828 5.172C22 6.343 22 8.228 22 11.2L22 12.8C22 15.772 22 17.657 20.828 18.828C19.657 20 17.772 20 14.8 20L2 20Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12 8L12 11\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M10.56 15A1.44 1.44 0 1 1 13.44 15A1.44 1.44 0 1 1 10.56 15Z\" fill=\"currentColor\"/>",
-  'messages-square': painted(icon203),
-  'mic': painted(icon204),
-  'microscope': painted(icon205),
-  'microwave': painted(icon206),
-  'minimize': painted(icon207),
-  "minus": "<path d=\"M3 12L21 12\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  'monitor': painted(icon208),
-  'moon': painted(icon209),
-  'more-horizontal': painted(icon210),
-  'mountain': painted(icon211),
-  "mountain-snow": "<path d=\"M3.758 20C2.888 20 2.399 20 2.16 19.651C1.922 19.303 2.1 18.847 2.416 18.036L6.779 6.86C7.489 5.04 7.824 4.181 8.595 4.138C9.365 4.095 9.794 4.911 10.703 6.64L12.466 9.994C12.728 10.492 12.873 10.768 13.141 10.795C13.408 10.821 13.605 10.579 13.96 10.143L14.368 9.642C15.289 8.51 15.785 7.901 16.452 7.992C17.119 8.082 17.434 8.801 18.021 10.138L21.464 17.981C21.83 18.815 22.032 19.275 21.795 19.637C21.558 20 21.055 20 20.145 20Z\" class=\"ki-fill\"/><path d=\"M3.758 20C2.888 20 2.399 20 2.16 19.651C1.922 19.303 2.1 18.847 2.416 18.036L6.779 6.86C7.489 5.04 7.824 4.181 8.595 4.138C9.365 4.095 9.794 4.911 10.703 6.64L12.466 9.994C12.728 10.492 12.873 10.768 13.141 10.795C13.408 10.821 13.605 10.579 13.96 10.143L14.368 9.642C15.289 8.51 15.785 7.901 16.452 7.992C17.119 8.082 17.434 8.801 18.021 10.138L21.464 17.981C21.83 18.815 22.032 19.275 21.795 19.637C21.558 20 21.055 20 20.145 20Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M5.943 9L8.5 10.6L11.943 9\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  'mouse': painted(icon212),
-  'music': painted(icon213),
-  "music-2": "<path d=\"M5.5 18.75A3.25 3.25 0 1 1 12 18.75A3.25 3.25 0 1 1 5.5 18.75Z\" class=\"ki-fill\"/><path d=\"M12 18.75L12 2L21 8.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M5.5 18.75A3.25 3.25 0 1 1 12 18.75A3.25 3.25 0 1 1 5.5 18.75Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  'navigation': painted(icon214),
-  'network': painted(icon215),
-  'newspaper': painted(icon216),
-  'notebook': painted(icon217),
-  'notepad': painted(icon218),
-  "octagon-alert": "<defs><mask id=\"__K__-t0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M10.4 17A1.6 1.6 0 1 1 13.6 17A1.6 1.6 0 1 1 10.4 17Z\" fill=\"#000\"/></mask></defs><g mask=\"url(#__K__-t0)\"><path d=\"M15.024 2C15.485 2 15.819 2 16.095 2.114C16.37 2.228 16.607 2.464 16.933 2.791L21.209 7.067C21.536 7.393 21.772 7.63 21.886 7.905C22 8.181 22 8.515 22 8.976L22 15.024C22 15.485 22 15.819 21.886 16.095C21.772 16.37 21.536 16.607 21.209 16.933L16.933 21.209C16.607 21.536 16.37 21.772 16.095 21.886C15.819 22 15.485 22 15.024 22L8.976 22C8.515 22 8.181 22 7.905 21.886C7.63 21.772 7.393 21.536 7.067 21.209L2.791 16.933C2.464 16.607 2.228 16.37 2.114 16.095C2 15.819 2 15.485 2 15.024L2 8.976C2 8.515 2 8.181 2.114 7.905C2.228 7.63 2.464 7.393 2.791 7.067L7.067 2.791C7.393 2.464 7.63 2.228 7.905 2.114C8.181 2 8.515 2 8.976 2Z\" class=\"ki-fill\"/></g><path d=\"M15.024 2C15.485 2 15.819 2 16.095 2.114C16.37 2.228 16.607 2.464 16.933 2.791L21.209 7.067C21.536 7.393 21.772 7.63 21.886 7.905C22 8.181 22 8.515 22 8.976L22 15.024C22 15.485 22 15.819 21.886 16.095C21.772 16.37 21.536 16.607 21.209 16.933L16.933 21.209C16.607 21.536 16.37 21.772 16.095 21.886C15.819 22 15.485 22 15.024 22L8.976 22C8.515 22 8.181 22 7.905 21.886C7.63 21.772 7.393 21.536 7.067 21.209L2.791 16.933C2.464 16.607 2.228 16.37 2.114 16.095C2 15.819 2 15.485 2 15.024L2 8.976C2 8.515 2 8.181 2.114 7.905C2.228 7.63 2.464 7.393 2.791 7.067L7.067 2.791C7.393 2.464 7.63 2.228 7.905 2.114C8.181 2 8.515 2 8.976 2Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12 6.25L12 12.75\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M10.4 17A1.6 1.6 0 1 1 13.6 17A1.6 1.6 0 1 1 10.4 17Z\" fill=\"currentColor\"/>",
-  'package': painted(icon219),
-  'paint-bucket': painted(icon220),
-  'paint-roller': painted(icon221),
-  'paintbrush': painted(icon222),
-  'palette': painted(icon223),
-  'paperclip': painted(icon224),
-  'pen': painted(icon225),
-  'pen-tool': painted(icon226),
-  'pencil': painted(icon227),
-  "percent": "<path d=\"M3 5.5A2.5 2.5 0 1 1 8 5.5A2.5 2.5 0 1 1 3 5.5Z\" class=\"ki-fill\"/><path d=\"M16 18.5A2.5 2.5 0 1 1 21 18.5A2.5 2.5 0 1 1 16 18.5Z\" class=\"ki-fill\"/><path d=\"M4.707 19.293L19.293 4.707\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M3 5.5A2.5 2.5 0 1 1 8 5.5A2.5 2.5 0 1 1 3 5.5Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M16 18.5A2.5 2.5 0 1 1 21 18.5A2.5 2.5 0 1 1 16 18.5Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  'phone': painted(icon228),
-  'phone-call': painted(icon229),
-  "pickaxe": "<path d=\"M9.227 2.894C8.889 2.649 9.041 2.116 9.457 2.086L9.457 2.086L10.686 2.121L11.905 2.281L13.103 2.562L14.265 2.962L15.382 3.478L16.441 4.103L17.432 4.832L18.344 5.656L19.168 6.568L19.897 7.559L20.522 8.618L21.038 9.735L21.438 10.897L21.719 12.095L21.879 13.314L21.914 14.543L21.914 14.543C21.884 14.959 21.351 15.111 21.106 14.773L20.729 14.249C20.655 14.147 20.611 14.026 20.601 13.9L20.529 12.901L20.313 11.725L19.969 10.58L19.502 9.48L18.917 8.438L18.222 7.466L17.425 6.575L16.534 5.778L15.562 5.083L14.52 4.498L13.42 4.031L12.275 3.687L11.099 3.471L10.1 3.399C9.974 3.389 9.853 3.345 9.751 3.271Z\" class=\"ki-fill\"/><path d=\"M2.116 21.884L17.425 6.575\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M9.227 2.894C8.889 2.649 9.041 2.116 9.457 2.086L9.457 2.086L10.686 2.121L11.905 2.281L13.103 2.562L14.265 2.962L15.382 3.478L16.441 4.103L17.432 4.832L18.344 5.656L19.168 6.568L19.897 7.559L20.522 8.618L21.038 9.735L21.438 10.897L21.719 12.095L21.879 13.314L21.914 14.543L21.914 14.543C21.884 14.959 21.351 15.111 21.106 14.773L20.729 14.249C20.655 14.147 20.611 14.026 20.601 13.9L20.529 12.901L20.313 11.725L19.969 10.58L19.502 9.48L18.917 8.438L18.222 7.466L17.425 6.575L16.534 5.778L15.562 5.083L14.52 4.498L13.42 4.031L12.275 3.687L11.099 3.471L10.1 3.399C9.974 3.389 9.853 3.345 9.751 3.271Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  'piggy-bank': painted(icon230),
-  'pill': painted(icon231),
-  'pin': painted(icon232),
-  'pin-off': painted(icon233),
-  "pin:fill": "<path d=\"M12 17L12 22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M7 4.25C7 3.321 7 2.732 7.366 2.366C7.732 2 8.321 2 9.25 2L14.75 2C15.679 2 16.268 2 16.634 2.366C17 2.732 17 3.321 17 4.25L17 5.65C17 6.207 17 6.561 16.78 6.78C16.561 7 16.207 7 15.65 7L15 7L15 11L19.65 14.72C19.871 14.897 20 15.165 20 15.448L20 15.448C20 16.305 19.305 17 18.448 17L5.552 17C4.695 17 4 16.305 4 15.448L4 15.448C4 15.165 4.129 14.897 4.35 14.72L9 11L9 7L8.35 7C7.793 7 7.439 7 7.22 6.78C7 6.561 7 6.207 7 5.65Z\" fill=\"currentColor\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linejoin=\"round\"/>",
-  'pipette': painted(icon234),
-  'pizza': painted(icon235),
-  'plane': painted(icon236),
-  'plane-landing': painted(icon237),
-  'plane-takeoff': painted(icon238),
-  'play': painted(icon239),
-  "play-circle": "<defs><mask id=\"__K__-t0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M6 10.431C6 6.744 6 4.842 7.417 4.056C8.834 3.271 10.447 4.28 13.573 6.233L16.084 7.802C18.856 9.535 20.361 10.476 20.361 12C20.361 13.524 18.856 14.465 16.084 16.198L13.573 17.767C10.447 19.72 8.834 20.729 7.417 19.944C6 19.158 6 17.256 6 13.569Z\" fill=\"#000\" stroke=\"#000\" stroke-width=\"4\" stroke-linejoin=\"round\" transform=\"translate(12 12) scale(0.5) translate(-12 -12)\"/></mask></defs><g mask=\"url(#__K__-t0)\"><path d=\"M2 12A10 10 0 1 1 22 12A10 10 0 1 1 2 12Z\" class=\"ki-fill\"/></g><path d=\"M6 10.431C6 6.744 6 4.842 7.417 4.056C8.834 3.271 10.447 4.28 13.573 6.233L16.084 7.802C18.856 9.535 20.361 10.476 20.361 12C20.361 13.524 18.856 14.465 16.084 16.198L13.573 17.767C10.447 19.72 8.834 20.729 7.417 19.944C6 19.158 6 17.256 6 13.569Z\" class=\"ki-fill\" transform=\"translate(12 12) scale(0.5) translate(-12 -12)\"/><path d=\"M2 12A10 10 0 1 1 22 12A10 10 0 1 1 2 12Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M6 10.431C6 6.744 6 4.842 7.417 4.056C8.834 3.271 10.447 4.28 13.573 6.233L16.084 7.802C18.856 9.535 20.361 10.476 20.361 12C20.361 13.524 18.856 14.465 16.084 16.198L13.573 17.767C10.447 19.72 8.834 20.729 7.417 19.944C6 19.158 6 17.256 6 13.569Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" transform=\"translate(12 12) scale(0.5) translate(-12 -12)\"/>",
-  'plug': painted(icon240),
-  "plus": "<path d=\"M12 3L12 21M3 12L21 12\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  'podcast': painted(icon241),
-  'power': painted(icon242),
-  'presentation': painted(icon243),
-  'printer': painted(icon244),
-  'puzzle': painted(icon245),
-  "qr-code": "<path d=\"M3 4.8C3 4.057 3 3.586 3.293 3.293C3.586 3 4.057 3 4.8 3L7.2 3C7.943 3 8.414 3 8.707 3.293C9 3.586 9 4.057 9 4.8L9 7.2C9 7.943 9 8.414 8.707 8.707C8.414 9 7.943 9 7.2 9L4.8 9C4.057 9 3.586 9 3.293 8.707C3 8.414 3 7.943 3 7.2Z\" class=\"ki-fill\"/><path d=\"M15 4.8C15 4.057 15 3.586 15.293 3.293C15.586 3 16.057 3 16.8 3L19.2 3C19.943 3 20.414 3 20.707 3.293C21 3.586 21 4.057 21 4.8L21 7.2C21 7.943 21 8.414 20.707 8.707C20.414 9 19.943 9 19.2 9L16.8 9C16.057 9 15.586 9 15.293 8.707C15 8.414 15 7.943 15 7.2Z\" class=\"ki-fill\"/><path d=\"M3 16.8C3 16.057 3 15.586 3.293 15.293C3.586 15 4.057 15 4.8 15L7.2 15C7.943 15 8.414 15 8.707 15.293C9 15.586 9 16.057 9 16.8L9 19.2C9 19.943 9 20.414 8.707 20.707C8.414 21 7.943 21 7.2 21L4.8 21C4.057 21 3.586 21 3.293 20.707C3 20.414 3 19.943 3 19.2Z\" class=\"ki-fill\"/><path d=\"M3 4.8C3 4.057 3 3.586 3.293 3.293C3.586 3 4.057 3 4.8 3L7.2 3C7.943 3 8.414 3 8.707 3.293C9 3.586 9 4.057 9 4.8L9 7.2C9 7.943 9 8.414 8.707 8.707C8.414 9 7.943 9 7.2 9L4.8 9C4.057 9 3.586 9 3.293 8.707C3 8.414 3 7.943 3 7.2Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M15 4.8C15 4.057 15 3.586 15.293 3.293C15.586 3 16.057 3 16.8 3L19.2 3C19.943 3 20.414 3 20.707 3.293C21 3.586 21 4.057 21 4.8L21 7.2C21 7.943 21 8.414 20.707 8.707C20.414 9 19.943 9 19.2 9L16.8 9C16.057 9 15.586 9 15.293 8.707C15 8.414 15 7.943 15 7.2Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M3 16.8C3 16.057 3 15.586 3.293 15.293C3.586 15 4.057 15 4.8 15L7.2 15C7.943 15 8.414 15 8.707 15.293C9 15.586 9 16.057 9 16.8L9 19.2C9 19.943 9 20.414 8.707 20.707C8.414 21 7.943 21 7.2 21L4.8 21C4.057 21 3.586 21 3.293 20.707C3 20.414 3 19.943 3 19.2Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M14 15.08C14 14.634 14 14.351 14.176 14.176C14.351 14 14.634 14 15.08 14L15.92 14C16.366 14 16.649 14 16.824 14.176C17 14.351 17 14.634 17 15.08L17 15.92C17 16.366 17 16.649 16.824 16.824C16.649 17 16.366 17 15.92 17L15.08 17C14.634 17 14.351 17 14.176 16.824C14 16.649 14 16.366 14 15.92Z\" fill=\"currentColor\"/><path d=\"M14 20.08C14 19.634 14 19.351 14.176 19.176C14.351 19 14.634 19 15.08 19L15.92 19C16.366 19 16.649 19 16.824 19.176C17 19.351 17 19.634 17 20.08L17 20.92C17 21.366 17 21.649 16.824 21.824C16.649 22 16.366 22 15.92 22L15.08 22C14.634 22 14.351 22 14.176 21.824C14 21.649 14 21.366 14 20.92Z\" fill=\"currentColor\"/><path d=\"M19 20.08C19 19.634 19 19.351 19.176 19.176C19.351 19 19.634 19 20.08 19L20.92 19C21.366 19 21.649 19 21.824 19.176C22 19.351 22 19.634 22 20.08L22 20.92C22 21.366 22 21.649 21.824 21.824C21.649 22 21.366 22 20.92 22L20.08 22C19.634 22 19.351 22 19.176 21.824C19 21.649 19 21.366 19 20.92Z\" fill=\"currentColor\"/>",
-  'quote': painted(icon246),
-  'rabbit': painted(icon247),
-  'radio': painted(icon248),
-  'radio-tower': painted(icon249),
-  'rainbow': painted(icon250),
-  'receipt': painted(icon251),
-  'regex': painted(icon252),
-  'rocket': painted(icon253),
-  'rotate-ccw': painted(icon254),
-  'route': painted(icon255),
-  'rss': painted(icon256),
-  'ruler': painted(icon257),
-  'sailboat': painted(icon258),
-  "salad": "<path d=\"M10 7.5A4.981 4.981 0 0 1 4.3 2.5A4.981 4.981 0 0 1 10 7.5Z\" class=\"ki-fill\"/><path d=\"M14 7.5A4.981 4.981 0 0 1 19.7 2.5A4.981 4.981 0 0 1 14 7.5Z\" class=\"ki-fill\"/><path d=\"M2 12H22A10 8.5 0 0 1 2 12Z\" class=\"ki-fill\"/><path d=\"M10 7.5A4.981 4.981 0 0 1 4.3 2.5A4.981 4.981 0 0 1 10 7.5Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M14 7.5A4.981 4.981 0 0 1 19.7 2.5A4.981 4.981 0 0 1 14 7.5Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M2 12H22A10 8.5 0 0 1 2 12Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  'satellite': painted(icon259),
-  'save': painted(icon260),
-  'scan': painted(icon261),
-  'scissors': painted(icon262),
-  'scroll': painted(icon263),
-  'search': painted(icon264),
-  'send': painted(icon265),
-  'server': painted(icon266),
-  'settings': painted(icon267),
-  "settings:fill": "<defs><mask id=\"__K__-m0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M9.125 12A2.875 2.875 0 1 1 14.875 12A2.875 2.875 0 1 1 9.125 12Z\" fill=\"#000\" stroke=\"#000\" stroke-width=\"2\" stroke-linejoin=\"round\"/></mask></defs><g mask=\"url(#__K__-m0)\"><path d=\"M9.191 5.218C9.063 5.271 8.933 5.146 8.981 5.016L9.716 3.034C9.819 2.758 9.954 2.394 10.237 2.197C10.52 2 10.909 2 11.203 2L12.797 2C13.091 2 13.48 2 13.763 2.197C14.046 2.394 14.181 2.758 14.284 3.034L15.019 5.016C15.067 5.146 14.937 5.271 14.809 5.218L14.809 5.218C14.681 5.165 14.678 4.985 14.804 4.927L16.725 4.045C16.992 3.923 17.346 3.761 17.685 3.822C18.025 3.883 18.3 4.157 18.507 4.365L19.635 5.493C19.843 5.7 20.117 5.975 20.178 6.315C20.239 6.654 20.077 7.008 19.955 7.275L19.073 9.196C19.015 9.322 18.835 9.319 18.782 9.191L18.782 9.191C18.729 9.063 18.854 8.933 18.984 8.981L20.966 9.716C21.242 9.819 21.606 9.954 21.803 10.237C22 10.52 22 10.909 22 11.203L22 12.797C22 13.091 22 13.48 21.803 13.763C21.606 14.046 21.242 14.181 20.966 14.284L18.984 15.019C18.854 15.067 18.729 14.937 18.782 14.809L18.782 14.809C18.835 14.681 19.015 14.678 19.073 14.804L19.955 16.725C20.077 16.992 20.239 17.346 20.178 17.685C20.117 18.025 19.843 18.3 19.635 18.507L18.507 19.635C18.3 19.843 18.025 20.117 17.685 20.178C17.346 20.239 16.992 20.077 16.725 19.955L14.804 19.073C14.678 19.015 14.681 18.835 14.809 18.782L14.809 18.782C14.937 18.729 15.067 18.854 15.019 18.984L14.284 20.966C14.181 21.242 14.046 21.606 13.763 21.803C13.48 22 13.091 22 12.797 22L11.203 22C10.909 22 10.52 22 10.237 21.803C9.954 21.606 9.819 21.242 9.716 20.966L8.981 18.984C8.933 18.854 9.063 18.729 9.191 18.782L9.191 18.782C9.319 18.835 9.322 19.015 9.196 19.073L7.275 19.955C7.008 20.077 6.654 20.239 6.315 20.178C5.975 20.117 5.7 19.843 5.493 19.635L4.365 18.507C4.157 18.3 3.883 18.025 3.822 17.685C3.761 17.346 3.923 16.992 4.045 16.725L4.927 14.804C4.985 14.678 5.165 14.681 5.218 14.809L5.218 14.809C5.271 14.937 5.146 15.067 5.016 15.019L3.034 14.284C2.758 14.181 2.394 14.046 2.197 13.763C2 13.48 2 13.091 2 12.797L2 11.203C2 10.909 2 10.52 2.197 10.237C2.394 9.954 2.758 9.819 3.034 9.716L5.016 8.981C5.146 8.933 5.271 9.063 5.218 9.191L5.218 9.191C5.165 9.319 4.985 9.322 4.927 9.196L4.045 7.275C3.923 7.008 3.761 6.654 3.822 6.315C3.883 5.975 4.157 5.7 4.365 5.493L5.493 4.365C5.7 4.157 5.975 3.883 6.315 3.822C6.654 3.761 7.008 3.923 7.275 4.045L9.196 4.927C9.322 4.985 9.319 5.165 9.191 5.218Z\" fill=\"currentColor\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linejoin=\"round\"/></g>",
-  'shapes': painted(icon268),
-  'share': painted(icon269),
-  "share-2": "<path d=\"M2.7 12A2.6 2.6 0 1 1 7.9 12A2.6 2.6 0 1 1 2.7 12Z\" class=\"ki-fill\"/><path d=\"M15.3 5.7A2.6 2.6 0 1 1 20.5 5.7A2.6 2.6 0 1 1 15.3 5.7Z\" class=\"ki-fill\"/><path d=\"M15.3 18.3A2.6 2.6 0 1 1 20.5 18.3A2.6 2.6 0 1 1 15.3 18.3Z\" class=\"ki-fill\"/><path d=\"M7.626 10.837L15.574 6.863\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M7.626 13.163L15.574 17.137\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M2.7 12A2.6 2.6 0 1 1 7.9 12A2.6 2.6 0 1 1 2.7 12Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M15.3 5.7A2.6 2.6 0 1 1 20.5 5.7A2.6 2.6 0 1 1 15.3 5.7Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M15.3 18.3A2.6 2.6 0 1 1 20.5 18.3A2.6 2.6 0 1 1 15.3 18.3Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  'shield': painted(icon270),
-  'ship': painted(icon271),
-  'shirt': painted(icon272),
-  'shopping-bag': painted(icon273),
-  'shopping-cart': painted(icon274),
-  'shovel': painted(icon275),
-  'sidebar': painted(icon276),
-  'signpost': painted(icon277),
-  'siren': painted(icon278),
-  'sliders': painted(icon279),
-  'smartphone': painted(icon280),
-  'smile': painted(icon281),
-  'snowflake': painted(icon282),
-  'sofa': painted(icon283),
-  'soup': painted(icon284),
-  'spade': painted(icon285),
-  'sparkles': painted(icon286),
-  'speaker': painted(icon287),
-  'speech': painted(icon288),
-  "spline": "<path d=\"M3.25 19A1.75 1.75 0 1 1 6.75 19A1.75 1.75 0 1 1 3.25 19Z\" class=\"ki-fill\"/><path d=\"M17.25 5A1.75 1.75 0 1 1 20.75 5A1.75 1.75 0 1 1 17.25 5Z\" class=\"ki-fill\"/><path d=\"M5.973 13.872A14 14 0 0 1 13.872 5.973\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M3.25 19A1.75 1.75 0 1 1 6.75 19A1.75 1.75 0 1 1 3.25 19Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M17.25 5A1.75 1.75 0 1 1 20.75 5A1.75 1.75 0 1 1 17.25 5Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  'sprout': painted(icon289),
-  'square': painted(icon290),
-  "square-pen": "<path d=\"M11.313 14.769C9.946 15.277 9.299 15.517 8.891 15.109C8.483 14.701 8.723 14.054 9.231 12.687L9.838 11.05L17.122 3.767C17.332 3.557 17.932 2.957 18.677 2.957C19.423 2.957 20.023 3.557 20.233 3.767L20.233 3.767C20.443 3.977 21.043 4.577 21.043 5.323C21.043 6.068 20.443 6.668 20.233 6.878L12.95 14.162Z\" class=\"ki-fill\"/><path d=\"M3 10.2C3 7.228 3 5.343 4.172 4.172C5.343 3 7.228 3 10.2 3L13.8 3C16.772 3 18.657 3 19.828 4.172C21 5.343 21 7.228 21 10.2L21 13.8C21 16.772 21 18.657 19.828 19.828C18.657 21 16.772 21 13.8 21L10.2 21C7.228 21 5.343 21 4.172 19.828C3 18.657 3 16.772 3 13.8Z\" class=\"ki-fill\"/><path d=\"M11.313 14.769C9.946 15.277 9.299 15.517 8.891 15.109C8.483 14.701 8.723 14.054 9.231 12.687L9.838 11.05L17.122 3.767C17.332 3.557 17.932 2.957 18.677 2.957C19.423 2.957 20.023 3.557 20.233 3.767L20.233 3.767C20.443 3.977 21.043 4.577 21.043 5.323C21.043 6.068 20.443 6.668 20.233 6.878L12.95 14.162Z\" class=\"ki-fill\"/><path d=\"M3 10.2C3 7.228 3 5.343 4.172 4.172C5.343 3 7.228 3 10.2 3L13.8 3C16.772 3 18.657 3 19.828 4.172C21 5.343 21 7.228 21 10.2L21 13.8C21 16.772 21 18.657 19.828 19.828C18.657 21 16.772 21 13.8 21L10.2 21C7.228 21 5.343 21 4.172 19.828C3 18.657 3 16.772 3 13.8Z\" class=\"ki-fill\"/><path d=\"M12 3L7 3C5.939 3 4.922 3.421 4.172 4.172C3.421 4.922 3 5.939 3 7L3 17C3 18.061 3.421 19.078 4.172 19.828C4.922 20.579 5.939 21 7 21L17 21C18.061 21 19.078 20.579 19.828 19.828C20.579 19.078 21 18.061 21 17L21 12\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M11.313 14.769C9.946 15.277 9.299 15.517 8.891 15.109C8.483 14.701 8.723 14.054 9.231 12.687L9.838 11.05L17.122 3.767C17.332 3.557 17.932 2.957 18.677 2.957C19.423 2.957 20.023 3.557 20.233 3.767L20.233 3.767C20.443 3.977 21.043 4.577 21.043 5.323C21.043 6.068 20.443 6.668 20.233 6.878L12.95 14.162Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M16.556 4.333L19.667 7.444\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  "square-split-horizontal": "<path d=\"M3 10.2C3 7.228 3 5.343 4.172 4.172C5.343 3 7.228 3 10.2 3L13.8 3C16.772 3 18.657 3 19.828 4.172C21 5.343 21 7.228 21 10.2L21 13.8C21 16.772 21 18.657 19.828 19.828C18.657 21 16.772 21 13.8 21L10.2 21C7.228 21 5.343 21 4.172 19.828C3 18.657 3 16.772 3 13.8Z\" class=\"ki-fill\"/><path d=\"M8 3L7 3C5.939 3 4.922 3.421 4.172 4.172C3.421 4.922 3 5.939 3 7L3 17C3 18.061 3.421 19.078 4.172 19.828C4.922 20.579 5.939 21 7 21L8 21\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M16 3L17 3C18.061 3 19.078 3.421 19.828 4.172C20.579 4.922 21 5.939 21 7L21 17C21 18.061 20.579 19.078 19.828 19.828C19.078 20.579 18.061 21 17 21L16 21\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12 3L12 21\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  "square-terminal": "<path d=\"M3 10.2C3 7.228 3 5.343 4.172 4.172C5.343 3 7.228 3 10.2 3L13.8 3C16.772 3 18.657 3 19.828 4.172C21 5.343 21 7.228 21 10.2L21 13.8C21 16.772 21 18.657 19.828 19.828C18.657 21 16.772 21 13.8 21L10.2 21C7.228 21 5.343 21 4.172 19.828C3 18.657 3 16.772 3 13.8Z\" class=\"ki-fill\"/><path d=\"M3 10.2C3 7.228 3 5.343 4.172 4.172C5.343 3 7.228 3 10.2 3L13.8 3C16.772 3 18.657 3 19.828 4.172C21 5.343 21 7.228 21 10.2L21 13.8C21 16.772 21 18.657 19.828 19.828C18.657 21 16.772 21 13.8 21L10.2 21C7.228 21 5.343 21 4.172 19.828C3 18.657 3 16.772 3 13.8Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M7 8L11 12L7 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M13.5 16L17 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  "square:fill": "<path d=\"M3 10.2C3 7.228 3 5.343 4.172 4.172C5.343 3 7.228 3 10.2 3L13.8 3C16.772 3 18.657 3 19.828 4.172C21 5.343 21 7.228 21 10.2L21 13.8C21 16.772 21 18.657 19.828 19.828C18.657 21 16.772 21 13.8 21L10.2 21C7.228 21 5.343 21 4.172 19.828C3 18.657 3 16.772 3 13.8Z\" fill=\"currentColor\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linejoin=\"round\"/>",
-  'stamp': painted(icon291),
-  'star': painted(icon292),
-  'stethoscope': painted(icon293),
-  'sticker': painted(icon294),
-  'sticky-note': painted(icon295),
-  'store': painted(icon296),
-  'strikethrough': painted(icon297),
-  'sun': painted(icon298),
-  "sun-moon": "<path d=\"M11.271 7.813A4.25 4.25 0 1 0 16.187 12.729A4.18 4.18 0 0 1 11.271 7.813Z\" class=\"ki-fill\"/><path d=\"M11.271 7.813A4.25 4.25 0 1 0 16.187 12.729A4.18 4.18 0 0 1 11.271 7.813Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M20.85 12L22 12M18.258 18.258L19.071 19.071M12 20.85L12 22M5.742 18.258L4.929 19.071M3.15 12L2 12M5.742 5.742L4.929 4.929M12 3.15L12 2M18.258 5.742L19.071 4.929\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  "swatch-book": "<defs><mask id=\"__K__-t2\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M6 17A1 1 0 1 1 8 17A1 1 0 1 1 6 17Z\" fill=\"#000\"/></mask></defs><g mask=\"url(#__K__-t2)\"><path d=\"M3 7C3 4.791 4.791 3 7 3L7 3C9.209 3 11 4.791 11 7L11 17C11 19.209 9.209 21 7 21L7 21C4.791 21 3 19.209 3 17Z\" class=\"ki-fill\"/></g><path d=\"M11 8.3L13.763 5.537C14.258 5.042 14.93 4.764 15.63 4.764C16.33 4.764 17.002 5.042 17.497 5.537L19.263 7.303C19.758 7.798 20.036 8.47 20.036 9.17C20.036 9.87 19.758 10.542 19.263 11.037L11 19.3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M17.3 13L18.75 13C19.347 13 19.919 13.237 20.341 13.659C20.763 14.081 21 14.653 21 15.25L21 18.75C21 19.347 20.763 19.919 20.341 20.341C19.919 20.763 19.347 21 18.75 21L10 21\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M3 7C3 4.791 4.791 3 7 3L7 3C9.209 3 11 4.791 11 7L11 17C11 19.209 9.209 21 7 21L7 21C4.791 21 3 19.209 3 17Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M6 17A1 1 0 1 1 8 17A1 1 0 1 1 6 17Z\" fill=\"currentColor\"/>",
-  'sync': painted(icon299),
-  'syringe': painted(icon300),
-  'table': painted(icon301),
-  'tablet': painted(icon302),
-  'tag': painted(icon303),
-  'tags': painted(icon304),
-  'target': painted(icon305),
-  'telescope': painted(icon306),
-  'tent': painted(icon307),
-  'terminal': painted(icon308),
-  'test-tube': painted(icon309),
-  "text-cursor-input": "<defs><mask id=\"__K__-t0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M11.5 3L11 3C10.47 3 9.961 3.211 9.586 3.586C9.211 3.961 9 4.47 9 5L9 19C9 19.53 9.211 20.039 9.586 20.414C9.961 20.789 10.47 21 11 21L11.5 21M6.5 3L7 3C7.53 3 8.039 3.211 8.414 3.586C8.789 3.961 9 4.47 9 5L9 19C9 19.53 8.789 20.039 8.414 20.414C8.039 20.789 7.53 21 7 21L6.5 21\" fill=\"none\" stroke=\"#000\" stroke-width=\"5.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></mask><mask id=\"__K__-m0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M11.5 3L11 3C10.47 3 9.961 3.211 9.586 3.586C9.211 3.961 9 4.47 9 5L9 19C9 19.53 9.211 20.039 9.586 20.414C9.961 20.789 10.47 21 11 21L11.5 21M6.5 3L7 3C7.53 3 8.039 3.211 8.414 3.586C8.789 3.961 9 4.47 9 5L9 19C9 19.53 8.789 20.039 8.414 20.414C8.039 20.789 7.53 21 7 21L6.5 21\" fill=\"none\" stroke=\"#000\" stroke-width=\"5.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></mask></defs><g mask=\"url(#__K__-t0)\"><path d=\"M7.3 8L18.85 8C20.15 8 20.975 8 21.487 8.513C22 9.025 22 9.85 22 11.15L22 12.85C22 14.15 22 14.975 21.487 15.487C20.975 16 20.15 16 18.85 16L7.25 16M5.15 16C3.85 16 3.025 16 2.513 15.487C2 14.975 2 14.15 2 12.85L2 11.15C2 9.85 2 9.025 2.513 8.513C3.025 8 3.85 8 5.15 8\" class=\"ki-fill\"/></g><g mask=\"url(#__K__-m0)\"><path d=\"M7.3 8L18.85 8C20.15 8 20.975 8 21.487 8.513C22 9.025 22 9.85 22 11.15L22 12.85C22 14.15 22 14.975 21.487 15.487C20.975 16 20.15 16 18.85 16L7.25 16M5.15 16C3.85 16 3.025 16 2.513 15.487C2 14.975 2 14.15 2 12.85L2 11.15C2 9.85 2 9.025 2.513 8.513C3.025 8 3.85 8 5.15 8\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g><path d=\"M11.5 3L11 3C10.47 3 9.961 3.211 9.586 3.586C9.211 3.961 9 4.47 9 5L9 19C9 19.53 9.211 20.039 9.586 20.414C9.961 20.789 10.47 21 11 21L11.5 21M6.5 3L7 3C7.53 3 8.039 3.211 8.414 3.586C8.789 3.961 9 4.47 9 5L9 19C9 19.53 8.789 20.039 8.414 20.414C8.039 20.789 7.53 21 7 21L6.5 21\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  "text-quote": "<path d=\"M3 3L21 3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M11 12L21 12\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M11 21L21 21\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M4 12L4 21\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  'text-size': painted(icon310),
-  'thermometer': painted(icon311),
-  'thumbs-down': painted(icon312),
-  'thumbs-up': painted(icon313),
-  'ticket': painted(icon314),
-  "tickets": "<path d=\"M2 13L2 11.5C2 10.837 2.263 10.201 2.732 9.732C3.201 9.263 3.837 9 4.5 9L15.5 9C16.163 9 16.799 9.263 17.268 9.732C17.737 10.201 18 10.837 18 11.5L18 13A2.5 2.5 0 0 0 18 18L18 19.5C18 20.163 17.737 20.799 17.268 21.268C16.799 21.737 16.163 22 15.5 22L4.5 22C3.837 22 3.201 21.737 2.732 21.268C2.263 20.799 2 20.163 2 19.5L2 18A2.5 2.5 0 0 0 2 13Z\" class=\"ki-fill\"/><path d=\"M6 5.5L6 4.5C6 3.837 6.263 3.201 6.732 2.732C7.201 2.263 7.837 2 8.5 2L19.5 2C20.163 2 20.799 2.263 21.268 2.732C21.737 3.201 22 3.837 22 4.5L22 15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M2 13L2 11.5C2 10.837 2.263 10.201 2.732 9.732C3.201 9.263 3.837 9 4.5 9L15.5 9C16.163 9 16.799 9.263 17.268 9.732C17.737 10.201 18 10.837 18 11.5L18 13A2.5 2.5 0 0 0 18 18L18 19.5C18 20.163 17.737 20.799 17.268 21.268C16.799 21.737 16.163 22 15.5 22L4.5 22C3.837 22 3.201 21.737 2.732 21.268C2.263 20.799 2 20.163 2 19.5L2 18A2.5 2.5 0 0 0 2 13Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  'timer': painted(icon315),
-  'tractor': painted(icon316),
-  'traffic-cone': painted(icon317),
-  'trash': painted(icon318),
-  'tree-pine': painted(icon319),
-  "trees": "<defs><mask id=\"__K__-t0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M15.459 4.755C16.095 3.701 16.435 3.136 17 3.136C17.565 3.136 17.905 3.701 18.541 4.755L20.077 7.301C20.22 7.538 20.432 7.89 20.26 8.195C20.088 8.5 19.677 8.5 19.4 8.5L19.4 8.5L21.502 16.18C21.707 16.931 21.828 17.371 21.588 17.685C21.347 18 20.892 18 20.113 18L13.887 18C13.108 18 12.653 18 12.412 17.685C12.172 17.371 12.293 16.931 12.498 16.18L14.6 8.5L14.6 8.5C14.323 8.5 13.912 8.5 13.74 8.195C13.568 7.89 13.78 7.538 13.923 7.301Z\" fill=\"#000\" stroke=\"#000\" stroke-width=\"5.5\" stroke-linejoin=\"round\"/></mask><mask id=\"__K__-m0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M15.459 4.755C16.095 3.701 16.435 3.136 17 3.136C17.565 3.136 17.905 3.701 18.541 4.755L20.077 7.301C20.22 7.538 20.432 7.89 20.26 8.195C20.088 8.5 19.677 8.5 19.4 8.5L19.4 8.5L21.502 16.18C21.707 16.931 21.828 17.371 21.588 17.685C21.347 18 20.892 18 20.113 18L13.887 18C13.108 18 12.653 18 12.412 17.685C12.172 17.371 12.293 16.931 12.498 16.18L14.6 8.5L14.6 8.5C14.323 8.5 13.912 8.5 13.74 8.195C13.568 7.89 13.78 7.538 13.923 7.301Z\" fill=\"#000\" stroke=\"#000\" stroke-width=\"5.5\" stroke-linejoin=\"round\"/></mask><mask id=\"__K__-m1\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M15.459 4.755C16.095 3.701 16.435 3.136 17 3.136C17.565 3.136 17.905 3.701 18.541 4.755L20.077 7.301C20.22 7.538 20.432 7.89 20.26 8.195C20.088 8.5 19.677 8.5 19.4 8.5L19.4 8.5L21.502 16.18C21.707 16.931 21.828 17.371 21.588 17.685C21.347 18 20.892 18 20.113 18L13.887 18C13.108 18 12.653 18 12.412 17.685C12.172 17.371 12.293 16.931 12.498 16.18L14.6 8.5L14.6 8.5C14.323 8.5 13.912 8.5 13.74 8.195C13.568 7.89 13.78 7.538 13.923 7.301Z\" fill=\"#000\" stroke=\"#000\" stroke-width=\"5.5\" stroke-linejoin=\"round\"/></mask></defs><g mask=\"url(#__K__-t0)\"><path d=\"M2 7A5 5 0 1 1 12 7A5 5 0 1 1 2 7Z\" class=\"ki-fill\"/></g><path d=\"M15.459 4.755C16.095 3.701 16.435 3.136 17 3.136C17.565 3.136 17.905 3.701 18.541 4.755L20.077 7.301C20.22 7.538 20.432 7.89 20.26 8.195C20.088 8.5 19.677 8.5 19.4 8.5L19.4 8.5L21.502 16.18C21.707 16.931 21.828 17.371 21.588 17.685C21.347 18 20.892 18 20.113 18L13.887 18C13.108 18 12.653 18 12.412 17.685C12.172 17.371 12.293 16.931 12.498 16.18L14.6 8.5L14.6 8.5C14.323 8.5 13.912 8.5 13.74 8.195C13.568 7.89 13.78 7.538 13.923 7.301Z\" class=\"ki-fill\"/><g mask=\"url(#__K__-m0)\"><path d=\"M2 7A5 5 0 1 1 12 7A5 5 0 1 1 2 7Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g><g mask=\"url(#__K__-m1)\"><path d=\"M7 12L7 22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g><path d=\"M15.459 4.755C16.095 3.701 16.435 3.136 17 3.136C17.565 3.136 17.905 3.701 18.541 4.755L20.077 7.301C20.22 7.538 20.432 7.89 20.26 8.195C20.088 8.5 19.677 8.5 19.4 8.5L19.4 8.5L21.502 16.18C21.707 16.931 21.828 17.371 21.588 17.685C21.347 18 20.892 18 20.113 18L13.887 18C13.108 18 12.653 18 12.412 17.685C12.172 17.371 12.293 16.931 12.498 16.18L14.6 8.5L14.6 8.5C14.323 8.5 13.912 8.5 13.74 8.195C13.568 7.89 13.78 7.538 13.923 7.301Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M17 18L17 22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  'trending-up': painted(icon320),
-  'triangle': painted(icon321),
-  'triangle-alert': painted(icon322),
-  'trophy': painted(icon323),
-  'truck': painted(icon324),
-  'turtle': painted(icon325),
-  'tv': painted(icon326),
-  'type': painted(icon327),
-  'umbrella': painted(icon328),
-  "upload": "<path d=\"M3 14L21 14L21 14C21 14.658 21 17.485 19.243 19.243C17.485 21 14.658 21 14 21L10 21C9.342 21 6.515 21 4.757 19.243C3 17.485 3 14.658 3 14Z\" class=\"ki-fill\"/><path d=\"M3 14L3 15C3 16.591 3.632 18.117 4.757 19.243C5.883 20.368 7.409 21 9 21L15 21C16.591 21 18.117 20.368 19.243 19.243C20.368 18.117 21 16.591 21 15L21 14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12 16.2L12 3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M6.5 8.5L12 3L17.5 8.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  'user': painted(icon329),
-  'user-check': painted(icon330),
-  'user-plus': painted(icon331),
-  'user-round': painted(icon332),
-  'users': painted(icon333),
-  'users-round': painted(icon334),
-  'utensils': painted(icon335),
-  'variable': painted(icon336),
-  'video': painted(icon337),
-  'voicemail': painted(icon338),
-  'volleyball': painted(icon339),
-  "volume-2": "<path d=\"M2 9.723C2 9.508 2 8.613 2.556 8.056C3.113 7.5 4.008 7.5 4.223 7.5L4.223 7.5C4.25 7.5 4.377 7.5 4.484 7.458C4.59 7.416 4.683 7.329 4.702 7.311L5.063 6.974C6.688 5.458 7.436 4.76 8.218 5.099C9 5.439 9 6.462 9 8.685L9 15.315C9 17.538 9 18.561 8.218 18.901C7.436 19.24 6.688 18.542 5.063 17.026L4.702 16.689C4.683 16.671 4.59 16.584 4.484 16.542C4.377 16.5 4.25 16.5 4.223 16.5L4.223 16.5C4.008 16.5 3.113 16.5 2.556 15.944C2 15.387 2 14.492 2 14.277Z\" class=\"ki-fill\"/><path d=\"M2 9.723C2 9.508 2 8.613 2.556 8.056C3.113 7.5 4.008 7.5 4.223 7.5L4.223 7.5C4.25 7.5 4.377 7.5 4.484 7.458C4.59 7.416 4.683 7.329 4.702 7.311L5.063 6.974C6.688 5.458 7.436 4.76 8.218 5.099C9 5.439 9 6.462 9 8.685L9 15.315C9 17.538 9 18.561 8.218 18.901C7.436 19.24 6.688 18.542 5.063 17.026L4.702 16.689C4.683 16.671 4.59 16.584 4.484 16.542C4.377 16.5 4.25 16.5 4.223 16.5L4.223 16.5C4.008 16.5 3.113 16.5 2.556 15.944C2 15.387 2 14.492 2 14.277Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12.621 9.879A3 3 0 0 1 12.621 14.121\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M15.627 6.873A7.25 7.25 0 0 1 15.627 17.127\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  'wallet': painted(icon340),
-  'wand': painted(icon341),
-  'warehouse': painted(icon342),
-  'washing-machine': painted(icon343),
-  'watch': painted(icon344),
-  'waves': painted(icon345),
-  'webhook': painted(icon346),
-  'wifi': painted(icon347),
-  'wind': painted(icon348),
-  'wine': painted(icon349),
-  'wrench': painted(icon350),
-  "x": "<path d=\"M4 4L20 20M20 4L4 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-  'zap': painted(icon351),
+  "circle-dashed:outline": "<g class=\"ki-line\"><path d=\"M21.764 9.84A10 10 0 0 1 21.764 14.16M20.431 17.377A10 10 0 0 1 17.377 20.431M14.16 21.764A10 10 0 0 1 9.84 21.764M6.623 20.431A10 10 0 0 1 3.569 17.377M2.236 14.16A10 10 0 0 1 2.236 9.84M3.569 6.623A10 10 0 0 1 6.623 3.569M9.84 2.236A10 10 0 0 1 14.16 2.236M17.377 3.569A10 10 0 0 1 20.431 6.623\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  'circle-minus': painted(icon76),
+  "circle-pause": "<g class=\"ki-line\"><defs><mask id=\"__K__-t0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M4.3 4.85C4.3 3.276 5.576 2 7.15 2L7.15 2C8.724 2 10 3.276 10 4.85L10 19.15C10 20.724 8.724 22 7.15 22L7.15 22C5.576 22 4.3 20.724 4.3 19.15Z\" fill=\"#000\" transform=\"translate(12 12) scale(0.5) translate(-12 -12)\"/><path d=\"M14 4.85C14 3.276 15.276 2 16.85 2L16.85 2C18.424 2 19.7 3.276 19.7 4.85L19.7 19.15C19.7 20.724 18.424 22 16.85 22L16.85 22C15.276 22 14 20.724 14 19.15Z\" fill=\"#000\" transform=\"translate(12 12) scale(0.5) translate(-12 -12)\"/></mask></defs><g mask=\"url(#__K__-t0)\"><path d=\"M2 12A10 10 0 1 1 22 12A10 10 0 1 1 2 12Z\" class=\"ki-fill\"/></g><path d=\"M2 12A10 10 0 1 1 22 12A10 10 0 1 1 2 12Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M4.3 4.85C4.3 3.276 5.576 2 7.15 2L7.15 2C8.724 2 10 3.276 10 4.85L10 19.15C10 20.724 8.724 22 7.15 22L7.15 22C5.576 22 4.3 20.724 4.3 19.15Z\" fill=\"currentColor\" transform=\"translate(12 12) scale(0.5) translate(-12 -12)\"/><path d=\"M14 4.85C14 3.276 15.276 2 16.85 2L16.85 2C18.424 2 19.7 3.276 19.7 4.85L19.7 19.15C19.7 20.724 18.424 22 16.85 22L16.85 22C15.276 22 14 20.724 14 19.15Z\" fill=\"currentColor\" transform=\"translate(12 12) scale(0.5) translate(-12 -12)\"/></g>",
+  'circle-plus': painted(icon77),
+  'circle-x': painted(icon78),
+  "circle:fill": "<g class=\"ki-line\"><path d=\"M2 12A10 10 0 1 1 22 12A10 10 0 1 1 2 12Z\" fill=\"currentColor\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linejoin=\"round\"/></g>",
+  "circle:outline": "<g class=\"ki-line\"><path d=\"M2 12A10 10 0 1 1 22 12A10 10 0 1 1 2 12Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  'clapperboard': painted(icon79),
+  'clipboard': painted(icon80),
+  'clock': painted(icon81),
+  'cloud': painted(icon82),
+  'cloud-lightning': painted(icon83),
+  'cloud-rain': painted(icon84),
+  'cloud-snow': painted(icon85),
+  'clover': painted(icon86),
+  'club': painted(icon87),
+  'code': painted(icon88),
+  'coffee': painted(icon89),
+  'coins': painted(icon90),
+  'compass': painted(icon91),
+  'component': painted(icon92),
+  "cone": "<g class=\"ki-line\"><path d=\"M4.07 19.169L11.08 2.754A1 1 0 0 1 12.92 2.754L19.93 19.169A8 2.5 0 1 1 4.07 19.169Z\" class=\"ki-fill\"/><path d=\"M4.07 19.169L11.08 2.754A1 1 0 0 1 12.92 2.754L19.93 19.169A8 2.5 0 1 1 4.07 19.169Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M4.07 19.169A8 2.5 0 0 1 19.93 19.169\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  "construction": "<g class=\"ki-line\"><path d=\"M3 8.25C3 7.321 3 6.732 3.366 6.366C3.732 6 4.321 6 5.25 6L18.75 6C19.679 6 20.268 6 20.634 6.366C21 6.732 21 7.321 21 8.25L21 9.75C21 10.679 21 11.268 20.634 11.634C20.268 12 19.679 12 18.75 12L5.25 12C4.321 12 3.732 12 3.366 11.634C3 11.268 3 10.679 3 9.75Z\" class=\"ki-fill\"/><path d=\"M7 13L7 21M17 13L17 21M5 21L9 21M15 21L19 21\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M3 8.25C3 7.321 3 6.732 3.366 6.366C3.732 6 4.321 6 5.25 6L18.75 6C19.679 6 20.268 6 20.634 6.366C21 6.732 21 7.321 21 8.25L21 9.75C21 10.679 21 11.268 20.634 11.634C20.268 12 19.679 12 18.75 12L5.25 12C4.321 12 3.732 12 3.366 11.634C3 11.268 3 10.679 3 9.75Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M7 12L13 6M13.5 12L19.5 6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  "contact": "<g class=\"ki-line\"><defs><mask id=\"__K__-t0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M9.75 10.25A2.25 2.25 0 1 1 14.25 10.25A2.25 2.25 0 1 1 9.75 10.25Z\" fill=\"#000\" stroke=\"#000\" stroke-width=\"2\" stroke-linejoin=\"round\"/></mask></defs><g mask=\"url(#__K__-t0)\"><path d=\"M2 9.85C2 7.435 2 5.904 2.952 4.952C3.904 4 5.435 4 7.85 4L16.15 4C18.565 4 20.096 4 21.048 4.952C22 5.904 22 7.435 22 9.85L22 14.15C22 16.565 22 18.096 21.048 19.048C20.096 20 18.565 20 16.15 20L7.85 20C5.435 20 3.904 20 2.952 19.048C2 18.096 2 16.565 2 14.15Z\" class=\"ki-fill\"/></g><path d=\"M9.75 10.25A2.25 2.25 0 1 1 14.25 10.25A2.25 2.25 0 1 1 9.75 10.25Z\" class=\"ki-fill\"/><path d=\"M2 9.85C2 7.435 2 5.904 2.952 4.952C3.904 4 5.435 4 7.85 4L16.15 4C18.565 4 20.096 4 21.048 4.952C22 5.904 22 7.435 22 9.85L22 14.15C22 16.565 22 18.096 21.048 19.048C20.096 20 18.565 20 16.15 20L7.85 20C5.435 20 3.904 20 2.952 19.048C2 18.096 2 16.565 2 14.15Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M9.75 10.25A2.25 2.25 0 1 1 14.25 10.25A2.25 2.25 0 1 1 9.75 10.25Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M6.877 20A5.5 5.5 0 0 1 17.123 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  'container': painted(icon93),
+  'cookie': painted(icon94),
+  'cooking-pot': painted(icon95),
+  'copy': painted(icon96),
+  'corner-down-right': painted(icon97),
+  'cpu': painted(icon98),
+  'credit-card': painted(icon99),
+  'crop': painted(icon100),
+  "crosshair": "<g class=\"ki-line\"><path d=\"M2 12A10 10 0 1 1 22 12A10 10 0 1 1 2 12Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12 2L12 8M12 22L12 16M2 12L8 12M22 12L16 12\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  'crown': painted(icon101),
+  'cup-soda': painted(icon102),
+  'database': painted(icon103),
+  'diamond': painted(icon104),
+  'dog': painted(icon105),
+  'door-open': painted(icon106),
+  'download': painted(icon107),
+  'drill': painted(icon108),
+  'droplet': painted(icon109),
+  "droplets": "<g class=\"ki-line\"><path d=\"M4.75 2.3L7.189 6.979A2.75 2.75 0 1 1 2.311 6.979Z\" class=\"ki-fill\"/><path d=\"M16 4.8L21.066 12.786A6 6 0 1 1 10.934 12.786Z\" class=\"ki-fill\"/><path d=\"M4.75 2.3L7.189 6.979A2.75 2.75 0 1 1 2.311 6.979Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M16 4.8L21.066 12.786A6 6 0 1 1 10.934 12.786Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  'dumbbell': painted(icon110),
+  'ear': painted(icon111),
+  'egg': painted(icon112),
+  'eraser': painted(icon113),
+  'external-link': painted(icon114),
+  'eye': painted(icon115),
+  'factory': painted(icon116),
+  'fan': painted(icon117),
+  'ferris-wheel': painted(icon118),
+  'file': painted(icon119),
+  'file-code': painted(icon120),
+  'file-image': painted(icon121),
+  'file-text': painted(icon122),
+  "file-text:fill": "<g class=\"ki-line\"><defs><mask id=\"__K__-m0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M8 8L16 8\" fill=\"none\" stroke=\"#000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M8 12L16 12\" fill=\"none\" stroke=\"#000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M8 16L12.4 16\" fill=\"none\" stroke=\"#000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></mask></defs><g mask=\"url(#__K__-m0)\"><path d=\"M4 7.85C4 5.435 4 3.904 4.952 2.952C5.904 2 7.435 2 9.85 2L14.15 2C16.565 2 18.096 2 19.048 2.952C20 3.904 20 5.435 20 7.85L20 16.15C20 18.565 20 20.096 19.048 21.048C18.096 22 16.565 22 14.15 22L9.85 22C7.435 22 5.904 22 4.952 21.048C4 20.096 4 18.565 4 16.15Z\" fill=\"currentColor\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linejoin=\"round\"/></g></g>",
+  "file-type": "<g class=\"ki-line\"><path d=\"M4 7.85C4 5.435 4 3.904 4.952 2.952C5.904 2 7.435 2 9.85 2L14.15 2C16.565 2 18.096 2 19.048 2.952C20 3.904 20 5.435 20 7.85L20 16.15C20 18.565 20 20.096 19.048 21.048C18.096 22 16.565 22 14.15 22L9.85 22C7.435 22 5.904 22 4.952 21.048C4 20.096 4 18.565 4 16.15Z\" class=\"ki-fill\"/><path d=\"M4 7.85C4 5.435 4 3.904 4.952 2.952C5.904 2 7.435 2 9.85 2L14.15 2C16.565 2 18.096 2 19.048 2.952C20 3.904 20 5.435 20 7.85L20 16.15C20 18.565 20 20.096 19.048 21.048C18.096 22 16.565 22 14.15 22L9.85 22C7.435 22 5.904 22 4.952 21.048C4 20.096 4 18.565 4 16.15Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M8 7L16 7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12 7L12 17\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  'files': painted(icon123),
+  'film': painted(icon124),
+  'filter': painted(icon125),
+  'fingerprint': painted(icon126),
+  'fish': painted(icon127),
+  'flag': painted(icon128),
+  "flag-triangle-right": "<g class=\"ki-line\"><path d=\"M5 4.277C5 3.75 5 3.45 5.212 3.301C5.424 3.151 5.706 3.252 6.202 3.429L16.117 6.966C18.471 7.805 19.448 8.154 19.448 9C19.448 9.846 18.471 10.195 16.117 11.034L6.202 14.571C5.706 14.748 5.424 14.849 5.212 14.699C5 14.55 5 14.25 5 13.723Z\" class=\"ki-fill\"/><path d=\"M5 3L5 21\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M5 4.277C5 3.75 5 3.45 5.212 3.301C5.424 3.151 5.706 3.252 6.202 3.429L16.117 6.966C18.471 7.805 19.448 8.154 19.448 9C19.448 9.846 18.471 10.195 16.117 11.034L6.202 14.571C5.706 14.748 5.424 14.849 5.212 14.699C5 14.55 5 14.25 5 13.723Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  'flame': painted(icon129),
+  'flashlight': painted(icon130),
+  'flower': painted(icon131),
+  'folder': painted(icon132),
+  'folder-open': painted(icon133),
+  'folder-plus': painted(icon134),
+  "folder:fill": "<g class=\"ki-line\"><path d=\"M2 6.06C2 4.797 2 3.996 2.498 3.498C2.996 3 3.797 3 5.06 3L7.602 3C8.138 3 8.521 3 8.829 3.148C9.137 3.296 9.376 3.595 9.711 4.013L10.76 5.324C10.983 5.603 11.142 5.803 11.347 5.901C11.553 6 11.808 6 12.165 6L17.05 6C19.093 6 20.389 6 21.195 6.805C22 7.611 22 8.907 22 10.95L22 15.15C22 17.565 22 19.096 21.048 20.048C20.096 21 18.565 21 16.15 21L7.85 21C5.435 21 3.904 21 2.952 20.048C2 19.096 2 17.565 2 15.15Z\" fill=\"currentColor\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linejoin=\"round\"/></g>",
+  'folders': painted(icon135),
+  'footprints': painted(icon136),
+  'forklift': painted(icon137),
+  "frame": "<g class=\"ki-line\"><path d=\"M2 6L22 6M2 18L22 18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M6 2L6 22M18 2L18 22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  'frown': painted(icon138),
+  'fuel': painted(icon139),
+  'gallery-view': painted(icon140),
+  'gamepad': painted(icon141),
+  'gem': painted(icon142),
+  'ghost': painted(icon143),
+  'gift': painted(icon144),
+  'git-branch': painted(icon145),
+  'git-merge': painted(icon146),
+  'git-pull-request': painted(icon147),
+  'glasses': painted(icon148),
+  'globe': painted(icon149),
+  'graduation-cap': painted(icon150),
+  'grid': painted(icon151),
+  "grid-3x3": "<g class=\"ki-line\"><path d=\"M3 10.2C3 7.228 3 5.343 4.172 4.172C5.343 3 7.228 3 10.2 3L13.8 3C16.772 3 18.657 3 19.828 4.172C21 5.343 21 7.228 21 10.2L21 13.8C21 16.772 21 18.657 19.828 19.828C18.657 21 16.772 21 13.8 21L10.2 21C7.228 21 5.343 21 4.172 19.828C3 18.657 3 16.772 3 13.8Z\" class=\"ki-fill\"/><path d=\"M3 10.2C3 7.228 3 5.343 4.172 4.172C5.343 3 7.228 3 10.2 3L13.8 3C16.772 3 18.657 3 19.828 4.172C21 5.343 21 7.228 21 10.2L21 13.8C21 16.772 21 18.657 19.828 19.828C18.657 21 16.772 21 13.8 21L10.2 21C7.228 21 5.343 21 4.172 19.828C3 18.657 3 16.772 3 13.8Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M9 4L9 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M15 4L15 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M4 9L20 9\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M4 15L20 15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  'hammer': painted(icon152),
+  'hand': painted(icon153),
+  'hard-drive': painted(icon154),
+  'hash': painted(icon155),
+  'heading': painted(icon156),
+  'headphones': painted(icon157),
+  'heart': painted(icon158),
+  'heart-pulse': painted(icon159),
+  'heater': painted(icon160),
+  'hexagon': painted(icon161),
+  'highlighter': painted(icon162),
+  'history': painted(icon163),
+  'home': painted(icon164),
+  'hotel': painted(icon165),
+  'hourglass': painted(icon166),
+  'image': painted(icon167),
+  'images': painted(icon168),
+  'inbox': painted(icon169),
+  'info': painted(icon170),
+  'italic': painted(icon171),
+  'joystick': painted(icon172),
+  'kanban': painted(icon173),
+  'key': painted(icon174),
+  'key-round': painted(icon175),
+  "key-square": "<g class=\"ki-line\"><defs><mask id=\"__K__-t0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M4.273 15.6A4.127272727272727 4.127272727272727 0 1 1 12.527 15.6A4.127272727272727 4.127272727272727 0 1 1 4.273 15.6Z\" fill=\"#000\" stroke=\"#000\" stroke-width=\"4.545\" stroke-linejoin=\"round\" transform=\"translate(12 12) scale(0.44) translate(-12 -12)\"/></mask></defs><g mask=\"url(#__K__-t0)\"><path d=\"M3 10.2C3 7.228 3 5.343 4.172 4.172C5.343 3 7.228 3 10.2 3L13.8 3C16.772 3 18.657 3 19.828 4.172C21 5.343 21 7.228 21 10.2L21 13.8C21 16.772 21 18.657 19.828 19.828C18.657 21 16.772 21 13.8 21L10.2 21C7.228 21 5.343 21 4.172 19.828C3 18.657 3 16.772 3 13.8Z\" class=\"ki-fill\"/></g><path d=\"M4.273 15.6A4.127272727272727 4.127272727272727 0 1 1 12.527 15.6A4.127272727272727 4.127272727272727 0 1 1 4.273 15.6Z\" class=\"ki-fill\" transform=\"translate(12 12) scale(0.44) translate(-12 -12)\"/><path d=\"M3 10.2C3 7.228 3 5.343 4.172 4.172C5.343 3 7.228 3 10.2 3L13.8 3C16.772 3 18.657 3 19.828 4.172C21 5.343 21 7.228 21 10.2L21 13.8C21 16.772 21 18.657 19.828 19.828C18.657 21 16.772 21 13.8 21L10.2 21C7.228 21 5.343 21 4.172 19.828C3 18.657 3 16.772 3 13.8Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M4.273 15.6A4.127272727272727 4.127272727272727 0 1 1 12.527 15.6A4.127272727272727 4.127272727272727 0 1 1 4.273 15.6Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"4.545\" stroke-linecap=\"round\" stroke-linejoin=\"round\" transform=\"translate(12 12) scale(0.44) translate(-12 -12)\"/><path d=\"M11.318 12.682L21.729 2.271M19.572 4.428L21.269 6.125M17.31 6.69L19.007 8.388\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"4.545\" stroke-linecap=\"round\" stroke-linejoin=\"round\" transform=\"translate(12 12) scale(0.44) translate(-12 -12)\"/></g>",
+  'keyboard': painted(icon176),
+  'lamp': painted(icon177),
+  'landmark': painted(icon178),
+  'languages': painted(icon179),
+  'laptop': painted(icon180),
+  "lasso": "<g class=\"ki-line\"><path d=\"M3.55 15.95A1.5 1.5 0 1 1 6.55 15.95A1.5 1.5 0 1 1 3.55 15.95Z\" class=\"ki-fill\"/><path d=\"M3.171 12.595A10 6.7 0 1 1 7.305 15.366\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M3.55 15.95A1.5 1.5 0 1 1 6.55 15.95A1.5 1.5 0 1 1 3.55 15.95Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M5.05 17.45Q5.05 20.8 7.9 22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  'laugh': painted(icon181),
+  'layers': painted(icon182),
+  'layout-dashboard': painted(icon183),
+  "layout-grid": "<g class=\"ki-line\"><path d=\"M3 8.478C3 7.757 3 5.636 4.318 4.318C5.636 3 7.757 3 8.478 3L8.478 3C8.679 3 9.268 3 9.634 3.366C10 3.732 10 4.321 10 4.522L10 7.75C10 8.679 10 9.268 9.634 9.634C9.268 10 8.679 10 7.75 10L4.522 10C4.321 10 3.732 10 3.366 9.634C3 9.268 3 8.679 3 8.478Z\" class=\"ki-fill\"/><path d=\"M14 4.522C14 4.321 14 3.732 14.366 3.366C14.732 3 15.321 3 15.522 3L15.522 3C16.243 3 18.364 3 19.682 4.318C21 5.636 21 7.757 21 8.478L21 8.478C21 8.679 21 9.268 20.634 9.634C20.268 10 19.679 10 19.478 10L16.25 10C15.321 10 14.732 10 14.366 9.634C14 9.268 14 8.679 14 7.75Z\" class=\"ki-fill\"/><path d=\"M3 15.522C3 15.321 3 14.732 3.366 14.366C3.732 14 4.321 14 4.522 14L7.75 14C8.679 14 9.268 14 9.634 14.366C10 14.732 10 15.321 10 16.25L10 19.478C10 19.679 10 20.268 9.634 20.634C9.268 21 8.679 21 8.478 21L8.478 21C7.757 21 5.636 21 4.318 19.682C3 18.364 3 16.243 3 15.522Z\" class=\"ki-fill\"/><path d=\"M14 16.25C14 15.321 14 14.732 14.366 14.366C14.732 14 15.321 14 16.25 14L19.478 14C19.679 14 20.268 14 20.634 14.366C21 14.732 21 15.321 21 15.522L21 15.522C21 16.243 21 18.364 19.682 19.682C18.364 21 16.243 21 15.522 21L15.522 21C15.321 21 14.732 21 14.366 20.634C14 20.268 14 19.679 14 19.478Z\" class=\"ki-fill\"/><path d=\"M3 8.478C3 7.757 3 5.636 4.318 4.318C5.636 3 7.757 3 8.478 3L8.478 3C8.679 3 9.268 3 9.634 3.366C10 3.732 10 4.321 10 4.522L10 7.75C10 8.679 10 9.268 9.634 9.634C9.268 10 8.679 10 7.75 10L4.522 10C4.321 10 3.732 10 3.366 9.634C3 9.268 3 8.679 3 8.478Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M14 4.522C14 4.321 14 3.732 14.366 3.366C14.732 3 15.321 3 15.522 3L15.522 3C16.243 3 18.364 3 19.682 4.318C21 5.636 21 7.757 21 8.478L21 8.478C21 8.679 21 9.268 20.634 9.634C20.268 10 19.679 10 19.478 10L16.25 10C15.321 10 14.732 10 14.366 9.634C14 9.268 14 8.679 14 7.75Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M3 15.522C3 15.321 3 14.732 3.366 14.366C3.732 14 4.321 14 4.522 14L7.75 14C8.679 14 9.268 14 9.634 14.366C10 14.732 10 15.321 10 16.25L10 19.478C10 19.679 10 20.268 9.634 20.634C9.268 21 8.679 21 8.478 21L8.478 21C7.757 21 5.636 21 4.318 19.682C3 18.364 3 16.243 3 15.522Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M14 16.25C14 15.321 14 14.732 14.366 14.366C14.732 14 15.321 14 16.25 14L19.478 14C19.679 14 20.268 14 20.634 14.366C21 14.732 21 15.321 21 15.522L21 15.522C21 16.243 21 18.364 19.682 19.682C18.364 21 16.243 21 15.522 21L15.522 21C15.321 21 14.732 21 14.366 20.634C14 20.268 14 19.679 14 19.478Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  'leaf': painted(icon184),
+  'library': painted(icon185),
+  'lightbulb': painted(icon186),
+  'link': painted(icon187),
+  'list': painted(icon188),
+  'list-checks': painted(icon189),
+  'list-ordered': painted(icon190),
+  "list-todo": "<g class=\"ki-line\"><path d=\"M3 4.9C3 4.529 3 4.293 3.146 4.146C3.293 4 3.529 4 3.9 4L6.1 4C6.471 4 6.707 4 6.854 4.146C7 4.293 7 4.529 7 4.9L7 7.1C7 7.471 7 7.707 6.854 7.854C6.707 8 6.471 8 6.1 8L3.9 8C3.529 8 3.293 8 3.146 7.854C3 7.707 3 7.471 3 7.1Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M3 18.4L4.8 20.2L7.5 16.2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M11 3L21 3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M11 9L21 9\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M11 15L21 15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M11 21L21 21\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  "list-tree": "<g class=\"ki-line\"><path d=\"M3 3L21 3M11 12L21 12M11 21L21 21\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M3 3L3 10C3 10.53 3.211 11.039 3.586 11.414C3.961 11.789 4.47 12 5 12L7 12M3 10L3 19C3 19.53 3.211 20.039 3.586 20.414C3.961 20.789 4.47 21 5 21L7 21\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  'lock': painted(icon191),
+  'lock-keyhole': painted(icon192),
+  'luggage': painted(icon193),
+  'magnet': painted(icon194),
+  'mail': painted(icon195),
+  'mail-open': painted(icon196),
+  'map': painted(icon197),
+  'map-pin': painted(icon198),
+  'map-pinned': painted(icon199),
+  'maximize': painted(icon200),
+  'medal': painted(icon201),
+  'megaphone': painted(icon202),
+  'meh': painted(icon203),
+  'memory-stick': painted(icon204),
+  'message-circle': painted(icon205),
+  'message-square': painted(icon206),
+  "message-square-warning": "<g class=\"ki-line\"><defs><mask id=\"__K__-t0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M10.56 15A1.44 1.44 0 1 1 13.44 15A1.44 1.44 0 1 1 10.56 15Z\" fill=\"#000\"/></mask></defs><g mask=\"url(#__K__-t0)\"><path d=\"M2 11.2C2 8.228 2 6.343 3.172 5.172C4.343 4 6.228 4 9.2 4L14.8 4C17.772 4 19.657 4 20.828 5.172C22 6.343 22 8.228 22 11.2L22 12.8C22 15.772 22 17.657 20.828 18.828C19.657 20 17.772 20 14.8 20L2 20Z\" class=\"ki-fill\"/></g><path d=\"M2 11.2C2 8.228 2 6.343 3.172 5.172C4.343 4 6.228 4 9.2 4L14.8 4C17.772 4 19.657 4 20.828 5.172C22 6.343 22 8.228 22 11.2L22 12.8C22 15.772 22 17.657 20.828 18.828C19.657 20 17.772 20 14.8 20L2 20Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12 8L12 11\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M10.56 15A1.44 1.44 0 1 1 13.44 15A1.44 1.44 0 1 1 10.56 15Z\" fill=\"currentColor\"/></g>",
+  'messages-square': painted(icon207),
+  'mic': painted(icon208),
+  'microscope': painted(icon209),
+  'microwave': painted(icon210),
+  'minimize': painted(icon211),
+  "minus": "<g class=\"ki-line\"><path d=\"M3 12L21 12\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  'monitor': painted(icon212),
+  'moon': painted(icon213),
+  'more-horizontal': painted(icon214),
+  'mountain': painted(icon215),
+  "mountain-snow": "<g class=\"ki-line\"><path d=\"M3.758 20C2.888 20 2.399 20 2.16 19.651C1.922 19.303 2.1 18.847 2.416 18.036L6.779 6.86C7.489 5.04 7.824 4.181 8.595 4.138C9.365 4.095 9.794 4.911 10.703 6.64L12.466 9.994C12.728 10.492 12.873 10.768 13.141 10.795C13.408 10.821 13.605 10.579 13.96 10.143L14.368 9.642C15.289 8.51 15.785 7.901 16.452 7.992C17.119 8.082 17.434 8.801 18.021 10.138L21.464 17.981C21.83 18.815 22.032 19.275 21.795 19.637C21.558 20 21.055 20 20.145 20Z\" class=\"ki-fill\"/><path d=\"M3.758 20C2.888 20 2.399 20 2.16 19.651C1.922 19.303 2.1 18.847 2.416 18.036L6.779 6.86C7.489 5.04 7.824 4.181 8.595 4.138C9.365 4.095 9.794 4.911 10.703 6.64L12.466 9.994C12.728 10.492 12.873 10.768 13.141 10.795C13.408 10.821 13.605 10.579 13.96 10.143L14.368 9.642C15.289 8.51 15.785 7.901 16.452 7.992C17.119 8.082 17.434 8.801 18.021 10.138L21.464 17.981C21.83 18.815 22.032 19.275 21.795 19.637C21.558 20 21.055 20 20.145 20Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M5.943 9L8.5 10.6L11.943 9\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  'mouse': painted(icon216),
+  'music': painted(icon217),
+  "music-2": "<g class=\"ki-line\"><path d=\"M5.5 18.75A3.25 3.25 0 1 1 12 18.75A3.25 3.25 0 1 1 5.5 18.75Z\" class=\"ki-fill\"/><path d=\"M12 18.75L12 2L21 8.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M5.5 18.75A3.25 3.25 0 1 1 12 18.75A3.25 3.25 0 1 1 5.5 18.75Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  'navigation': painted(icon218),
+  'network': painted(icon219),
+  'newspaper': painted(icon220),
+  'notebook': painted(icon221),
+  'notepad': painted(icon222),
+  "octagon-alert": "<g class=\"ki-line\"><defs><mask id=\"__K__-t0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M10.4 17A1.6 1.6 0 1 1 13.6 17A1.6 1.6 0 1 1 10.4 17Z\" fill=\"#000\"/></mask></defs><g mask=\"url(#__K__-t0)\"><path d=\"M15.024 2C15.485 2 15.819 2 16.095 2.114C16.37 2.228 16.607 2.464 16.933 2.791L21.209 7.067C21.536 7.393 21.772 7.63 21.886 7.905C22 8.181 22 8.515 22 8.976L22 15.024C22 15.485 22 15.819 21.886 16.095C21.772 16.37 21.536 16.607 21.209 16.933L16.933 21.209C16.607 21.536 16.37 21.772 16.095 21.886C15.819 22 15.485 22 15.024 22L8.976 22C8.515 22 8.181 22 7.905 21.886C7.63 21.772 7.393 21.536 7.067 21.209L2.791 16.933C2.464 16.607 2.228 16.37 2.114 16.095C2 15.819 2 15.485 2 15.024L2 8.976C2 8.515 2 8.181 2.114 7.905C2.228 7.63 2.464 7.393 2.791 7.067L7.067 2.791C7.393 2.464 7.63 2.228 7.905 2.114C8.181 2 8.515 2 8.976 2Z\" class=\"ki-fill\"/></g><path d=\"M15.024 2C15.485 2 15.819 2 16.095 2.114C16.37 2.228 16.607 2.464 16.933 2.791L21.209 7.067C21.536 7.393 21.772 7.63 21.886 7.905C22 8.181 22 8.515 22 8.976L22 15.024C22 15.485 22 15.819 21.886 16.095C21.772 16.37 21.536 16.607 21.209 16.933L16.933 21.209C16.607 21.536 16.37 21.772 16.095 21.886C15.819 22 15.485 22 15.024 22L8.976 22C8.515 22 8.181 22 7.905 21.886C7.63 21.772 7.393 21.536 7.067 21.209L2.791 16.933C2.464 16.607 2.228 16.37 2.114 16.095C2 15.819 2 15.485 2 15.024L2 8.976C2 8.515 2 8.181 2.114 7.905C2.228 7.63 2.464 7.393 2.791 7.067L7.067 2.791C7.393 2.464 7.63 2.228 7.905 2.114C8.181 2 8.515 2 8.976 2Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12 6.25L12 12.75\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M10.4 17A1.6 1.6 0 1 1 13.6 17A1.6 1.6 0 1 1 10.4 17Z\" fill=\"currentColor\"/></g>",
+  'package': painted(icon223),
+  'paint-bucket': painted(icon224),
+  'paint-roller': painted(icon225),
+  'paintbrush': painted(icon226),
+  'palette': painted(icon227),
+  'paperclip': painted(icon228),
+  'pen': painted(icon229),
+  'pen-tool': painted(icon230),
+  'pencil': painted(icon231),
+  'pencil-check': painted(icon232),
+  'pencil-plus': painted(icon233),
+  "percent": "<g class=\"ki-line\"><path d=\"M3 5.5A2.5 2.5 0 1 1 8 5.5A2.5 2.5 0 1 1 3 5.5Z\" class=\"ki-fill\"/><path d=\"M16 18.5A2.5 2.5 0 1 1 21 18.5A2.5 2.5 0 1 1 16 18.5Z\" class=\"ki-fill\"/><path d=\"M4.707 19.293L19.293 4.707\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M3 5.5A2.5 2.5 0 1 1 8 5.5A2.5 2.5 0 1 1 3 5.5Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M16 18.5A2.5 2.5 0 1 1 21 18.5A2.5 2.5 0 1 1 16 18.5Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  'phone': painted(icon234),
+  'phone-call': painted(icon235),
+  "pickaxe": "<g class=\"ki-line\"><path d=\"M9.227 2.894C8.889 2.649 9.041 2.116 9.457 2.086L9.457 2.086L10.686 2.121L11.905 2.281L13.103 2.562L14.265 2.962L15.382 3.478L16.441 4.103L17.432 4.832L18.344 5.656L19.168 6.568L19.897 7.559L20.522 8.618L21.038 9.735L21.438 10.897L21.719 12.095L21.879 13.314L21.914 14.543L21.914 14.543C21.884 14.959 21.351 15.111 21.106 14.773L20.729 14.249C20.655 14.147 20.611 14.026 20.601 13.9L20.529 12.901L20.313 11.725L19.969 10.58L19.502 9.48L18.917 8.438L18.222 7.466L17.425 6.575L16.534 5.778L15.562 5.083L14.52 4.498L13.42 4.031L12.275 3.687L11.099 3.471L10.1 3.399C9.974 3.389 9.853 3.345 9.751 3.271Z\" class=\"ki-fill\"/><path d=\"M2.116 21.884L17.425 6.575\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M9.227 2.894C8.889 2.649 9.041 2.116 9.457 2.086L9.457 2.086L10.686 2.121L11.905 2.281L13.103 2.562L14.265 2.962L15.382 3.478L16.441 4.103L17.432 4.832L18.344 5.656L19.168 6.568L19.897 7.559L20.522 8.618L21.038 9.735L21.438 10.897L21.719 12.095L21.879 13.314L21.914 14.543L21.914 14.543C21.884 14.959 21.351 15.111 21.106 14.773L20.729 14.249C20.655 14.147 20.611 14.026 20.601 13.9L20.529 12.901L20.313 11.725L19.969 10.58L19.502 9.48L18.917 8.438L18.222 7.466L17.425 6.575L16.534 5.778L15.562 5.083L14.52 4.498L13.42 4.031L12.275 3.687L11.099 3.471L10.1 3.399C9.974 3.389 9.853 3.345 9.751 3.271Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  'piggy-bank': painted(icon236),
+  'pill': painted(icon237),
+  'pin': painted(icon238),
+  'pin-off': painted(icon239),
+  "pin:fill": "<g class=\"ki-line\"><path d=\"M12 17L12 22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M7 4.25C7 3.321 7 2.732 7.366 2.366C7.732 2 8.321 2 9.25 2L14.75 2C15.679 2 16.268 2 16.634 2.366C17 2.732 17 3.321 17 4.25L17 5.65C17 6.207 17 6.561 16.78 6.78C16.561 7 16.207 7 15.65 7L15 7L15 11L19.65 14.72C19.871 14.897 20 15.165 20 15.448L20 15.448C20 16.305 19.305 17 18.448 17L5.552 17C4.695 17 4 16.305 4 15.448L4 15.448C4 15.165 4.129 14.897 4.35 14.72L9 11L9 7L8.35 7C7.793 7 7.439 7 7.22 6.78C7 6.561 7 6.207 7 5.65Z\" fill=\"currentColor\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linejoin=\"round\"/></g>",
+  'pipette': painted(icon240),
+  'pizza': painted(icon241),
+  'plane': painted(icon242),
+  'plane-landing': painted(icon243),
+  'plane-takeoff': painted(icon244),
+  'play': painted(icon245),
+  "play-circle": "<g class=\"ki-line\"><defs><mask id=\"__K__-t0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M6 10.431C6 6.744 6 4.842 7.417 4.056C8.834 3.271 10.447 4.28 13.573 6.233L16.084 7.802C18.856 9.535 20.361 10.476 20.361 12C20.361 13.524 18.856 14.465 16.084 16.198L13.573 17.767C10.447 19.72 8.834 20.729 7.417 19.944C6 19.158 6 17.256 6 13.569Z\" fill=\"#000\" stroke=\"#000\" stroke-width=\"4\" stroke-linejoin=\"round\" transform=\"translate(12 12) scale(0.5) translate(-12 -12)\"/></mask></defs><g mask=\"url(#__K__-t0)\"><path d=\"M2 12A10 10 0 1 1 22 12A10 10 0 1 1 2 12Z\" class=\"ki-fill\"/></g><path d=\"M6 10.431C6 6.744 6 4.842 7.417 4.056C8.834 3.271 10.447 4.28 13.573 6.233L16.084 7.802C18.856 9.535 20.361 10.476 20.361 12C20.361 13.524 18.856 14.465 16.084 16.198L13.573 17.767C10.447 19.72 8.834 20.729 7.417 19.944C6 19.158 6 17.256 6 13.569Z\" class=\"ki-fill\" transform=\"translate(12 12) scale(0.5) translate(-12 -12)\"/><path d=\"M2 12A10 10 0 1 1 22 12A10 10 0 1 1 2 12Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M6 10.431C6 6.744 6 4.842 7.417 4.056C8.834 3.271 10.447 4.28 13.573 6.233L16.084 7.802C18.856 9.535 20.361 10.476 20.361 12C20.361 13.524 18.856 14.465 16.084 16.198L13.573 17.767C10.447 19.72 8.834 20.729 7.417 19.944C6 19.158 6 17.256 6 13.569Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" transform=\"translate(12 12) scale(0.5) translate(-12 -12)\"/></g>",
+  'plug': painted(icon246),
+  'podcast': painted(icon247),
+  'power': painted(icon248),
+  'presentation': painted(icon249),
+  'printer': painted(icon250),
+  'puzzle': painted(icon251),
+  "qr-code": "<g class=\"ki-line\"><path d=\"M3 4.8C3 4.057 3 3.586 3.293 3.293C3.586 3 4.057 3 4.8 3L7.2 3C7.943 3 8.414 3 8.707 3.293C9 3.586 9 4.057 9 4.8L9 7.2C9 7.943 9 8.414 8.707 8.707C8.414 9 7.943 9 7.2 9L4.8 9C4.057 9 3.586 9 3.293 8.707C3 8.414 3 7.943 3 7.2Z\" class=\"ki-fill\"/><path d=\"M15 4.8C15 4.057 15 3.586 15.293 3.293C15.586 3 16.057 3 16.8 3L19.2 3C19.943 3 20.414 3 20.707 3.293C21 3.586 21 4.057 21 4.8L21 7.2C21 7.943 21 8.414 20.707 8.707C20.414 9 19.943 9 19.2 9L16.8 9C16.057 9 15.586 9 15.293 8.707C15 8.414 15 7.943 15 7.2Z\" class=\"ki-fill\"/><path d=\"M3 16.8C3 16.057 3 15.586 3.293 15.293C3.586 15 4.057 15 4.8 15L7.2 15C7.943 15 8.414 15 8.707 15.293C9 15.586 9 16.057 9 16.8L9 19.2C9 19.943 9 20.414 8.707 20.707C8.414 21 7.943 21 7.2 21L4.8 21C4.057 21 3.586 21 3.293 20.707C3 20.414 3 19.943 3 19.2Z\" class=\"ki-fill\"/><path d=\"M3 4.8C3 4.057 3 3.586 3.293 3.293C3.586 3 4.057 3 4.8 3L7.2 3C7.943 3 8.414 3 8.707 3.293C9 3.586 9 4.057 9 4.8L9 7.2C9 7.943 9 8.414 8.707 8.707C8.414 9 7.943 9 7.2 9L4.8 9C4.057 9 3.586 9 3.293 8.707C3 8.414 3 7.943 3 7.2Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M15 4.8C15 4.057 15 3.586 15.293 3.293C15.586 3 16.057 3 16.8 3L19.2 3C19.943 3 20.414 3 20.707 3.293C21 3.586 21 4.057 21 4.8L21 7.2C21 7.943 21 8.414 20.707 8.707C20.414 9 19.943 9 19.2 9L16.8 9C16.057 9 15.586 9 15.293 8.707C15 8.414 15 7.943 15 7.2Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M3 16.8C3 16.057 3 15.586 3.293 15.293C3.586 15 4.057 15 4.8 15L7.2 15C7.943 15 8.414 15 8.707 15.293C9 15.586 9 16.057 9 16.8L9 19.2C9 19.943 9 20.414 8.707 20.707C8.414 21 7.943 21 7.2 21L4.8 21C4.057 21 3.586 21 3.293 20.707C3 20.414 3 19.943 3 19.2Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M14 15.08C14 14.634 14 14.351 14.176 14.176C14.351 14 14.634 14 15.08 14L15.92 14C16.366 14 16.649 14 16.824 14.176C17 14.351 17 14.634 17 15.08L17 15.92C17 16.366 17 16.649 16.824 16.824C16.649 17 16.366 17 15.92 17L15.08 17C14.634 17 14.351 17 14.176 16.824C14 16.649 14 16.366 14 15.92Z\" fill=\"currentColor\"/><path d=\"M14 20.08C14 19.634 14 19.351 14.176 19.176C14.351 19 14.634 19 15.08 19L15.92 19C16.366 19 16.649 19 16.824 19.176C17 19.351 17 19.634 17 20.08L17 20.92C17 21.366 17 21.649 16.824 21.824C16.649 22 16.366 22 15.92 22L15.08 22C14.634 22 14.351 22 14.176 21.824C14 21.649 14 21.366 14 20.92Z\" fill=\"currentColor\"/><path d=\"M19 20.08C19 19.634 19 19.351 19.176 19.176C19.351 19 19.634 19 20.08 19L20.92 19C21.366 19 21.649 19 21.824 19.176C22 19.351 22 19.634 22 20.08L22 20.92C22 21.366 22 21.649 21.824 21.824C21.649 22 21.366 22 20.92 22L20.08 22C19.634 22 19.351 22 19.176 21.824C19 21.649 19 21.366 19 20.92Z\" fill=\"currentColor\"/></g>",
+  'quote': painted(icon252),
+  'rabbit': painted(icon253),
+  'radio': painted(icon254),
+  'radio-tower': painted(icon255),
+  'rainbow': painted(icon256),
+  'receipt': painted(icon257),
+  'regex': painted(icon258),
+  'rocket': painted(icon259),
+  'rotate-ccw': painted(icon260),
+  'route': painted(icon261),
+  'rss': painted(icon262),
+  'ruler': painted(icon263),
+  'sailboat': painted(icon264),
+  "salad": "<g class=\"ki-line\"><path d=\"M10 7.5A4.981 4.981 0 0 1 4.3 2.5A4.981 4.981 0 0 1 10 7.5Z\" class=\"ki-fill\"/><path d=\"M14 7.5A4.981 4.981 0 0 1 19.7 2.5A4.981 4.981 0 0 1 14 7.5Z\" class=\"ki-fill\"/><path d=\"M2 12H22A10 8.5 0 0 1 2 12Z\" class=\"ki-fill\"/><path d=\"M10 7.5A4.981 4.981 0 0 1 4.3 2.5A4.981 4.981 0 0 1 10 7.5Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M14 7.5A4.981 4.981 0 0 1 19.7 2.5A4.981 4.981 0 0 1 14 7.5Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M2 12H22A10 8.5 0 0 1 2 12Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  'satellite': painted(icon265),
+  'save': painted(icon266),
+  'scan': painted(icon267),
+  'scissors': painted(icon268),
+  'scroll': painted(icon269),
+  'search': painted(icon270),
+  'send': painted(icon271),
+  'server': painted(icon272),
+  'settings': painted(icon273),
+  "settings:fill": "<g class=\"ki-line\"><defs><mask id=\"__K__-m0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M9.125 12A2.875 2.875 0 1 1 14.875 12A2.875 2.875 0 1 1 9.125 12Z\" fill=\"#000\" stroke=\"#000\" stroke-width=\"2\" stroke-linejoin=\"round\"/></mask></defs><g mask=\"url(#__K__-m0)\"><path d=\"M9.191 5.218C9.063 5.271 8.933 5.146 8.981 5.016L9.716 3.034C9.819 2.758 9.954 2.394 10.237 2.197C10.52 2 10.909 2 11.203 2L12.797 2C13.091 2 13.48 2 13.763 2.197C14.046 2.394 14.181 2.758 14.284 3.034L15.019 5.016C15.067 5.146 14.937 5.271 14.809 5.218L14.809 5.218C14.681 5.165 14.678 4.985 14.804 4.927L16.725 4.045C16.992 3.923 17.346 3.761 17.685 3.822C18.025 3.883 18.3 4.157 18.507 4.365L19.635 5.493C19.843 5.7 20.117 5.975 20.178 6.315C20.239 6.654 20.077 7.008 19.955 7.275L19.073 9.196C19.015 9.322 18.835 9.319 18.782 9.191L18.782 9.191C18.729 9.063 18.854 8.933 18.984 8.981L20.966 9.716C21.242 9.819 21.606 9.954 21.803 10.237C22 10.52 22 10.909 22 11.203L22 12.797C22 13.091 22 13.48 21.803 13.763C21.606 14.046 21.242 14.181 20.966 14.284L18.984 15.019C18.854 15.067 18.729 14.937 18.782 14.809L18.782 14.809C18.835 14.681 19.015 14.678 19.073 14.804L19.955 16.725C20.077 16.992 20.239 17.346 20.178 17.685C20.117 18.025 19.843 18.3 19.635 18.507L18.507 19.635C18.3 19.843 18.025 20.117 17.685 20.178C17.346 20.239 16.992 20.077 16.725 19.955L14.804 19.073C14.678 19.015 14.681 18.835 14.809 18.782L14.809 18.782C14.937 18.729 15.067 18.854 15.019 18.984L14.284 20.966C14.181 21.242 14.046 21.606 13.763 21.803C13.48 22 13.091 22 12.797 22L11.203 22C10.909 22 10.52 22 10.237 21.803C9.954 21.606 9.819 21.242 9.716 20.966L8.981 18.984C8.933 18.854 9.063 18.729 9.191 18.782L9.191 18.782C9.319 18.835 9.322 19.015 9.196 19.073L7.275 19.955C7.008 20.077 6.654 20.239 6.315 20.178C5.975 20.117 5.7 19.843 5.493 19.635L4.365 18.507C4.157 18.3 3.883 18.025 3.822 17.685C3.761 17.346 3.923 16.992 4.045 16.725L4.927 14.804C4.985 14.678 5.165 14.681 5.218 14.809L5.218 14.809C5.271 14.937 5.146 15.067 5.016 15.019L3.034 14.284C2.758 14.181 2.394 14.046 2.197 13.763C2 13.48 2 13.091 2 12.797L2 11.203C2 10.909 2 10.52 2.197 10.237C2.394 9.954 2.758 9.819 3.034 9.716L5.016 8.981C5.146 8.933 5.271 9.063 5.218 9.191L5.218 9.191C5.165 9.319 4.985 9.322 4.927 9.196L4.045 7.275C3.923 7.008 3.761 6.654 3.822 6.315C3.883 5.975 4.157 5.7 4.365 5.493L5.493 4.365C5.7 4.157 5.975 3.883 6.315 3.822C6.654 3.761 7.008 3.923 7.275 4.045L9.196 4.927C9.322 4.985 9.319 5.165 9.191 5.218Z\" fill=\"currentColor\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linejoin=\"round\"/></g></g>",
+  'shapes': painted(icon274),
+  'share': painted(icon275),
+  "share-2": "<g class=\"ki-line\"><path d=\"M2.7 12A2.6 2.6 0 1 1 7.9 12A2.6 2.6 0 1 1 2.7 12Z\" class=\"ki-fill\"/><path d=\"M15.3 5.7A2.6 2.6 0 1 1 20.5 5.7A2.6 2.6 0 1 1 15.3 5.7Z\" class=\"ki-fill\"/><path d=\"M15.3 18.3A2.6 2.6 0 1 1 20.5 18.3A2.6 2.6 0 1 1 15.3 18.3Z\" class=\"ki-fill\"/><path d=\"M7.626 10.837L15.574 6.863\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M7.626 13.163L15.574 17.137\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M2.7 12A2.6 2.6 0 1 1 7.9 12A2.6 2.6 0 1 1 2.7 12Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M15.3 5.7A2.6 2.6 0 1 1 20.5 5.7A2.6 2.6 0 1 1 15.3 5.7Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M15.3 18.3A2.6 2.6 0 1 1 20.5 18.3A2.6 2.6 0 1 1 15.3 18.3Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  'shield': painted(icon276),
+  'ship': painted(icon277),
+  'shirt': painted(icon278),
+  'shopping-bag': painted(icon279),
+  'shopping-cart': painted(icon280),
+  'shovel': painted(icon281),
+  'sidebar': painted(icon282),
+  'signpost': painted(icon283),
+  'siren': painted(icon284),
+  'sliders': painted(icon285),
+  'smartphone': painted(icon286),
+  'smile': painted(icon287),
+  'snowflake': painted(icon288),
+  'sofa': painted(icon289),
+  'soup': painted(icon290),
+  'spade': painted(icon291),
+  'sparkles': painted(icon292),
+  'speaker': painted(icon293),
+  'speech': painted(icon294),
+  "spline": "<g class=\"ki-line\"><path d=\"M3.25 19A1.75 1.75 0 1 1 6.75 19A1.75 1.75 0 1 1 3.25 19Z\" class=\"ki-fill\"/><path d=\"M17.25 5A1.75 1.75 0 1 1 20.75 5A1.75 1.75 0 1 1 17.25 5Z\" class=\"ki-fill\"/><path d=\"M5.973 13.872A14 14 0 0 1 13.872 5.973\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M3.25 19A1.75 1.75 0 1 1 6.75 19A1.75 1.75 0 1 1 3.25 19Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M17.25 5A1.75 1.75 0 1 1 20.75 5A1.75 1.75 0 1 1 17.25 5Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  'split-view': painted(icon295),
+  'sprout': painted(icon296),
+  'square': painted(icon297),
+  "square-split-horizontal": "<g class=\"ki-line\"><path d=\"M3 10.2C3 7.228 3 5.343 4.172 4.172C5.343 3 7.228 3 10.2 3L13.8 3C16.772 3 18.657 3 19.828 4.172C21 5.343 21 7.228 21 10.2L21 13.8C21 16.772 21 18.657 19.828 19.828C18.657 21 16.772 21 13.8 21L10.2 21C7.228 21 5.343 21 4.172 19.828C3 18.657 3 16.772 3 13.8Z\" class=\"ki-fill\"/><path d=\"M8 3L7 3C5.939 3 4.922 3.421 4.172 4.172C3.421 4.922 3 5.939 3 7L3 17C3 18.061 3.421 19.078 4.172 19.828C4.922 20.579 5.939 21 7 21L8 21\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M16 3L17 3C18.061 3 19.078 3.421 19.828 4.172C20.579 4.922 21 5.939 21 7L21 17C21 18.061 20.579 19.078 19.828 19.828C19.078 20.579 18.061 21 17 21L16 21\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12 3L12 21\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  "square-terminal": "<g class=\"ki-line\"><path d=\"M3 10.2C3 7.228 3 5.343 4.172 4.172C5.343 3 7.228 3 10.2 3L13.8 3C16.772 3 18.657 3 19.828 4.172C21 5.343 21 7.228 21 10.2L21 13.8C21 16.772 21 18.657 19.828 19.828C18.657 21 16.772 21 13.8 21L10.2 21C7.228 21 5.343 21 4.172 19.828C3 18.657 3 16.772 3 13.8Z\" class=\"ki-fill\"/><path d=\"M3 10.2C3 7.228 3 5.343 4.172 4.172C5.343 3 7.228 3 10.2 3L13.8 3C16.772 3 18.657 3 19.828 4.172C21 5.343 21 7.228 21 10.2L21 13.8C21 16.772 21 18.657 19.828 19.828C18.657 21 16.772 21 13.8 21L10.2 21C7.228 21 5.343 21 4.172 19.828C3 18.657 3 16.772 3 13.8Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M7 8L11 12L7 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M13.5 16L17 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  "square:fill": "<g class=\"ki-line\"><path d=\"M3 10.2C3 7.228 3 5.343 4.172 4.172C5.343 3 7.228 3 10.2 3L13.8 3C16.772 3 18.657 3 19.828 4.172C21 5.343 21 7.228 21 10.2L21 13.8C21 16.772 21 18.657 19.828 19.828C18.657 21 16.772 21 13.8 21L10.2 21C7.228 21 5.343 21 4.172 19.828C3 18.657 3 16.772 3 13.8Z\" fill=\"currentColor\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linejoin=\"round\"/></g>",
+  'stamp': painted(icon298),
+  'star': painted(icon299),
+  'stethoscope': painted(icon300),
+  'sticker': painted(icon301),
+  'sticky-note': painted(icon302),
+  'store': painted(icon303),
+  'strikethrough': painted(icon304),
+  'sun': painted(icon305),
+  "swatch-book": "<g class=\"ki-line\"><defs><mask id=\"__K__-t2\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M6 17A1 1 0 1 1 8 17A1 1 0 1 1 6 17Z\" fill=\"#000\"/></mask></defs><g mask=\"url(#__K__-t2)\"><path d=\"M3 7C3 4.791 4.791 3 7 3L7 3C9.209 3 11 4.791 11 7L11 17C11 19.209 9.209 21 7 21L7 21C4.791 21 3 19.209 3 17Z\" class=\"ki-fill\"/></g><path d=\"M11 8.3L13.763 5.537C14.258 5.042 14.93 4.764 15.63 4.764C16.33 4.764 17.002 5.042 17.497 5.537L19.263 7.303C19.758 7.798 20.036 8.47 20.036 9.17C20.036 9.87 19.758 10.542 19.263 11.037L11 19.3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M17.3 13L18.75 13C19.347 13 19.919 13.237 20.341 13.659C20.763 14.081 21 14.653 21 15.25L21 18.75C21 19.347 20.763 19.919 20.341 20.341C19.919 20.763 19.347 21 18.75 21L10 21\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M3 7C3 4.791 4.791 3 7 3L7 3C9.209 3 11 4.791 11 7L11 17C11 19.209 9.209 21 7 21L7 21C4.791 21 3 19.209 3 17Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M6 17A1 1 0 1 1 8 17A1 1 0 1 1 6 17Z\" fill=\"currentColor\"/></g>",
+  'sync': painted(icon306),
+  'syringe': painted(icon307),
+  'table': painted(icon308),
+  'tablet': painted(icon309),
+  'tag': painted(icon310),
+  'tags': painted(icon311),
+  'target': painted(icon312),
+  'telescope': painted(icon313),
+  'tent': painted(icon314),
+  'terminal': painted(icon315),
+  'test-tube': painted(icon316),
+  "text-cursor-input": "<g class=\"ki-line\"><defs><mask id=\"__K__-t0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M11.5 3L11 3C10.47 3 9.961 3.211 9.586 3.586C9.211 3.961 9 4.47 9 5L9 19C9 19.53 9.211 20.039 9.586 20.414C9.961 20.789 10.47 21 11 21L11.5 21M6.5 3L7 3C7.53 3 8.039 3.211 8.414 3.586C8.789 3.961 9 4.47 9 5L9 19C9 19.53 8.789 20.039 8.414 20.414C8.039 20.789 7.53 21 7 21L6.5 21\" fill=\"none\" stroke=\"#000\" stroke-width=\"5.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></mask><mask id=\"__K__-m0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M11.5 3L11 3C10.47 3 9.961 3.211 9.586 3.586C9.211 3.961 9 4.47 9 5L9 19C9 19.53 9.211 20.039 9.586 20.414C9.961 20.789 10.47 21 11 21L11.5 21M6.5 3L7 3C7.53 3 8.039 3.211 8.414 3.586C8.789 3.961 9 4.47 9 5L9 19C9 19.53 8.789 20.039 8.414 20.414C8.039 20.789 7.53 21 7 21L6.5 21\" fill=\"none\" stroke=\"#000\" stroke-width=\"5.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></mask></defs><g mask=\"url(#__K__-t0)\"><path d=\"M7.3 8L18.85 8C20.15 8 20.975 8 21.487 8.513C22 9.025 22 9.85 22 11.15L22 12.85C22 14.15 22 14.975 21.487 15.487C20.975 16 20.15 16 18.85 16L7.25 16M5.15 16C3.85 16 3.025 16 2.513 15.487C2 14.975 2 14.15 2 12.85L2 11.15C2 9.85 2 9.025 2.513 8.513C3.025 8 3.85 8 5.15 8\" class=\"ki-fill\"/></g><g mask=\"url(#__K__-m0)\"><path d=\"M7.3 8L18.85 8C20.15 8 20.975 8 21.487 8.513C22 9.025 22 9.85 22 11.15L22 12.85C22 14.15 22 14.975 21.487 15.487C20.975 16 20.15 16 18.85 16L7.25 16M5.15 16C3.85 16 3.025 16 2.513 15.487C2 14.975 2 14.15 2 12.85L2 11.15C2 9.85 2 9.025 2.513 8.513C3.025 8 3.85 8 5.15 8\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g><path d=\"M11.5 3L11 3C10.47 3 9.961 3.211 9.586 3.586C9.211 3.961 9 4.47 9 5L9 19C9 19.53 9.211 20.039 9.586 20.414C9.961 20.789 10.47 21 11 21L11.5 21M6.5 3L7 3C7.53 3 8.039 3.211 8.414 3.586C8.789 3.961 9 4.47 9 5L9 19C9 19.53 8.789 20.039 8.414 20.414C8.039 20.789 7.53 21 7 21L6.5 21\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  "text-quote": "<g class=\"ki-line\"><path d=\"M3 3L21 3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M11 12L21 12\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M11 21L21 21\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M4 12L4 21\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  'text-size': painted(icon317),
+  'thermometer': painted(icon318),
+  'thumbs-down': painted(icon319),
+  'thumbs-up': painted(icon320),
+  'ticket': painted(icon321),
+  "tickets": "<g class=\"ki-line\"><path d=\"M2 13L2 11.5C2 10.837 2.263 10.201 2.732 9.732C3.201 9.263 3.837 9 4.5 9L15.5 9C16.163 9 16.799 9.263 17.268 9.732C17.737 10.201 18 10.837 18 11.5L18 13A2.5 2.5 0 0 0 18 18L18 19.5C18 20.163 17.737 20.799 17.268 21.268C16.799 21.737 16.163 22 15.5 22L4.5 22C3.837 22 3.201 21.737 2.732 21.268C2.263 20.799 2 20.163 2 19.5L2 18A2.5 2.5 0 0 0 2 13Z\" class=\"ki-fill\"/><path d=\"M6 5.5L6 4.5C6 3.837 6.263 3.201 6.732 2.732C7.201 2.263 7.837 2 8.5 2L19.5 2C20.163 2 20.799 2.263 21.268 2.732C21.737 3.201 22 3.837 22 4.5L22 15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M2 13L2 11.5C2 10.837 2.263 10.201 2.732 9.732C3.201 9.263 3.837 9 4.5 9L15.5 9C16.163 9 16.799 9.263 17.268 9.732C17.737 10.201 18 10.837 18 11.5L18 13A2.5 2.5 0 0 0 18 18L18 19.5C18 20.163 17.737 20.799 17.268 21.268C16.799 21.737 16.163 22 15.5 22L4.5 22C3.837 22 3.201 21.737 2.732 21.268C2.263 20.799 2 20.163 2 19.5L2 18A2.5 2.5 0 0 0 2 13Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  'timer': painted(icon322),
+  'tractor': painted(icon323),
+  'traffic-cone': painted(icon324),
+  'trash': painted(icon325),
+  'tree-pine': painted(icon326),
+  "trees": "<g class=\"ki-line\"><defs><mask id=\"__K__-t0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M15.459 4.755C16.095 3.701 16.435 3.136 17 3.136C17.565 3.136 17.905 3.701 18.541 4.755L20.077 7.301C20.22 7.538 20.432 7.89 20.26 8.195C20.088 8.5 19.677 8.5 19.4 8.5L19.4 8.5L21.502 16.18C21.707 16.931 21.828 17.371 21.588 17.685C21.347 18 20.892 18 20.113 18L13.887 18C13.108 18 12.653 18 12.412 17.685C12.172 17.371 12.293 16.931 12.498 16.18L14.6 8.5L14.6 8.5C14.323 8.5 13.912 8.5 13.74 8.195C13.568 7.89 13.78 7.538 13.923 7.301Z\" fill=\"#000\" stroke=\"#000\" stroke-width=\"5.5\" stroke-linejoin=\"round\"/></mask><mask id=\"__K__-m0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M15.459 4.755C16.095 3.701 16.435 3.136 17 3.136C17.565 3.136 17.905 3.701 18.541 4.755L20.077 7.301C20.22 7.538 20.432 7.89 20.26 8.195C20.088 8.5 19.677 8.5 19.4 8.5L19.4 8.5L21.502 16.18C21.707 16.931 21.828 17.371 21.588 17.685C21.347 18 20.892 18 20.113 18L13.887 18C13.108 18 12.653 18 12.412 17.685C12.172 17.371 12.293 16.931 12.498 16.18L14.6 8.5L14.6 8.5C14.323 8.5 13.912 8.5 13.74 8.195C13.568 7.89 13.78 7.538 13.923 7.301Z\" fill=\"#000\" stroke=\"#000\" stroke-width=\"5.5\" stroke-linejoin=\"round\"/></mask><mask id=\"__K__-m1\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M15.459 4.755C16.095 3.701 16.435 3.136 17 3.136C17.565 3.136 17.905 3.701 18.541 4.755L20.077 7.301C20.22 7.538 20.432 7.89 20.26 8.195C20.088 8.5 19.677 8.5 19.4 8.5L19.4 8.5L21.502 16.18C21.707 16.931 21.828 17.371 21.588 17.685C21.347 18 20.892 18 20.113 18L13.887 18C13.108 18 12.653 18 12.412 17.685C12.172 17.371 12.293 16.931 12.498 16.18L14.6 8.5L14.6 8.5C14.323 8.5 13.912 8.5 13.74 8.195C13.568 7.89 13.78 7.538 13.923 7.301Z\" fill=\"#000\" stroke=\"#000\" stroke-width=\"5.5\" stroke-linejoin=\"round\"/></mask></defs><g mask=\"url(#__K__-t0)\"><path d=\"M2 7A5 5 0 1 1 12 7A5 5 0 1 1 2 7Z\" class=\"ki-fill\"/></g><path d=\"M15.459 4.755C16.095 3.701 16.435 3.136 17 3.136C17.565 3.136 17.905 3.701 18.541 4.755L20.077 7.301C20.22 7.538 20.432 7.89 20.26 8.195C20.088 8.5 19.677 8.5 19.4 8.5L19.4 8.5L21.502 16.18C21.707 16.931 21.828 17.371 21.588 17.685C21.347 18 20.892 18 20.113 18L13.887 18C13.108 18 12.653 18 12.412 17.685C12.172 17.371 12.293 16.931 12.498 16.18L14.6 8.5L14.6 8.5C14.323 8.5 13.912 8.5 13.74 8.195C13.568 7.89 13.78 7.538 13.923 7.301Z\" class=\"ki-fill\"/><g mask=\"url(#__K__-m0)\"><path d=\"M2 7A5 5 0 1 1 12 7A5 5 0 1 1 2 7Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g><g mask=\"url(#__K__-m1)\"><path d=\"M7 12L7 22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g><path d=\"M15.459 4.755C16.095 3.701 16.435 3.136 17 3.136C17.565 3.136 17.905 3.701 18.541 4.755L20.077 7.301C20.22 7.538 20.432 7.89 20.26 8.195C20.088 8.5 19.677 8.5 19.4 8.5L19.4 8.5L21.502 16.18C21.707 16.931 21.828 17.371 21.588 17.685C21.347 18 20.892 18 20.113 18L13.887 18C13.108 18 12.653 18 12.412 17.685C12.172 17.371 12.293 16.931 12.498 16.18L14.6 8.5L14.6 8.5C14.323 8.5 13.912 8.5 13.74 8.195C13.568 7.89 13.78 7.538 13.923 7.301Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M17 18L17 22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  'trending-up': painted(icon327),
+  'triangle': painted(icon328),
+  'triangle-alert': painted(icon329),
+  'trophy': painted(icon330),
+  'truck': painted(icon331),
+  'turtle': painted(icon332),
+  'tv': painted(icon333),
+  'type': painted(icon334),
+  'umbrella': painted(icon335),
+  "upload": "<g class=\"ki-line\"><path d=\"M3 14L21 14L21 14C21 14.658 21 17.485 19.243 19.243C17.485 21 14.658 21 14 21L10 21C9.342 21 6.515 21 4.757 19.243C3 17.485 3 14.658 3 14Z\" class=\"ki-fill\"/><path d=\"M3 14L3 15C3 16.591 3.632 18.117 4.757 19.243C5.883 20.368 7.409 21 9 21L15 21C16.591 21 18.117 20.368 19.243 19.243C20.368 18.117 21 16.591 21 15L21 14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12 16.2L12 3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M6.5 8.5L12 3L17.5 8.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  'user': painted(icon336),
+  'user-check': painted(icon337),
+  'user-plus': painted(icon338),
+  'user-round': painted(icon339),
+  'users': painted(icon340),
+  'users-round': painted(icon341),
+  'utensils': painted(icon342),
+  'variable': painted(icon343),
+  'video': painted(icon344),
+  'voicemail': painted(icon345),
+  'volleyball': painted(icon346),
+  "volume-2": "<g class=\"ki-line\"><path d=\"M2 9.723C2 9.508 2 8.613 2.556 8.056C3.113 7.5 4.008 7.5 4.223 7.5L4.223 7.5C4.25 7.5 4.377 7.5 4.484 7.458C4.59 7.416 4.683 7.329 4.702 7.311L5.063 6.974C6.688 5.458 7.436 4.76 8.218 5.099C9 5.439 9 6.462 9 8.685L9 15.315C9 17.538 9 18.561 8.218 18.901C7.436 19.24 6.688 18.542 5.063 17.026L4.702 16.689C4.683 16.671 4.59 16.584 4.484 16.542C4.377 16.5 4.25 16.5 4.223 16.5L4.223 16.5C4.008 16.5 3.113 16.5 2.556 15.944C2 15.387 2 14.492 2 14.277Z\" class=\"ki-fill\"/><path d=\"M2 9.723C2 9.508 2 8.613 2.556 8.056C3.113 7.5 4.008 7.5 4.223 7.5L4.223 7.5C4.25 7.5 4.377 7.5 4.484 7.458C4.59 7.416 4.683 7.329 4.702 7.311L5.063 6.974C6.688 5.458 7.436 4.76 8.218 5.099C9 5.439 9 6.462 9 8.685L9 15.315C9 17.538 9 18.561 8.218 18.901C7.436 19.24 6.688 18.542 5.063 17.026L4.702 16.689C4.683 16.671 4.59 16.584 4.484 16.542C4.377 16.5 4.25 16.5 4.223 16.5L4.223 16.5C4.008 16.5 3.113 16.5 2.556 15.944C2 15.387 2 14.492 2 14.277Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12.621 9.879A3 3 0 0 1 12.621 14.121\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M15.627 6.873A7.25 7.25 0 0 1 15.627 17.127\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  'wallet': painted(icon347),
+  'wand': painted(icon348),
+  'warehouse': painted(icon349),
+  'washing-machine': painted(icon350),
+  'watch': painted(icon351),
+  'waves': painted(icon352),
+  'webhook': painted(icon353),
+  'wifi': painted(icon354),
+  'wind': painted(icon355),
+  'wine': painted(icon356),
+  'wrench': painted(icon357),
+  "x": "<g class=\"ki-line\"><path d=\"M4 4L20 20M20 4L4 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>",
+  'zap': painted(icon358),
 }

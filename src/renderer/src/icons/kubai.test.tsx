@@ -65,6 +65,20 @@ describe('the Kubai icon set', () => {
     }
   })
 
+  it('uses animated layers for new notes, notebooks, split view and the gallery', () => {
+    for (const name of ['note.new', 'notebook.new', 'mode.split', 'layout.gallery'] as const) {
+      expect(KUBAI_LAYERED[catalog.symbols[name]]).toBeDefined()
+    }
+  })
+
+  it('colors every remaining line glyph independently of surrounding text', () => {
+    const lines = Object.entries(KUBAI_GLYPHS).filter(([key]) => !KUBAI_LAYERED[key])
+    expect(lines.length).toBeGreaterThan(0)
+    for (const [, markup] of lines) {
+      expect(markup).toContain('class="ki-line"')
+    }
+  })
+
   it('paints through classes, since the window refuses style attributes', () => {
     for (const content of Object.values(KUBAI_GLYPHS)) {
       expect(content).not.toMatch(/ style=|<script|\son\w+=/)
