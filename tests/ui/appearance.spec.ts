@@ -325,13 +325,13 @@ test.describe('the Icon style choice in Settings', () => {
     await cards.getByText('Kubai', { exact: true }).click()
     await expect(cards.getByRole('radio', { name: 'Kubai' })).toBeChecked()
     await expect.poll(() => settingsCalls(page)).toEqual([{ iconStyle: 'kubai' }])
-    const nav = page.locator('.settings-nav-row svg[data-kubai]').first()
+    const nav = page.locator('.settings-nav-row svg[data-kubai]:has(linearGradient)').first()
     await expect(nav).toBeVisible()
     await expect(page.locator('.settings-nav-row [data-symbol]')).toHaveCount(0)
     const box = await nav.boundingBox()
     expect(box?.width).toBeGreaterThan(10)
     expect(box?.width).toBeLessThan(30)
-    // Its tint wash is painted by kubaiGlyphs.css, not by style attributes.
-    await expect(nav.locator('path.ki-fill').first()).not.toHaveCSS('fill', 'rgb(0, 0, 0)')
+    // Its gradient is painted by kubaiGlyphs.css, not by style attributes.
+    await expect(nav.locator('stop[class]').first()).not.toHaveCSS('stop-color', 'rgb(0, 0, 0)')
   })
 })

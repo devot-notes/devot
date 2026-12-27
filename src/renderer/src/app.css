@@ -351,6 +351,11 @@ button {
   --kl-fill: color-mix(in srgb, currentColor 22%, transparent);
 }
 
+.icon-svg.icon-kubai-fallback,
+.icon-kubai-fallback > .icon-svg {
+  color: var(--color-tag-icon-blue);
+}
+
 .icon-fill-solid {
   fill: currentColor;
 }
@@ -10925,6 +10930,18 @@ button.popup:focus-visible {
   color: var(--color-text-tertiary);
   pointer-events: none;
   white-space: nowrap;
+}
+
+/* The plus in the compact tag label is text, unlike the standalone add button. */
+.note-meta
+  .tag-input:placeholder-shown:not(:focus)
+  ~ .tag-field-short:has(+ .tag-field-plus .icon-kubai) {
+  display: inline-block;
+  line-height: var(--size-note-pill);
+}
+
+.note-meta .tag-field-short:has(+ .tag-field-plus .icon-kubai)::first-letter {
+  color: var(--color-tag-icon-green);
 }
 
 /* Screen only: printing keeps the full-width rule. */

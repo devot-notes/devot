@@ -3,14 +3,10 @@ import catalog from '../../../../design/icons/kubai.json'
 import { createStore } from '../store'
 import type { IconName } from './symbols'
 
-/** Kubai's line grid. */
-export const KUBAI_VIEWBOX = '0 0 24 24'
+// The layered set and the remaining line glyphs use different canvases.
+export const kubaiViewBox = (content: string) =>
+  content.includes('data-n=') ? '0 -3 31 31' : '0 0 24 24'
 
-/**
- * The Devot icons Kubai draws (https://icons.kubai.design, MIT), from its line set in the
- * solid-tint variant (with fill/outline variants where the symbol asks for them); the few
- * table-editing and keyboard-dismiss glyphs the set lacks stay Lucide's.
- */
 export const KUBAI_ICONS: Readonly<Partial<Record<IconName, string>>> = catalog.symbols
 
 let loading: Promise<void> | undefined
@@ -26,7 +22,10 @@ const settle = state.set
 /** Loads the Kubai glyphs, one chunk taken only when the setting asks for them; a failure is tried again on the next call. */
 export function loadKubaiGlyphs(): Promise<void> {
   loading ??= import('./kubaiGlyphs').then(
-    (module) => settle({ phase: 'ready', glyphs: module.KUBAI_GLYPHS }),
+    (module) => {
+      module.installKubaiMotion(document, module.KUBAI_LAYERED)
+      settle({ phase: 'ready', glyphs: module.KUBAI_GLYPHS })
+    },
     () => {
       loading = undefined
       console.warn('W_KUBAI_GLYPHS_UNAVAILABLE')
@@ -45,6 +44,12 @@ export const kubaiInstanceId = () => `kd${(instances++).toString(36)}`
 
 export const kubaiContent = (content: string, id: string) => content.replaceAll('__K__', id)
 
-export function kubaiMarkup(content: string, box: number, className: string, id: string): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${KUBAI_VIEWBOX}" width="${box}" height="${box}" fill="none" overflow="visible" class="${escapeHtml(className)}" aria-hidden="true">${kubaiContent(content, id)}</svg>`
+export function kubaiMarkup(
+  glyph: string,
+  content: string,
+  box: number,
+  className: string,
+  id: string,
+): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" data-kubai="${escapeHtml(glyph)}" viewBox="${kubaiViewBox(content)}" width="${box}" height="${box}" fill="none" overflow="visible" class="${escapeHtml(className)}" aria-hidden="true">${kubaiContent(content, id)}</svg>`
 }
