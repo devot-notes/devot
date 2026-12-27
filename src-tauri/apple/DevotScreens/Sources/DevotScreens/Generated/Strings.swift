@@ -4998,6 +4998,10 @@ public enum L10n {
     text("graph.filterPlaceholder", "Filter: book: tag: #tag status: -exclude")
   }
 
+  public static func graphPeekStats(incoming p0: String, outgoing p1: String, semantic p2: String) -> String {
+    fill(text("graph.peekStats", "{incoming} incoming · {outgoing} outgoing · {semantic} semantic"), ["incoming": p0, "outgoing": p1, "semantic": p2])
+  }
+
   public static func graphGroups() -> String {
     text("graph.groups", "Saved searches")
   }
@@ -5007,7 +5011,7 @@ public enum L10n {
   }
 
   public static func graphGroupsHint() -> String {
-    text("graph.groupsHint", "Select a name to filter. For metadata searches, the first matching colour wins.")
+    text("graph.groupsHint", "Select a name to filter. For metadata searches, the first matching color wins.")
   }
 
   public static func graphFilterLabel() -> String {

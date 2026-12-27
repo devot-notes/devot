@@ -197,10 +197,11 @@ export const messages = {
   'graph.failed': 'The graph could not be drawn.',
   'graph.done': 'Done',
   'graph.filterPlaceholder': 'Filter: book: tag: #tag status: -exclude',
+  'graph.peekStats': '{incoming} incoming · {outgoing} outgoing · {semantic} semantic',
   'graph.groups': 'Saved searches',
   'graph.noOverride': 'Default',
   'graph.groupsHint':
-    'Select a name to filter. For metadata searches, the first matching colour wins.',
+    'Select a name to filter. For metadata searches, the first matching color wins.',
   'graph.filterLabel': 'Filter graph',
   'graph.clearFilter': 'Clear filter',
   'graph.fit': 'Fit',

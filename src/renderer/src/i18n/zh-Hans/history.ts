@@ -184,6 +184,7 @@ export const messages: Record<keyof typeof en, string> = {
   'graph.failed': '无法绘制关系图。',
   'graph.done': '完成',
   'graph.filterPlaceholder': '筛选：book: tag: #标签 status: -排除',
+  'graph.peekStats': '入链 {incoming} · 出链 {outgoing} · 语义关联 {semantic}',
   'graph.groups': '已保存的搜索',
   'graph.noOverride': '默认',
   'graph.groupsHint': '点名称筛选。仅用笔记属性的搜索可着色，优先使用首个匹配的颜色。',

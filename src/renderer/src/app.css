@@ -11513,3 +11513,36 @@ dialog[open].sheet.import {
   border-radius: var(--radius-glass-menu-row);
   padding: var(--space-2);
 }
+.graph-peek {
+  position: absolute;
+  inset-inline-start: var(--space-6);
+  bottom: calc(var(--size-toolbar-control) + var(--space-10) * 2);
+  max-width: min(50%, var(--size-outline-width));
+  pointer-events: none;
+  z-index: 2;
+  padding: var(--space-5);
+  border-radius: var(--radius-glass-popover);
+  background: var(--color-surface-editor);
+  color: var(--color-text-primary);
+  box-shadow:
+    var(--glass-rim),
+    var(--shadow-popover-key-x) var(--shadow-popover-key-y) var(--shadow-popover-key-blur)
+      var(--color-shadow-popover-key);
+  font-size: var(--font-size-footnote);
+  overflow-wrap: anywhere;
+}
+.graph-peek strong,
+.graph-peek p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.graph-peek p {
+  margin: var(--space-2) 0;
+  -webkit-line-clamp: 3;
+}
+.graph-peek span {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}

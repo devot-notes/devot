@@ -1,3 +1,4 @@
+import { previewsFor } from '../notePreview'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { summaryMatcher } from '../../../core/savedSearches'
 import {
@@ -317,6 +318,7 @@ export function GraphView(props: {
       <div className="graph-view-stage" data-loading={load.kind === 'loading' || undefined}>
         <GraphCanvas
           ref={canvasHandle}
+          loadPreview={core ? previewsFor(core) : undefined}
           view={view}
           focus={focusId}
           showArrows={settings.showArrows}

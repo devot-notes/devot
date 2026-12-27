@@ -16106,7 +16106,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Select a name to filter. For metadata searches, the first matching colour wins."
+            "value" : "Select a name to filter. For metadata searches, the first matching color wins."
           }
         },
         "zh-Hans" : {
@@ -16436,6 +16436,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "标签"
+          }
+        }
+      }
+    },
+    "graph.peekStats" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{incoming} incoming · {outgoing} outgoing · {semantic} semantic"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "入链 {incoming} · 出链 {outgoing} · 语义关联 {semantic}"
           }
         }
       }

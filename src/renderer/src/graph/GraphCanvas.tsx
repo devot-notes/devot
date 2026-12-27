@@ -1,3 +1,5 @@
+import type { LoadPreview } from '../notePreview'
+import { GraphPeek, type PeekHandle } from './GraphPeek'
 import {
   forwardRef,
   useCallback,
@@ -483,6 +485,7 @@ function drawGraph(
 }
 
 export interface GraphCanvasProps {
+  loadPreview?: LoadPreview | undefined
   view: GraphView | undefined
   focus?: string | undefined
   showArrows: boolean
@@ -502,6 +505,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     showArrows,
     forces,
     fitInsets,
+    loadPreview,
     compact = false,
     ariaLabel,
     onOpenNote,
@@ -510,6 +514,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   },
   ref,
 ) {
+  const peekRef = useRef<PeekHandle>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const inkRef = useRef<GraphInk | null>(null)
   const cameraRef = useRef<Camera>({ x: 0, y: 0, zoom: 1 })
@@ -604,6 +609,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   const scheduleRedraw = useStable(redraw)
 
   const resetInteraction = useCallback(() => {
+    peekRef.current?.()
     if (interactionRef.current.kind === 'idle' && interactionRef.current.hovered < 0) return
     interactionRef.current = { kind: 'idle', hovered: -1 }
     if (canvasRef.current) canvasRef.current.dataset['pointing'] = ''
@@ -776,6 +782,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     const sizes = new ResizeObserver(redraw)
     sizes.observe(el)
     const wheel = (event: WheelEvent) => {
+      peekRef.current?.()
       event.preventDefault()
       const box = el.getBoundingClientRect()
       const px = event.clientX - box.left
@@ -874,6 +881,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
 
   return (
     <>
+      {view && loadPreview && <GraphPeek view={view} load={loadPreview} ref={peekRef} />}
       <canvas
         ref={canvasRef}
         className="graph-canvas"
@@ -888,6 +896,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           resetInteraction()
         }}
         onPointerDown={(event) => {
+          peekRef.current?.()
           if (event.button !== 0 || !view) return
           if (interactionRef.current.kind !== 'idle') return
           const at = pointAt(event)
@@ -953,6 +962,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           const under = noteAt(currentNodesForHit(), cameraRef.current, at.x, at.y)
           if (under === cur.hovered) return
           interactionRef.current = { kind: 'idle', hovered: under }
+          const over = view.notes[under]
+          peekRef.current?.(over?.kind === 'note' ? over.id : undefined)
           canvasRef.current!.dataset['pointing'] = under >= 0 ? 'note' : ''
           redraw()
         }}
@@ -994,11 +1005,13 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
                 onFocus={() => {
                   setKbPos(idx)
                   setKbFocused(true)
+                  peekRef.current?.(note.id)
                 }}
                 onBlur={(event) => {
                   const nextTarget = event.relatedTarget as Node | null
                   if (!event.currentTarget.closest('ul')?.contains(nextTarget)) {
                     setKbFocused(false)
+                    peekRef.current?.()
                   }
                 }}
                 onKeyDown={(event) => onNoteListKeyDown(event, idx)}
