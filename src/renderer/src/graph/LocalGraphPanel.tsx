@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { errorCode } from '../../../core/errors'
 import {
   MAX_LOCAL_GRAPH_DEPTH,
@@ -9,8 +9,7 @@ import type { Core } from '../core-client'
 import { DB_CHANGED } from '../externalChanges'
 import { countOf } from '../format'
 import { currentLocale, format, t } from '../i18n'
-import './localGraph.css'
-import { Icon } from '../icons/Icon'
+import { GraphConnections } from './GraphConnections'
 import { GraphCanvas } from './GraphCanvas'
 import { loadLocalGraphSettings, saveLocalGraphSettings, type LocalGraphSettings } from './settings'
 
@@ -23,14 +22,6 @@ type SemanticAvail = 'unknown' | 'unavailable' | 'locked' | 'starting' | 'indexi
 
 const SEMANTIC_POLL_MS = 2000
 const REFRESH_DELAY_MS = 120
-const CONNECTION_PAGE = 32
-
-interface DirectConnection {
-  id: string
-  title: string
-  direction: 'in' | 'out' | 'both' | 'semantic'
-}
-
 export function LocalGraphPanel(props: {
   core: Core | undefined
   noteId: string
@@ -161,32 +152,6 @@ export function LocalGraphPanel(props: {
   ])
 
   const view = load.kind === 'ready' && load.noteId === noteId ? load.view : undefined
-
-  const connections = useMemo<DirectConnection[]>(() => {
-    if (!view) return []
-    const focusIdx = view.notes.findIndex((n) => n.id === noteId)
-    if (focusIdx < 0) return []
-    const seen = new Map<string, DirectConnection>()
-    for (const edge of view.edges) {
-      if (edge.source !== focusIdx && edge.target !== focusIdx) continue
-      const otherIdx = edge.source === focusIdx ? edge.target : edge.source
-      const other = view.notes[otherIdx]
-      if (!other || other.kind !== 'note') continue
-      const dir: DirectConnection['direction'] =
-        edge.kind === 'semantic'
-          ? 'semantic'
-          : edge.bidirectional
-            ? 'both'
-            : edge.source === focusIdx
-              ? 'out'
-              : 'in'
-      const prev = seen.get(other.id)
-      if (!prev || prev.direction === 'semantic') {
-        seen.set(other.id, { id: other.id, title: other.title, direction: dir })
-      }
-    }
-    return [...seen.values()]
-  }, [view, noteId])
 
   const update = <K extends keyof LocalGraphSettings>(key: K, value: LocalGraphSettings[K]) =>
     setSettings((prev) => ({ ...prev, [key]: value }))
@@ -363,97 +328,7 @@ export function LocalGraphPanel(props: {
         </div>
       </div>
 
-      {connections.length > 0 ? (
-        <ConnectionList key={noteId} connections={connections} onOpenNote={onOpenNote} />
-      ) : null}
-    </div>
-  )
-}
-
-function ConnectionList({
-  connections,
-  onOpenNote,
-}: {
-  connections: readonly DirectConnection[]
-  onOpenNote: (id: string, options?: { newWindow?: boolean }) => void
-}) {
-  const [filter, setFilter] = useState('')
-  const [limit, setLimit] = useState(CONNECTION_PAGE)
-  const searchable = connections.length > CONNECTION_PAGE
-  const query = searchable ? filter.trim().normalize('NFKC').toLowerCase() : ''
-  const matches = query
-    ? connections.filter(({ title }) =>
-        (title || t('note.untitled')).normalize('NFKC').toLowerCase().includes(query),
-      )
-    : connections
-  const changeFilter = (text: string) => {
-    setFilter(text)
-    setLimit(CONNECTION_PAGE)
-  }
-  return (
-    <div className="local-graph-list">
-      <div className="local-graph-list-head">
-        <span>{t('graph.connections')}</span>
-        <span aria-live="polite">{matches.length}</span>
-      </div>
-      {searchable && (
-        <label className="local-graph-search">
-          <Icon name="search" size="xs" />
-          <input
-            type="search"
-            className="graph-search-input"
-            value={filter}
-            aria-label={t('graph.filterConnections')}
-            placeholder={t('graph.filterConnections')}
-            onChange={(e) => changeFilter(e.target.value)}
-            onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing) return
-              if (event.key === 'Escape' && filter) {
-                event.stopPropagation()
-                event.preventDefault()
-                changeFilter('')
-              } else if (event.key === 'Enter' && matches[0]) {
-                event.preventDefault()
-                onOpenNote(matches[0].id, { newWindow: event.shiftKey })
-              }
-            }}
-          />
-        </label>
-      )}
-      {matches.length === 0 && <p className="local-graph-zero">{t('graph.noConnections')}</p>}
-      <ul>
-        {matches.slice(0, limit).map((item) => (
-          <li key={item.id}>
-            <button
-              type="button"
-              className="local-graph-item"
-              onClick={(e) => onOpenNote(item.id, { newWindow: e.shiftKey })}
-            >
-              <span className="local-graph-item-title">{item.title || t('note.untitled')}</span>
-              <span className="local-graph-item-dir">
-                {t(
-                  item.direction === 'both'
-                    ? 'graph.dirBoth'
-                    : item.direction === 'out'
-                      ? 'graph.dirOutgoing'
-                      : item.direction === 'in'
-                        ? 'graph.dirIncoming'
-                        : 'graph.dirSemantic',
-                )}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      {matches.length > limit && (
-        <button
-          type="button"
-          className="local-graph-more"
-          onClick={() => setLimit((n) => n + CONNECTION_PAGE)}
-        >
-          {t('graph.moreConnections')}
-        </button>
-      )}
+      <GraphConnections key={noteId} view={view} noteId={noteId} onOpenNote={onOpenNote} />
     </div>
   )
 }

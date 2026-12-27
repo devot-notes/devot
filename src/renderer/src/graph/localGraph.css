@@ -52,3 +52,27 @@
 .local-graph-more:focus-visible {
   outline: var(--size-focus-ring) solid var(--color-focus-ring);
 }
+
+.graph-focus-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.graph-focus-panel strong {
+  font-size: var(--font-size-footnote);
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.graph-focus-hint {
+  margin: 0;
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+
+.graph-focus-panel .local-graph-list ul {
+  max-height: calc(var(--size-toolbar-control) * 6);
+  overflow: auto;
+}

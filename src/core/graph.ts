@@ -297,7 +297,10 @@ export function graphOf(
   raw: LinkGraph,
   options: GraphOptions = {},
 ): Omit<GraphView, 'notes'> & { notes: Omit<GraphNote, 'x' | 'y'>[] } {
-  const limit = Math.max(0, options.limit ?? MAX_GRAPH_NOTES)
+  const limit =
+    options.limit !== undefined && Number.isFinite(options.limit)
+      ? clamp(Math.floor(options.limit), 0, MAX_GRAPH_NOTES)
+      : MAX_GRAPH_NOTES
   const focus = options.focus
   const retainFocus = options.retainFocus
   const activeFocus = focus ?? retainFocus
@@ -442,7 +445,7 @@ export function graphOf(
     keptIds = [...eligible]
   }
 
-  // Cap notes if past limit, keeping focus (or retainFocus) and highest-degree notes.
+  // Preserve paths to the focus before ranking unrelated notes by degree.
   const priorityFocus =
     activeFocus !== undefined && keptIds.includes(activeFocus) ? activeFocus : undefined
   let capped = Boolean(
@@ -451,20 +454,27 @@ export function graphOf(
   )
   if (keptIds.length > limit) {
     const deg = new Map<string, number>()
-    for (const [s, t] of activeDirected) {
-      deg.set(s, (deg.get(s) ?? 0) + 1)
-      deg.set(t, (deg.get(t) ?? 0) + 1)
-    }
-
-    for (const { source, target } of activeSemantic) {
+    const record = (source: string, target: string) => {
       deg.set(source, (deg.get(source) ?? 0) + 1)
       deg.set(target, (deg.get(target) ?? 0) + 1)
+      // Global mode has no BFS. Protect the selected note's immediate peers
+      // so a retained node never looks orphaned just because of other hubs.
+      if (retainFocus && !focus) {
+        if (source === retainFocus) bfsDist.set(target, 1)
+        if (target === retainFocus) bfsDist.set(source, 1)
+      }
     }
+    for (const [source, target] of activeDirected) record(source, target)
+    for (const { source, target } of activeSemantic) record(source, target)
+    const distance = (id: string) => bfsDist.get(id) ?? MAX_LOCAL_GRAPH_DEPTH + 1
     capped = true
     const head = priorityFocus !== undefined && limit > 0 ? [priorityFocus] : []
     const rest = keptIds
       .filter((id) => id !== priorityFocus)
-      .sort((a, b) => (deg.get(b) ?? 0) - (deg.get(a) ?? 0) || (a < b ? -1 : 1))
+      .sort(
+        (a, b) =>
+          distance(a) - distance(b) || (deg.get(b) ?? 0) - (deg.get(a) ?? 0) || (a < b ? -1 : 1),
+      )
     keptIds = [...head, ...rest.slice(0, Math.max(0, limit - head.length))]
   }
 
@@ -516,10 +526,14 @@ export function graphOf(
     }
     const si = idxById.get(s)!
     const ti = idxById.get(t)!
-    nodes[si]!.outLinks += 1
-    nodes[ti]!.inLinks += 1
     const pairKey = si < ti ? `${si} ${ti}` : `${ti} ${si}`
     const existing = edgeIndexByPair.get(pairKey)
+    if (existing === undefined && edges.length >= MAX_GRAPH_LINKS) {
+      capped = true
+      continue
+    }
+    nodes[si]!.outLinks += 1
+    nodes[ti]!.inLinks += 1
     if (existing !== undefined) {
       edges[existing]!.bidirectional = true
     } else {
@@ -538,6 +552,10 @@ export function graphOf(
       if (!keptSet.has(s)) continue
       if (focus !== undefined && !outgoing && s === focus) continue
       if (focus !== undefined && !neighborLinks && s !== focus) continue
+      if (edges.length >= MAX_GRAPH_LINKS) {
+        capped = true
+        break
+      }
       const uId = `unresolved:${t}`
       let ti = idxById.get(uId)
       if (ti === undefined) {
@@ -582,6 +600,10 @@ export function graphOf(
       if (si === undefined || ti === undefined) continue
       if (focus !== undefined && !neighborLinks && sem.source !== focus && sem.target !== focus)
         continue
+      if (edges.length >= MAX_GRAPH_LINKS) {
+        capped = true
+        break
+      }
       edges.push({
         source: si,
         target: ti,
@@ -594,7 +616,11 @@ export function graphOf(
   }
 
   // Optional Tag diamond nodes, constructed directly from note-tag memberships and budgeted within `limit`.
-  if (showTags) {
+  if (showTags && (nodes.length >= limit || edges.length >= MAX_GRAPH_LINKS)) {
+    capped ||= nodes.some(
+      (node) => node.kind === 'note' && node.tagIds.some((id) => tagById.has(id)),
+    )
+  } else if (showTags) {
     const tagToNotes = new Map<string, number[]>()
     for (let i = 0; i < nodes.length; i += 1) {
       const n = nodes[i]!
@@ -613,6 +639,12 @@ export function graphOf(
       if (nodes.length >= limit) {
         capped = true
         break
+      }
+      // Tag memberships are not part of the storage link cap. Keep a group
+      // whole or omit it; never report more connections than the canvas draws.
+      if (edges.length + noteIndices.length > MAX_GRAPH_LINKS) {
+        capped = true
+        continue
       }
       const tag = tagById.get(tid)!
       const nodeId = `tag:${tid}`
@@ -657,6 +689,7 @@ export function graphOf(
 
 // Barnes-Hut: a cell this much wider than its distance from a node stands in for all its nodes.
 const THETA2 = 0.81
+const MAX_TREE_DEPTH = 25
 
 class Cells {
   originX: Float64Array
@@ -668,6 +701,8 @@ class Cells {
   child: Int32Array
   leaf: Int32Array
   used = 0
+  // Depth-first traversal can leave at most three other quadrants per level.
+  readonly stack = new Int32Array(MAX_TREE_DEPTH * 3 + 1)
 
   constructor(capacity: number) {
     this.originX = new Float64Array(capacity)
@@ -676,17 +711,51 @@ class Cells {
     this.cx = new Float64Array(capacity)
     this.cy = new Float64Array(capacity)
     this.size = new Float64Array(capacity)
-    this.child = new Int32Array(capacity * 4)
+    this.child = new Int32Array(capacity * 4).fill(-1)
     this.leaf = new Int32Array(capacity)
   }
 
+  // Nearly coincident points can need a long path before splitting into
+  // separate quadrants. A fixed 4N capacity silently drops typed-array writes.
+  private grow() {
+    const next = new Cells(this.mass.length * 2)
+    for (const key of [
+      'originX',
+      'originY',
+      'mass',
+      'cx',
+      'cy',
+      'size',
+      'child',
+      'leaf',
+    ] as const) {
+      next[key].set(this[key])
+    }
+    next.used = this.used
+    Object.assign(this, next)
+  }
+
+  place(at: number, x: number, y: number, half: number) {
+    const qx = x >= this.originX[at]! + half ? 1 : 0
+    const qy = y >= this.originY[at]! + half ? 1 : 0
+    const slot = at * 4 + qx + qy * 2
+    let next = this.child[slot]!
+    if (next < 0) {
+      next = this.cell(half)
+      this.child[slot] = next
+      this.originX[next] = this.originX[at]! + qx * half
+      this.originY[next] = this.originY[at]! + qy * half
+    }
+    return next
+  }
+
   cell(size: number): number {
+    if (this.used === this.mass.length) this.grow()
     const at = this.used++
     this.mass[at] = 0
     this.cx[at] = 0
     this.cy[at] = 0
     this.size[at] = size
-    this.child.fill(-1, at * 4, at * 4 + 4)
     this.leaf[at] = -1
     return at
   }
@@ -704,11 +773,11 @@ function buildCells(cells: Cells, x: Float64Array, y: Float64Array, count: numbe
     maxY = Math.max(maxY, y[i]!)
   }
   const size = Math.max(maxX - minX, maxY - minY, 1)
+  cells.child.fill(-1, 0, cells.used * 4)
   cells.used = 0
   const root = cells.cell(size)
-  const { originX, originY } = cells
-  originX[root] = minX
-  originY[root] = minY
+  cells.originX[root] = minX
+  cells.originY[root] = minY
   for (let i = 0; i < count; i += 1) {
     let at = root
     for (let depth = 0; ; depth += 1) {
@@ -720,31 +789,18 @@ function buildCells(cells: Cells, x: Float64Array, y: Float64Array, count: numbe
         cells.leaf[at] = i
         break
       }
-      if (depth > 24) break
+      if (depth >= MAX_TREE_DEPTH) break
       const half = cells.size[at]! / 2
-      const place = (node: number) => {
-        const qx = x[node]! >= originX[at]! + half ? 1 : 0
-        const qy = y[node]! >= originY[at]! + half ? 1 : 0
-        const slot = at * 4 + qx + qy * 2
-        let next = cells.child[slot]!
-        if (next < 0) {
-          next = cells.cell(half)
-          cells.child[slot] = next
-          originX[next] = originX[at]! + qx * half
-          originY[next] = originY[at]! + qy * half
-        }
-        return next
-      }
       const held = cells.leaf[at]!
       if (held >= 0) {
         cells.leaf[at] = -1
-        const moved = place(held)
+        const moved = cells.place(at, x[held]!, y[held]!, half)
         cells.mass[moved] = 1
         cells.cx[moved] = x[held]!
         cells.cy[moved] = y[held]!
         cells.leaf[moved] = held
       }
-      at = place(i)
+      at = cells.place(at, x[i]!, y[i]!, half)
     }
   }
 }
@@ -760,16 +816,26 @@ function edgeEndpoints(edge: LayoutEdge): [number, number, number] {
   return [e.source, e.target, weight]
 }
 
+function forceTerms(count: number, forces: GraphForceConfig) {
+  const edgeLen = clamp(forces.distance ?? DEFAULT_EDGE, 24, 160)
+  const repelScale = clamp(forces.repel ?? 1, 0.25, 3)
+  const linkScale = clamp(forces.link ?? 1, 0.25, 3)
+  const centerScale = clamp(forces.center ?? 1, 0.1, 3)
+  // A disconnected node feels the repulsion of the whole graph (~N/r)
+  // without any springs (~r²). Scale gravity to keep its equilibrium
+  // radius on the same cube-root scale as the connected component.
+  const radius = 1 + Math.cbrt(count)
+  const gravity = (0.5 * count * centerScale * Math.sqrt(repelScale)) / (radius * radius)
+  return { edgeLen, k2: edgeLen * edgeLen * repelScale, linkScale, gravity }
+}
+
 /** Positions for `count` nodes joined by `links`, centred on the origin. */
 export function layoutGraph(
   count: number,
   links: readonly LayoutEdge[],
   forces: GraphForceConfig = {},
 ): { x: Float64Array; y: Float64Array } {
-  const edgeLen = clamp(forces.distance ?? DEFAULT_EDGE, 24, 160)
-  const repelScale = clamp(forces.repel ?? 1, 0.25, 3)
-  const linkScale = clamp(forces.link ?? 1, 0.25, 3)
-  const centerScale = clamp(forces.center ?? 1, 0.1, 3)
+  const { edgeLen, k2, linkScale, gravity } = forceTerms(count, forces)
 
   const x = new Float64Array(count)
   const y = new Float64Array(count)
@@ -782,13 +848,11 @@ export function layoutGraph(
 
   const dx = new Float64Array(count)
   const dy = new Float64Array(count)
-  const k2 = edgeLen * edgeLen * repelScale
   const cells = new Cells(count * 4 + 16)
-  const stack = new Int32Array(cells.mass.length)
+  const stack = cells.stack
   const steps = clamp(Math.floor(WORK / count), MIN_STEPS, MAX_STEPS)
   let heat = edgeLen * Math.sqrt(count) * 0.2
   const cool = heat / steps
-  const gravity = 0.012 * centerScale
 
   // Normalize the two edge formats once instead of allocating a tuple for every spring on every pass.
   const springs = links.map(edgeEndpoints)
@@ -825,7 +889,11 @@ export function layoutGraph(
         dy[i] = dy[i]! + ey * push
       }
     }
-    for (const [a, b, weight] of springs) {
+    for (let i = 0; i < springs.length; i++) {
+      const spring = springs[i]!
+      const a = spring[0]
+      const b = spring[1]
+      const weight = spring[2]
       const ex = x[a]! - x[b]!
       const ey = y[a]! - y[b]!
       const pull = (Math.sqrt(ex * ex + ey * ey) / edgeLen) * linkScale * weight
@@ -861,6 +929,10 @@ export function layoutGraph(
   return { x, y }
 }
 
+// A drag keeps its coordinate arrays until the next layout. Reuse quadtree
+// storage for those frames without retaining the graph after the canvas drops it.
+const physicsTrees = new WeakMap<Float64Array, Cells>()
+
 /**
  * One damped interactive physics step for live node dragging and slider adjustments.
  * Mutates `x`, `y`, `vx`, `vy` in place and returns the cooled alpha.
@@ -877,15 +949,18 @@ export function stepGraphPhysics(
 ): number {
   const count = x.length
   if (count < 2) return 0
-  const edgeLen = clamp(forces.distance ?? DEFAULT_EDGE, 24, 160)
-  const repelScale = clamp(forces.repel ?? 1, 0.25, 3)
-  const linkScale = clamp(forces.link ?? 1, 0.25, 3)
-  const centerScale = clamp(forces.center ?? 1, 0.1, 3)
-  const k2 = edgeLen * edgeLen * repelScale * 0.16
-  const gravity = 0.012 * centerScale
+  const { edgeLen, k2, linkScale, gravity } = forceTerms(count, forces)
 
-  const cells = new Cells(count * 4 + 16)
-  const stack = new Int32Array(cells.mass.length)
+  // Integrate the same forces as the initial layout with a small damped
+  // time step. Switching spring laws here made the entire graph jump on drag.
+  const dt = alpha * 0.015
+  const damping = 0.78
+  let cells = physicsTrees.get(x)
+  if (!cells) {
+    cells = new Cells(count * 4 + 16)
+    physicsTrees.set(x, cells)
+  }
+  const stack = cells.stack
   buildCells(cells, x, y, count)
 
   for (let i = 0; i < count; i += 1) {
@@ -920,8 +995,8 @@ export function stepGraphPhysics(
     }
     fx -= x[i]! * gravity
     fy -= y[i]! * gravity
-    vx[i] = (vx[i]! + fx * alpha) * 0.78
-    vy[i] = (vy[i]! + fy * alpha) * 0.78
+    vx[i] = (vx[i]! + fx * dt) * damping
+    vy[i] = (vy[i]! + fy * dt) * damping
   }
 
   for (const edge of edges) {
@@ -929,9 +1004,8 @@ export function stepGraphPhysics(
     const weight = edgeWeight(edge.kind)
     const ex = x[b]! - x[a]!
     const ey = y[b]! - y[a]!
-    const d = Math.hypot(ex, ey) || 1
-    const target = edge.kind === 'semantic' ? edgeLen * 1.35 : edgeLen
-    const pull = ((d - target) / d) * 0.06 * linkScale * weight * alpha
+    const d = Math.sqrt(ex * ex + ey * ey)
+    const pull = (d / edgeLen) * linkScale * weight * dt * damping
     vx[a] = vx[a]! + ex * pull
     vy[a] = vy[a]! + ey * pull
     vx[b] = vx[b]! - ex * pull
@@ -976,9 +1050,10 @@ type SnapshotData = Pick<
   'books' | 'tags' | 'semanticEdges' | 'focusTitle' | 'searchMatchIds'
 >
 
-/** One read owns one layout. A new read discards both, including after a database change. */
+/** Keep one topology and layout. Forces move the same edges, and a palette
+ * change only recolors the current positions. A new read discards all three. */
 export function createGraphSnapshot(raw: LinkGraph, data: SnapshotData = {}) {
-  let previous: { key: string; view: GraphView } | undefined
+  let previous: { key: string; forceKey: string; view: GraphView } | undefined
   return (options: Omit<GraphOptions, keyof SnapshotData> = {}): GraphView => {
     const { colorMode = 'book', forces, focus, retainFocus } = options
     const key = JSON.stringify([
@@ -995,24 +1070,29 @@ export function createGraphSnapshot(raw: LinkGraph, data: SnapshotData = {}) {
       options.showTags,
       options.showUnresolved,
       options.showSemantic,
-      forces?.center,
-      forces?.distance,
-      forces?.link,
-      forces?.repel,
     ])
+    const forceKey = JSON.stringify([forces?.center, forces?.distance, forces?.link, forces?.repel])
     if (previous?.key !== key) {
       const view = linkGraphView(raw, { ...options, ...data })
-      previous = { key, view }
+      previous = { key, forceKey, view }
       return view
     }
     const books = new Map(data.books?.filter((b) => b.deletedAt === null).map((b) => [b.id, b]))
     const tags = new Map(data.tags?.filter((t) => t.deletedAt === null).map((t) => [t.id, t]))
-    return {
+    const positions =
+      previous.forceKey === forceKey
+        ? undefined
+        : layoutGraph(previous.view.notes.length, previous.view.edges, forces)
+    const view = {
       ...previous.view,
-      notes: previous.view.notes.map((note) => ({
+      notes: previous.view.notes.map((note, i) => ({
         ...note,
+        x: positions ? Math.round(positions.x[i]!) : note.x,
+        y: positions ? Math.round(positions.y[i]!) : note.y,
         color: resolveColor(note, colorMode, focus ?? retainFocus, books, tags),
       })),
     }
+    if (positions) previous = { key, forceKey, view }
+    return view
   }
 }

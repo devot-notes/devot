@@ -246,3 +246,58 @@ it('does not broaden an empty workspace to request semantic edges', async () => 
   expect(storage.listLinkGraph).not.toHaveBeenCalled()
   expect(storage.semanticGraphEdges).not.toHaveBeenCalled()
 })
+
+it('reuses complete data for visibility changes and refreshes when a scoped view needs external degrees', async () => {
+  const { notes, storage } = library()
+  const a = await notes.create('Alpha')
+  const b = await notes.create('Beta')
+  await notes.setBody(a, noteLink('Beta', b))
+  await notes.linkGraph()
+  await notes.linkGraph({
+    showOrphans: false,
+    showUnresolved: true,
+    showTags: true,
+    reuseSnapshot: true,
+  })
+  expect(storage.listLinkGraph).toHaveBeenCalledTimes(1)
+  await notes.linkGraph({ query: 'title:Alpha', reuseSnapshot: true })
+  const visible = await notes.linkGraph({
+    query: 'title:Alpha',
+    showOrphans: false,
+    reuseSnapshot: true,
+  })
+  expect(ids(visible)).toEqual([a])
+  expect(storage.listLinkGraph.mock.calls.map(([, , selection]) => selection?.direction)).toEqual([
+    undefined,
+    'inside',
+    'both',
+  ])
+})
+
+it('does not evict a valid scoped result to retain an unrelated workspace focus', async () => {
+  const { storage, notes, books } = library()
+  const book = await books.create('Many', null)
+  const outside = await notes.create('Elsewhere')
+  crowd(storage, MAX_GRAPH_NOTES + 1)
+  storage.db.prepare("UPDATE notes SET book_id = ? WHERE title = 'Filler'").run(book)
+  const view = await notes.linkGraph({ workspaceBookIds: [book], retainFocus: outside })
+  expect(view.notes).toHaveLength(MAX_GRAPH_NOTES)
+  expect(view.notes.every((n) => n.bookId === book)).toBe(true)
+  expect(storage.listLinkGraph.mock.calls.at(-1)![2]!.ids).not.toContain(outside)
+})
+
+it('includes old in-workspace neighbors of a retained focus ahead of unrelated recent notes', async () => {
+  const { storage, notes, books } = library()
+  const book = await books.create('Many', null)
+  const focus = await notes.create('Older', book)
+  const peer = await notes.create('Peer', book)
+  const outside = await notes.create('Outside')
+  await notes.setBody(focus, noteLink('Peer', peer) + ' ' + noteLink('Outside', outside))
+  crowd(storage, MAX_GRAPH_NOTES + 1)
+  storage.db.prepare("UPDATE notes SET book_id = ? WHERE title = 'Filler'").run(book)
+  const view = await notes.linkGraph({ workspaceBookIds: [book], retainFocus: focus })
+  expect(view.notes).toHaveLength(MAX_GRAPH_NOTES)
+  expect(view.notes.find((n) => n.id === focus)?.links).toBe(1)
+  expect(ids(view)).toContain(peer)
+  expect(ids(view)).not.toContain(outside)
+})

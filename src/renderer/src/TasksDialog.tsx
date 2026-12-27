@@ -139,7 +139,7 @@ export function TasksDialog({
                 {...rowProps(keyOf(row))}
                 aria-disabled={refreshing}
                 className="pick-row task-source"
-                title={row.text + ' · ' + (row.title || t('note.untitled'))}
+                title={(row.excerpt ?? row.text) + ' · ' + (row.title || t('note.untitled'))}
                 onClick={() => {
                   if (!refreshing) onOpen(row)
                 }}
@@ -151,7 +151,11 @@ export function TasksDialog({
                   <Icon name={row.checked ? 'status.completed' : 'status.none'} size="sm" />
                 </span>
                 <span className="pick-name">
-                  {row.text ? <Marked text={row.text} pattern={pattern} /> : t('command.taskBlank')}
+                  {row.text ? (
+                    <Marked text={row.excerpt ?? row.text} pattern={pattern} />
+                  ) : (
+                    t('command.taskBlank')
+                  )}
                 </span>
                 <span className="pick-name">{row.title || t('note.untitled')}</span>
               </button>

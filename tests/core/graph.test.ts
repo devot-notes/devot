@@ -8,6 +8,7 @@ import {
   layoutGraph,
   linkGraphView,
   MAX_GRAPH_LINKS,
+  MAX_GRAPH_NOTES,
   noteLink,
   stepGraphPhysics,
   type LinkGraph,
@@ -167,6 +168,34 @@ describe('layoutGraph', () => {
     expect([...one.x]).toEqual([...two.x])
     const mean = [...one.x].reduce((a, b) => a + b, 0) / 6
     expect(Math.abs(mean)).toBeLessThan(1e-6)
+  })
+
+  it('keeps disconnected components at the scale of the main graph through a drag', () => {
+    const n = 360
+    const edges = Array.from({ length: n }, (_, source) =>
+      [1, 7, 63, 137].map((step) => ({
+        source,
+        target: (source + step) % n,
+        kind: 'link' as const,
+        bidirectional: false,
+      })),
+    ).flat()
+    edges.push({ source: n, target: n + 1, kind: 'link', bidirectional: false })
+    const { x, y } = layoutGraph(n + 3, edges)
+    const radius = (i: number) => Math.hypot(x[i]!, y[i]!)
+    const mainRadius = Math.max(...Array.from({ length: n }, (_, i) => radius(i)))
+    const outlyingRadius = () => Math.max(radius(n), radius(n + 1), radius(n + 2))
+    expect(outlyingRadius()).toBeLessThan(mainRadius * 2.5)
+
+    const vx = new Float64Array(x.length)
+    const vy = new Float64Array(y.length)
+    let alpha = 0.5
+    for (let i = 0; i < 45; i++) alpha = stepGraphPhysics(x, y, vx, vy, edges, 0, alpha)
+    // Starting the drag simulation should not blow up the settled layout.
+    expect(outlyingRadius()).toBeLessThan(mainRadius * 2.5)
+    expect(Math.max(...Array.from({ length: n }, (_, i) => radius(i)))).toBeLessThan(
+      mainRadius * 1.3,
+    )
   })
 
   it('puts linked notes nearer each other than notes linked to nothing', () => {
@@ -373,6 +402,58 @@ describe('the link graph of a library', () => {
 })
 
 describe('graphOf audit regressions', () => {
+  it('respects the shared edge limit for dense tag groups without displaying half a group', () => {
+    const tags = Array.from({ length: 75 }, (_, i) => ({
+      id: 't' + i,
+      name: 'Topic ' + i,
+      color: null,
+      deletedAt: null,
+    }))
+    const tagIds = tags.map((t) => t.id)
+    const notes = Array.from({ length: 501 }, (_, i) => ({
+      id: 'n' + i,
+      title: 'Note ' + i,
+      tagIds,
+    }))
+    const graph = graphOf({ notes, links: [] }, { tags, showTags: true })
+    expect(graph.capped).toBe(true)
+    expect(graph.edges.length).toBe(Math.floor(MAX_GRAPH_LINKS / notes.length) * notes.length)
+    for (const tag of graph.notes.filter((n) => n.kind === 'tag'))
+      expect(tag.links).toBe(notes.length)
+  })
+
+  it('does not flag an exact edge window unless an added layer exceeds it', () => {
+    const notes = Array.from({ length: 201 }, (_, i) => ({
+      id: 'n' + i,
+      title: 'N',
+      tagIds: ['t'],
+    }))
+    const links = Array.from({ length: MAX_GRAPH_LINKS }, (_, i) => {
+      const source = Math.floor(i / 100)
+      const target = (source + 1 + (i % 100)) % notes.length
+      return [notes[source]!.id, notes[target]!.id] as [string, string]
+    })
+    const data = { notes, links, linksCapped: false }
+    expect(graphOf(data).capped).toBe(false)
+    const tagged = graphOf(data, {
+      showTags: true,
+      tags: [{ id: 't', name: 'Topic', color: null, deletedAt: null }],
+    })
+    expect(tagged.capped).toBe(true)
+    expect(tagged.edges).toHaveLength(MAX_GRAPH_LINKS)
+    expect(tagged.notes).toHaveLength(notes.length)
+  })
+
+  it('cannot raise the display budget with a caller-supplied limit', () => {
+    const notes = Array.from({ length: MAX_GRAPH_NOTES + 2 }, (_, i) => ({
+      id: 'n' + i,
+      title: 'Note ' + i,
+    }))
+    const graph = graphOf({ notes, links: [] }, { limit: MAX_GRAPH_NOTES + 100 })
+    expect(graph.capped).toBe(true)
+    expect(graph.notes).toHaveLength(MAX_GRAPH_NOTES)
+  })
+
   it('enforces total node limit across notes, unresolved targets and tag nodes and flags capped', () => {
     const view = graphOf(
       {
@@ -482,6 +563,18 @@ describe('graphOf audit regressions', () => {
 })
 
 describe('stepGraphPhysics', () => {
+  it('keeps tightly clustered pairs finite even when the tree needs more than four cells per point', () => {
+    const count = 256
+    const x = Float64Array.from({ length: count }, (_, i) => Math.floor(i / 2) + (i % 2) * 0.00001)
+    const y = new Float64Array(count)
+    const vx = new Float64Array(count)
+    const vy = new Float64Array(count)
+    for (let i = 0; i < 3; i++) {
+      stepGraphPhysics(x, y, vx, vy, [], -1, 0.5)
+      expect([x, y, vx, vy].every((values) => values.every(Number.isFinite))).toBe(true)
+    }
+  })
+
   it('keeps the pinned node fixed while moving neighbors and cooling alpha', () => {
     const x = new Float64Array([0, 200])
     const y = new Float64Array([0, 0])
@@ -523,6 +616,13 @@ describe('graph snapshot layout reuse', () => {
     expect(recolored.edges).toBe(first.edges)
     expect(recolored).toEqual(linkGraphView(data, { colorMode: 'status' }))
     expect(first.notes[0]?.color).not.toBe(recolored.notes[0]?.color)
+    const adjusted = { colorMode: 'quiet' as const, forces: { distance: 137 } }
+    const moved = render(adjusted)
+    expect(moved.edges).toBe(first.edges)
+    expect(moved).toEqual(linkGraphView(data, adjusted))
+    expect(render({ ...adjusted, colorMode: 'tag' })).toEqual(
+      linkGraphView(data, { ...adjusted, colorMode: 'tag' }),
+    )
     for (const options of [
       { query: 'title:A' },
       { limit: 2 },
@@ -533,4 +633,36 @@ describe('graph snapshot layout reuse', () => {
       expect(render(options)).toEqual(linkGraphView(data, options))
     }
   })
+})
+
+it('keeps visible connections to global focus ahead of unrelated hubs at the display cap', () => {
+  const links: [string, string][] = [['focus', 'leaf']]
+  for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) links.push(['hub' + i, 'hub' + j])
+  const data = raw(links)
+  data.notes.push({ id: 'peer', title: 'Peer' })
+  const graph = graphOf(data, {
+    retainFocus: 'focus',
+    showSemantic: true,
+    semanticEdges: [{ source: 'focus', target: 'peer', score: 0.9 }],
+    limit: 3,
+  })
+  expect(graph.notes.map((n) => n.id)).toEqual(['focus', 'leaf', 'peer'])
+  expect(graph.edges).toHaveLength(2)
+  expect(graph.capped).toBe(true)
+})
+
+it('keeps complete inner rings before highly connected outer nodes in a capped local graph', () => {
+  const graph = graphOf(
+    raw([
+      ['a', 'b'],
+      ['b', 'c'],
+      ['c', 'd'],
+      ['d', 'e'],
+      ['d', 'f'],
+      ['d', 'g'],
+    ]),
+    { focus: 'a', depth: 4, limit: 3 },
+  )
+  expect(graph.notes.map((n) => n.id)).toEqual(['a', 'b', 'c'])
+  expect(graph.linkCount).toBe(2)
 })

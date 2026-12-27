@@ -5334,6 +5334,82 @@ public enum L10n {
     text("graph.moreConnections", "Show more connections")
   }
 
+  public static func graphFocused() -> String {
+    text("graph.focused", "Focused note")
+  }
+
+  public static func graphClearFocus() -> String {
+    text("graph.clearFocus", "Clear focus")
+  }
+
+  public static func graphFocusOutside() -> String {
+    text("graph.focusOutside", "Focus outside this view")
+  }
+
+  public static func graphFocusHint() -> String {
+    text("graph.focusHint", "⌘-click a note or press F in the note list to inspect its connections.")
+  }
+
+  public static func graphVisibleConnections() -> String {
+    text("graph.visibleConnections", "Visible connections")
+  }
+
+  public static func graphNoVisibleConnections() -> String {
+    text("graph.noVisibleConnections", "No visible connections.")
+  }
+
+  public static func graphSimilarity(score p0: String) -> String {
+    fill(text("graph.similarity", "Related {score}"), ["score": p0])
+  }
+
+  public static func graphPathTitle() -> String {
+    text("graph.pathTitle", "Shortest link path")
+  }
+
+  public static func graphPathScope() -> String {
+    text("graph.pathScope", "Only visible links between notes count. Filters and workspace boundaries can hide paths.")
+  }
+
+  public static func graphPathStart() -> String {
+    text("graph.pathStart", "Start note")
+  }
+
+  public static func graphPathEnd() -> String {
+    text("graph.pathEnd", "End note")
+  }
+
+  public static func graphFindNote() -> String {
+    text("graph.findNote", "Find a note")
+  }
+
+  public static func graphPathNoNotes() -> String {
+    text("graph.pathNoNotes", "No matching notes.")
+  }
+
+  public static func graphPathDirected() -> String {
+    text("graph.pathDirected", "Follow arrows")
+  }
+
+  public static func graphPathSwap() -> String {
+    text("graph.pathSwap", "Swap ends")
+  }
+
+  public static func graphPathFit() -> String {
+    text("graph.pathFit", "Fit path")
+  }
+
+  public static func graphPathMissing() -> String {
+    text("graph.pathMissing", "No path among the visible notes.")
+  }
+
+  public static func graphPathOutside() -> String {
+    text("graph.pathOutside", "One of the notes is outside this view.")
+  }
+
+  public static func graphPathPartial() -> String {
+    text("graph.pathPartial", "This graph is partial. A path may exist beyond the displayed notes or links.")
+  }
+
   public static func graphConnections() -> String {
     text("graph.connections", "Connections")
   }

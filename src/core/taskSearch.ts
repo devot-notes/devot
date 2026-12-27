@@ -69,8 +69,23 @@ export async function taskRowsFromBodies(
     if (!note) continue
     visitTaskLines(note.bodyMd, ({ at, checked, text }) => {
       if (state !== 'task' && checked !== (state === 'done')) return false
-      if (needle && !foldText(text).includes(needle)) return false
-      rows.push({ noteId, bodyVersion: note.bodyVersion, at, checked, text: taskLabel(text) })
+      const index = needle ? foldText(text).indexOf(needle) : 0
+      if (index < 0) return false
+      const row: TaskRow = {
+        noteId,
+        bodyVersion: note.bodyVersion,
+        at,
+        checked,
+        text: taskLabel(text),
+      }
+      if (index > 10) {
+        const before = Array.from(text.slice(Math.max(0, index - 20), index))
+        if (before.length > 10 || index > 20)
+          row.excerpt = taskLabel(
+            '…' + before.slice(-10).join('') + text.slice(index, index + 2 * EXCERPT_CHARS),
+          )
+      }
+      rows.push(row)
       return rows.length >= limit
     })
   }

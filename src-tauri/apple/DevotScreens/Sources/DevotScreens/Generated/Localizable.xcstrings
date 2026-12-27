@@ -15777,6 +15777,23 @@
         }
       }
     },
+    "graph.clearFocus" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear focus"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消聚焦"
+          }
+        }
+      }
+    },
     "graph.close" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16083,6 +16100,23 @@
         }
       }
     },
+    "graph.findNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find a note"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查找笔记"
+          }
+        }
+      }
+    },
     "graph.fit" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16096,6 +16130,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "适配画布"
+          }
+        }
+      }
+    },
+    "graph.focusHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘-click a note or press F in the note list to inspect its connections."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按住 ⌘ 点按笔记，或在图谱笔记列表中按 F，查看它的关联。"
+          }
+        }
+      }
+    },
+    "graph.focusOutside" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Focus outside this view"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "焦点笔记不在当前视图中"
+          }
+        }
+      }
+    },
+    "graph.focused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Focused note"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "焦点笔记"
           }
         }
       }
@@ -16457,6 +16542,23 @@
         }
       }
     },
+    "graph.noVisibleConnections" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No visible connections."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前视图中没有可见关联。"
+          }
+        }
+      }
+    },
     "graph.noVisibleLinks" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16640,6 +16742,193 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "仅显示部分图谱"
+          }
+        }
+      }
+    },
+    "graph.pathDirected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Follow arrows"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按箭头方向查找"
+          }
+        }
+      }
+    },
+    "graph.pathEnd" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End note"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "终点笔记"
+          }
+        }
+      }
+    },
+    "graph.pathFit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fit path"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "适配路径"
+          }
+        }
+      }
+    },
+    "graph.pathMissing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No path among the visible notes."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在可见笔记中没有找到路径。"
+          }
+        }
+      }
+    },
+    "graph.pathNoNotes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No matching notes."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有匹配的笔记。"
+          }
+        }
+      }
+    },
+    "graph.pathOutside" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One of the notes is outside this view."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其中一篇笔记不在当前视图中。"
+          }
+        }
+      }
+    },
+    "graph.pathPartial" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This graph is partial. A path may exist beyond the displayed notes or links."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前仅显示部分图谱。未显示的笔记或链接中可能存在路径。"
+          }
+        }
+      }
+    },
+    "graph.pathScope" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only visible links between notes count. Filters and workspace boundaries can hide paths."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅沿可见笔记之间的显式链接查找。筛选条件和工作区范围可能隐藏其他路径。"
+          }
+        }
+      }
+    },
+    "graph.pathStart" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start note"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "起点笔记"
+          }
+        }
+      }
+    },
+    "graph.pathSwap" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swap ends"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "交换起点和终点"
+          }
+        }
+      }
+    },
+    "graph.pathTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shortest link path"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最短链接路径"
           }
         }
       }
@@ -16848,6 +17137,23 @@
         }
       }
     },
+    "graph.similarity" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Related {score}"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "相关度 {score}"
+          }
+        }
+      }
+    },
     "graph.thisNote" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16878,6 +17184,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "关系图谱"
+          }
+        }
+      }
+    },
+    "graph.visibleConnections" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visible connections"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可见关联"
           }
         }
       }

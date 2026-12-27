@@ -45,10 +45,15 @@ it('reuses a dense pan only within the pad and invalidates for zoom, motion, pai
     draw()
     expect(paint).toHaveBeenCalledTimes(8)
     expect(g.drawImage).toHaveBeenCalledTimes(10)
+    const path = {}
+    layer.draw(g, { ...frame, path }, paint)
+    layer.draw(g, { ...frame, path }, paint)
+    layer.draw(g, { ...frame, path: {} }, paint)
+    expect(paint).toHaveBeenCalledTimes(10)
     frame.width = 5000
     draw()
     expect(paint).toHaveBeenLastCalledWith(g, 40)
-    expect(g.drawImage).toHaveBeenCalledTimes(10)
+    expect(g.drawImage).toHaveBeenCalledTimes(13)
   } finally {
     get.mockRestore()
   }

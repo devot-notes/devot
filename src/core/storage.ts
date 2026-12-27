@@ -70,6 +70,8 @@ export interface TaskPosition {
 export type TaskState = 'task' | 'todo' | 'done'
 
 export interface TaskRow extends TaskPosition {
+  /** The displayed match when distant from the label used to verify a jump. */
+  excerpt?: string
   noteId: string
   bodyVersion: number
   text: string

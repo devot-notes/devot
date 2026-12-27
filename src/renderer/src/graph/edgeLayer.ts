@@ -9,6 +9,7 @@ interface EdgeFrame {
   ink: object
   showArrows: boolean
   focus?: number
+  path?: object | undefined
   xs: Float64Array
   ys: Float64Array
 }
@@ -36,6 +37,7 @@ function matches(a: EdgeFrame, b: EdgeFrame, pad: number) {
     a.ratio === b.ratio &&
     a.showArrows === b.showArrows &&
     a.focus === b.focus &&
+    a.path === b.path &&
     a.width === b.width &&
     a.height === b.height &&
     a.camera.zoom === b.camera.zoom &&
@@ -113,6 +115,10 @@ export class EdgeScene {
       ;(this.byNode[edge.source] ??= []).push(edge)
       ;(this.byNode[edge.target] ??= []).push(edge)
     }
+  }
+
+  get dense() {
+    return this.byNode !== undefined
   }
 
   near(spotlight: number, focus: number) {

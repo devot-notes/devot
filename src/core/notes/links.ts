@@ -73,7 +73,8 @@ export function linkMethods(
         req.workspaceBookIds?.toSorted(),
         wantSemantic,
         req.query?.trim(),
-        req.showOrphans ?? true,
+        // Only scoped reads change direction when hiding orphans.
+        req.query?.trim() || req.workspaceBookIds ? (req.showOrphans ?? true) : undefined,
         req.depth,
         req.incoming,
         req.outgoing,

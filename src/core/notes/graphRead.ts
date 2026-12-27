@@ -66,16 +66,33 @@ async function filteredGraph(
     }
   }
   const hits = mergeSearchHits(pages, probe)
-  const ids = hits.slice(0, MAX_GRAPH_NOTES).map((hit) => hit.id)
-  const capped = hits.length > MAX_GRAPH_NOTES
+  let ids = hits.slice(0, MAX_GRAPH_NOTES).map((hit) => hit.id)
+  let capped = hits.length > MAX_GRAPH_NOTES
   const focus = req.focus ?? req.retainFocus
-  if (
+  if (focus && capped && scope && !branches.length) {
+    // The workspace page is ordered by recency. Reserve the selected note
+    // and its in-scope peers even if the entire cluster predates that page.
+    const visible = new Set(scope)
+    const inScope = (note: { bookId?: string | null }) => !!note.bookId && visible.has(note.bookId)
+    if (ids.includes(focus) || (await storage.getSummaries([focus])).some(inScope)) {
+      const around = await storage.listLinkGraph(TEMPLATES_BOOK_ID, MAX_GRAPH_LINKS, {
+        ids: [focus],
+        direction: 'both',
+      })
+      const priority = new Set([focus])
+      for (const note of around.notes) if (inScope(note)) priority.add(note.id)
+      for (const id of ids) priority.add(id)
+      ids = [...priority].slice(0, MAX_GRAPH_NOTES)
+    }
+  } else if (
     focus &&
     !ids.includes(focus) &&
-    (req.focus ||
-      (capped && (!branches.length || pages.some((page) => page.some((n) => n.id === focus)))))
+    (req.focus || (capped && pages.some((page) => page.some((note) => note.id === focus))))
   ) {
-    if (ids.length === MAX_GRAPH_NOTES) ids.pop()
+    if (ids.length === MAX_GRAPH_NOTES) {
+      ids.pop()
+      capped = true
+    }
     ids.push(focus)
   }
   // When hiding orphans, a connection to a filtered-out note still counts.

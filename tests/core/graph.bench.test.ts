@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { createGraphSnapshot, linkGraphView, MAX_GRAPH_NOTES, type LinkGraph } from '../../src/core'
+import {
+  createGraphSnapshot,
+  linkGraphView,
+  MAX_GRAPH_NOTES,
+  graphOf,
+  stepGraphPhysics,
+  type LinkGraph,
+} from '../../src/core'
 import { expectWithinBudget } from '../support/budget'
 
 // A large library at the graph's limit: as many notes as it shows, ten links each.
@@ -45,4 +52,22 @@ it('changes the palette of a full graph in a single frame of core work', (contex
     expect(next.edges).toBe(first.edges)
   }
   expectWithinBudget(context, times.sort((a, b) => a - b)[2]!, 16)
+})
+
+it('steps the full graph during a live drag within a frame of core work', (context) => {
+  const graph = graphOf(library())
+  const x = Float64Array.from({ length: NOTES }, (_, i) => (i % 50) * 20)
+  const y = Float64Array.from({ length: NOTES }, (_, i) => Math.floor(i / 50) * 20)
+  const vx = new Float64Array(NOTES)
+  const vy = new Float64Array(NOTES)
+  const times: number[] = []
+  for (let frame = 0; frame < 14; frame++) {
+    x[0] = frame * 4
+    const start = performance.now()
+    stepGraphPhysics(x, y, vx, vy, graph.edges, 0, 0.35)
+    if (frame > 2) times.push(performance.now() - start)
+    expect(x[0]).toBe(frame * 4)
+    expect(x.every(Number.isFinite) && y.every(Number.isFinite)).toBe(true)
+  }
+  expectWithinBudget(context, times.sort((a, b) => a - b)[5]!, 16)
 })

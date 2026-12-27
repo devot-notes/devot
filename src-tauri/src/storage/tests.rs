@@ -6267,7 +6267,7 @@ fn task_rows_preserve_offsets_limits_and_order_before_and_after_indexing() {
     n.body_md = format!("🚢\n- [ ] {}\n- [X] Done\n- [ ] Last", "🚢".repeat(180));
     store.put_note(&n, &[]).unwrap();
     let mut b = note("b", "B", 2);
-    b.body_md = "- [ ] First".into();
+    b.body_md = format!("- [ ] First{}NEEDLE", "🚢".repeat(180));
     store.put_note(&b, &[]).unwrap();
     let ids = ["b".to_owned(), "a".to_owned()];
     for _ in 0..2 {
@@ -6289,7 +6289,11 @@ fn task_rows_preserve_offsets_limits_and_order_before_and_after_indexing() {
         );
         let rows = store.task_rows(&ids, TaskState::Todo, 2, "").unwrap();
         assert_eq!(rows.len(), 2);
-        assert_eq!(rows[0].text, "First");
+        let long = store.task_rows(&ids, TaskState::Todo, 1, "needle").unwrap();
+        assert_eq!(long[0].text, format!("First{}", "🚢".repeat(155)));
+        assert_eq!(long[0].excerpt, Some(format!("…{}NEEDLE", "🚢".repeat(10))));
+        assert!(rows[0].excerpt.is_none());
+        assert_eq!(rows[0].text, format!("First{}", "🚢".repeat(155)));
         assert_eq!(rows[1].at, 6);
         assert_eq!(rows[1].text, "🚢".repeat(160));
         assert_eq!(rows[1].body_version, 1);
