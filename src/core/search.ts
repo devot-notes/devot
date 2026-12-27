@@ -72,6 +72,7 @@ export interface SearchClause {
 }
 
 export interface SearchScope {
+  tasksOnly?: boolean
   bookId: string | null
   filter: NoteFilter | null
 }
@@ -810,6 +811,11 @@ export function resolveSearch(
     const kind = c.field === 'bookId' ? 'book' : c.field === 'tagId' ? 'tag' : c.field
     if (ids.length > 0) sets.push({ kind, ids, negate: c.negate })
     else if (!c.negate) return null
+  }
+  // A metadata-only alternative still needs a task. Adding this after parsing
+  // keeps the user's final clause intact at the search term limit.
+  if (scope?.tasksOnly && !text.some((t) => !t.negate && t.field.startsWith('task'))) {
+    text.push({ field: 'task-state', value: '*', negate: false })
   }
   return { text, sets, pinned, ...(properties.length ? { properties } : {}) }
 }

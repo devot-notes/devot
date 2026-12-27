@@ -8,11 +8,13 @@ final class SearchModel {
     enum Scope: String, CaseIterable, Sendable {
         case all
         case titles
+        case tasks
 
         var name: String {
             switch self {
             case .all: L10n.phoneSearchScopeAll()
             case .titles: L10n.phoneSearchScopeTitles()
+            case .tasks: L10n.phoneSearchScopeTasks()
             }
         }
     }
@@ -58,6 +60,20 @@ final class SearchModel {
     private(set) var results: Results?
     private var cancelPause: (() -> Void)?
     private var asked = 0
+    private(set) var failed = false
+    private var resultScope: Scope?
+    var canOpen: Bool { results?.query == query && scope == resultScope && !failed }
+
+    func retry() {
+        guard failed, !query.isEmpty else { return }
+        search()
+    }
+
+    private func fail() {
+        results = nil
+        failed = true
+        onResults()
+    }
 
     init(bridge: @escaping () -> (any SettingsBridge)?) {
         self.bridge = bridge
@@ -99,19 +115,30 @@ final class SearchModel {
         cancelPause = nil
         asked += 1
         results = nil
+        failed = false
         onResults()
     }
 
     private func searchAfterPause() {
+        // Invalidate immediately, including the time before the next request starts.
+        asked += 1
         cancelPause?()
+        if failed {
+            failed = false
+            onResults()
+        }
         cancelPause = after(Self.pause) { [weak self] in self?.search() }
     }
 
     private func search() {
         cancelPause?()
         cancelPause = nil
-        guard let bridge = bridge() else { return }
         asked += 1
+        guard let bridge = bridge() else { return fail() }
+        if failed {
+            failed = false
+            onResults()
+        }
         let request = asked
         let query = query
         bridge.request(.search, ["query": .string(query), "scope": .string(scope.rawValue)]) { [weak self] outcome in
@@ -119,14 +146,17 @@ final class SearchModel {
             switch outcome {
             case .ok(let value):
                 guard let answer = value.decoded(Answer.self) else {
-                    return bridge.log(.warn, "W_PHONE_SEARCH_FAILED code=E_SCREENS_MESSAGE_INVALID")
+                    bridge.log(.warn, "W_PHONE_SEARCH_FAILED code=E_SCREENS_MESSAGE_INVALID")
+                    return fail()
                 }
-                results = Results(query: query, hits: answer.rows, capped: answer.capped)
+                var seen = Set<String>()
+                let unique = answer.rows.filter { seen.insert($0.note.id).inserted }
+                resultScope = scope
+                results = Results(query: query, hits: unique, capped: answer.capped)
                 onResults()
             case .failed(let code):
                 bridge.log(.warn, "W_PHONE_SEARCH_FAILED code=\(code)")
-                results = nil
-                onResults()
+                fail()
             }
         }
     }

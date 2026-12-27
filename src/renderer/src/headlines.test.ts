@@ -33,6 +33,11 @@ describe('staleHeadlines', () => {
     expect(staleHeadlines([note('a', '', 5)], cache)).toEqual([])
   })
 
+  it('does not keep retrying an older write that cannot replace the cached text', () => {
+    const cache = new Map([['a', { at: 9, text: 'Newer' }]])
+    expect(staleHeadlines([note('a', '', 5)], cache)).toEqual([])
+  })
+
   it('asks again when the note was written since', () => {
     const cache = new Map([['a', { at: 5, text: 'Old first line' }]])
     expect(staleHeadlines([note('a', '', 9)], cache).map((n) => n.id)).toEqual(['a'])

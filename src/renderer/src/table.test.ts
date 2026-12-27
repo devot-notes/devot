@@ -14,6 +14,7 @@ import {
   tableValue,
   tableSettingsStore,
   withFilter,
+  withTableFields,
   type TableSettings,
 } from './table'
 
@@ -321,4 +322,133 @@ it('keeps a checked or filled filter meaningful when no result has the property'
   expect(rows(withFilter(NO_SETTINGS, 'property:absent', 'filled'))).toEqual([])
   expect(rows(withFilter(NO_SETTINGS, 'property:absent', 'checked'))).toEqual([])
   expect(rows(withFilter(NO_SETTINGS, 'property:absent', 'empty'))).toEqual(['a', 'b', 'c', 'd'])
+})
+
+describe('optional note fields', () => {
+  const entries = [
+    note('a', { bookId: 'first', pinned: true, createdAt: 10, status: 'on_hold' }),
+    note('b', { bookId: 'second', createdAt: 5, status: 'active' }),
+    note('c', { createdAt: 12 }),
+  ]
+  const books = new Map([
+    ['first', 'Zebras'],
+    ['second', 'Cats'],
+  ])
+  const initial = withTableFields(NO_SETTINGS)
+  const all = { ...initial, hidden: [] }
+  const columns = tableColumns(entries, new Map(), all, collator)
+  const list = (settings: TableSettings) =>
+    ids(tableRows(entries, columns, new Map(), settings, noTags, collator, books))
+
+  it('keeps new columns hidden in old views and restores choices independently', () => {
+    expect(tableColumns(entries, new Map(), initial, collator)).toHaveLength(4)
+    expect(columns.map((c) => c.id)).toEqual([
+      'field:title',
+      'field:status',
+      'field:tags',
+      'field:updated',
+      'field:book',
+      'field:created',
+      'field:pinned',
+    ])
+    const store = tableSettingsStore(memoryStorage())
+    store.save('saved:one', {
+      ...all,
+      order: ['field:created', 'field:book'],
+      hidden: ['field:pinned'],
+    })
+    const restored = withTableFields(store.load('saved:one'))
+    expect(restored.hidden).toEqual(['field:pinned'])
+    expect(
+      tableColumns(entries, new Map(), restored, collator)
+        .map((c) => c.id)
+        .slice(0, 3),
+    ).toEqual(['field:title', 'field:created', 'field:book'])
+    expect(withTableFields(store.load('saved:other'))).toEqual(initial)
+  })
+
+  it('sorts by notebook name and creation time, and combines pin and status filters', () => {
+    expect(list({ ...all, sort: { column: 'field:book', descending: false } })).toEqual([
+      'b',
+      'a',
+      'c',
+    ])
+    expect(list({ ...all, sort: { column: 'field:created', descending: true } })).toEqual([
+      'c',
+      'a',
+      'b',
+    ])
+    expect(list(withFilter(all, 'field:book', 'empty'))).toEqual(['c'])
+    expect(list(withFilter(all, 'field:pinned', 'unchecked'))).toEqual(['b', 'c'])
+    const active = withFilter(all, 'field:status', 'active')
+    expect(list(active)).toEqual(['b'])
+    expect(list(withFilter(active, 'field:pinned', 'checked'))).toEqual([])
+    expect(list(withFilter(active, 'field:status', 'on_hold'))).toEqual(['a'])
+    expect(list(withFilter(active, 'field:status', 'empty'))).toEqual(['c'])
+    expect(
+      readTableSettings({
+        ...all,
+        filters: { 'field:status': 'dropped', 'property:done': 'active', 'field:book': 'someday' },
+      }).filters,
+    ).toEqual({ 'field:status': 'dropped' })
+  })
+})
+
+it('keeps full column order and visibility beyond the first 200 columns', () => {
+  const order = Array.from({ length: 3000 }, (_, i) => 'property:Column ' + i)
+  const hidden = order.filter((_, i) => i % 2 === 0)
+  const settings = { ...NO_SETTINGS, order, hidden }
+  const store = tableSettingsStore(memoryStorage())
+  store.save('all|', settings)
+  expect(store.load('all|').order?.length).toBe(3000)
+  expect(store.load('all|').hidden).toEqual(hidden)
+})
+
+it('preserves quoted commas, quotes, significant whitespace and explicit empty items when editing a list', () => {
+  const values = ['simple', 'Town, Country', '"Quoted"', '', ' last ']
+  const shown = editText(values)
+  expect(shown).toBe('simple, "Town, Country", """Quoted""", "", " last "')
+  expect(parseCell('list', shown + ', another')).toEqual([...values, 'another'])
+  expect(parseCell('list', '"unclosed, numbers, 42')).toEqual(['"unclosed', 'numbers', '42'])
+})
+
+it('keeps oversized numeric input as text instead of rounding or passing a nonfinite number to storage', () => {
+  expect(parseCell('number', '9007199254740993')).toBe('9007199254740993')
+  expect(parseCell('number', ' 1e999 ')).toBe('1e999')
+  expect(parseCell('number', '1e-999')).toBe('1e-999')
+  expect(parseCell('number', '0e-99')).toBe(0)
+  expect(parseCell('number', '-1e-2')).toBe(-0.01)
+})
+
+it('infers types as rows arrive and stops reading values once a list has fixed its column type', () => {
+  let reads = 0
+  const many = Array.from({ length: 10_000 }, (_, i) => note(String(i)))
+  const entries = new Map<string, Properties>(
+    many.map((row, index) => [
+      row.id,
+      {
+        get labels() {
+          reads++
+          return index === 2 ? ['a'] : 1
+        },
+        rating: index === 9999 ? 2 : null,
+        due: index === 0 ? null : '2026-01-02',
+        done: index === 9999 ? 'maybe' : true,
+        mixed: index === 9999 ? ['x'] : index === 0 ? 'maybe' : true,
+      },
+    ]),
+  )
+  const columns = tableColumns(many, entries, NO_SETTINGS, collator)
+  expect(
+    Object.fromEntries(
+      columns.flatMap((column) => ('key' in column ? [[column.key, column.type]] : [])),
+    ),
+  ).toEqual({
+    labels: 'list',
+    rating: 'number',
+    due: 'date',
+    done: 'text',
+    mixed: 'list',
+  })
+  expect(reads).toBe(3)
 })

@@ -1,4 +1,14 @@
-import { MAX_GRAPH_LINKS, MAX_GRAPH_NOTES, localGraphDepth } from '../graph'
+import {
+  MAX_GRAPH_LINKS,
+  MAX_GRAPH_NOTES,
+  localGraphDepth,
+  GLOBAL_SEMANTIC_MIN_SCORE,
+  GLOBAL_SEMANTIC_TOP_K,
+  createGraphSnapshot,
+  LOCAL_SEMANTIC_MIN_SCORE,
+  LOCAL_SEMANTIC_TOP_K,
+  MAX_SEMANTIC_GRAPH_EDGES,
+} from '../graph'
 import { queryNotes } from '../propertySearch'
 import {
   excludeTemplates,
@@ -202,12 +212,14 @@ async function neighborhood(
   return raw
 }
 
-export async function readGraph(
+type Summaries = (ids: readonly string[]) => Promise<NoteSummary[]>
+
+async function readGraph(
   storage: StorageAdapter,
   req: LinkGraphRequest,
   metadata: Promise<[BookRecord[], TagRecord[]]>,
   semantic: Promise<SemanticGraphEdge[]>,
-  summaries: (ids: readonly string[]) => Promise<NoteSummary[]>,
+  summaries: Summaries,
 ): Promise<{ raw: LinkGraph; searchMatchIds?: ReadonlySet<string> }> {
   if (req.focus && !req.query?.trim()) {
     return { raw: await neighborhood(storage, req, req.focus, semantic) }
@@ -238,4 +250,44 @@ export async function readGraph(
     }
   }
   return { raw }
+}
+
+export async function loadGraphSnapshot(
+  storage: StorageAdapter,
+  req: LinkGraphRequest,
+  summaries: Summaries,
+) {
+  const { focus } = req
+  // Empty book IDs mean no workspace access. The native semantic API
+  // interprets an omitted book list as the whole library.
+  if (req.workspaceBookIds?.every((id) => id === TEMPLATES_BOOK_ID)) {
+    return createGraphSnapshot({ notes: [], links: [] })
+  }
+  const metadata = Promise.all([storage.listBooks(), storage.listTags()])
+  const semantic =
+    req.showSemantic && storage.semanticGraphEdges
+      ? storage
+          .semanticGraphEdges({
+            excludeBookId: TEMPLATES_BOOK_ID,
+            ...(focus !== undefined ? { focus } : {}),
+            ...(req.workspaceBookIds && req.workspaceBookIds.length > 0
+              ? { bookIds: req.workspaceBookIds }
+              : {}),
+            minScore: focus !== undefined ? LOCAL_SEMANTIC_MIN_SCORE : GLOBAL_SEMANTIC_MIN_SCORE,
+            topK: focus !== undefined ? LOCAL_SEMANTIC_TOP_K : GLOBAL_SEMANTIC_TOP_K,
+            limit: MAX_SEMANTIC_GRAPH_EDGES,
+          })
+          .catch(() => [])
+      : Promise.resolve([])
+  const [{ raw, searchMatchIds }, [books, tags], semanticEdges] = await Promise.all([
+    readGraph(storage, req, metadata, semantic, summaries),
+    metadata,
+    semantic,
+  ])
+  return createGraphSnapshot(raw, {
+    books,
+    tags,
+    semanticEdges,
+    searchMatchIds,
+  })
 }

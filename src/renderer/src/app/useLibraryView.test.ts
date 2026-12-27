@@ -1,12 +1,11 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, it } from 'vitest'
+import { act } from 'react'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { NoteStatus, NoteSummary } from '../../../core'
-import { renderHook, unmountAll } from '../../../../tests/support/render-hook'
+import { renderHook, settle, unmountAll } from '../../../../tests/support/render-hook'
 import { useLibraryView } from './useLibraryView'
 import type { useSearch } from '../useSearch'
 import type { LibraryLists } from './useLibraryLists'
-
-afterEach(unmountAll)
 
 const first = '019a0000-0000-7000-8000-000000000001'
 const second = '019a0000-0000-7000-8000-000000000002'
@@ -94,4 +93,79 @@ it('does not reuse a previous workspace answer for a global saved board', () => 
   const hook = renderHook(useResults, { props: { book: 'other' } })
   expect(hook.current.activeSearch).toBeUndefined()
   expect(hook.current.canBoard).toBe(false)
+})
+
+it('exposes only the current table order to navigation and bulk actions', () => {
+  const hook = renderHook(useResults, { props: { ranSearch: second } })
+  expect(hook.current.listedIds).toEqual([])
+  act(() => hook.current.reportTableRows(['done', 'active'], true))
+  expect(hook.current.listedIds).toEqual(['done', 'active'])
+  act(() => hook.current.setMulti({ ids: ['done', 'active'], anchor: 'done', lead: 'active' }))
+  expect(hook.current.multiIds).toEqual(['done', 'active'])
+  act(() => hook.current.reportTableRows(['active'], false))
+  expect(hook.current.listedSet.has('done')).toBe(false)
+  expect(hook.current.multiIds).toBeUndefined()
+  act(() => hook.current.reportTableRows(['active', 'done'], true))
+  expect(hook.current.multiIds).toHaveLength(2)
+  act(() => hook.current.reportTableRows(['active'], true))
+  expect(hook.current.multiIds).toBeUndefined()
+  act(() => hook.current.reportTableRows(['active', 'done'], true))
+  expect(hook.current.multiIds).toBeUndefined()
+  act(() => hook.current.reportTableRows([], true))
+  expect(hook.current.listedIds).toEqual([])
+  hook.rerender({ ranSearch: first })
+  expect(hook.current.listedIds).toEqual(['active', 'done'])
+  hook.rerender({ ranSearch: second })
+  expect(hook.current.listedIds).toEqual([])
+})
+import type { Core } from '../core-client'
+
+afterEach(() => {
+  unmountAll()
+  vi.restoreAllMocks()
+})
+
+it('reads the agent lists once at startup without publishing empty choices while the library loads', async () => {
+  const agentWrites = vi.fn<() => Promise<[]>>(async () => [])
+  const authoredNotes = vi.fn<() => Promise<[]>>(async () => [])
+  const storage = vi.spyOn(Storage.prototype, 'setItem')
+  const choices = () =>
+    storage.mock.calls.filter(
+      ([key]) => key === 'devot.notebookChoices' || key === 'devot.templateChoices',
+    )
+  const core = { agentWrites, authoredNotes } as unknown as Core
+  type Props = Parameters<typeof useLibraryView>[0]
+  const emptyLists = {
+    books: [],
+    tags: [],
+    savedSearches: [],
+    notes: [],
+    templates: [],
+    trash: [],
+    trashRows: [],
+  }
+  const props = (listsLoaded: boolean, authorship: number) => ({
+    lastState: undefined,
+    core,
+    lists: { ...emptyLists, listsLoaded, authorship } as unknown as Props['lists'],
+    search: { query: '', searchIn: 'all' } as Props['search'],
+    selected: undefined,
+  })
+  const hook = renderHook(useLibraryView, { props: props(false, 0) })
+  await settle()
+  expect(agentWrites).not.toHaveBeenCalled()
+  expect(authoredNotes).not.toHaveBeenCalled()
+  expect(choices()).toHaveLength(0)
+  hook.rerender(props(false, 1))
+  await settle()
+  expect(agentWrites).not.toHaveBeenCalled()
+  hook.rerender(props(true, 1))
+  await settle()
+  expect(agentWrites).toHaveBeenCalledTimes(1)
+  expect(authoredNotes).toHaveBeenCalledTimes(1)
+  expect(choices()).toHaveLength(2)
+  hook.rerender(props(true, 2))
+  await settle()
+  expect(agentWrites).toHaveBeenCalledTimes(2)
+  expect(authoredNotes).toHaveBeenCalledTimes(2)
 })

@@ -5,7 +5,8 @@ import {
   fourfoldGrowth,
   GROWTH_TIMEOUT,
 } from '../../../../tests/support/growth'
-import { keepUnchanged } from '../listUpdates'
+import { changedNotes, keepUnchanged } from '../listUpdates'
+import { expectWithinBudget } from '../../../../tests/support/budget'
 
 const summaries = (n: number): NoteSummary[] =>
   Array.from({ length: n }, (_, i) => ({
@@ -45,4 +46,19 @@ it('keeps every unchanged note as the object already shown', () => {
   const { notes, templates } = listLibrary(summaries(1_000), shown)
   expect(notes).toBe(shown)
   expect(templates).toHaveLength(50)
+})
+
+it('reloads 50,000 stable list rows without replacing displayed notes', (context) => {
+  const before = summaries(50_000)
+  const next = summaries(50_000)
+  const times: number[] = []
+  for (let i = 0; i < 6; i++) {
+    const start = performance.now()
+    const changed = changedNotes(before, next)
+    const kept = keepUnchanged(before, next)
+    times.push(performance.now() - start)
+    expect(changed).toEqual([])
+    expect(kept).toBe(before)
+  }
+  expectWithinBudget(context, times.slice(1).sort((a, b) => a - b)[2]!, 16)
 })

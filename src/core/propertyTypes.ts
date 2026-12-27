@@ -29,23 +29,31 @@ export function validPropertyKey(key: string): boolean {
   )
 }
 
+/** Add one cell to a column's inferred type without retaining earlier values. */
+export function extendPropertyType(
+  type: PropertyType | undefined,
+  value: PropertyValue,
+): PropertyType | undefined {
+  if (value === null || type === 'list') return type
+  if (Array.isArray(value)) return 'list'
+  if (type === 'text') return type
+  const own: PropertyType =
+    typeof value === 'boolean'
+      ? 'checkbox'
+      : typeof value === 'number'
+        ? 'number'
+        : typeof value === 'string' && DATE.test(value)
+          ? 'date'
+          : 'text'
+  return type === undefined || type === own ? own : 'text'
+}
+
 /** The type a column of values reads as: checkboxes, numbers or dates when every value given is one, a list when any is, text otherwise. */
 export function propertyType(values: Iterable<PropertyValue>): PropertyType {
   let type: PropertyType | undefined
   for (const value of values) {
-    if (value === null) continue
-    const own: PropertyType = Array.isArray(value)
-      ? 'list'
-      : typeof value === 'boolean'
-        ? 'checkbox'
-        : typeof value === 'number'
-          ? 'number'
-          : DATE.test(value as string)
-            ? 'date'
-            : 'text'
-    if (own === 'list') return 'list'
-    if (type === undefined) type = own
-    else if (type !== own) type = 'text'
+    type = extendPropertyType(type, value)
+    if (type === 'list') return type
   }
   return type ?? 'text'
 }

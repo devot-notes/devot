@@ -59,13 +59,21 @@ export function staleHeadlines<V>(
   cache: ReadonlyMap<string, CachedHeadline<V>>,
   all = false,
 ): NoteSummary[] {
-  return notes.filter((n) => (all || n.title === '') && cache.get(n.id)?.at !== n.updatedAt)
+  return notes.filter((n) => {
+    if (!all && n.title !== '') return false
+    const known = cache.get(n.id)
+    return !known || known.at < n.updatedAt
+  })
 }
 
-export function keepRecent<V>(cache: Map<string, CachedHeadline<V>>, limit: number) {
+export function keepRecent<V>(
+  cache: Map<string, CachedHeadline<V>>,
+  limit: number,
+  visible?: ReadonlySet<string>,
+) {
   for (const id of cache.keys()) {
     if (cache.size <= limit) return
-    cache.delete(id)
+    if (!visible?.has(id)) cache.delete(id)
   }
 }
 
@@ -121,7 +129,9 @@ export function useHeadlines<V = string>(
   notes: readonly NoteSummary[],
   all = false,
 ): ReadonlyMap<string, V> {
-  const [cache, setCache] = useState<ReadonlyMap<string, CachedHeadline<V>>>(() => new Map())
+  const [cache, setCache] = useState<ReadonlyMap<string, CachedHeadline<V | undefined>>>(
+    () => new Map(),
+  )
   // Another loader reads something else (the list's strips turned on or off): what the last one read is dropped.
   const [cacheOf, setCacheOf] = useState(() => load)
   if (cacheOf !== load) {
@@ -145,9 +155,14 @@ export function useHeadlines<V = string>(
     void load([...at.keys()])
       .then((found) => {
         if (latest.current !== load) return
+        // A note deleted during a read can be missing from the answer. Cache
+        // the miss for this write so it cannot trigger an endless retry.
+        const answered = Object.fromEntries(
+          [...at.keys()].map((id) => [id, Object.hasOwn(found, id) ? found[id] : undefined]),
+        )
         setCache((before) => {
-          const next = mergeHeadlines(before, found, at)
-          keepRecent(next, KEPT)
+          const next = mergeHeadlines(before, answered, at)
+          if (next.size > KEPT) keepRecent(next, KEPT, new Set(notes.map((n) => n.id)))
           return next
         })
       })

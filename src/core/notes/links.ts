@@ -1,19 +1,10 @@
 import { frontMatterEnd, headline, taskProgress } from '../extract'
-import {
-  GLOBAL_SEMANTIC_MIN_SCORE,
-  GLOBAL_SEMANTIC_TOP_K,
-  createGraphSnapshot,
-  LOCAL_SEMANTIC_MIN_SCORE,
-  LOCAL_SEMANTIC_TOP_K,
-  MAX_SEMANTIC_GRAPH_EDGES,
-} from '../graph'
+import type { createGraphSnapshot } from '../graph'
 import { findBacklinks, linkText, noteLinks, noteUri } from '../links'
-import { readGraph } from './graphRead'
 import { findMention, mentionable, mentionExcerpt } from '../mentions'
 import type { NoteLinkTarget } from '../preview/registry'
 import { excludeTemplates, SEARCH_LIMIT } from '../search'
 import { MAX_BODY_IDS, type NoteSummary } from '../storage'
-import { TEMPLATES_BOOK_ID } from '../templatesBook'
 import { BODY } from './body'
 import type { NoteContext } from './context'
 import type { Kernel } from './kernel'
@@ -87,45 +78,16 @@ export function linkMethods(
 
       const generation = ++graphGeneration
       cachedSnapshot = undefined
-      const settledSaves = await saveAll()
+      const [settledSaves, { loadGraphSnapshot }] = await Promise.all([
+        saveAll(),
+        import('./graphRead'),
+      ])
       const failedSave = settledSaves.find(
         (result): result is PromiseRejectedResult => result.status === 'rejected',
       )
       if (failedSave) throw failedSave.reason
 
-      // Empty book IDs mean no workspace access. The native semantic API
-      // interprets an omitted book list as the whole library.
-      if (req.workspaceBookIds?.every((id) => id === TEMPLATES_BOOK_ID)) {
-        return createGraphSnapshot({ notes: [], links: [] })(req)
-      }
-      const metadata = Promise.all([storage.listBooks(), storage.listTags()])
-      const semantic =
-        wantSemantic && storage.semanticGraphEdges
-          ? storage
-              .semanticGraphEdges({
-                excludeBookId: TEMPLATES_BOOK_ID,
-                ...(focus !== undefined ? { focus } : {}),
-                ...(req.workspaceBookIds && req.workspaceBookIds.length > 0
-                  ? { bookIds: req.workspaceBookIds }
-                  : {}),
-                minScore:
-                  focus !== undefined ? LOCAL_SEMANTIC_MIN_SCORE : GLOBAL_SEMANTIC_MIN_SCORE,
-                topK: focus !== undefined ? LOCAL_SEMANTIC_TOP_K : GLOBAL_SEMANTIC_TOP_K,
-                limit: MAX_SEMANTIC_GRAPH_EDGES,
-              })
-              .catch(() => [])
-          : Promise.resolve([])
-      const [{ raw, searchMatchIds }, [books, tags], semanticEdges] = await Promise.all([
-        readGraph(storage, req, metadata, semantic, summaries),
-        metadata,
-        semantic,
-      ])
-      const render = createGraphSnapshot(raw, {
-        books,
-        tags,
-        semanticEdges,
-        searchMatchIds,
-      })
+      const render = await loadGraphSnapshot(storage, req, summaries)
       if (generation === graphGeneration) cachedSnapshot = { key: snapshotKey, render }
       return render(req)
     },

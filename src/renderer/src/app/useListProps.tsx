@@ -54,6 +54,7 @@ export function useListProps({
   clearSearch,
   startSearch,
   openSearchFieldMenu,
+  newSavedSearch,
   select,
   create,
   noteActions,
@@ -72,6 +73,7 @@ export function useListProps({
   clearSearch: () => void
   startSearch: (where: 'all' | 'view') => void
   openSearchFieldMenu: (at: MenuPoint) => void
+  newSavedSearch: () => void
   select: (id: string) => Promise<boolean>
   create: () => Promise<void>
   noteActions: {
@@ -113,6 +115,7 @@ export function useListProps({
         onClear={clearSearchStable}
         onSubmit={submitSearch}
         onOptions={editing ? openSearchFieldMenu : undefined}
+        onNewSearch={editing ? newSavedSearch : undefined}
         placeholder={searchPlaceholder}
         books={books}
         tags={tags}
@@ -129,6 +132,7 @@ export function useListProps({
       clearSearchStable,
       submitSearch,
       openSearchFieldMenu,
+      newSavedSearch,
     ],
   )
   const layoutControl = useMemo(

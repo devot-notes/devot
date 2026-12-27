@@ -48,10 +48,29 @@ const sameTags = (a: readonly TagRecord[], b: readonly TagRecord[]) =>
     )
   })
 
-const rowsOf = (listed: { notes: NoteSummary[]; templates: NoteSummary[] }) => [
-  ...listed.notes,
-  ...listed.templates,
-]
+const rowsOf = (listed: { notes: NoteSummary[]; templates: NoteSummary[] }) =>
+  listed.templates.length ? [...listed.notes, ...listed.templates] : listed.notes
+
+// Metadata records contain only scalars. Preserve their identity on a note-only
+// refresh, so notebook trees, tag indexes and resolved searches remain valid.
+function keepRecords<T extends BookRecord | TagRecord | SavedSearchRecord | TrashedNote>(
+  before: T[],
+  next: T[],
+): T[] {
+  if (before.length !== next.length) return next
+  for (let i = 0; i < next.length; i++) {
+    const old = before[i]!
+    const row = next[i]!
+    if (old === row) continue
+    const keys = Object.keys(row) as (keyof T)[]
+    if (
+      keys.length !== Object.keys(old).length ||
+      keys.some((key) => row[key] !== old[key] || !Object.hasOwn(old, key))
+    )
+      return next
+  }
+  return before
+}
 
 /** The notes, notebooks, tags, saved searches and Trash as the core last listed them, with the writes and titles shown since. */
 export function useLibraryLists({
@@ -100,15 +119,18 @@ export function useLibraryLists({
         before && sameTags(before.tags, nextTags)
           ? changedNotes(rowsOf(before), rowsOf(listedNow))
           : undefined
-      setTrash(nextTrash)
+      setTrash((prev) => keepRecords(prev, nextTrash))
       setTrashRows((prev) => keepUnchanged(prev, nextTrash.map(trashRow)))
       // Notes that did not change keep their objects (and their rows their render).
       setTemplates((prev) => keepUnchanged(prev, listed.templates))
       setNotes((prev) => keepUnchanged(prev, nextNotes))
       authorshipChanged()
-      setBooks(nextBooks)
-      setTags([...nextTags].sort((a, b) => compareNames(a.name, b.name, navigator.languages)))
-      setSavedSearches(nextSearches)
+      setBooks((prev) => keepRecords(prev, nextBooks))
+      const sortedTags = [...nextTags].sort((a, b) =>
+        compareNames(a.name, b.name, navigator.languages),
+      )
+      setTags((prev) => keepRecords(prev, sortedTags))
+      setSavedSearches((prev) => keepRecords(prev, nextSearches))
       // Results follow edits, renames, trash and restore.
       rerunSearch()
       window.dispatchEvent(notesLoaded(changed))

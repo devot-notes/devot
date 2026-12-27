@@ -147,6 +147,27 @@ describe('outlineEntries', () => {
     ])
   })
 
+  it('lists headings alone for an inspector, including nested one-symbol Setext lines', () => {
+    const markdown = doc + '\n\n> Quoted\n> = \t\n\n- Nested\n  -  \n\n## More tasks\n- [x] done'
+    const headings = outlineEntries(markdown, { headingsOnly: true })
+    expect(headings).toEqual(outlineEntries(markdown).filter((entry) => entry.level))
+    expect(headings.map((entry) => entry.label)).toEqual([
+      'Title',
+      'Part',
+      'Deep',
+      'Quoted',
+      'Nested',
+      'More tasks',
+    ])
+  })
+
+  it('skips tasks in large notes without underline headings while preserving line numbers', () => {
+    const tasks = '- [ ] read chapter\n'.repeat(10000)
+    const headings = outlineEntries(tasks + '# End', { headingsOnly: true })
+    expect(headings).toHaveLength(1)
+    expect(headings[0]).toMatchObject({ label: 'End', line: 10001 })
+  })
+
   it('drops a closing #-sequence and trailing whitespace, and takes no text-less heading', () => {
     expect(outlineEntries('# A #\n## B ##   \n### C\t#\t\n####\n# ').map((e) => e.label)).toEqual([
       'A',

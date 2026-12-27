@@ -125,6 +125,53 @@ final class SearchModelTests: XCTestCase {
         XCTAssertEqual(shown, 2)
     }
 
+    func testTypingDropsAnOldReplyEvenBeforeTheNextTimerFires() {
+        let model = model()
+        model.run("draft")
+        model.type("drafts")
+        bridge.answer(Op.search.rawValue, found([noteRow(1, updated: 1)]))
+        XCTAssertNil(model.results)
+        XCTAssertEqual(shown, 0)
+        fire()
+        bridge.answer(Op.search.rawValue, found([noteRow(2, updated: 2)]))
+        XCTAssertEqual(model.results?.query, "drafts")
+    }
+
+    func testInvalidReplyCanBeRetriedWithoutLoggingContent() {
+        let model = model()
+        model.run("sensitive text", scope: .tasks)
+        XCTAssertEqual(asked().scope, "tasks")
+        bridge.answer(Op.search.rawValue, .ok(.object([:])))
+        XCTAssertTrue(model.failed)
+        XCTAssertEqual(bridge.lines, ["W_PHONE_SEARCH_FAILED code=E_SCREENS_MESSAGE_INVALID"])
+        model.retry()
+        XCTAssertEqual(asked().query, "sensitive text")
+        XCTAssertEqual(asked().scope, "tasks")
+        bridge.answer(Op.search.rawValue, found([]))
+        XCTAssertFalse(model.failed)
+        XCTAssertEqual(model.results?.hits.count, 0)
+    }
+
+    func testAResultIsOpenedOnlyUnderItsQueryAndScopeAndRepeatsShareOneRow() {
+        let model = model()
+        model.run("first")
+        let row = noteRow(2, updated: 2)
+        bridge.answer(Op.search.rawValue, found([row, row]))
+        XCTAssertTrue(model.canOpen)
+        XCTAssertEqual(model.results?.hits.count, 1)
+        model.type("second")
+        XCTAssertFalse(model.canOpen)
+        fire()
+        bridge.answer(Op.search.rawValue, found([row]))
+        XCTAssertTrue(model.canOpen)
+        model.choose(.tasks)
+        XCTAssertFalse(model.canOpen)
+        bridge.answer(Op.search.rawValue, .failed("E_STORAGE_BUSY"))
+        XCTAssertTrue(model.failed)
+        model.type("")
+        XCTAssertFalse(model.failed)
+    }
+
     func testAnAnswerToAnOlderSearchIsDropped() {
         let model = model()
         model.type("a")
@@ -241,6 +288,16 @@ final class RecentSearchesTests: XCTestCase {
 
     override func tearDown() {
         defaults.removePersistentDomain(forName: suite)
+    }
+
+    func testRemoveOneRecentQueryAndSanitizeDuplicatesBeforeSnapshot() {
+        let recent = RecentSearches(defaults: defaults)
+        defaults.set(["rose", "rose", "sun", "  ", "moon"], forKey: RecentSearches.key)
+        XCTAssertEqual(recent.queries, ["rose", "sun", "moon"])
+        recent.remove("sun")
+        XCTAssertEqual(RecentSearches(defaults: defaults).queries, ["rose", "moon"])
+        recent.clear()
+        XCTAssertNil(defaults.object(forKey: RecentSearches.key))
     }
 
     func testKeepsTheSixNewestOnceEachNewestFirst() {

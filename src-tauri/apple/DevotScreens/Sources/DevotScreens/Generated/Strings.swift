@@ -2686,6 +2686,26 @@ public enum L10n {
     fill(text("noteInfo.open", "Note info: {summary}"), ["summary": p0])
   }
 
+  public static func noteInfoAddProperties() -> String {
+    text("noteInfo.addProperties", "Add Properties")
+  }
+
+  public static func noteInfoRemoveProperties() -> String {
+    text("noteInfo.removeProperties", "Remove Properties")
+  }
+
+  public static func noteInfoPropertyExample() -> String {
+    text("noteInfo.propertyExample", "owner: Sam")
+  }
+
+  public static func noteInfoInvalidProperties() -> String {
+    text("noteInfo.invalidProperties", "Use unique YAML keys and values without the surrounding fences.")
+  }
+
+  public static func noteInfoPropertiesChanged() -> String {
+    text("noteInfo.propertiesChanged", "Could not save. Copy your draft, then cancel and reopen to see the latest properties.")
+  }
+
   public static func noteInfoEditProperties() -> String {
     text("noteInfo.editProperties", "Edit Properties")
   }
@@ -2716,6 +2736,10 @@ public enum L10n {
 
   public static func noteInfoReadingWidth() -> String {
     text("noteInfo.readingWidth", "Reading Width")
+  }
+
+  public static func noteInfoReadingWidthFailed() -> String {
+    text("noteInfo.readingWidthFailed", "Could not save the reading width. Check the width property and try again.")
   }
 
   public static func noteInfoReadingWidthDefault() -> String {
@@ -2918,6 +2942,26 @@ public enum L10n {
     text("stepper.more", "More")
   }
 
+  public static func writingTools() -> String {
+    text("writing.tools", "Writing tools")
+  }
+
+  public static func writingCenter() -> String {
+    text("writing.center", "Typewriter")
+  }
+
+  public static func writingParagraph() -> String {
+    text("writing.paragraph", "Paragraph focus")
+  }
+
+  public static func writingCenterTip() -> String {
+    text("writing.centerTip", "Keep the current line near the middle while typing")
+  }
+
+  public static func writingParagraphTip() -> String {
+    text("writing.paragraphTip", "Dim text outside the current paragraph while writing")
+  }
+
   public static func outlineResize() -> String {
     text("outline.resize", "Resize Inspector")
   }
@@ -2946,12 +2990,36 @@ public enum L10n {
     text("outline.label", "Outline")
   }
 
+  public static func outlineScope() -> String {
+    text("outline.scope", "Outline contents")
+  }
+
+  public static func outlineHeadings() -> String {
+    text("outline.headings", "Headings")
+  }
+
+  public static func outlineOpenTasks() -> String {
+    text("outline.openTasks", "Open tasks")
+  }
+
+  public static func outlineDoneTasks() -> String {
+    text("outline.doneTasks", "Completed tasks")
+  }
+
+  public static func outlineTaskFilter() -> String {
+    text("outline.taskFilter", "Find a task or section")
+  }
+
   public static func outlineFilter() -> String {
     text("outline.filter", "Find a heading")
   }
 
   public static func outlineNoMatches() -> String {
     text("outline.noMatches", "No matching headings")
+  }
+
+  public static func outlineLoading() -> String {
+    text("outline.loading", "Finding headings…")
   }
 
   public static func outlineEmpty() -> String {
@@ -6794,6 +6862,10 @@ public enum L10n {
     fill(text("search.removeFilter", "Remove filter {filter}"), ["filter": p0])
   }
 
+  public static func searchNewSaved() -> String {
+    text("search.newSaved", "New Saved Search")
+  }
+
   public static func searchHelp() -> String {
     text("search.help", "Search Syntax")
   }
@@ -6804,6 +6876,114 @@ public enum L10n {
 
   public static func searchHelpIntro() -> String {
     text("search.help.intro", "Spaces require all terms. Use uppercase OR for alternatives, as in plan (work OR home). Names ignore case.")
+  }
+
+  public static func searchRuleBook() -> String {
+    text("search.rule.book", "Notebook")
+  }
+
+  public static func searchRuleTag() -> String {
+    text("search.rule.tag", "Tag")
+  }
+
+  public static func searchRulePin() -> String {
+    text("search.rule.pin", "Pinning")
+  }
+
+  public static func searchRuleChecklist() -> String {
+    text("search.rule.checklist", "Task state")
+  }
+
+  public static func searchRuleTitle() -> String {
+    text("search.rule.title", "Title contains")
+  }
+
+  public static func searchRuleBody() -> String {
+    text("search.rule.body", "Body contains")
+  }
+
+  public static func searchRuleTask() -> String {
+    text("search.rule.task", "Task contains")
+  }
+
+  public static func searchRuleProperty() -> String {
+    text("search.rule.property", "Property")
+  }
+
+  public static func searchRulePath(parent p0: String, name p1: String) -> String {
+    fill(text("search.rule.path", "{parent} › {name}"), ["parent": p0, "name": p1])
+  }
+
+  public static func searchRulePinned() -> String {
+    text("search.rule.pinned", "Pinned")
+  }
+
+  public static func searchRuleNotPinned() -> String {
+    text("search.rule.notPinned", "Not pinned")
+  }
+
+  public static func searchRuleOpen() -> String {
+    text("search.rule.open", "Unchecked")
+  }
+
+  public static func searchRuleDone() -> String {
+    text("search.rule.done", "Checked")
+  }
+
+  public static func searchRuleAny() -> String {
+    text("search.rule.any", "Any task")
+  }
+
+  public static func searchRuleAdd() -> String {
+    text("search.rule.add", "Add Condition")
+  }
+
+  public static func searchRuleRelation() -> String {
+    text("search.rule.relation", "Combine with query")
+  }
+
+  public static func searchRuleAnd() -> String {
+    text("search.rule.and", "And")
+  }
+
+  public static func searchRuleOr() -> String {
+    text("search.rule.or", "Or")
+  }
+
+  public static func searchRuleExclude() -> String {
+    text("search.rule.exclude", "And not")
+  }
+
+  public static func searchRuleField() -> String {
+    text("search.rule.field", "Condition field")
+  }
+
+  public static func searchRuleValue() -> String {
+    text("search.rule.value", "Value")
+  }
+
+  public static func searchRuleKey() -> String {
+    text("search.rule.key", "Key or key=value")
+  }
+
+  public static func searchRuleApply() -> String {
+    text("search.rule.apply", "Add")
+  }
+
+  public static func searchRuleInvalid() -> String {
+    text("search.rule.invalid", "Check the value or shorten the query before adding this condition.")
+  }
+
+  public static func searchRuleUndo() -> String {
+    text("search.rule.undo", "Undo Last Condition")
+  }
+
+  public static func searchRuleChecking() -> String {
+    text("search.rule.checking", "Counting matches…")
+  }
+
+  public static func searchRuleFailed() -> String {
+    text("search.rule.failed", "Match count unavailable")
   }
 
   public static func searchOptions() -> String {
@@ -7362,6 +7542,30 @@ public enum L10n {
     text("layout.table", "Table")
   }
 
+  public static func galleryOptions() -> String {
+    text("gallery.options", "Gallery Options")
+  }
+
+  public static func galleryCompact() -> String {
+    text("gallery.compact", "Small Cards")
+  }
+
+  public static func galleryRegular() -> String {
+    text("gallery.regular", "Medium Cards")
+  }
+
+  public static func galleryLarge() -> String {
+    text("gallery.large", "Large Cards")
+  }
+
+  public static func galleryPreviews() -> String {
+    text("gallery.previews", "Show Page Previews")
+  }
+
+  public static func galleryTitles() -> String {
+    text("gallery.titles", "Titles Only")
+  }
+
   public static func galleryResize() -> String {
     text("gallery.resize", "Resize Gallery")
   }
@@ -7396,6 +7600,18 @@ public enum L10n {
 
   public static func tableTags() -> String {
     text("table.tags", "Tags")
+  }
+
+  public static func tableBook() -> String {
+    text("table.book", "Notebook")
+  }
+
+  public static func tableCreated() -> String {
+    text("table.created", "Date Created")
+  }
+
+  public static func tablePinned() -> String {
+    text("table.pinned", "Pinned")
   }
 
   public static func tableUpdated() -> String {
@@ -7480,6 +7696,26 @@ public enum L10n {
 
   public static func tableColumnHint() -> String {
     text("table.columnHint", "Choose the columns for this view. The title stays first.")
+  }
+
+  public static func tablePreviousColumns() -> String {
+    text("table.previousColumns", "Previous columns")
+  }
+
+  public static func tableNextColumns() -> String {
+    text("table.nextColumns", "Next columns")
+  }
+
+  public static func tableColumnRange(first p0: String, last p1: String, total p2: String) -> String {
+    fill(text("table.columnRange", "{first}–{last} of {total}"), ["first": p0, "last": p1, "total": p2])
+  }
+
+  public static func tableFirstNamed(column p0: String) -> String {
+    fill(text("table.firstNamed", "Move {column} next to Title"), ["column": p0])
+  }
+
+  public static func tableShowMatchingOnly() -> String {
+    text("table.showMatchingOnly", "Show matching columns only")
   }
 
   public static func tableFindColumn() -> String {
@@ -7888,6 +8124,38 @@ public enum L10n {
 
   public static func phoneSearchHint() -> String {
     text("phone.search.hint", "Try fewer words, or search a tag with #")
+  }
+
+  public static func phoneSearchScopeTasks() -> String {
+    text("phone.search.scopeTasks", "Tasks")
+  }
+
+  public static func phoneSearchFailed() -> String {
+    text("phone.search.failed", "Could not search notes")
+  }
+
+  public static func phoneSearchRetry() -> String {
+    text("phone.search.retry", "Try Again")
+  }
+
+  public static func phoneSearchRemoveRecent() -> String {
+    text("phone.search.removeRecent", "Remove from Recents")
+  }
+
+  public static func phoneSearchClearRecent() -> String {
+    text("phone.search.clearRecent", "Clear Recent Searches")
+  }
+
+  public static func phoneSearchOpenTasks() -> String {
+    text("phone.search.openTasks", "Open tasks")
+  }
+
+  public static func phoneSearchCompletedTasks() -> String {
+    text("phone.search.completedTasks", "Completed tasks")
+  }
+
+  public static func phoneSearchAllTasks() -> String {
+    text("phone.search.allTasks", "All tasks")
   }
 
   public static func phoneSearchScopeAll() -> String {
@@ -9620,6 +9888,34 @@ public enum L10n {
 
   public static func sidebarToday() -> String {
     text("sidebar.today", "Today’s Note")
+  }
+
+  public static func sidebarDailyCalendar() -> String {
+    text("sidebar.dailyCalendar", "Daily Notes Calendar")
+  }
+
+  public static func sidebarDailyLegend() -> String {
+    text("sidebar.dailyLegend", "Has a note")
+  }
+
+  public static func sidebarDailyMarked(date p0: String) -> String {
+    fill(text("sidebar.dailyMarked", "{date}. Has a note."), ["date": p0])
+  }
+
+  public static func sidebarDailyMissing() -> String {
+    text("sidebar.dailyMissing", "This note is no longer available. Open the calendar to choose another date.")
+  }
+
+  public static func sidebarDailyCreate() -> String {
+    text("sidebar.dailyCreate", "Create Note")
+  }
+
+  public static func sidebarDailyDuplicates(count p0: String) -> String {
+    fill(text("sidebar.dailyDuplicates", "{count} matches. The first listed note opens."), ["count": p0])
+  }
+
+  public static func sidebarDailyLeaves() -> String {
+    text("sidebar.dailyLeaves", "Continuing will leave the current workspace.")
   }
 
   public static func sidebarWorkspaceLabel(name p0: String) -> String {

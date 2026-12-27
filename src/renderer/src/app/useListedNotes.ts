@@ -4,7 +4,7 @@ import { bookWithDescendants } from '../../../core/books'
 import { noteOrder } from '../../../core/sort'
 import { filterNotes, noteGroups, type NoteFilter } from '../../../core/tags'
 import { changedInPlace, countsAlike, movedInOrder } from '../listUpdates'
-import { applyOrder, type ListOrder } from '../noteSort'
+import { applyOrder, sortView, type ListOrder } from '../noteSort'
 import { useKept } from '../stable'
 
 /**
@@ -75,9 +75,11 @@ function viewCacheKey(
   order: ListOrder,
   locales: readonly string[],
 ): string | null {
-  if (by !== null) return null
+  // Agent filters have live membership independent of the note summaries.
+  if (by?.kind === 'agent') return null
+  const filter = sortView({ search: false, bookId: null, filter: by })
   const orderKey = order === 'relevance' ? 'relevance' : `${order.key}:${order.direction}`
-  return `${bookId ?? ''}\u0000${orderKey}\u0000${locales.join(',')}`
+  return `${bookId ?? ''}\u0000${filter}\u0000${orderKey}\u0000${locales.join(',')}`
 }
 
 function groupsOf(
@@ -109,12 +111,35 @@ function groupsOf(
     ? changedInPlace(was.notes, notes)
     : undefined
   let groups: Grouped
-  if (!was || !changed?.every(([a, b]) => countsAlike(a, b))) {
+  const membership = changed?.some(([a, b]) => !countsAlike(a, b))
+  if (!was || !changed || (membership && order === 'relevance')) {
     groups = noteGroups(applyOrder(fastBookFilter(notes, books, bookId, by), order, locales))
   } else {
     const compare = order === 'relevance' ? undefined : noteOrder<NoteSummary>(order, locales)
-    const pinned = movedInOrder(was.groups.pinned, changed, compare)
-    const others = movedInOrder(was.groups.others, changed, compare)
+    // A pin, tag or status change can move a note between groups or in or out
+    // of this view. Filter only the edited summaries, then insert them by
+    // the same total order as a fresh sort.
+    const included = membership
+      ? noteGroups(
+          filterNotes(
+            changed.map(([, next]) => next),
+            books,
+            { bookId, by },
+          ),
+        )
+      : undefined
+    const pinned = movedInOrder(
+      was.groups.pinned,
+      changed,
+      compare,
+      included && new Set(included.pinned),
+    )
+    const others = movedInOrder(
+      was.groups.others,
+      changed,
+      compare,
+      included && new Set(included.others),
+    )
     groups =
       pinned === was.groups.pinned && others === was.groups.others ? was.groups : { pinned, others }
   }

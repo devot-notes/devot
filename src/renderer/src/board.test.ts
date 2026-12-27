@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { NoteStatus } from '../../core/storage'
+import { cardHeights, measureCards } from './cardHeights'
 import { sizes } from './theme/tokens'
 import { fittedBoardWidth } from './paneWidth'
 import {
@@ -255,26 +256,26 @@ describe('appliedChanges', () => {
 
 describe('columnWindow', () => {
   const ids = Array.from({ length: 3000 }, (_, i) => `n${i}`)
-  const height = () => 60
+  const heights = measureCards(cardHeights(ids), new Map(ids.map((id) => [id, 60])))
   const count = (runs: [number, number][]) => runs.reduce((n, [a, b]) => n + b - a, 0)
 
   it('renders the cards that show and the overscan, however long the column', () => {
     const view = { top: 66 * 1000, height: 600 }
-    const { runs, offsets } = columnWindow(ids, height, 6, view, new Set())
+    const { runs, offsets } = columnWindow(heights, 0, ids.length, 6, view, new Set())
     expect(count(runs)).toBeLessThan(60)
     expect(runs[0]![0]).toBeLessThan(1000)
     expect(runs.at(-1)![1]).toBeGreaterThan(1010)
-    expect(offsets[ids.length]).toBe(3000 * 66)
+    expect(offsets.at(ids.length)).toBe(3000 * 66)
   })
 
   it('keeps each kept card and its neighbours, wherever they are', () => {
     const view = { top: 0, height: 600 }
-    const { runs } = columnWindow(ids, height, 6, view, new Set(['n2500', 'gone']))
+    const { runs } = columnWindow(heights, 0, ids.length, 6, view, new Set(['n2500', 'gone']))
     expect(runs.at(-1)).toEqual([2498, 2503])
   })
 
   it('renders the first cards, to measure, before the column has been measured', () => {
-    const { runs } = columnWindow(ids, height, 6, undefined, new Set(['n9']))
+    const { runs } = columnWindow(heights, 0, ids.length, 6, undefined, new Set(['n9']))
     expect(count(runs)).toBeLessThanOrEqual(40)
     expect(runs[0]![0]).toBe(0)
   })
@@ -353,4 +354,22 @@ describe('leftColumn', () => {
     expect(leftColumn(box, 100, 49)).toBe(true)
     expect(leftColumn(box, 100, 450)).toBe(true)
   })
+})
+
+it('keeps focus neighbours within their own column and indexes keyboard steps by board position', () => {
+  const columns = boardColumns(notes, boardStatuses(true))
+  const heights = cardHeights(boardOrder(columns))
+  const index = heights.index
+  expect(cardStep(columns, 'a', 'down', index)).toBe('c')
+  expect(cardStep(columns, 'c', 'right', index)).toBe('d')
+  expect(boardJump(columns, 'd', 'PageUp', index)).toBe('a')
+  const ids = Array.from({ length: 1000 }, (_, i) => 'n' + i)
+  const measured = measureCards(cardHeights(ids), new Map([['n0', 60]]))
+  const before = columnWindow(measured, 0, 500, 0, { top: 0, height: 120 }, new Set(['n500']))
+  expect(before.runs).toEqual([[0, 12]])
+  const after = columnWindow(measured, 500, 500, 0, { top: 0, height: 120 }, new Set(['n999']))
+  expect(after.runs).toEqual([
+    [0, 12],
+    [497, 500],
+  ])
 })

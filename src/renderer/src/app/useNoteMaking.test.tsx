@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import type { NoteSummary } from '../../../core'
 import type { Core } from '../core-client'
+import { changeMessage } from '../changeMessage'
 import { takeEarlyKeys } from '../editor/earlyKeys'
 import type { EditorHandle } from '../editor/handle'
 import { renderHook, unmountAll } from '../../../../tests/support/render-hook'
@@ -32,11 +33,15 @@ function newNoteOver({
   opens = true,
   onEnd = () => {},
   mode = 'edit',
+  editing = true,
+  workspaceIds,
 }: {
   create: () => Promise<string | undefined>
   opens?: boolean
   onEnd?: () => void
   mode?: 'edit' | 'preview'
+  editing?: boolean
+  workspaceIds?: Set<string>
 }) {
   const events: string[] = []
   const handle = {
@@ -66,9 +71,10 @@ function newNoteOver({
   })
   const setMode = vi.fn<(mode: string) => void>()
   const setChangeNotice = vi.fn<(notice: string | undefined) => void>()
+  const setWorkspace = vi.fn<(id: string | null) => void>()
   const props = {
     core,
-    editing: true,
+    editing,
     lists: {
       refresh: async () => ({ notes: [made], templates: [], books: [] }),
       notes: [],
@@ -80,8 +86,8 @@ function newNoteOver({
       inTemplates: false,
       libraryBook: undefined,
       activeFilter: null,
-      workspaceIds: undefined,
-      setWorkspace: () => {},
+      workspaceIds,
+      setWorkspace,
       locales: [],
     },
     searchState: { latestSearch: { current: { query: '', scope: 'all' } } },
@@ -99,7 +105,16 @@ function newNoteOver({
     loadHeadlines: undefined,
   } as unknown as Parameters<typeof useNoteMaking>[0]
   const hook = renderHook(useNoteMaking, { props })
-  return { events, hook, select, setMode, setChangeNotice, create: () => hook.current.create() }
+  return {
+    events,
+    hook,
+    core,
+    select,
+    setMode,
+    setWorkspace,
+    setChangeNotice,
+    create: () => hook.current.create(),
+  }
 }
 
 describe('New Note', () => {
@@ -147,6 +162,67 @@ describe('New Note', () => {
       await create()
     })
     expect(events).toEqual(['pause', 'select new', 'end'])
+    takeEarlyKeys('new')
+  })
+})
+
+describe('daily calendar actions', () => {
+  const at = new Date(2024, 1, 29, 18, 29).getTime()
+  const settings = {
+    dailyNotebook: 'journal',
+    dailyTemplate: 'template',
+    dailyTitleFormat: 'dayMonthYear',
+  } as const
+  const create = async () => 'new'
+  const workspaceIds = new Set(['journal'])
+  it('preserves the chosen time and daily settings and leaves a workspace only for an actual outside result', async () => {
+    const { hook, core, setWorkspace, setMode, select } = newNoteOver({
+      create,
+      mode: 'preview',
+      workspaceIds,
+    })
+    const open = vi
+      .spyOn(core, 'openTodaysNote')
+      .mockResolvedValue({ id: 'new', bookId: 'journal', created: false })
+    await act(async () => hook.current.openDay({ at, settings, create: false }))
+    expect(open).toHaveBeenCalledWith(settings, at, false)
+    expect(select).toHaveBeenCalledWith('new', { keyboard: true })
+    expect(setMode).not.toHaveBeenCalled()
+    expect(setWorkspace).not.toHaveBeenCalled()
+    takeEarlyKeys('new')
+    open.mockResolvedValueOnce({ id: 'new', bookId: null, created: true })
+    await act(async () => hook.current.openDay({ at, settings, create: true }))
+    expect(open).toHaveBeenLastCalledWith(settings, at, true)
+    expect(setWorkspace).toHaveBeenCalledExactlyOnceWith(null)
+    expect(setMode).toHaveBeenCalledWith('edit')
+    takeEarlyKeys('new')
+  })
+
+  it('never promotes Open to Create when a note disappears during a save', async () => {
+    const { hook, core, select, setChangeNotice, setWorkspace } = newNoteOver({
+      create,
+      workspaceIds,
+    })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const open = vi.spyOn(core, 'openTodaysNote').mockRejectedValue(new Error('E_LICENCE_REQUIRED'))
+    await act(async () => hook.current.openDay({ at, settings, create: false }))
+    expect(open).toHaveBeenCalledExactlyOnceWith(settings, at, false)
+    expect(select).not.toHaveBeenCalled()
+    expect(setWorkspace).not.toHaveBeenCalled()
+    expect(setChangeNotice).toHaveBeenCalledExactlyOnceWith('E_DAILY_NOTE_MISSING')
+    expect(changeMessage('E_DAILY_NOTE_MISSING')).toContain('calendar')
+  })
+
+  it('rejects stale creation when read-only and still opens an existing entry', async () => {
+    const { hook, core, select } = newNoteOver({ create, editing: false })
+    const open = vi
+      .spyOn(core, 'openTodaysNote')
+      .mockResolvedValue({ id: 'new', bookId: null, created: false })
+    await act(async () => hook.current.openDay({ at, settings, create: true }))
+    expect(open).not.toHaveBeenCalled()
+    await act(async () => hook.current.openDay({ at, settings, create: false }))
+    expect(open).toHaveBeenCalledExactlyOnceWith(settings, at, false)
+    expect(select).toHaveBeenCalledOnce()
     takeEarlyKeys('new')
   })
 })

@@ -22,6 +22,9 @@ import { useNoteOpening } from './useNoteOpening'
 import { useOpenNote } from './useOpenNote'
 import type { useViewChanges } from './useViewChanges'
 
+const prepareEditor = vi.hoisted(() => vi.fn<() => Promise<void> | undefined>())
+vi.mock('./DeferredNoteEditor', () => ({ prepareNoteEditor: prepareEditor }))
+
 const note = (id: string, bookId: string | null = null): NoteSummary => ({
   id,
   title: id,
@@ -351,6 +354,46 @@ describe('useOpenNote: Back and Forward', () => {
 })
 
 describe('useOpenNote: pre-opening', () => {
+  it('fetches title and body during first editor load, then hands over the body in the selection commit', async () => {
+    let release!: () => void
+    const ready = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    prepareEditor.mockReturnValueOnce(ready)
+    const { core, calls } = fakeCore(['a'])
+    const nav = render({ core, notes: [note('a')], editorTakes: true })
+    let opened: Promise<boolean> | undefined
+    act(() => {
+      opened = nav.current.open.select('a')
+    })
+    await settle()
+    expect(calls).toContain('title a')
+    expect(calls).toContain('open a')
+    expect(nav.current.selected).toBeUndefined()
+    expect(taken).toEqual([])
+    await act(async () => {
+      release()
+      await opened
+    })
+    expect(nav.current.selected).toBe('a')
+    expect(taken).toEqual([new Uint8Array([1])])
+    expect(calls).not.toContain('unhold a')
+  })
+
+  it('releases a preopened body on editor load failure and can retry', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    prepareEditor.mockImplementationOnce(async () => {
+      throw new Error('E_EDITOR_LOAD_FAILED')
+    })
+    const { core, calls } = fakeCore(['a'])
+    const nav = render({ core, notes: [note('a')], editorTakes: true })
+    expect(await select(nav, 'a')).toBe(false)
+    expect(calls).toContain('unhold a')
+    expect(warn).toHaveBeenCalledWith('W_NOTE_OPEN_FAILED', 'a', 'E_EDITOR_LOAD_FAILED')
+    expect(await select(nav, 'a')).toBe(true)
+    expect(taken).toEqual([new Uint8Array([1])])
+  })
+
   it('asks for the body before the title and hands it to the editor that shows the note', async () => {
     const { core, calls } = fakeCore(['a'])
     const nav = render({ core, notes: [note('a')], editorTakes: true })

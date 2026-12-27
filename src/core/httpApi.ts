@@ -12,7 +12,7 @@ import {
   type AppendPosition,
   type AppendSeparator,
 } from './append'
-import { AUTHORSHIP_ID, cleanWriterName, newWriter, type Writer } from './authorship'
+import { AUTHORSHIP_ID, cleanWriterName, newWriter, type Writer } from './writers'
 import { fromBase64, toBase64 } from './base64'
 import { NOTE_STATUSES, type NoteStatus } from './storage'
 import type { AiWriteScope, StorageAdapter } from './storage'

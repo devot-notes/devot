@@ -17,7 +17,6 @@
 import { matchingRange, rangeExcerpt, rangeGroups } from '../../../core/rangeSearch'
 import { matchingTask, taskMatch, taskRowsFromBodies } from '../../../core/taskSearch'
 import { isNotebookIcon } from '../../../core/notebookIcons'
-import { writeWelcomeSeed } from '../../../core/welcome'
 import type {
   ActivityRevision,
   AgentWriteSummary,
@@ -888,7 +887,10 @@ export const memoryStorage: StorageAdapter = {
   async isLiveBook(id) {
     return read<BookRecord>(BOOKS).some((b) => b.id === id && b.deletedAt === null)
   },
-  seedWelcome: (seed) => writeWelcomeSeed(memoryStorage, seed),
+  seedWelcome: async (seed) => {
+    const { writeWelcomeSeed } = await import('../../../core/welcome')
+    return writeWelcomeSeed(memoryStorage, seed)
+  },
   async putBooks(books) {
     const all = new Map(read<BookRecord>(BOOKS).map((b) => [b.id, b]))
     for (const book of books) all.set(book.id, mergeBook(all.get(book.id), book))

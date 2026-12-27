@@ -98,6 +98,9 @@ const AgentReviewDialog = lazy(() =>
 const AgentHistoryDialog = lazy(() =>
   import('./AgentHistoryDialog').then((m) => ({ default: m.AgentHistoryDialog })),
 )
+const DailyCalendar = lazy(() =>
+  import('./daily/DailyCalendar').then((m) => ({ default: m.DailyCalendar })),
+)
 const ShareWebSheet = lazy(() =>
   import('./ShareWebSheet').then((m) => ({ default: m.ShareWebSheet })),
 )
@@ -350,6 +353,9 @@ export function App() {
 
   useNoteWindowChanges({ core, relay, lists, knownNotes: view.knownNotes })
   const rename = useTitleRename({ core, selected, setTitle, retitleListed: lists.retitleListed })
+  const [calendarOpen, setCalendarOpen] = useState(false)
+  const showCalendar = useStable(() => setCalendarOpen(true))
+  const openDailyCalendar = core && listsLoaded ? showCalendar : undefined
   const making = useNoteMaking({
     core,
     editing,
@@ -531,6 +537,10 @@ export function App() {
     },
   })
   const savedSearch = useSavedSearches({
+    core,
+    bookTree: view.sidebarTree,
+    layouts,
+    setLayouts: view.setLayouts,
     search: searchState,
     activeSearch: view.activeSearch,
     savedSearches,
@@ -556,6 +566,7 @@ export function App() {
     clearSearch: viewChanges.clearSearch,
     startSearch: viewChanges.startSearch,
     openSearchFieldMenu: savedSearch.openSearchFieldMenu,
+    newSavedSearch: savedSearch.newSavedSearch,
     select,
     create: making.create,
     noteActions,
@@ -608,6 +619,7 @@ export function App() {
     open,
     viewChanges,
     making,
+    openDailyCalendar,
     libraryChanges,
     board,
     trashActions,
@@ -696,6 +708,7 @@ export function App() {
     openPalette: palette.openPalette,
     create: making.create,
     openToday: making.openToday,
+    openDailyCalendar,
     askEmptyTrash: trashList.askEmptyTrash,
     menus: sidebarMenus,
     graphOpen,
@@ -900,6 +913,23 @@ export function App() {
         licence={licenceLink.notice}
         plugins={plugins.notice}
       />
+      {calendarOpen && core && listsLoaded ? (
+        <Suspense fallback={null}>
+          <DailyCalendar
+            notes={notes}
+            books={books}
+            templates={templates}
+            editing={editing}
+            workspaceIds={view.workspaceIds}
+            onCancel={() => setCalendarOpen(false)}
+            onConfirm={(choice) => {
+              setCalendarOpen(false)
+              if (graphOpen) closeGraph()
+              void making.openDay(choice)
+            }}
+          />
+        </Suspense>
+      ) : null}
       <WindowSheets
         mirror={mirror.dialog}
         licence={licenceLink.dialog}

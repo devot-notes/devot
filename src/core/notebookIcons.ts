@@ -1,7 +1,5 @@
-// Notebook icon catalogs by category, with searchable aliases. Rust validates the same names.
-import lucideCatalog from '../../design/icons/notebook-lucide.json'
-import catalog from '../../design/icons/notebook-symbols.json'
-import { NOTEBOOK_KUBAI_NAMES } from './notebookKubaiNames'
+// Only stored names are needed to validate and display notebook icons.
+import { NOTEBOOK_KUBAI_NAMES, NOTEBOOK_LUCIDE_NAMES, NOTEBOOK_SF_NAMES } from './notebookIconNames'
 
 export const NOTEBOOK_ICON_CATEGORIES = [
   'people',
@@ -27,59 +25,28 @@ export interface NotebookSymbol {
 
 export const DEFAULT_NOTEBOOK_SYMBOL = 'book.closed'
 
-export const NOTEBOOK_SYMBOLS: readonly NotebookSymbol[] = Object.entries(catalog.symbols).map(
-  ([name, entry]) => ({
-    name,
-    category: entry.category as NotebookIconCategory,
-    keywords: entry.keywords,
-  }),
-)
-
-const byName = new Map(NOTEBOOK_SYMBOLS.map((s) => [s.name, s]))
-
-export const CATEGORY_ICONS: Readonly<Record<NotebookIconCategory, string>> = Object.fromEntries(
-  catalog.categories.map((c) => [c.id, c.icon]),
-) as Record<NotebookIconCategory, string>
-
 export const LUCIDE_ICON_PREFIX = 'lucide:'
 export const KUBAI_ICON_PREFIX = 'kubai:'
 
 export type NotebookIconSet = 'sfSymbols' | 'lucide' | 'kubai'
 
-/** `name` is what `books.icon` stores: `lucide:<glyph>`. */
-export const NOTEBOOK_LUCIDE_ICONS: readonly NotebookSymbol[] = Object.entries(
-  lucideCatalog.symbols,
-).map(([glyph, entry]) => ({
-  name: `${LUCIDE_ICON_PREFIX}${glyph}`,
-  category: entry.category as NotebookIconCategory,
-  keywords: entry.keywords,
-}))
-
-const lucideByName = new Map(NOTEBOOK_LUCIDE_ICONS.map((s) => [s.name, s]))
-
-export const CATEGORY_LUCIDE_GLYPHS: Readonly<Record<NotebookIconCategory, string>> =
-  Object.fromEntries(lucideCatalog.categories.map((c) => [c.id, c.icon])) as Record<
-    NotebookIconCategory,
-    string
-  >
-
 export function isNotebookSymbol(name: unknown): name is string {
-  return typeof name === 'string' && byName.has(name)
+  return typeof name === 'string' && NOTEBOOK_SF_NAMES.has(name)
 }
 
 export function isNotebookIcon(name: unknown): name is string {
   return (
     typeof name === 'string' &&
-    (byName.has(name) || lucideByName.has(name) || kubaiGlyphOf(name) !== null)
+    (NOTEBOOK_SF_NAMES.has(name) || lucideGlyphOf(name) !== null || kubaiGlyphOf(name) !== null)
   )
 }
 
-export const notebookSfOrLucideIcon = (name: string): NotebookSymbol | undefined =>
-  byName.get(name) ?? lucideByName.get(name)
-
 /** The Lucide glyph of a stored icon; null for an SF Symbol or a name outside the catalog. */
-export const lucideGlyphOf = (icon: string | null): string | null =>
-  icon !== null && lucideByName.has(icon) ? icon.slice(LUCIDE_ICON_PREFIX.length) : null
+export function lucideGlyphOf(icon: string | null): string | null {
+  if (!icon?.startsWith(LUCIDE_ICON_PREFIX)) return null
+  const glyph = icon.slice(LUCIDE_ICON_PREFIX.length)
+  return NOTEBOOK_LUCIDE_NAMES.has(glyph) ? glyph : null
+}
 
 export function kubaiGlyphOf(icon: string | null): string | null {
   if (!icon?.startsWith(KUBAI_ICON_PREFIX)) return null
@@ -88,4 +55,4 @@ export function kubaiGlyphOf(icon: string | null): string | null {
 }
 
 export const notebookIconSet = (icon: string): NotebookIconSet =>
-  kubaiGlyphOf(icon) !== null ? 'kubai' : lucideByName.has(icon) ? 'lucide' : 'sfSymbols'
+  kubaiGlyphOf(icon) !== null ? 'kubai' : lucideGlyphOf(icon) !== null ? 'lucide' : 'sfSymbols'

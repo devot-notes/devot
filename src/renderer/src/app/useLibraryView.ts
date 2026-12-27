@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { sameItems } from '../../../core/arrays'
 import type { NoteStatus, NoteSummary } from '../../../core'
 // Imported directly, not via the core index, to keep the preview pipeline out of the main bundle.
 import {
@@ -7,7 +8,7 @@ import {
   buildBookTree,
   TEMPLATES_BOOK_ID,
 } from '../../../core/books'
-import { countMatches, savedSearchBranches } from '../../../core/savedSearches'
+import { savedSearchBranches } from '../../../core/savedSearches'
 import { highlightTerms, parseSearch, searchPattern, type SearchScope } from '../../../core/search'
 import { noteGroups, statusCounts, tagCounts, type NoteFilter } from '../../../core/tags'
 import { findBookNode, workspaceParents, workspaceTree } from '../../../core/workspace'
@@ -30,6 +31,7 @@ import type { ListSelection } from '../listSelection'
 import { sameCounts, sameSearchRows } from '../listUpdates'
 import { applyOrder, orderChip, orderLabel, sortLocales, sortView, useListOrder } from '../noteSort'
 import { choicesFromTree, publishNotebooks, publishTemplates } from '../notebookChoices'
+import { createSavedSearchCounter } from '../savedSearchCounts'
 import { agentFilter, type Selection, type SidebarWorkspace } from '../Sidebar'
 import { UNSEEN_AGENT_WRITER, unseenAgentsFilter } from '../sidebar/model'
 import { useKept } from '../stable'
@@ -71,6 +73,7 @@ export function useLibraryView({
   selected: string | undefined
 }) {
   const { notes, books, tags, savedSearches, trash, trashRows, templates, authorship } = lists
+  const { listsLoaded } = lists
   const { results, searchIn } = searchState
   const searching = searchState.query.trim() !== '' && results !== undefined
   const [library, setLibrary] = useState<Selection>(() => lastState?.view ?? { kind: 'all' })
@@ -93,11 +96,14 @@ export function useLibraryView({
     tables: lastState?.tables ?? [],
   }))
   const tree = useMemo(() => buildBookTree(books), [books])
-  useEffect(() => publishNotebooks(choicesFromTree(tree)), [tree])
-  useEffect(
-    () => publishTemplates(templates.map((n) => ({ id: n.id, title: n.title }))),
-    [templates],
-  )
+  // The empty arrays before the first list arrives are placeholders. Keep
+  // Settings' last choices until the window has the actual library.
+  useEffect(() => {
+    if (listsLoaded) publishNotebooks(choicesFromTree(tree))
+  }, [tree, listsLoaded])
+  useEffect(() => {
+    if (listsLoaded) publishTemplates(templates.map((n) => ({ id: n.id, title: n.title })))
+  }, [templates, listsLoaded])
   const counted = useCountedNotes(notes)
   const counts = useKept(
     useMemo(() => bookCounts(counted, books), [counted, books]),
@@ -118,7 +124,9 @@ export function useLibraryView({
       : undefined
   const inTrash = library.kind === 'trash'
   const inTemplates = library.kind === 'templates'
-  const agentWrites = useAgentWrites(core, authorship)
+  // The first refresh changes authorship. Waiting for it avoids loading both
+  // agent indexes once at core adoption and again as the first rows land.
+  const agentWrites = useAgentWrites(listsLoaded ? core : undefined, authorship)
   // In a workspace the Agents section counts only its notes, and choosing an agent lists only those.
   const workspaceNoteIds = useMemo(
     () =>
@@ -329,15 +337,11 @@ export function useLibraryView({
       resolved: savedSearchBranches(search, { books, tags, scope }),
     }))
   }, [savedSearches, books, tags, workspaceNode])
+  const [countSavedSearches] = useState(createSavedSearchCounter)
   const savedSearchRows = useKept(
     useMemo(
-      () =>
-        savedSearchQueries.map(({ search, resolved }) => ({
-          id: search.id,
-          name: search.name,
-          count: countMatches(sidebarNotes, resolved),
-        })),
-      [savedSearchQueries, sidebarNotes],
+      () => countSavedSearches(sidebarNotes, savedSearchQueries),
+      [countSavedSearches, savedSearchQueries, sidebarNotes],
     ),
     sameSearchRows,
   )
@@ -417,7 +421,29 @@ export function useLibraryView({
     }
   }, [resultsQuery, tags])
 
+  // A table can narrow and reorder this view locally. Until it publishes its
+  // rows, the window must not run Select All against the unfiltered source.
+  const [tableListing, setTableListing] = useState<{
+    view: string
+    ids: string[]
+    complete: boolean
+  }>()
+  const reportTableRows = useCallback(
+    (ids: string[], complete: boolean) => {
+      setTableListing((previous) =>
+        previous?.view === listView &&
+        previous.complete === complete &&
+        sameItems(previous.ids, ids)
+          ? previous
+          : { view: listView, ids, complete },
+      )
+    },
+    [listView],
+  )
+  const published = tableShown && tableListing?.view === listView ? tableListing : undefined
+  if (tableListing && !published) setTableListing(undefined)
   const listedIds = useMemo(() => {
+    if (tableShown) return published?.ids ?? []
     if (boardShown) return boardOrder(boardColumns(boardNotes, boardStatusList))
     if (searching) {
       const out: string[] = []
@@ -450,6 +476,8 @@ export function useLibraryView({
     boardShown,
     boardNotes,
     boardStatusList,
+    tableShown,
+    published,
   ])
   // Multi selection is kept to the listed notes: fewer than two is none.
   const setMulti = (selection: ListSelection | undefined) =>
@@ -458,11 +486,18 @@ export function useLibraryView({
   const shownSelection = useMemo(() => {
     if (!multi || multi.view !== listView) return undefined
     const ids = multi.selection.ids.filter((id) => listedSet.has(id))
-    return ids.length > 1 ? { ...multi.selection, ids } : undefined
+    if (ids.length < 2) return
+    const anchor = listedSet.has(multi.selection.anchor) ? multi.selection.anchor : ids[0]!
+    const lead = listedSet.has(multi.selection.lead) ? multi.selection.lead : anchor
+    return { ids, anchor, lead }
   }, [multi, listView, listedSet])
   const multiIds = shownSelection?.ids
   // Another view starts without a selection, also when this one comes back.
   if (multi && multi.view !== listView) setMultiIn(undefined)
+  // Do not re-select rows hidden by an applied filter when the filter is
+  // cleared. While property batches load, more selected rows can still arrive.
+  else if (multi && published?.complete && multi.selection.ids.length !== (multiIds?.length ?? 0))
+    setMulti(shownSelection)
   const knownNotes = useRef(noteById)
   // oxlint-disable-next-line react/refs -- Callbacks made in this render look notes up in its lists.
   knownNotes.current = noteById
@@ -536,6 +571,7 @@ export function useLibraryView({
     searchScope,
     highlight,
     listedIds,
+    reportTableRows,
     listedSet,
     shownSelection,
     multiIds,

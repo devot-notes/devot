@@ -16,10 +16,12 @@ import { noteLink } from '../../../core/links'
 import type { UsageProperties } from '../../../core/usage'
 import { errorCode } from '../../../core/errors'
 import type { Core } from '../core-client'
+import type { DailyChoice } from '../daily/DailyCalendar'
 import type { EditorHandle } from '../editor/handle'
 import { editorSettings } from '../editorSettings'
 import { displayTitle, displayTitles, type HeadlineLoader } from '../headlines'
 import { t } from '../i18n'
+import { LICENCE_REQUIRED } from '../licence'
 import { MAX_LINK_NOTES } from '../linkCompletion'
 import { dropNote, linkedNoteCreate, linkedNoteDiscard } from '../linkedNotes'
 import { homeOf, viewLists, type ListView } from '../listUpdates'
@@ -227,12 +229,24 @@ export function useNoteMaking({
     )
   }
 
-  /** Finds or makes today's note (dailyNotes.ts) and opens it; one outside the workspace leaves it. */
-  const openToday = () => {
+  /** With no calendar choice, Today reads the clock and settings after saving pending edits. */
+  const openDay = async (choice?: DailyChoice) => {
+    if (choice?.create && !editing) return
     let created = false
-    return makeAndOpen(
+    await makeAndOpen(
       async (c) => {
-        const opened = await c.openTodaysNote(dailySettings(), Date.now(), editing)
+        const opened = await c
+          .openTodaysNote(
+            choice?.settings ?? dailySettings(),
+            choice?.at ?? Date.now(),
+            editing && (choice?.create ?? true),
+          )
+          .catch((error: unknown) => {
+            // A find-only lookup reports a missing entry with the same code as a refused write.
+            if (choice?.create === false && errorCode(error) === LICENCE_REQUIRED)
+              throw new Error('E_DAILY_NOTE_MISSING')
+            throw error
+          })
         created = opened.created
         if (opened.created) trackCreated('today')
         if (workspaceIds && !(opened.bookId !== null && workspaceIds.has(opened.bookId))) {
@@ -430,7 +444,8 @@ export function useNoteMaking({
     recentTemplates,
     templatePicker,
     create,
-    openToday,
+    openToday: () => openDay(),
+    openDay,
     setNoteDates,
     editBuiltInCopy,
     pickBuiltIn,

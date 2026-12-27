@@ -24,16 +24,22 @@ import { setNoteDragData } from './dragData'
 import { useEditorSetting } from './editorSettings'
 import {
   galleryCardHeight,
-  galleryColumns,
+  galleryCardColumns,
+  galleryReflow,
   galleryGridTop,
   galleryPlace,
+  galleryReadOrder,
   galleryReveal,
   galleryScale,
   galleryStep,
   galleryWindow,
 } from './gallery'
+import { useGallerySettings } from './gallerySettings'
+import { Icon } from './icons/Icon'
+import './gallerySettings.css'
 import { useCardPreviews, type CardPreview, type CardPreviewLoader } from './galleryPreviews'
 import { displayTitle, useHeadlines, type HeadlineLoader } from './headlines'
+import { useDragTitle } from './dragTitles'
 import { currentLocale, t } from './i18n'
 import { dragCardLines, setDragCard } from './listDrag'
 import { listEmpty, type ListEmptyKind } from './listEmpty'
@@ -47,7 +53,7 @@ import {
   selectToggle,
   type ListSelection,
 } from './listSelection'
-import { jumpIndex } from './listWindow'
+import { OVERSCAN_PX, jumpIndex, viewportChanged } from './listWindow'
 import { useNow } from './useNow'
 import { noteShortcut, type NoteAction } from './noteMenu'
 import { usePaneResize } from './paneResize'
@@ -61,6 +67,7 @@ import { useLocale } from './liveLocale'
 
 interface Props {
   view: string
+  preferenceView: string
   title: string
   scope?: string | undefined
   icon?: ReactNode
@@ -108,7 +115,9 @@ const GAP = px(sizes['space.5'])
 const CELL_INSET = px(sizes['space.2'])
 const PAGE_INSET = 2 * CELL_INSET + 2 * px(sizes['space.4'])
 const BELOW_SHEET = 2 * px(sizes['space.3']) + px(sizes['size.card-meta-line'])
-const OVERSCAN_PX = 600
+
+const TITLE_HEIGHT =
+  CELL_INSET + 2 * px(sizes['space.4']) + 3 * px(sizes['font.size.headline']) + BELOW_SHEET
 
 interface Grid {
   width: number
@@ -157,9 +166,13 @@ export const NoteGallery = memo(function NoteGallery(props: Props) {
   })
   const revealed = pending.revealed
   const [grid, setGrid] = useState<Grid>({ width: 0, top: 0, height: 0 })
-  const columns = galleryColumns(grid.width, CARD_MIN_WIDTH, CARD_MAX_WIDTH, GAP)
+  const gallery = useGallerySettings(props.preferenceView)
+  const { size, previews: showPreviews } = gallery.options
+  const columns = galleryCardColumns(grid.width, CARD_MIN_WIDTH, CARD_MAX_WIDTH, GAP, size)
   const cardWidth = Math.max(0, (grid.width - GAP * (columns - 1)) / columns)
-  const cardHeight = galleryCardHeight(cardWidth, CELL_INSET, BELOW_SHEET)
+  const cardHeight = showPreviews
+    ? galleryCardHeight(cardWidth, CELL_INSET, BELOW_SHEET)
+    : TITLE_HEIGHT
   const rowStep = cardHeight + GAP
   const rows = Math.ceil(notes.length / columns)
   const shown = useMemo(() => {
@@ -171,10 +184,20 @@ export const NoteGallery = memo(function NoteGallery(props: Props) {
     const view = grid.height > 0 ? { top: grid.top, height: grid.height } : null
     return galleryWindow(notes.length, columns, rowStep, view, OVERSCAN_PX, kept)
   }, [notes.length, columns, rowStep, grid, selected, tabStop, focusedCard, revealed, indexOf])
-  const rendered = useMemo(() => shown.map((i) => notes[i]!), [shown, notes])
+  const rendered = useMemo(
+    () => galleryReadOrder(shown, columns, rowStep, grid).map((i) => notes[i]!),
+    [shown, columns, rowStep, grid, notes],
+  )
   const headlines = useHeadlines(props.headlines, rendered)
+  const noteFor = useCallback((id: string) => notes[indexOf.get(id) ?? -1], [indexOf, notes])
+  const dragTitle = useDragTitle(
+    props.draggable ? props.headlines : undefined,
+    selection?.ids,
+    noteFor,
+    headlines,
+  )
   const taskCounts = useHeadlines(props.taskCounts, rendered, true)
-  const previews = useCardPreviews(props.previews, rendered)
+  const previews = useCardPreviews(showPreviews ? props.previews : undefined, rendered)
   const locale = currentLocale()
   const now = useNow()
   const dates = useEditorSetting('listDates')
@@ -196,10 +219,23 @@ export const NoteGallery = memo(function NoteGallery(props: Props) {
       top: Math.max(0, outer.scrollTop - gridTop(outer, inner)),
       height: outer.clientHeight,
     }
+    const total = inner.scrollHeight
     setGrid((was) =>
-      was.width === next.width && was.top === next.top && was.height === next.height ? was : next,
+      was.width !== next.width || viewportChanged(was, next.top, next.height, total) ? next : was,
     )
   })
+  const shape = useRef({ columns, step: rowStep, view: props.view })
+  useLayoutEffect(() => {
+    const before = shape.current
+    shape.current = { columns, step: rowStep, view: props.view }
+    if (before.view !== props.view || (before.columns === columns && before.step === rowStep))
+      return
+    const outer = scroller.current
+    const inner = list.current
+    if (!outer || !inner || grid.top <= 0) return
+    outer.scrollTop = gridTop(outer, inner) + galleryReflow(grid.top, before, shape.current)
+    measure()
+  }, [columns, rowStep, props.view, grid.top, measure])
   /** Scrolls the card at `index` into view, rendered or not: every card's place is known. */
   const reveal = (index: number) => {
     const outer = scroller.current
@@ -435,11 +471,10 @@ export const NoteGallery = memo(function NoteGallery(props: Props) {
       window.removeEventListener('drop', end, true)
     }
   }, [dragged])
-  const byId = useMemo(() => new Map(notes.map((n) => [n.id, n])), [notes])
   const dragStart = useStable((id: string, event: DragEvent<HTMLLIElement>) => {
     const picked = idsFor(id).map((noteId) => ({
       id: noteId,
-      title: byId.get(noteId)?.title || headlines.get(noteId) || t('note.untitled'),
+      title: dragTitle(noteId),
     }))
     setNoteDragData(event.dataTransfer, picked)
     setDragCard(
@@ -487,7 +522,24 @@ export const NoteGallery = memo(function NoteGallery(props: Props) {
         filter={props.filter}
         sort={props.sort}
         sortButtonRef={props.sortButtonRef}
-        layout={props.layout}
+        layout={
+          <div className="gallery-tools">
+            <button
+              type="button"
+              className="sort-chip gallery-options"
+              aria-label={t('gallery.options')}
+              title={t('gallery.options')}
+              aria-haspopup="menu"
+              onClick={(event) => gallery.open(event.currentTarget)}
+            >
+              <Icon name="settings.defaults" size="sm" />
+              <span className="sort-chip-label">
+                {t(showPreviews ? `gallery.${size}` : 'gallery.titles')}
+              </span>
+            </button>
+            {props.layout}
+          </div>
+        }
         onFilterDone={() => {
           if (tabStop !== undefined) focusCard(tabStop)
           else list.current?.focus()
@@ -535,6 +587,7 @@ export const NoteGallery = memo(function NoteGallery(props: Props) {
                       headline={headlines.get(note.id)}
                       tasks={taskCounts.get(note.id)}
                       preview={previews.get(note.id)}
+                      titlesOnly={!showPreviews}
                       draggable={props.draggable}
                       dragging={dragged?.has(note.id) ?? false}
                       menu={props.onMenu !== undefined}
@@ -575,6 +628,7 @@ interface CardProps {
   headline: string | undefined
   tasks: TaskProgress | undefined
   preview: CardPreview | undefined
+  titlesOnly?: boolean
   draggable: boolean
   dragging: boolean
   menu: boolean
@@ -591,8 +645,8 @@ export const GalleryCard = memo(function GalleryCard(props: CardProps) {
   const ref = useCallback((el: HTMLLIElement) => events.setCard(id, el), [events, id])
   const page = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    if (page.current) patchChildren(page.current, props.preview ?? [])
-  }, [props.preview])
+    if (!props.titlesOnly && page.current) patchChildren(page.current, props.preview ?? [])
+  }, [props.preview, props.titlesOnly])
   return (
     <li
       ref={ref}
@@ -616,18 +670,29 @@ export const GalleryCard = memo(function GalleryCard(props: CardProps) {
     >
       {/* The option is named by its content, as a board card is: the title, then the caption. */}
       <span className="visually-hidden">{displayTitle(n.title, props.headline)}</span>
-      <div className="gallery-sheet" aria-hidden inert>
-        <div className="gallery-thumb">
-          {n.title || props.preview?.length === 0 ? (
-            <div className="preview gallery-page">
-              <h1 className={n.title ? 'note-title' : 'note-title is-untitled'} dir="auto">
-                {n.title || t('note.untitled')}
-              </h1>
-            </div>
-          ) : null}
-          <div ref={page} className="preview gallery-page" />
+      {props.titlesOnly ? (
+        <div className="gallery-sheet gallery-heading" aria-hidden inert>
+          <span dir="auto">{displayTitle(n.title, props.headline)}</span>
         </div>
-      </div>
+      ) : (
+        <div className="gallery-sheet" aria-hidden inert>
+          <div className="gallery-thumb">
+            {n.title || props.preview?.length === 0 ? (
+              <div className="preview gallery-page">
+                <h1 className={n.title ? 'note-title' : 'note-title is-untitled'} dir="auto">
+                  {displayTitle(n.title, props.headline)}
+                </h1>
+              </div>
+            ) : null}
+            {!props.preview && !n.title && props.headline ? (
+              <div className="preview gallery-page gallery-headline" dir="auto">
+                {props.headline}
+              </div>
+            ) : null}
+            <div ref={page} className="preview gallery-page" />
+          </div>
+        </div>
+      )}
       <span className="gallery-card-caption">
         <CardMeta
           note={n}

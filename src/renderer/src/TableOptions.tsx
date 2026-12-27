@@ -1,6 +1,8 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PropertyType } from '../../core/propertyTypes'
 import { format, t, type MessageKey } from './i18n'
+import { formatNumber } from './format'
+import { useLocale } from './liveLocale'
 import { Icon } from './icons/Icon'
 import { useRowMotion } from './rowMotion'
 import { useModalDialog } from './modalDialog'
@@ -20,6 +22,9 @@ const FIELD_LABELS: Readonly<Record<string, MessageKey>> = {
   'field:status': 'table.status',
   'field:tags': 'table.tags',
   'field:updated': 'table.updated',
+  'field:book': 'table.book',
+  'field:created': 'table.created',
+  'field:pinned': 'table.pinned',
 }
 
 export const columnName = (column: TableColumn) =>
@@ -54,6 +59,8 @@ export function TableOptions(props: OptionsProps) {
   )
 }
 
+const PAGE_SIZE = 40
+
 function ColumnDialog({
   columns,
   settings,
@@ -63,33 +70,71 @@ function ColumnDialog({
   const dialog = useModalDialog({ onCancel: onClose, followClose: true })
   const [draft, setDraft] = useState(settings)
   const [query, setQuery] = useState('')
-  const needle = query.trim().toLocaleLowerCase()
-  const hidden = new Set(draft.hidden)
-  const ordered = arrangeTableColumns(columns, { order: draft.order, hidden: [] })
-  const shown = needle
-    ? ordered.filter((col) => columnName(col).toLocaleLowerCase().includes(needle))
-    : ordered
+  const locale = useLocale()
+  const [page, setPage] = useState(0)
+  const needle = query.trim().toLocaleLowerCase(locale)
+  const hidden = useMemo(() => new Set(draft.hidden), [draft.hidden])
+  const ordered = useMemo(
+    () => arrangeTableColumns(columns, { order: draft.order, hidden: [] }),
+    [columns, draft.order],
+  )
+  const matches = useMemo(
+    () =>
+      needle
+        ? ordered.filter((col) => columnName(col).toLocaleLowerCase(locale).includes(needle))
+        : ordered,
+    [needle, ordered, locale],
+  )
+  const lastPage = Math.ceil(matches.length / PAGE_SIZE) - 1
+  const current = matches.length ? Math.min(page, lastPage) : 0
+  const offset = current * PAGE_SIZE
+  const shown = matches.slice(offset, offset + PAGE_SIZE)
+  const search = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLUListElement>(null)
-  const moved = useRef<HTMLButtonElement | null>(null)
+  const pageKey = current + '|' + needle
+  const moved = useRef<{ id: string; direction: 'up' | 'down' } | null>(null)
   useRowMotion(
     () => list.current,
     'data-table-column',
     shown.map((column) => column.id),
-    needle,
+    pageKey,
     'slide',
   )
   useLayoutEffect(() => {
-    const button = moved.current
-    if (!button) return
+    const target = moved.current
+    if (!target) return
     moved.current = null
-    button.focus({ preventScroll: true })
-    button.scrollIntoView({ block: 'nearest' })
+    // Crossing a page boundary recreates the button in the new page.
+    const row = [...(list.current?.children ?? [])].find(
+      (item) => item.getAttribute('data-table-column') === target.id,
+    )
+    const button = row?.querySelector<HTMLButtonElement>('[data-move="' + target.direction + '"]')
+    button?.focus({ preventScroll: true })
+    button?.scrollIntoView({ block: 'nearest' })
   })
-  function move(button: HTMLButtonElement, id: string, direction: 'up' | 'down') {
+  function move(index: number, id: string, direction: 'up' | 'down' | 'first') {
     const next = moveTableColumn(columns, draft, id, direction)
+    if (direction === 'first') {
+      moved.current = { id, direction: 'up' }
+      setQuery('')
+      setPage(0)
+      setDraft({ ...next, hidden: draft.hidden.filter((column) => column !== id) })
+      return
+    }
     if (next === draft) return
-    moved.current = button
+    moved.current = { id, direction }
+    setPage(Math.floor((index + (direction === 'up' ? -1 : 1)) / PAGE_SIZE))
     setDraft(next)
+  }
+  function showMatches() {
+    const excluded = new Set(draft.hidden)
+    for (const column of ordered) excluded.add(column.id)
+    for (const column of matches) excluded.delete(column.id)
+    excluded.delete('field:title')
+    search.current?.focus()
+    setDraft({ ...draft, hidden: [...excluded] })
+    setPage(0)
+    setQuery('')
   }
   function toggle(id: string) {
     setDraft({
@@ -113,6 +158,7 @@ function ColumnDialog({
       </h2>
       <p className="sheet-detail">{t('table.columnHint')}</p>
       <input
+        ref={search}
         className="pick-filter"
         autoFocus
         dir="auto"
@@ -122,17 +168,60 @@ function ColumnDialog({
         autoComplete="off"
         spellCheck={false}
         value={query}
-        onChange={(event) => setQuery(event.target.value)}
+        onChange={(event) => {
+          setQuery(event.target.value)
+          setPage(0)
+        }}
       />
-      <ul ref={list} className="pick-list">
-        {shown.map((column, index) => {
+      {lastPage > 0 ? (
+        <div className="table-column-pages">
+          <button
+            type="button"
+            className="tool tool-small"
+            aria-label={t('table.previousColumns')}
+            aria-disabled={current === 0}
+            onClick={() => {
+              if (current > 0) setPage(current - 1)
+            }}
+          >
+            <Icon name="nav.back" size="sm" />
+          </button>
+          <span role="status">
+            {format(t('table.columnRange'), {
+              first: formatNumber(offset + 1, locale),
+              last: formatNumber(offset + shown.length, locale),
+              total: formatNumber(matches.length, locale),
+            })}
+          </span>
+          <button
+            type="button"
+            className="tool tool-small"
+            aria-label={t('table.nextColumns')}
+            aria-disabled={current === lastPage}
+            onClick={() => {
+              if (current < lastPage) setPage(current + 1)
+            }}
+          >
+            <Icon name="nav.forward" size="sm" />
+          </button>
+        </div>
+      ) : null}
+      <ul key={pageKey} ref={list} className="pick-list">
+        {shown.map((column, local) => {
+          const index = local + offset
           const id = column.id
           const name = columnName(column)
           const fixed = id === 'field:title'
           const up = format(t('table.earlier'), { column: name })
           const down = format(t('table.later'), { column: name })
           return (
-            <li className="pick-row" key={id} data-table-column={id}>
+            <li
+              className="pick-row"
+              key={id}
+              data-table-column={id}
+              aria-posinset={index + 1}
+              aria-setsize={matches.length}
+            >
               <label>
                 <input
                   type="checkbox"
@@ -148,7 +237,17 @@ function ColumnDialog({
               {'type' in column ? (
                 <span className="table-column-type">{typeLabel(column.type)}</span>
               ) : null}
-              {!fixed && !needle ? (
+              {!fixed && needle ? (
+                <button
+                  type="button"
+                  className="tool tool-small"
+                  title={t('table.first')}
+                  aria-label={format(t('table.firstNamed'), { column: name })}
+                  onClick={() => move(index, id, 'first')}
+                >
+                  <Icon name="table.moveRowUp" size="sm" />
+                </button>
+              ) : !fixed ? (
                 <>
                   <button
                     type="button"
@@ -156,7 +255,8 @@ function ColumnDialog({
                     title={up}
                     aria-label={up}
                     aria-disabled={index < 2}
-                    onClick={(event) => move(event.currentTarget, id, 'up')}
+                    data-move="up"
+                    onClick={() => move(index, id, 'up')}
                   >
                     <Icon name="table.moveRowUp" size="sm" />
                   </button>
@@ -165,8 +265,9 @@ function ColumnDialog({
                     className="tool tool-small"
                     title={down}
                     aria-label={down}
-                    aria-disabled={index === shown.length - 1}
-                    onClick={(event) => move(event.currentTarget, id, 'down')}
+                    aria-disabled={index === matches.length - 1}
+                    data-move="down"
+                    onClick={() => move(index, id, 'down')}
                   >
                     <Icon name="table.moveRowDown" size="sm" />
                   </button>
@@ -182,6 +283,16 @@ function ColumnDialog({
         ) : null}
       </ul>
       <div className="confirm-actions table-column-reset">
+        {needle && matches.length ? (
+          <button
+            type="button"
+            className="button"
+            aria-label={t('table.showMatchingOnly')}
+            onClick={showMatches}
+          >
+            {t('table.showMatchingOnly')}
+          </button>
+        ) : null}
         <button
           type="button"
           className="button"
@@ -216,10 +327,28 @@ const FILTER_LABELS: Record<TableFilter, MessageKey> = {
   empty: 'table.filterEmpty',
   checked: 'table.filterChecked',
   unchecked: 'table.filterUnchecked',
+  active: 'status.active',
+  on_hold: 'status.on_hold',
+  completed: 'status.completed',
+  dropped: 'status.dropped',
+}
+
+export function filterLabel(column: TableColumn, filter: TableFilter): MessageKey {
+  if (column.id === 'field:pinned') {
+    if (filter === 'checked') return 'search.rule.pinned'
+    if (filter === 'unchecked') return 'search.rule.notPinned'
+  }
+  if (column.id === 'field:status' && filter === 'empty') return 'status.none'
+  return FILTER_LABELS[filter]
 }
 
 /** A filter or sort can otherwise disappear beyond the scroll edge. */
-export function TableConditions({ columns, settings, onChange }: OptionsProps) {
+export const TableConditions = memo(function TableConditions({
+  columns,
+  settings,
+  onChange,
+}: OptionsProps) {
+  useLocale()
   const { sort, filters } = settings
   if (!sort && Object.keys(filters).length === 0) return null
   const chip = (column: TableColumn, condition: MessageKey, kind: 'sort' | 'filter') => {
@@ -256,11 +385,11 @@ export function TableConditions({ columns, settings, onChange }: OptionsProps) {
         chip(column, sort.descending ? 'table.sortedDescending' : 'table.sortedAscending', 'sort'),
       )
     const filter = filters[column.id]
-    if (filter) conditions.push(chip(column, FILTER_LABELS[filter], 'filter'))
+    if (filter) conditions.push(chip(column, filterLabel(column, filter), 'filter'))
   }
   return conditions.length ? (
     <div className="table-conditions" role="group" aria-label={t('table.conditions')}>
       {conditions}
     </div>
   ) : null
-}
+})

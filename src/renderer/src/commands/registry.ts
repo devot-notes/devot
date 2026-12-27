@@ -150,6 +150,13 @@ export const COMMANDS = [
     keys: ['Mod+Alt+T'],
   },
   {
+    id: 'note.dailyCalendar',
+    label: 'sidebar.dailyCalendar',
+    group: 'note',
+    scope: 'window',
+    keys: [],
+  },
+  {
     id: 'note.history',
     label: 'noteMenu.history',
     group: 'note',

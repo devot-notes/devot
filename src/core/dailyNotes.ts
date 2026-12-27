@@ -6,7 +6,8 @@ import type { BookService } from './books'
 import type { NoteService } from './notes'
 import type { NoteSummary } from './storage'
 import type { DailyTitleFormat } from './dailyTitleFormats'
-import { formatDate, type TemplateClock, type TemplateService } from './templates'
+import { formatDate, type TemplateClock } from './templateDate'
+import type { TemplateService } from './templates'
 
 export { DAILY_TITLE_FORMATS, type DailyTitleFormat } from './dailyTitleFormats'
 
@@ -33,6 +34,36 @@ export function dailyTitle(
 
 type Titled = Pick<NoteSummary, 'id' | 'title' | 'bookId'>
 
+/** A missing daily notebook falls back to all notebooks, both when browsing and when opening. */
+export function dailyNotebookId(
+  id: string | null,
+  books: readonly { id: string }[],
+): string | null {
+  return id !== null && books.some((book) => book.id === id) ? id : null
+}
+
+function dailyKey(note: Titled, bookId: string | null) {
+  return bookId === null || note.bookId === bookId ? note.title.normalize('NFC') : undefined
+}
+
+/** The visible days only, in a single pass over the library. The first match is the one opened. */
+export function dailyEntries(
+  notes: readonly Titled[],
+  bookId: string | null,
+  titles: readonly string[],
+) {
+  const wanted = new Set(titles.map((title) => title.normalize('NFC')))
+  const entries = new Map<string, { note: Titled; count: number }>()
+  for (const note of notes) {
+    const key = dailyKey(note, bookId)
+    if (key === undefined || !wanted.has(key)) continue
+    const entry = entries.get(key)
+    if (entry) entry.count++
+    else entries.set(key, { note, count: 1 })
+  }
+  return entries
+}
+
 /** The live note titled `title` (after NFC normalisation) in `bookId`, or anywhere when there is no daily notebook; the first listed when several. */
 export function findTodaysNote(
   notes: readonly Titled[],
@@ -40,9 +71,7 @@ export function findTodaysNote(
   bookId: string | null,
 ): Titled | undefined {
   const wanted = title.normalize('NFC')
-  return notes.find(
-    (note) => note.title.normalize('NFC') === wanted && (bookId === null || note.bookId === bookId),
-  )
+  return notes.find((note) => dailyKey(note, bookId) === wanted)
 }
 
 export interface OpenedToday {
@@ -80,11 +109,7 @@ export function openTodaysNote(deps: DailyNotesDeps): Promise<OpenedToday> {
 async function findOrMake(deps: DailyNotesDeps): Promise<OpenedToday> {
   const { notes, templates, books, settings, at } = deps
   const title = dailyTitle(settings.dailyTitleFormat, at, deps.clock)
-  const live = await books.list()
-  const bookId =
-    settings.dailyNotebook !== null && live.some((b) => b.id === settings.dailyNotebook)
-      ? settings.dailyNotebook
-      : null
+  const bookId = dailyNotebookId(settings.dailyNotebook, await books.list())
   // The list is read from storage: a title typed a moment ago must be there.
   await notes.flush()
   const found = findTodaysNote(await notes.list(), title, bookId)

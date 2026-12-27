@@ -282,3 +282,35 @@ describe('useNoteWindowChanges', () => {
     expect(mirrorTouch).toHaveBeenCalledExactlyOnceWith(['a'])
   })
 })
+
+it('keeps metadata lists stable across a note-only refresh and invalidates each field independently', async () => {
+  const { hook } = lists()
+  let query = 'status:active'
+  let access = false
+  let color = 'red'
+  const core = {
+    ...fakeCore([note('a')]),
+    listBooks: async () => [{ id: 'book', name: 'Study', aiAccess: access }],
+    listTags: async () => [{ id: 'tag', name: 'Focus', color }],
+    listSavedSearches: async () => [{ id: 'saved', name: 'Status', query }],
+    listTrash: async () => [trashed('a')],
+  } as unknown as Core
+  await act(() => hook.current.refresh(core))
+  const before = hook.current
+  stored = [note('a', 2)]
+  await act(() => hook.current.refresh(core))
+  expect(hook.current.notes).not.toBe(before.notes)
+  expect(hook.current.books).toBe(before.books)
+  expect(hook.current.tags).toBe(before.tags)
+  expect(hook.current.savedSearches).toBe(before.savedSearches)
+  expect(hook.current.trash).toBe(before.trash)
+  query = 'status:on_hold'
+  await act(() => hook.current.refresh(core))
+  expect(hook.current.savedSearches[0]?.query).toBe(query)
+  expect(hook.current.books).toBe(before.books)
+  access = true
+  color = 'blue'
+  await act(() => hook.current.refresh(core))
+  expect(hook.current.books[0]?.aiAccess).toBe(true)
+  expect(hook.current.tags[0]?.color).toBe(color)
+})

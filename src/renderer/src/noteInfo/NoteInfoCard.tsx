@@ -2,6 +2,7 @@ import { useId, useCallback, useLayoutEffect, useRef, useState, type ReactNode }
 import { createPortal } from 'react-dom'
 import { READING_WIDTHS, type ReadingWidth } from '../../../core/editorSettings'
 import type { NoteFacts } from '../../../core/noteFacts'
+import { propertyCount } from '../../../core/preview/propertyCount'
 import type { PropertyRow } from '../../../core/preview/frontMatterView'
 import { clampIntoView } from '../dropdownPlacement'
 import { closingRef } from '../closing'
@@ -111,11 +112,60 @@ function AiAccessRow({ access }: { access: NoteAiAccess }) {
   )
 }
 
+type SetReadingWidth = (width: ReadingWidth | null) => Promise<boolean>
+
+function WidthPicker(props: { value: ReadingWidth | undefined; setWidth: SetReadingWidth }) {
+  const [saving, setSaving] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const message = useId()
+  const save = async (width: ReadingWidth | null) => {
+    setSaving(true)
+    try {
+      setFailed(!(await props.setWidth(width)))
+    } catch {
+      setFailed(true)
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <>
+      <Row label={t('noteInfo.readingWidth')} className="note-info-reading-width">
+        <select
+          className="note-info-select"
+          aria-label={t('noteInfo.readingWidth')}
+          value={props.value ?? ''}
+          aria-busy={saving}
+          aria-invalid={failed}
+          aria-describedby={failed ? message : undefined}
+          onChange={(event) => {
+            const value = event.currentTarget.value
+            if (!saving) void save(value === '' ? null : (value as ReadingWidth))
+          }}
+        >
+          <option value="">{t('noteInfo.readingWidthDefault')}</option>
+          {READING_WIDTHS.map((width) => (
+            <option key={width} value={width}>
+              {t(`editorSettings.readingWidth.${width}`)}
+            </option>
+          ))}
+        </select>
+      </Row>
+      {failed ? (
+        <p className="note-info-empty note-info-width-error" id={message} role="alert">
+          {t('noteInfo.readingWidthFailed')}
+        </p>
+      ) : null}
+    </>
+  )
+}
+
 function Section(props: {
   section: InfoSection
   title: string
   count: number | undefined
   onExpand?: ((open: boolean) => void) | undefined
+  editor?: ReactNode
   children: ReactNode
 }) {
   const [open, setOpen] = useState(() => sectionOpen(props.section))
@@ -139,11 +189,10 @@ function Section(props: {
         ) : null}
         <Icon name="disclosure.open" size="xs" className="note-info-chevron" />
       </button>
-      {open ? (
-        <div id={id} className="note-info-fold">
-          {props.children}
-        </div>
-      ) : null}
+      <div id={id} className="note-info-fold" hidden={!open}>
+        {open ? props.children : null}
+        {props.editor}
+      </div>
     </section>
   )
 }
@@ -223,7 +272,7 @@ export function NoteInfoCard(props: {
   onSetDates?: SetNoteDates | undefined
   onApplyFrontMatter?: ((change: FrontMatterChange) => void) | undefined
   readingWidth?: ReadingWidth | undefined
-  onSetReadingWidth?: ((width: ReadingWidth | null) => void) | undefined
+  onSetReadingWidth?: SetReadingWidth | undefined
   aiAccess?: NoteAiAccess | undefined
   onClose: () => void
 }) {
@@ -417,34 +466,18 @@ export function NoteInfoCard(props: {
           {dateRow('created', 'date.created', info.createdAt)}
           {dateRow('updated', 'date.updated', info.updatedAt)}
           {onSetReadingWidth ? (
-            <Row label={t('noteInfo.readingWidth')} className="note-info-reading-width">
-              <select
-                className="note-info-select"
-                aria-label={t('noteInfo.readingWidth')}
-                value={readingWidth ?? ''}
-                onChange={(event) => {
-                  const value = event.currentTarget.value
-                  onSetReadingWidth(value === '' ? null : (value as ReadingWidth))
-                }}
-              >
-                <option value="">{t('noteInfo.readingWidthDefault')}</option>
-                {READING_WIDTHS.map((width) => (
-                  <option key={width} value={width}>
-                    {t(`editorSettings.readingWidth.${width}`)}
-                  </option>
-                ))}
-              </select>
-            </Row>
+            <WidthPicker key={info.noteId} value={readingWidth} setWidth={onSetReadingWidth} />
           ) : null}
           {props.wordGoalEditor}
         </div>
-        {front ? (
+        {front || props.propertyEditor ? (
           <Section
             section="properties"
             title={t('noteInfo.properties')}
-            count={front.kind === 'properties' ? front.rows.length : 1}
+            count={propertyCount(front)}
+            editor={props.propertyEditor}
           >
-            {front.kind === 'properties' ? (
+            {!front ? null : front.kind === 'properties' ? (
               <dl className="note-info-properties">
                 {front.rows.map((row, i) => (
                   <div key={i} className="note-info-row note-info-property">
@@ -463,7 +496,6 @@ export function NoteInfoCard(props: {
                 <code>{front.yaml}</code>
               </pre>
             )}
-            {props.propertyEditor}
           </Section>
         ) : null}
         <Section section="backlinks" title={t('noteInfo.backlinks')} count={backlinks?.length}>

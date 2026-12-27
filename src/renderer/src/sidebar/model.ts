@@ -124,6 +124,7 @@ export interface SidebarProps {
   onNewNote?: (() => void) | undefined
   /** Opens or creates today's daily note from the top Sources list. */
   onOpenToday?: (() => void) | undefined
+  onOpenDailyCalendar?: (() => void) | undefined
   /** Whether Global Graph View is currently shown in the main pane. */
   graphOpen?: boolean | undefined
   /** Opens Global Graph View from the top Sources list. */
@@ -138,6 +139,7 @@ export interface SidebarProps {
   savedSearches?: readonly SidebarSavedSearch[]
   /** The saved search the search field runs now. */
   activeSearch?: string | undefined
+  onNewSavedSearch?: () => void
   onRunSavedSearch?: (id: string) => void
   onRenameSavedSearch?: (id: string, name: string) => void
   onEditSavedSearch?: (id: string) => void

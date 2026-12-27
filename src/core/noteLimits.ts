@@ -7,7 +7,7 @@ import {
   validWriterName,
   WRITER_KINDS,
   type AgentWriteRow,
-} from './authorship'
+} from './writers'
 import { MAX_NOTE_LINKS, noteLinks } from './links'
 import type { NoteFields, NoteRecord } from './storage'
 import { utf8Length, wellFormed } from './text'

@@ -310,9 +310,20 @@ export function Preview({
   const [diagram, setDiagram] = useState<{ preview: DiagramPreview; noteId: string | undefined }>()
   if (diagram && diagram.noteId !== noteId) setDiagram(undefined)
   const trail = useFragmentTrail(noteId, pane)
-  const [notice, setNotice] = useState<{ noteId: string | undefined; href: string }>()
+  const linkRequest = useRef(0)
+  const [notice, setNotice] = useState<{
+    noteId: string | undefined
+    href: string
+    origin: WeakRef<HTMLAnchorElement>
+  }>()
   if (notice && notice.noteId !== noteId) setNotice(undefined)
   const refusedLink = notice?.href
+  const dismissNotice = () => {
+    const origin = notice?.origin.deref()
+    setNotice(undefined)
+    if (origin && pane.current?.contains(origin)) origin.focus({ preventScroll: true })
+    else pane.current?.focus({ preventScroll: true })
+  }
   const appearance = useAppearance()
   const theme = useSyncExternalStore(subscribeAppearance, shownTheme, () => '')
   const islandContext = useRef<{
@@ -1072,12 +1083,21 @@ export function Preview({
     if (!link) return
     // Links never navigate the app's own page.
     event.preventDefault()
+    const request = ++linkRequest.current
     const href = link.getAttribute('href') ?? ''
+    const refused = () => ({ noteId, href, origin: new WeakRef(link) })
     if (href.startsWith('#')) {
+      let fragment: string
+      try {
+        fragment = decodeURIComponent(href.slice(1))
+      } catch {
+        setNotice(refused())
+        return
+      }
       // Nearby jumps can use the mounted part of a long preview immediately.
       if (
         (opening.waiting || pendingChunks.current.length || hasPending(pieces.current)) &&
-        trail.follow(link, href, true)
+        trail.follow(link, fragment, true)
       ) {
         setNotice(undefined)
         return
@@ -1085,8 +1105,8 @@ export function Preview({
       const note = noteNow.current
       const complete = buildAll()
       const jump = () => {
-        if (note !== noteNow.current) return
-        setNotice(trail.follow(link, href) ? undefined : { noteId, href })
+        if (note !== noteNow.current || request !== linkRequest.current) return
+        setNotice(trail.follow(link, fragment) ? undefined : refused())
       }
       if (complete)
         void complete.then((ready) => {
@@ -1104,7 +1124,7 @@ export function Preview({
     } else if (href !== '') {
       // Only https links leave Devot; an http: or mailto: link says so
       // rather than doing nothing at all.
-      setNotice({ noteId, href })
+      setNotice(refused())
     }
   }
 
@@ -1221,11 +1241,14 @@ export function Preview({
           stopRestoring()
           if (
             event.key === 'Escape' &&
-            !refusedLink &&
             !event.nativeEvent.isComposing &&
-            (event.target === event.currentTarget || event.target instanceof HTMLAnchorElement) &&
-            trail.back()
+            (event.target === event.currentTarget ||
+              event.target instanceof HTMLAnchorElement ||
+              event.target instanceof HTMLHeadingElement ||
+              (event.target instanceof Element && event.target.closest('.preview-notice'))) &&
+            (refusedLink || trail.back())
           ) {
+            if (refusedLink) dismissNotice()
             event.preventDefault()
             event.stopPropagation()
             return
@@ -1285,7 +1308,7 @@ export function Preview({
             >
               {t('preview.copyLink')}
             </button>
-            <button type="button" className="button" onClick={() => setNotice(undefined)}>
+            <button type="button" className="button" onClick={dismissNotice}>
               {t('notice.dismiss')}
             </button>
           </div>
