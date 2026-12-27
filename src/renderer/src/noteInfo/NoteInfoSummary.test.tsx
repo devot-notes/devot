@@ -359,6 +359,37 @@ describe('the note summary', () => {
   })
 })
 
+async function mountInfo(initial: string) {
+  await Promise.all([
+    import('../../../core/wordGoalWrite'),
+    import('../../../core/propertyWrite'),
+    import('../../../core/readingWidthWrite'),
+  ])
+  const replacePrefix = vi.fn<(from: string, to: string) => boolean>(() => true)
+  const text = vi.fn<() => string>(() => initial)
+  const editor = { current: { noteId: info.noteId, replacePrefix, text } }
+  const host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+  const update = (markdown: string) =>
+    act(() =>
+      root!.render(
+        <NoteInfoSummary
+          core={core}
+          info={info}
+          markdown={markdown}
+          editor={editor as unknown as RefObject<EditorHandle>}
+          onOpenNote={() => {}}
+        />,
+      ),
+    )
+  update(initial)
+  await settle()
+  act(() => host.querySelector<HTMLButtonElement>('.note-summary')!.click())
+  await settle()
+  return { replacePrefix, text, update }
+}
+
 describe('word goals in Note Info', () => {
   const trigger = () => document.querySelector<HTMLButtonElement>('button.note-info-goal')
   const input = () => document.querySelector<HTMLInputElement>('.note-goal-editor input')!
@@ -378,33 +409,8 @@ describe('word goals in Note Info', () => {
         ),
     )
 
-  async function mountGoal(markdown: string) {
-    await import('../../../core/wordGoalWrite')
-    const replacePrefix = vi.fn<(from: string, to: string) => boolean>(() => true)
-    const text = vi.fn<() => string>(() => markdown)
-    const editor = { current: { noteId: info.noteId, replacePrefix, text } }
-    const host = document.createElement('div')
-    document.body.append(host)
-    root = createRoot(host)
-    act(() =>
-      root!.render(
-        <NoteInfoSummary
-          core={core}
-          info={info}
-          markdown={markdown}
-          editor={editor as unknown as RefObject<EditorHandle>}
-          onOpenNote={() => {}}
-        />,
-      ),
-    )
-    await settle()
-    act(() => host.querySelector<HTMLButtonElement>('.note-summary')!.click())
-    await settle()
-    return { replacePrefix, text }
-  }
-
   it('accepts a localized whole number and saves once without replacing the body', async () => {
-    const { replacePrefix } = await mountGoal('Draft')
+    const { replacePrefix } = await mountInfo('Draft')
     act(() => trigger()!.click())
     expect(document.activeElement).toBe(input())
     type('0')
@@ -419,7 +425,7 @@ describe('word goals in Note Info', () => {
   })
 
   it('cancels just the edit on Escape, and can explicitly remove an existing goal', async () => {
-    const { replacePrefix } = await mountGoal('---\nword-goal: 1500\n---\nDraft')
+    const { replacePrefix } = await mountInfo('---\nword-goal: 1500\n---\nDraft')
     expect(trigger()?.textContent).toContain('1,500')
     act(() => trigger()!.click())
     expect(input().value).toBe('1500')
@@ -433,7 +439,7 @@ describe('word goals in Note Info', () => {
   })
 
   it('retains the draft and reports a conflict when a new header arrives during the edit', async () => {
-    const { text, replacePrefix } = await mountGoal('Draft')
+    const { text, replacePrefix } = await mountInfo('Draft')
     act(() => trigger()!.click())
     type('350')
     text.mockReturnValue('---\ntitle: Merged\n---\nDraft')
@@ -445,7 +451,141 @@ describe('word goals in Note Info', () => {
   })
 
   it('does not offer a Markdown goal for HTML pages', async () => {
-    await mountGoal('<!doctype html>\n<html></html>')
+    await mountInfo('<!doctype html>\n<html></html>')
     expect(trigger()).toBeNull()
+  })
+})
+
+describe('editing properties from Note Info', () => {
+  const trigger = () => document.querySelector<HTMLButtonElement>('.property-trigger')
+  const field = () => document.querySelector<HTMLTextAreaElement>('.property-editor textarea')!
+  function type(value: string) {
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+        field(),
+        value,
+      )
+      field().dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+  const key = (value: string, options: KeyboardEventInit = {}) =>
+    act(() => {
+      field().dispatchEvent(
+        new KeyboardEvent('keydown', { key: value, bubbles: true, cancelable: true, ...options }),
+      )
+    })
+
+  it('keeps the draft when the properties section folds and reopens', async () => {
+    const { replacePrefix } = await mountInfo('Draft')
+    act(() => trigger()!.click())
+    type('owner: Sam')
+    const fold = document.querySelector<HTMLButtonElement>('.note-info-caption')!
+    act(() => fold.click())
+    expect(document.getElementById(fold.getAttribute('aria-controls')!)?.hidden).toBe(true)
+    act(() => fold.click())
+    expect(field().value).toBe('owner: Sam')
+    expect(replacePrefix).not.toHaveBeenCalled()
+  })
+
+  it('creates the first properties on a bare note and keeps focus inside Note Info', async () => {
+    const { replacePrefix } = await mountInfo('Draft')
+    expect(trigger()?.textContent).toContain('Add Properties')
+    act(() => trigger()!.click())
+    expect(document.activeElement).toBe(field())
+    type('owner: Sam')
+    key('Enter', { metaKey: true, isComposing: true })
+    await settle()
+    expect(replacePrefix).not.toHaveBeenCalled()
+    key('Enter', { metaKey: true })
+    await settle()
+    expect(replacePrefix).toHaveBeenCalledExactlyOnceWith('', '---\nowner: Sam\n---\n')
+    expect(document.activeElement).toBe(trigger())
+  })
+
+  it('keeps malformed drafts for repair, and Escape cancels only the property editor', async () => {
+    const { replacePrefix } = await mountInfo('---\nowner: Sam\n...\nBody')
+    act(() => trigger()!.click())
+    expect(field().value).toBe('owner: Sam')
+    type('name: [')
+    key('Enter', { ctrlKey: true })
+    await settle()
+    expect(replacePrefix).not.toHaveBeenCalled()
+    expect(document.querySelector('.property-editor [role=alert]')).not.toBeNull()
+    expect(field().value).toBe('name: [')
+    key('Escape', { isComposing: true })
+    expect(field()).not.toBeNull()
+    key('Escape')
+    expect(document.activeElement).toBe(trigger())
+    expect(document.querySelector('.note-info-card')).not.toBeNull()
+  })
+
+  it('preserves the original prefix across remote edits and lets a writer recover the draft', async () => {
+    const { replacePrefix, update } = await mountInfo('---\nowner: Sam\n...\nBody')
+    act(() => trigger()!.click())
+    type('owner: Jo')
+    update('---\nowner: Pat\n...\nBody')
+    replacePrefix.mockReturnValue(false)
+    key('Enter', { ctrlKey: true })
+    await settle()
+    expect(replacePrefix).toHaveBeenCalledExactlyOnceWith(
+      '---\nowner: Sam\n...\n',
+      '---\nowner: Jo\n...\n',
+    )
+    expect(field().value).toBe('owner: Jo')
+    expect(document.querySelector('.property-editor [role=alert]')).not.toBeNull()
+    key('Escape')
+    act(() => trigger()!.click())
+    expect(field().value).toBe('owner: Pat')
+  })
+
+  it('makes removal explicit and does not save on a keyboard shortcut after clearing', async () => {
+    const { replacePrefix } = await mountInfo('---\nowner: Sam\n---\nBody')
+    act(() => trigger()!.click())
+    type('')
+    key('Enter', { metaKey: true })
+    await settle()
+    expect(replacePrefix).not.toHaveBeenCalled()
+    const remove = document.querySelector<HTMLButtonElement>('.property-editor .property-remove')!
+    expect(remove.textContent).toBe('Remove Properties')
+    act(() => remove.click())
+    await settle()
+    expect(replacePrefix).toHaveBeenCalledExactlyOnceWith('---\nowner: Sam\n---\n', '')
+  })
+
+  it('keeps raw HTML documents out of Markdown-only editing', async () => {
+    await mountInfo('<!doctype html>\n<html></html>')
+    expect(trigger()).toBeNull()
+  })
+})
+
+describe('reading width saves', () => {
+  const select = () => document.querySelector<HTMLSelectElement>('.note-info-reading-width select')!
+  const change = async (value: string) => {
+    act(() => {
+      select().focus()
+      select().value = value
+      select().dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await settle()
+  }
+  it('reports failed prefix edits without moving the focus and lets the reader try again', async () => {
+    const { replacePrefix } = await mountInfo('Draft')
+    replacePrefix.mockReturnValueOnce(false)
+    await change('wide')
+    expect(select().value).toBe('')
+    expect(select().getAttribute('aria-invalid')).toBe('true')
+    expect(
+      document.getElementById(select().getAttribute('aria-describedby')!)?.getAttribute('role'),
+    ).toBe('alert')
+    expect(document.activeElement).toBe(select())
+    await change('full')
+    expect(replacePrefix).toHaveBeenLastCalledWith('', '---\nwidth: full\n---\n')
+    expect(select().getAttribute('aria-invalid')).not.toBe('true')
+  })
+  it('refuses a structured width property and explains why it did not change', async () => {
+    const { replacePrefix } = await mountInfo('---\nwidth:\n  print: 640\n---\nText')
+    await change('wide')
+    expect(replacePrefix).not.toHaveBeenCalled()
+    expect(select().getAttribute('aria-invalid')).toBe('true')
   })
 })

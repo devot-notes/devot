@@ -37,6 +37,7 @@ import { DRAG_NOTE, setNoteDragData } from './dragData'
 import { useEditorSetting } from './editorSettings'
 import { formatNumber } from './format'
 import { useHeadlines, type HeadlineLoader } from './headlines'
+import { useDragTitle } from './dragTitles'
 import { currentLocale, t } from './i18n'
 import { Icon } from './icons/Icon'
 import { setBoardDragCard } from './listDrag'
@@ -52,7 +53,8 @@ import {
   type ListSelection,
 } from './listSelection'
 import { noteShortcut, type NoteAction } from './noteMenu'
-import { spacerHeight } from './listWindow'
+import { spacerHeight, viewportChanged } from './listWindow'
+import { cardHeights, measureCards } from './cardHeights'
 import { useNow } from './useNow'
 import type { WriterRef } from './authorshipLabels'
 import { STATUS_ICONS } from './NoteRow'
@@ -119,9 +121,10 @@ function withView(
   status: NoteStatus,
   top: number,
   height: number,
+  total: number,
 ): ReadonlyMap<NoteStatus, ColumnView> {
   const was = views.get(status)
-  if (was?.top === top && was.height === height) return views
+  if (!viewportChanged(was, top, height, total)) return views
   return new Map(views).set(status, { top, height })
 }
 
@@ -153,7 +156,10 @@ export const NoteBoard = memo(function NoteBoard(props: Props) {
   const columns = useMemo(() => boardColumns(notes, statuses), [notes, statuses])
   const order = useMemo(() => boardOrder(columns), [columns])
   const byId = useMemo(() => new Map(notes.map((n) => [n.id, n])), [notes])
-  const onBoard = useMemo(() => new Set(order), [order])
+  const [measured, setHeights] = useState(() => cardHeights(order))
+  const heights = measured.order === order ? measured : cardHeights(order, measured)
+  if (heights !== measured) setHeights(heights)
+  const onBoard = heights.index
   const windowed = order.length > WINDOW_FROM
   const chosen = useMemo(() => (selection ? new Set(selection.ids) : undefined), [selection])
   const tabStop =
@@ -176,26 +182,20 @@ export const NoteBoard = memo(function NoteBoard(props: Props) {
     },
   })
   const revealed = pending.revealed
-  const [heights, setHeights] = useState<ReadonlyMap<string, number>>(() => new Map())
   const [metrics, setMetrics] = useState({ gap: 0, padding: 0 })
   const [views, setViews] = useState<ReadonlyMap<NoteStatus, ColumnView>>(() => new Map())
   const windows = useMemo(() => {
     if (!windowed) return undefined
-    let sum = 0
-    for (const h of heights.values()) sum += h
-    const estimate = heights.size > 0 ? sum / heights.size : 0
-    const heightOf = (id: string) => heights.get(id) ?? estimate
+    let start = 0
     const kept = new Set<string>()
     for (const id of [selected, tabStop, focusedCard, revealed]) if (id !== undefined) kept.add(id)
     return new Map(
       columns.map((column) => {
         const seen = views.get(column.status)
-        const view =
-          seen && heights.size > 0
-            ? { top: seen.top - metrics.padding, height: seen.height }
-            : undefined
-        const ids = column.notes.map((n) => n.id)
-        return [column.status, columnWindow(ids, heightOf, metrics.gap, view, kept)] as const
+        const view = seen ? { top: seen.top - metrics.padding, height: seen.height } : undefined
+        const part = columnWindow(heights, start, column.notes.length, metrics.gap, view, kept)
+        start += column.notes.length
+        return [column.status, part] as const
       }),
     )
   }, [windowed, heights, columns, views, metrics, selected, tabStop, focusedCard, revealed])
@@ -208,19 +208,14 @@ export const NoteBoard = memo(function NoteBoard(props: Props) {
       }),
     [columns, windows],
   )
-  // The cards that show, and the selected notes: a drag of the selection names
-  // notes whose cards are outside the rendered part too.
-  const headlineCards = useMemo(() => {
-    if (!selection) return rendered
-    const seen = new Set(rendered.map((n) => n.id))
-    const more = selection.ids.flatMap((id) => {
-      if (seen.has(id)) return []
-      const note = byId.get(id)
-      return note ? [note] : []
-    })
-    return more.length > 0 ? [...rendered, ...more] : rendered
-  }, [rendered, selection, byId])
-  const headlines = useHeadlines(props.headlines, headlineCards)
+  const headlines = useHeadlines(props.headlines, rendered)
+  const noteFor = useCallback((id: string) => byId.get(id), [byId])
+  const dragTitle = useDragTitle(
+    props.onMove ? props.headlines : undefined,
+    selection?.ids,
+    noteFor,
+    headlines,
+  )
   const taskCounts = useHeadlines(props.taskCounts, rendered, true)
   const now = useNow()
   const locale = currentLocale()
@@ -236,7 +231,11 @@ export const NoteBoard = memo(function NoteBoard(props: Props) {
     'grow',
     columns.map((column) => column.notes.length).join(),
   )
-  const focusFirstColumn = () => board.current?.querySelector<HTMLElement>('.board-cards')?.focus()
+  const focusFirstColumn = () =>
+    (
+      board.current?.querySelector<HTMLElement>('.board-cards') ??
+      board.current?.querySelector<HTMLElement>('.board-history button[aria-disabled="false"]')
+    )?.focus()
   /** Gives `id`'s card the keyboard and scrolls it into view; a card a long board has not rendered renders first. */
   const focusCard = (id: string) => {
     const card = cards.current.get(id)
@@ -249,7 +248,7 @@ export const NoteBoard = memo(function NoteBoard(props: Props) {
   const [sizes] = useState(
     () =>
       new ResizeObserver((changes) => {
-        const measured = new Map<string, number>()
+        const changed = new Map<string, number>()
         for (const change of changes) {
           const el = change.target as HTMLElement
           if (!el.isConnected) continue
@@ -259,22 +258,16 @@ export const NoteBoard = memo(function NoteBoard(props: Props) {
             const padding = parseFloat(style.paddingTop) || 0
             setMetrics((m) => (m.gap === gap && m.padding === padding ? m : { gap, padding }))
             const status = el.dataset['status'] as NoteStatus | undefined
-            if (status) setViews((v) => withView(v, status, el.scrollTop, el.clientHeight))
+            if (status) {
+              const { scrollTop, clientHeight, scrollHeight } = el
+              setViews((v) => withView(v, status, scrollTop, clientHeight, scrollHeight))
+            }
             continue
           }
           const id = el.dataset['noteId']
-          if (id !== undefined) measured.set(id, el.getBoundingClientRect().height)
+          if (id !== undefined) changed.set(id, el.getBoundingClientRect().height)
         }
-        if (measured.size === 0) return
-        setHeights((known) => {
-          let next: Map<string, number> | undefined
-          for (const [id, height] of measured) {
-            if (known.get(id) === height) continue
-            next ??= new Map(known)
-            next.set(id, height)
-          }
-          return next ?? known
-        })
+        if (changed.size) setHeights((known) => measureCards(known, changed))
       }),
   )
   useEffect(() => {
@@ -456,7 +449,7 @@ export const NoteBoard = memo(function NoteBoard(props: Props) {
       return props.onEdit(part, target)
     }
     if (!event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
-      const jumped = boardJump(columns, id, event.key)
+      const jumped = boardJump(columns, id, event.key, onBoard)
       if (jumped !== undefined) {
         event.preventDefault()
         return open(jumped)
@@ -465,7 +458,7 @@ export const NoteBoard = memo(function NoteBoard(props: Props) {
     const direction = ARROWS[event.key]
     if (!direction || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
     event.preventDefault()
-    const next = cardStep(columns, id, direction)
+    const next = cardStep(columns, id, direction, onBoard)
     if (next !== undefined) open(next)
   })
 
@@ -483,7 +476,7 @@ export const NoteBoard = memo(function NoteBoard(props: Props) {
     if (!event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
       const jumped =
         status === undefined
-          ? boardJump(columns, first, event.key)
+          ? boardJump(columns, first, event.key, onBoard)
           : columnJump(columns, status, event.key)
       if (jumped !== undefined) {
         event.preventDefault()
@@ -521,7 +514,7 @@ export const NoteBoard = memo(function NoteBoard(props: Props) {
     const ids = idsFor(id)
     const picked = ids.map((noteId) => ({
       id: noteId,
-      title: byId.get(noteId)?.title || headlines.get(noteId) || t('note.untitled'),
+      title: dragTitle(noteId),
     }))
     setNoteDragData(event.dataTransfer, picked)
     const column = byId.get(id)?.status
@@ -713,8 +706,10 @@ export const NoteBoard = memo(function NoteBoard(props: Props) {
                   onScroll={
                     windowed
                       ? (e) => {
-                          const el = e.currentTarget
-                          setViews((v) => withView(v, column.status, el.scrollTop, el.clientHeight))
+                          const { scrollTop, clientHeight, scrollHeight } = e.currentTarget
+                          setViews((v) =>
+                            withView(v, column.status, scrollTop, clientHeight, scrollHeight),
+                          )
                         }
                       : undefined
                   }

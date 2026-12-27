@@ -1,3 +1,5 @@
+import type { GallerySize } from './gallerySettings'
+
 // The note list as a gallery: cards of one size in rows, as many across as the
 // pane fits. Every card has the same size, its height following its width, so
 // where a card sits and which cards show follow from its index alone, and a
@@ -125,4 +127,42 @@ export function galleryWindow(
   for (let i = from; i < to; i += 1) shown.push(i)
   if (extra.length === 0) return shown
   return [...new Set([...shown, ...extra])].sort((a, b) => a - b)
+}
+
+/** Load visible sheets before overscan, leaving distant selection anchors last. */
+export function galleryReadOrder(
+  shown: readonly number[],
+  columns: number,
+  rowStep: number,
+  view: { top: number; height: number },
+): readonly number[] {
+  if (view.height <= 0 || rowStep <= 0) return shown
+  const first = Math.floor(view.top / rowStep)
+  const last = Math.ceil((view.top + view.height) / rowStep) - 1
+  const distance = (index: number) => {
+    const row = Math.floor(index / columns)
+    return Math.max(first - row, row - last, 0)
+  }
+  return [...shown].sort((a, b) => distance(a) - distance(b))
+}
+
+export function galleryCardColumns(
+  width: number,
+  minWidth: number,
+  maxWidth: number,
+  gap: number,
+  size: GallerySize,
+) {
+  const scale = size === 'compact' ? 0.7 : size === 'large' ? 1.35 : 1
+  return galleryColumns(width, minWidth * scale, maxWidth * scale, gap)
+}
+
+type Geometry = { columns: number; step: number }
+/** Preserve the first visible card and how far its row has scrolled past the top. */
+export function galleryReflow(top: number, was: Geometry, next: Geometry) {
+  if (top <= 0 || was.step <= 0) return 0
+  if (was.columns === next.columns && was.step === next.step) return top
+  const row = Math.floor(top / was.step)
+  const offset = (top - row * was.step) / was.step
+  return (Math.floor((row * was.columns) / next.columns) + offset) * next.step
 }

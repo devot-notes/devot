@@ -215,7 +215,7 @@ export const Sidebar = memo(function Sidebar(props: SidebarProps) {
         {ws ? null : (
           <>
             {props.onOpenToday ? (
-              <li>
+              <li className="daily-source">
                 <button
                   type="button"
                   {...rowProps('today')}
@@ -227,6 +227,18 @@ export const Sidebar = memo(function Sidebar(props: SidebarProps) {
                     {t('sidebar.today')}
                   </span>
                 </button>
+                {props.onOpenDailyCalendar ? (
+                  <button
+                    type="button"
+                    className="tool tool-small"
+                    aria-label={t('sidebar.dailyCalendar')}
+                    aria-haspopup="dialog"
+                    title={t('sidebar.dailyCalendar')}
+                    onClick={props.onOpenDailyCalendar}
+                  >
+                    <Icon name="popup.chevron" size="xs" />
+                  </button>
+                ) : null}
               </li>
             ) : null}
             <li>

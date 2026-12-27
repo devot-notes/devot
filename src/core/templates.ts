@@ -11,11 +11,11 @@
 // An instruction quote is a blockquote whose first line is a heading starting with `!` (`> # !Instructions`). It stays visible in the template and is removed from
 // the note made from it.
 //
-// Variables: `{{date}}` (YYYY-MM-DD), `{{time}}` (HH:mm), `{{datetime}}`, each with an optional format after a colon (`{{date:dddd, D MMMM}}`, tokens below),
+// Variables: `{{date}}` (YYYY-MM-DD), `{{time}}` (HH:mm), `{{datetime}}`, each with an optional format after a colon (`{{date:dddd, D MMMM}}`, tokens in templateDate.ts),
 // `{{title}}`, and `{{uuid}}`, a random UUID v4 (the same wherever it appears in one note). Names match in any case; anything else between double braces is left as
 // written. Dates use the wall clock of the system's time zone when the note is made; the clock and zone are injectable.
 
-import { systemOffset, type OffsetAt } from './activity'
+import { formatDate, type TemplateClock } from './templateDate'
 import { buildBookTree, flattenBookTree, TEMPLATES_BOOK_ID, type BookService } from './books'
 import { errorCode } from './errors'
 import { newFileCopies, replaceFileLinks } from './files'
@@ -33,12 +33,7 @@ const TEMPLATES_BOOK_NAME = 'Templates'
 
 export const TEMPLATE_KEYS = ['title', 'notebook', 'tags', 'status'] as const
 
-export interface TemplateClock {
-  now: number
-  offsetAt?: OffsetAt | undefined
-  locale?: string | undefined
-  uuid?: string | undefined
-}
+export { formatDate, type TemplateClock } from './templateDate'
 
 export interface TemplateContext extends TemplateClock {
   title?: string | undefined
@@ -50,52 +45,6 @@ export interface TemplateDraft {
   notebook: string | null
   tags: string[]
   status: NoteStatus | null
-}
-
-const pad = (n: number, width = 2) => String(n).padStart(width, '0')
-
-const TOKEN = /\[([^\]]*)\]|YYYY|YY|MMMM|MMM|MM|M|DD|D|dddd|ddd|HH|H|hh|h|mm|m|ss|s|A|a|Z/g
-
-/** Tokens: YYYY YY, MMMM MMM MM M (name, short name, two digits, number), DD D, dddd ddd, HH H (0-23), hh h (1-12), mm m, ss s, A a (AM/PM, am/pm), Z (+08:00). Text in brackets is kept without the brackets; every other character as written. */
-export function formatDate(
-  at: number,
-  pattern: string,
-  options: Pick<TemplateClock, 'offsetAt' | 'locale'> = {},
-): string {
-  const offset = (options.offsetAt ?? systemOffset)(at)
-  const wall = new Date(at + offset * 60_000)
-  const name = (part: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat(options.locale ?? 'en-US', { ...part, timeZone: 'UTC' }).format(wall)
-  const year = wall.getUTCFullYear()
-  const hour = wall.getUTCHours()
-  const twelve = hour % 12 || 12
-  const sign = offset < 0 ? '-' : '+'
-  const values: Record<string, () => string> = {
-    YYYY: () => pad(year, 4),
-    YY: () => pad(year % 100),
-    MMMM: () => name({ month: 'long' }),
-    MMM: () => name({ month: 'short' }),
-    MM: () => pad(wall.getUTCMonth() + 1),
-    M: () => String(wall.getUTCMonth() + 1),
-    DD: () => pad(wall.getUTCDate()),
-    D: () => String(wall.getUTCDate()),
-    dddd: () => name({ weekday: 'long' }),
-    ddd: () => name({ weekday: 'short' }),
-    HH: () => pad(hour),
-    H: () => String(hour),
-    hh: () => pad(twelve),
-    h: () => String(twelve),
-    mm: () => pad(wall.getUTCMinutes()),
-    m: () => String(wall.getUTCMinutes()),
-    ss: () => pad(wall.getUTCSeconds()),
-    s: () => String(wall.getUTCSeconds()),
-    A: () => (hour < 12 ? 'AM' : 'PM'),
-    a: () => (hour < 12 ? 'am' : 'pm'),
-    Z: () => `${sign}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`,
-  }
-  return pattern.replace(TOKEN, (token, literal: string | undefined) =>
-    literal !== undefined ? literal : (values[token]?.() ?? token),
-  )
 }
 
 const VARIABLE = /\{\{[ \t]*([A-Za-z]+)[ \t]*(?::([^{}\n]*))?\}\}/g

@@ -10,13 +10,14 @@ export interface OutlineHeading {
   /** The nearest heading above with a lower level, or -1. */
   parent: number
   hasChildren: boolean
+  task?: { checked: boolean; section: string }
 }
 
 export function outlineHeadings(markdown: string): OutlineHeading[] {
   const headings: OutlineHeading[] = []
   const seen = new Map<string, number>()
   const open: number[] = []
-  for (const entry of outlineEntries(markdown)) {
+  for (const entry of outlineEntries(markdown, { headingsOnly: true })) {
     const level = entry.level ?? 0
     if (level === 0 || entry.line === undefined) continue
     while (open.length > 0 && headings[open[open.length - 1]!]!.level >= level) open.pop()
@@ -106,4 +107,18 @@ export function headingPath(headings: readonly OutlineHeading[], index: number):
     path.push(headings[i]!.label)
   }
   return path.reverse().join(' / ')
+}
+
+/** Level, label and occurrence form the key. In document order these also determine ancestry. */
+export function sameHeadings(before: readonly OutlineHeading[], after: readonly OutlineHeading[]) {
+  return (
+    before.length === after.length &&
+    before.every(
+      (item, i) =>
+        item.line === after[i]!.line &&
+        item.key === after[i]!.key &&
+        item.task?.checked === after[i]!.task?.checked &&
+        item.task?.section === after[i]!.task?.section,
+    )
+  )
 }

@@ -12,6 +12,7 @@ function headingText(raw: string): string {
 }
 const TASK = /^([ \t]*)(?:[-*+]|\d+[.)])[ \t]+\[([ xX])\][ \t]+(.*\S)\s*$/
 const FENCE = /^ {0,3}(`{3,}|~{3,})/
+const POSSIBLE_UNDERLINE = /[=-][ \t]*$/
 const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/
 const THEMATIC_BREAK = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/
 const OPEN_FENCE = /^ {0,3}(\x60{3,}(?=[^\x60]*$)|~{3,}|[$]{2,}(?=[^$]*$))/
@@ -51,6 +52,11 @@ function tableCells(line: string): string[] {
 
 function setextHeadings(lines: string[], first: number) {
   const headings = new Map<number, { level: number; text: string }>()
+  // A Setext underline can follow quote or list markers but always ends in "=" or "-".
+  // Common notes use only "#": skip paragraph, container and table tracking for those.
+  let candidate = first
+  while (candidate < lines.length && !POSSIBLE_UNDERLINE.test(lines[candidate]!)) candidate++
+  if (candidate === lines.length) return headings
   const containers: ('quote' | number)[] = []
   let paragraph: string[] = []
   let start = first
@@ -180,7 +186,7 @@ function setextHeadings(lines: string[], first: number) {
  * the heading above it (plus a step for each two spaces it is indented).
  * Front matter and code blocks are skipped.
  */
-export function outlineEntries(markdown: string): PaletteEntry[] {
+export function outlineEntries(markdown: string, { headingsOnly = false } = {}): PaletteEntry[] {
   const lines = markdown.split(/\r?\n/)
   const out: PaletteEntry[] = []
   let at = 0
@@ -216,6 +222,7 @@ export function outlineEntries(markdown: string): PaletteEntry[] {
       })
       continue
     }
+    if (headingsOnly) continue
     const task = TASK.exec(line)
     if (task) {
       const indent = (task[1] ?? '').replace(/\t/g, '  ').length

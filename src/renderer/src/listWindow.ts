@@ -2,6 +2,23 @@
 // the list are rendered; spacers stand for the rest. Positions come from the
 // entries' measured heights (estimated until they have been rendered once).
 
+export type EntryOffsets = Pick<Float64Array, 'length' | 'at'>
+
+export const OVERSCAN_PX = 600
+const SCROLL_STEP_PX = 160
+
+/** Reuse a window for small scrolls within the overscan, except at either end. */
+export function viewportChanged(
+  previous: { top: number; height: number } | undefined,
+  top: number,
+  height: number,
+  total: number,
+) {
+  if (!previous || previous.height !== height) return true
+  if (previous.top === top) return false
+  return top <= 0 || top + height >= total - 4 || Math.abs(top - previous.top) >= SCROLL_STEP_PX
+}
+
 /**
  * Where each entry starts, from the top of the first: `offsets[i]` for
  * entry i, and `offsets[n]` one gap past the end of the last.
@@ -16,8 +33,8 @@ export function entryOffsets(heights: readonly number[], gap: number): Float64Ar
  * The height of a spacer standing for entries [from, to): their heights and
  * the gaps between them; the gap after the spacer is the list's own.
  */
-export function spacerHeight(offsets: Float64Array, from: number, to: number, gap: number): number {
-  return Math.max(0, offsets[to]! - offsets[from]! - gap)
+export function spacerHeight(offsets: EntryOffsets, from: number, to: number, gap: number): number {
+  return Math.max(0, offsets.at(to)! - offsets.at(from)! - gap)
 }
 
 /**
@@ -56,7 +73,7 @@ function firstWhere(lo: number, hi: number, test: (i: number) => boolean): numbe
  * null) widened by `overscan` on each side, and each entry in `kept`.
  */
 export function windowRuns(
-  offsets: Float64Array,
+  offsets: EntryOffsets,
   gap: number,
   visible: { top: number; height: number } | null,
   overscan: number,
@@ -67,8 +84,8 @@ export function windowRuns(
   if (visible) {
     const lo = visible.top - overscan
     const hi = visible.top + visible.height + overscan
-    const start = firstWhere(0, count, (i) => offsets[i + 1]! - gap > lo)
-    const end = firstWhere(start, count, (i) => offsets[i]! >= hi)
+    const start = firstWhere(0, count, (i) => offsets.at(i + 1)! - gap > lo)
+    const end = firstWhere(start, count, (i) => offsets.at(i)! >= hi)
     if (start < end) runs.push([start, end])
   }
   for (const i of kept) if (i >= 0 && i < count) runs.push([i, i + 1])

@@ -4,6 +4,9 @@ import {
   galleryColumns,
   galleryGridTop,
   galleryPlace,
+  galleryReflow,
+  galleryCardColumns,
+  galleryReadOrder,
   galleryReveal,
   galleryScale,
   galleryStep,
@@ -187,4 +190,29 @@ describe('galleryWindow', () => {
     // A thousand scroll positions in the time of a few frames.
     expectWithinBudget(context, performance.now() - start, 50)
   })
+})
+
+it('prioritizes visible thumbnails ahead of overscan and a retained distant tab stop', () => {
+  const shown = [0, 2, 3, 4, 5, 6, 7, 8, 9, 999]
+  expect(galleryReadOrder(shown, 2, 100, { top: 220, height: 120 })).toEqual([
+    4, 5, 6, 7, 2, 3, 8, 9, 0, 999,
+  ])
+  expect(shown[0]).toBe(0)
+})
+
+it('offers a compact and a large card size without changing default gallery placement', () => {
+  const regular = galleryCardColumns(1024, 220, 300, 10, 'regular')
+  expect(regular).toBe(galleryColumns(1024, 220, 300, 10))
+  expect(galleryCardColumns(1024, 220, 300, 10, 'compact')).toBeGreaterThan(regular)
+  expect(galleryCardColumns(1024, 220, 300, 10, 'large')).toBeLessThan(regular)
+})
+
+it('keeps a scrolled gallery near the same card while changing size and column count', () => {
+  const old = { columns: 4, step: 240 }
+  const next = { columns: 3, step: 360 }
+  expect(galleryReflow(0, old, next)).toBe(0)
+  // 100 rows down is card 400. After the resize it lies in row 133.
+  expect(galleryReflow(24000, old, next)).toBe(133 * 360)
+  expect(galleryReflow(24120, old, next)).toBe(133.5 * 360)
+  expect(galleryReflow(500, old, old)).toBe(500)
 })

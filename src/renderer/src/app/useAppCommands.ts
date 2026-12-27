@@ -54,6 +54,7 @@ export function useAppCommands({
   open,
   viewChanges,
   making,
+  openDailyCalendar,
   libraryChanges,
   board,
   trashActions,
@@ -105,6 +106,7 @@ export function useAppCommands({
   open: ReturnType<typeof useOpenNote>
   viewChanges: ReturnType<typeof useViewChanges>
   making: ReturnType<typeof useNoteMaking>
+  openDailyCalendar: (() => void) | undefined
   libraryChanges: LibraryChanges
   board: ReturnType<typeof useBoardMoves>
   trashActions: ReturnType<typeof useTrash>
@@ -270,6 +272,7 @@ export function useAppCommands({
         leaveGraph()
         setPicking({ recent: recentTemplates.load() })
       },
+      openDailyCalendar,
       openToday: () => {
         leaveGraph()
         return openToday()

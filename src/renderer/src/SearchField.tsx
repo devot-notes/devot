@@ -65,6 +65,7 @@ export const SearchField = forwardRef<
     onChange: (query: string) => void
     onClear: () => void
     onSubmit?: () => boolean
+    onNewSearch?: (() => void) | undefined
     onOptions?: ((at: MenuPoint) => void) | undefined
     placeholder: string
     icon?: IconName
@@ -72,7 +73,18 @@ export const SearchField = forwardRef<
     tags?: readonly TagRecord[] | undefined
   }
 >(function SearchField(
-  { value, onChange, onClear, onSubmit, onOptions, placeholder, icon = 'search', books, tags },
+  {
+    value,
+    onChange,
+    onClear,
+    onSubmit,
+    onOptions,
+    onNewSearch,
+    placeholder,
+    icon = 'search',
+    books,
+    tags,
+  },
   ref,
 ) {
   useLocale()
@@ -429,6 +441,22 @@ export const SearchField = forwardRef<
           // Focusable, so a click in it keeps the box's focus.
           tabIndex={-1}
         >
+          {onNewSearch ? (
+            <p className="search-help-intro">
+              <button
+                type="button"
+                className="button"
+                aria-haspopup="dialog"
+                onClick={() => {
+                  setHelpOpen(false)
+                  helpButton.current?.focus()
+                  onNewSearch()
+                }}
+              >
+                {t('search.newSaved')}
+              </button>
+            </p>
+          ) : null}
           <p className="search-help-intro">{t('search.help.intro')}</p>
           {Examples ? <Examples /> : null}
         </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { entryOffsets, jumpIndex, spacerHeight, windowRuns } from './listWindow'
+import { viewportChanged, entryOffsets, jumpIndex, spacerHeight, windowRuns } from './listWindow'
 
 describe('entryOffsets', () => {
   it('puts each entry after the ones before it and their gaps', () => {
@@ -78,4 +78,14 @@ describe('jumpIndex', () => {
     expect(jumpIndex('Home', 0, 0, 3)).toBeUndefined()
     expect(jumpIndex('ArrowDown', 5, 10, 3)).toBeUndefined()
   })
+})
+
+it('avoids sub-window scroll churn while following resizes, fast scrolls and both ends', () => {
+  const view = { top: 500, height: 600 }
+  expect(viewportChanged(view, 510, 600, 2000)).toBe(false)
+  expect(viewportChanged(view, 500, 601, 2000)).toBe(true)
+  expect(viewportChanged(view, 800, 600, 2000)).toBe(true)
+  expect(viewportChanged({ top: 10, height: 600 }, 0, 600, 2000)).toBe(true)
+  expect(viewportChanged(view, 540, 600, 1140)).toBe(true)
+  expect(viewportChanged(view, 500, 600, 1100)).toBe(false)
 })

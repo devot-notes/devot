@@ -1,8 +1,7 @@
 // What the open note's Note Info summary and card count, read from its Markdown.
-import { taskProgress, type TaskProgress } from './extract'
+import type { TaskProgress } from './extract'
 import { frontMatter } from './frontMatter'
 import { frontMatterHead } from './frontMatterHead'
-import { noteCounts, type NoteCounts } from './noteCounts'
 import { frontMatterView, type FrontMatterView } from './preview/frontMatterView'
 import type { PreviewNote } from './preview/registry'
 
@@ -12,14 +11,7 @@ export interface NoteFacts {
   frontMatter: FrontMatterView | null
 }
 
-/** What the whole note is counted for, once per pause: the footer's counts and Note Info's. */
-export interface NoteTally extends NoteCounts {
-  readonly tasks: TaskProgress
-}
-
-export function noteTally(markdown: string): NoteTally {
-  return { ...noteCounts(markdown), tasks: taskProgress(markdown) }
-}
+export { noteTally, type NoteTally } from './noteTally'
 
 /** `markdown` may be the whole note or only its `frontMatterHead`. */
 export function noteFrontMatter(

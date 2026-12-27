@@ -215,6 +215,108 @@ describe('Preview', () => {
     expect(notice()).toBeNull()
   })
 
+  it('continues keyboard browsing at the destination heading and restores the link on Escape', async () => {
+    const { core, renders } = fakeCore()
+    const { body } = show(core, '[Go](#work)\n\n# Work\n\n[Next](#more)\n\n# More', 'keyboard')
+    await firstRender(renders)
+    const pane = body().closest('article')!
+    pane.parentElement!.className = 'panes'
+    const link = body().querySelector('a')!
+    const heading = body().querySelector('h1')!
+    vi.spyOn(heading, 'scrollIntoView').mockImplementation(() => {
+      pane.scrollTop = 420
+    })
+    act(() => {
+      link.focus()
+      link.click()
+    })
+    expect(document.activeElement).toBe(heading)
+    expect(heading.getAttribute('tabindex')).toBe('-1')
+    act(() => {
+      heading.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(document.activeElement).toBe(link)
+    expect(heading.hasAttribute('tabindex')).toBe(false)
+    expect(pane.scrollTop).toBe(0)
+  })
+
+  it('dismisses a missing link notice before leaving the preview or walking back', async () => {
+    const { core, renders } = fakeCore()
+    const { body } = show(core, '[Lost](#missing)', 'notice')
+    await firstRender(renders)
+    const link = body().querySelector('a')!
+    const dismiss = () =>
+      document.querySelector<HTMLButtonElement>('.preview-notice button:last-child')!
+    act(() => {
+      link.focus()
+      link.click()
+    })
+    act(() => {
+      dismiss().focus()
+      dismiss().dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true }),
+      )
+    })
+    expect(dismiss()).not.toBeNull()
+    act(() => {
+      dismiss().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(dismiss()).toBeNull()
+    expect(document.activeElement).toBe(link)
+    act(() => link.click())
+    act(() => {
+      dismiss().focus()
+      dismiss().click()
+    })
+    expect(document.activeElement).toBe(link)
+  })
+
+  it('never forces a long preview to finish for malformed fragment escapes', async () => {
+    const { core, renders } = fakeCore()
+    const md = '[Jump](#missing)\n\n' + 'A paragraph.\n\n'.repeat(4000) + 'Final words'
+    const { body } = show(core, md, 'malformed')
+    await firstRender(renders)
+    const link = body().querySelector('a')!
+    link.setAttribute('href', '#%ZZ')
+    expect(body().textContent).not.toContain('Final words')
+    act(() => link.click())
+    expect(document.querySelector('.preview-notice')?.textContent).toContain('#%ZZ')
+    expect(body().textContent).not.toContain('Final words')
+  }, 60000)
+
+  it('ignores an older jump when a reader already followed another link in the mounted head', async () => {
+    const markdown = '[Lost](#missing) [Here](#here)\n\n# Here\n\n' + 'Paragraph.\n\n'.repeat(3500)
+    const renderer = createPieceRenderer()
+    const head = await renderer.head(markdown, { labels, loadedEmbeds: [] }, [], 8000)
+    const full = await renderer(
+      markdown,
+      { labels, loadedEmbeds: [] },
+      head.pieces.map((piece) => piece.key),
+    )
+    const { core } = fakeCore()
+    let finish!: (result: RenderAnswer) => void
+    const pending = new Promise<RenderAnswer>((resolve) => {
+      finish = resolve
+    })
+    core.renderLivePreview = vi
+      .fn<Core['renderLivePreview']>()
+      .mockResolvedValueOnce({ ...head, lines: 7100, links: [], tasks: { done: 0, total: 0 } })
+      .mockReturnValueOnce(pending)
+    const { body } = show(core, markdown, 'latest-jump')
+    await settle()
+    const pane = body().closest('article')!
+    Object.defineProperties(pane, { scrollHeight: { value: 2000 }, clientHeight: { value: 500 } })
+    const [lost, here] = [...body().querySelectorAll('a')]
+    const jump = vi.spyOn(body().querySelector('h1')!, 'scrollIntoView')
+    act(() => lost!.click())
+    act(() => here!.click())
+    expect(jump).toHaveBeenCalledOnce()
+    await act(async () =>
+      finish({ pieces: full, lines: 7100, links: [], tasks: { done: 0, total: 0 } }),
+    )
+    expect(document.querySelector('.preview-notice')).toBeNull()
+  }, 60000)
+
   it('does not restore a reading position from a previous note', async () => {
     const { core, renders } = fakeCore()
     const { body, render } = show(core, '[Jump](#end)\n\n# End', 'a')

@@ -1,11 +1,12 @@
 import UIKit
 
-/// The Search tab: the system search field with the All and Titles
+/// The Search tab: the system search field with the All, Titles and Tasks
 /// scopes; before a query, recent searches and notebooks, statuses and tags to search by, as solid
 /// rows; then the notes found, each opening its editor on this tab.
 final class SearchScreen: ListScreen, UICollectionViewDelegate, UISearchResultsUpdating, UISearchBarDelegate {
     enum Section: Hashable, Sendable {
         case recent
+        case tasks
         case notebooks
         case statuses
         case tags
@@ -14,10 +15,23 @@ final class SearchScreen: ListScreen, UICollectionViewDelegate, UISearchResultsU
 
     enum Item: Hashable, Sendable {
         case recent(String)
+        case task(TaskFilter)
         case book(String)
         case status(NoteStatus)
         case tag(String)
         case note(String)
+    }
+
+    enum TaskFilter: String, CaseIterable, Sendable {
+        case todo, done, task
+
+        var title: String {
+            switch self {
+            case .todo: L10n.phoneSearchOpenTasks()
+            case .done: L10n.phoneSearchCompletedTasks()
+            case .task: L10n.phoneSearchAllTasks()
+            }
+        }
     }
 
     /// The statuses offered before a query, as the web Search offered them.
@@ -63,7 +77,25 @@ final class SearchScreen: ListScreen, UICollectionViewDelegate, UISearchResultsU
         var list = UICollectionLayoutListConfiguration(appearance: .plain)
         list.backgroundColor = Tokens.Color.phoneBackground
         list.headerMode = .supplementary
+        list.trailingSwipeActionsConfigurationProvider = { [weak self] path in
+            MainActor.assumeIsolated { self?.recentActions(path) }
+        }
         return .readableList(list)
+    }
+
+    private func recentActions(_ path: IndexPath) -> UISwipeActionsConfiguration? {
+        guard case .recent(let query)? = data?.itemIdentifier(for: path) else { return nil }
+        let remove = UIContextualAction(style: .destructive, title: L10n.phoneSearchRemoveRecent()) {
+            [weak self] _, _, completion in
+            MainActor.assumeIsolated {
+                self?.recents.remove(query)
+                self?.apply()
+                completion(true)
+            }
+        }
+        remove.image = UIImage(systemName: "trash")
+        remove.backgroundColor = Tokens.Color.phoneActionTrash
+        return UISwipeActionsConfiguration(actions: [remove])
     }
 
     override func viewDidLoad() {
@@ -107,6 +139,7 @@ final class SearchScreen: ListScreen, UICollectionViewDelegate, UISearchResultsU
     }
 
     func updateSearchResults(for searchController: UISearchController) {
+        guard searchController.searchBar.searchTextField.markedTextRange == nil else { return }
         model.type(searchController.searchBar.text ?? "")
         if model.query.isEmpty { apply() }
     }
@@ -114,6 +147,7 @@ final class SearchScreen: ListScreen, UICollectionViewDelegate, UISearchResultsU
     func searchBar(_ searchBar: UISearchBar, selectedScopeButtonIndexDidChange selectedScope: Int) {
         guard SearchModel.Scope.allCases.indices.contains(selectedScope) else { return }
         model.choose(SearchModel.Scope.allCases[selectedScope])
+        if model.query.isEmpty { apply() }
     }
 
     private func showResults() {
@@ -128,6 +162,16 @@ final class SearchScreen: ListScreen, UICollectionViewDelegate, UISearchResultsU
     private func apply() {
         guard let data else { return }
         var snapshot = NSDiffableDataSourceSnapshot<Section, Item>()
+        if model.query.isEmpty && !recents.queries.isEmpty {
+            navigationItem.rightBarButtonItem = UIBarButtonItem(
+                title: L10n.phoneSearchClearRecent(),
+                primaryAction: UIAction { [weak self] _ in
+                    self?.recents.clear()
+                    self?.apply()
+                })
+        } else {
+            navigationItem.rightBarButtonItem = nil
+        }
         if let results = model.results, !model.query.isEmpty {
             if !results.hits.isEmpty {
                 snapshot.appendSections([.found])
@@ -135,6 +179,10 @@ final class SearchScreen: ListScreen, UICollectionViewDelegate, UISearchResultsU
                 snapshot.reconfigureItems(snapshot.itemIdentifiers)
             }
         } else if model.query.isEmpty {
+            if model.scope == .tasks {
+                snapshot.appendSections([.tasks])
+                snapshot.appendItems(TaskFilter.allCases.map(Item.task), toSection: .tasks)
+            }
             let recent = recents.queries
             if !recent.isEmpty {
                 snapshot.appendSections([.recent])
@@ -167,6 +215,14 @@ final class SearchScreen: ListScreen, UICollectionViewDelegate, UISearchResultsU
     }
 
     private func nothingFound() -> UIContentUnavailableConfiguration? {
+        if model.failed {
+            var empty = UIContentUnavailableConfiguration.empty()
+            empty.image = UIImage(systemName: "exclamationmark.magnifyingglass")
+            empty.text = L10n.phoneSearchFailed()
+            empty.button.title = L10n.phoneSearchRetry()
+            empty.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.model.retry() }
+            return empty
+        }
         guard let results = model.results, results.hits.isEmpty, results.query == model.query, !model.query.isEmpty
         else { return nil }
         var empty = UIContentUnavailableConfiguration.empty()
@@ -185,10 +241,11 @@ final class SearchScreen: ListScreen, UICollectionViewDelegate, UISearchResultsU
     }
 
     private func heading(_ section: Section) -> UIListContentConfiguration {
-        var content = UIListContentConfiguration.plainHeader()
+        var content = UIListContentConfiguration.header()
         content.textProperties.color = Tokens.Color.phoneTextSecondary
         switch section {
         case .recent: content.text = L10n.phoneSearchRecent()
+        case .tasks: content.text = L10n.phoneSearchScopeTasks()
         case .notebooks: content.text = L10n.sidebarNotebooks()
         case .statuses: content.text = L10n.sidebarStatuses()
         case .tags: content.text = L10n.sidebarTags()
@@ -225,6 +282,9 @@ final class SearchScreen: ListScreen, UICollectionViewDelegate, UISearchResultsU
         content.imageProperties.tintColor = Tokens.Color.phoneTextSecondary
         content.imageProperties.reservedLayoutSize = CGSize(width: Tokens.Size.phoneRowIcon, height: 0)
         switch item {
+        case .task(let filter):
+            content.text = filter.title
+            content.image = UIImage(systemName: filter == .done ? "checkmark.circle" : filter == .todo ? "circle" : "checklist")
         case .recent(let query):
             content.text = query
             content.image = UIImage(systemName: "clock")
@@ -254,14 +314,18 @@ final class SearchScreen: ListScreen, UICollectionViewDelegate, UISearchResultsU
     }
 
     func collectionView(_ collectionView: UICollectionView, didHighlightItemAt path: IndexPath) {
-        guard case .note(let id)? = data.itemIdentifier(for: path) else { return }
+        guard model.canOpen, case .note(let id)? = data.itemIdentifier(for: path) else { return }
         context.prepare(id)
     }
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt path: IndexPath) {
         guard let item = data.itemIdentifier(for: path) else { return }
         if case .note(let id) = item, let hit = hits[id] {
-            recents.remember(model.results?.query ?? model.query)
+            guard model.canOpen else {
+                collectionView.deselectItem(at: path, animated: false)
+                return
+            }
+            recents.remember(model.query)
             context.open(id, NoteCell.title(hit.note, headline: context.excerpts.headline(hit.note)))
             return
         }
@@ -275,6 +339,7 @@ final class SearchScreen: ListScreen, UICollectionViewDelegate, UISearchResultsU
     func query(_ item: Item) -> String? {
         switch item {
         case .recent(let query): return query
+        case .task(let filter): return "has:\(filter.rawValue) "
         case .book(let id):
             return library?.books.first { $0.id == id }.map { SearchQuery.book(id: $0.id, name: $0.name) + " " }
         case .status(let status): return "is:\(status.rawValue) "

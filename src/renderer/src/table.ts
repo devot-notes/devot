@@ -4,25 +4,36 @@ import { isRecord } from '../../core/isRecord'
 import { NOTE_STATUSES } from '../../core/storage'
 import type { NoteSummary } from '../../core'
 import {
-  propertyType,
+  extendPropertyType,
   validPropertyKey,
   type Properties,
   type PropertyType,
   type PropertyValue,
 } from '../../core/propertyTypes'
 
-export type FieldColumn = 'title' | 'status' | 'tags' | 'updated'
+const FIELDS = ['title', 'status', 'tags', 'updated'] as const
+const EXTRA_FIELDS = ['book', 'created', 'pinned'] as const
+type ExtraField = (typeof EXTRA_FIELDS)[number]
+export type FieldColumn = (typeof FIELDS)[number] | ExtraField
 
 export type TableColumn =
   | { id: `field:${FieldColumn}`; field: FieldColumn }
   | { id: `property:${string}`; key: string; type: PropertyType }
 
-export type TableFilter = 'filled' | 'empty' | 'checked' | 'unchecked'
+export const STATUS_FILTERS = NOTE_STATUSES.filter((status) => status !== 'none')
+export type TableFilter =
+  | 'filled'
+  | 'empty'
+  | 'checked'
+  | 'unchecked'
+  | (typeof STATUS_FILTERS)[number]
 
 export interface TableSettings {
   sort?: { column: string; descending: boolean } | undefined
   filters: Readonly<Record<string, TableFilter>>
   hidden: readonly string[]
+  /** Optional fields this view already knows, including any the user chose to show. */
+  extraFields?: readonly ExtraField[] | undefined
   /** Manual order, excluding the fixed title. A missing order follows prevalence. */
   order?: readonly string[] | undefined
   /** Properties added from the table that no note holds yet. */
@@ -31,7 +42,16 @@ export interface TableSettings {
 
 export const NO_SETTINGS: TableSettings = { filters: {}, hidden: [], added: [] }
 
-const FIELDS: readonly FieldColumn[] = ['title', 'status', 'tags', 'updated']
+// Offer new metadata without changing column positions in existing views.
+export function withTableFields(settings: TableSettings): TableSettings {
+  const newFields = EXTRA_FIELDS.filter((field) => !settings.extraFields?.includes(field))
+  if (!newFields.length) return settings
+  return {
+    ...settings,
+    extraFields: EXTRA_FIELDS,
+    hidden: [...new Set([...settings.hidden, ...newFields.map((field) => 'field:' + field)])],
+  }
+}
 
 export const propertyColumnId = (key: string): `property:${string}` => `property:${key}`
 
@@ -42,26 +62,33 @@ export function tableColumns(
   settings: TableSettings,
   collator: Pick<Intl.Collator, 'compare'>,
 ): TableColumn[] {
-  const counts = new Map<string, number>()
-  const values = new Map<string, PropertyValue[]>()
+  // Temporary space is proportional to the number of keys, even when every row is dense.
+  const fields = new Map<string, { count: number; type: PropertyType | undefined }>()
   for (const note of notes) {
     const own = properties.get(note.id)
     if (!own) continue
     for (const key in own) {
       if (!Object.hasOwn(own, key)) continue
-      counts.set(key, (counts.get(key) ?? 0) + 1)
-      const list = values.get(key)
-      if (list) list.push(own[key]!)
-      else values.set(key, [own[key]!])
+      let entry = fields.get(key)
+      if (!entry) {
+        entry = { count: 0, type: undefined }
+        fields.set(key, entry)
+      }
+      entry.count++
+      if (entry.type !== 'list') entry.type = extendPropertyType(entry.type, own[key]!)
     }
   }
-  for (const key of settings.added) if (!counts.has(key)) counts.set(key, 0)
-  const keys = [...counts.keys()].sort(
-    (a, b) => counts.get(b)! - counts.get(a)! || collator.compare(a, b),
+  for (const key of settings.added)
+    if (!fields.has(key)) fields.set(key, { count: 0, type: undefined })
+  const keys = [...fields.keys()].sort(
+    (a, b) => fields.get(b)!.count - fields.get(a)!.count || collator.compare(a, b),
   )
-  const columns: TableColumn[] = FIELDS.map((field) => ({ id: `field:${field}`, field }))
+  const columns: TableColumn[] = [...FIELDS, ...(settings.extraFields ?? [])].map((field) => ({
+    id: `field:${field}`,
+    field,
+  }))
   for (const key of keys) {
-    columns.push({ id: propertyColumnId(key), key, type: propertyType(values.get(key) ?? []) })
+    columns.push({ id: propertyColumnId(key), key, type: fields.get(key)!.type ?? 'text' })
   }
   return arrangeTableColumns(withFilteredProperties(columns, settings.filters), settings)
 }
@@ -152,12 +179,16 @@ function cellOf(
   column: TableColumn,
   properties: ReadonlyMap<string, Properties>,
   tagNames: (note: NoteSummary) => readonly string[],
+  books: ReadonlyMap<string, string> | undefined,
 ): Sortable {
   if ('field' in column) {
     if (column.field === 'title') return note.title === '' ? null : note.title
     if (column.field === 'status')
       return note.status === 'none' ? null : NOTE_STATUSES.indexOf(note.status)
     if (column.field === 'updated') return note.updatedAt
+    if (column.field === 'created') return note.createdAt
+    if (column.field === 'pinned') return note.pinned
+    if (column.field === 'book') return note.bookId ? (books?.get(note.bookId) ?? null) : null
     const tags = tagNames(note)
     return tags.length === 0 ? null : tags.join(', ')
   }
@@ -172,7 +203,9 @@ const isFilled = (value: Sortable) => value !== null && value !== ''
 function passes(value: Sortable, filter: TableFilter): boolean {
   if (filter === 'filled') return isFilled(value)
   if (filter === 'empty') return !isFilled(value)
-  return filter === 'checked' ? value === true : value !== true
+  if (filter === 'checked') return value === true
+  if (filter === 'unchecked') return value !== true
+  return value === NOTE_STATUSES.indexOf(filter)
 }
 
 function compare(a: Sortable, b: Sortable, collator: Pick<Intl.Collator, 'compare'>): number {
@@ -192,7 +225,9 @@ export function tableRows(
   settings: TableSettings,
   tagNames: (note: NoteSummary) => readonly string[],
   collator: Pick<Intl.Collator, 'compare'>,
+  books?: ReadonlyMap<string, string>,
 ): readonly NoteSummary[] {
+  if (!settings.sort && !Object.keys(settings.filters).length) return notes
   const byId = new Map<string, TableColumn>(columns.map((c) => [c.id, c]))
   const filters = Object.entries(settings.filters).flatMap(([id, filter]) => {
     const column = byId.get(id)
@@ -203,7 +238,7 @@ export function tableRows(
       ? notes
       : notes.filter((note) =>
           filters.every(({ column, filter }) =>
-            passes(cellOf(note, column, properties, tagNames), filter),
+            passes(cellOf(note, column, properties, tagNames, books), filter),
           ),
         )
   const sorted = settings.sort && byId.get(settings.sort.column)
@@ -212,7 +247,7 @@ export function tableRows(
   const keyed = kept.map((note, index) => ({
     note,
     index,
-    value: cellOf(note, sorted, properties, tagNames),
+    value: cellOf(note, sorted, properties, tagNames, books),
   }))
   keyed.sort((a, b) => {
     const aEmpty = !isFilled(a.value)
@@ -225,26 +260,53 @@ export function tableRows(
 
 const NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
 
-/** What a cell edited as `text` writes: null when cleared; a number column keeps numbers as numbers, a list splits at commas. */
+/** Keep ordinary comma-separated input, allowing double-quoted values to contain commas. */
+function listItems(text: string): string[] {
+  const items: string[] = []
+  const quoted = /\s*"((?:[^"]|"")*)"\s*(?:,|$)/y
+  let at = 0
+  while (at < text.length) {
+    quoted.lastIndex = at
+    const match = quoted.exec(text)
+    if (match) {
+      items.push(match[1]!.replaceAll('""', '"'))
+      at = quoted.lastIndex
+      continue
+    }
+    const comma = text.indexOf(',', at)
+    const end = comma === -1 ? text.length : comma
+    const item = text.slice(at, end).trim()
+    if (item) items.push(item)
+    at = end + 1
+  }
+  return items
+}
+
+function listItem(item: string): string {
+  if (item !== '' && item.trim() === item && !/[",]/.test(item)) return item
+  return '"' + item.replaceAll('"', '""') + '"'
+}
+
+/** The value a cell writes. Clearing the field writes null. */
 export function parseCell(type: PropertyType, text: string): PropertyValue {
   const trimmed = text.trim()
-  if (type === 'list') {
-    return trimmed === ''
-      ? null
-      : trimmed
-          .split(',')
-          .map((item) => item.trim())
-          .filter((item) => item !== '')
-  }
   if (trimmed === '') return null
-  if (type === 'number' && NUMBER.test(trimmed)) return Number(trimmed)
+  if (type === 'list') return listItems(trimmed)
+  if (type === 'number' && NUMBER.test(trimmed)) {
+    const number = Number(trimmed)
+    // Preserve out-of-range values verbatim, as with other text entered in a number column.
+    if (!Number.isFinite(number) || (Number.isInteger(number) && !Number.isSafeInteger(number)))
+      return trimmed
+    if (number === 0 && /[1-9]/.test(trimmed.split(/[eE]/, 1)[0]!)) return trimmed
+    return number
+  }
   return type === 'text' ? text.replace(/[\r\n\u2028\u2029]+/g, ' ') : trimmed
 }
 
 /** A cell's value as its editor starts with it. */
 export function editText(value: PropertyValue | undefined): string {
   if (value === undefined || value === null) return ''
-  return Array.isArray(value) ? value.join(', ') : String(value)
+  return Array.isArray(value) ? value.map(listItem).join(', ') : String(value)
 }
 
 export function withFilter(
@@ -263,7 +325,7 @@ const FILTERS: readonly string[] = [
   'unchecked',
 ] satisfies TableFilter[]
 const strings = (value: unknown): string[] =>
-  Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string').slice(0, 200) : []
+  Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
 
 export function readTableSettings(value: unknown): TableSettings {
   if (!isRecord(value)) return NO_SETTINGS
@@ -274,20 +336,28 @@ export function readTableSettings(value: unknown): TableSettings {
   const filters: Record<string, TableFilter> = {}
   if (isRecord(value['filters'])) {
     for (const [column, filter] of Object.entries(value['filters'])) {
-      if (typeof filter === 'string' && FILTERS.includes(filter))
+      if (
+        typeof filter === 'string' &&
+        (FILTERS.includes(filter) ||
+          (column === 'field:status' && STATUS_FILTERS.some((status) => status === filter)))
+      )
         filters[column] = filter as TableFilter
     }
   }
+  const fields = strings(value['extraFields'])
+  const extraFields = EXTRA_FIELDS.filter((field) => fields.includes(field))
   const order = [...new Set(strings(value['order']))].filter((id) =>
     id.startsWith('property:')
       ? validPropertyKey(id.slice('property:'.length))
-      : id !== 'field:title' && FIELDS.some((field) => id === 'field:' + field),
+      : id !== 'field:title' &&
+        [...FIELDS, ...EXTRA_FIELDS].some((field) => id === 'field:' + field),
   )
   return {
     sort,
     filters,
     hidden: strings(value['hidden']),
-    added: strings(value['added']),
+    extraFields: extraFields.length ? extraFields : undefined,
+    added: strings(value['added']).slice(0, 200),
     order: order.length ? order : undefined,
   }
 }

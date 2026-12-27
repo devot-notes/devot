@@ -13,7 +13,24 @@ final class RecentSearches {
 
     var queries: [String] {
         let stored = defaults.array(forKey: Self.key) ?? []
-        return Array(stored.compactMap { $0 as? String }.filter { !$0.isEmpty }.prefix(Self.limit))
+        var result: [String] = []
+        for case let value as String in stored {
+            let clean = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !clean.isEmpty, !result.contains(clean) else { continue }
+            result.append(clean)
+            if result.count == Self.limit { break }
+        }
+        return result
+    }
+
+    func clear() {
+        defaults.removeObject(forKey: Self.key)
+    }
+
+    func remove(_ query: String) {
+        let remaining = queries.filter { $0 != query }
+        if remaining.isEmpty { clear() }
+        else { defaults.set(remaining, forKey: Self.key) }
     }
 
     func remember(_ query: String) {

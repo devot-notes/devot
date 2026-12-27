@@ -133,6 +133,61 @@ it('prefers an authoritative newer version after a delayed write response', asyn
   source = { score: 9 }
   reader.rerender({ load, notes: [note('a', 2)] })
   await settle()
+  expect(reader.current.properties.get('a')).toEqual({ score: 9 })
   act(() => finish(true))
   expect(reader.current.properties.get('a')).toEqual({ score: 9 })
+})
+
+it('coalesces edits and reorders during a large read, reusing staged heads only at the same version', async () => {
+  const notes = Array.from({ length: 2_500 }, (_, i) => note(String(i)))
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let batches = 0
+  const load = vi.fn<PropertyLoader>(async (ids) => {
+    const batch = ++batches
+    if (batch === 4) await gate
+    return Object.fromEntries(ids.map((id) => [id, { batch }]))
+  })
+  const reader = show(load, notes)
+  await settle()
+  expect(load).toHaveBeenCalledTimes(4)
+  expect(reader.current.loaded).toBe(1000)
+  for (let i = 0; i < 20; i++) {
+    reader.rerender({ load, notes: [note('transient' + i), ...notes] })
+  }
+  const latest = notes
+    .slice()
+    .reverse()
+    .map((row) => (row.id === '1700' ? note('1700', 2) : row))
+  reader.rerender({ load, notes: latest })
+  await settle()
+  expect(load).toHaveBeenCalledTimes(4)
+  release()
+  await settle()
+  expect(reader.current.loaded).toBe(2500)
+  expect(reader.current.properties.get('1200')).toEqual({ batch: 3 })
+  expect(reader.current.properties.get('1800')).toEqual({ batch: 4 })
+  expect(reader.current.properties.get('1700')?.batch).toBeGreaterThan(4)
+  expect(load.mock.calls.flatMap(([ids]) => ids)).toHaveLength(2501)
+})
+
+it('discards errors and data for superseded views and does not hold up another library', async () => {
+  let reject!: (error: Error) => void
+  const gate = new Promise<Record<string, Properties>>((_, stop) => {
+    reject = stop
+  })
+  const load = vi.fn<PropertyLoader>(() => gate)
+  const reader = show(load, [note('a')])
+  reader.rerender({ load, notes: [note('b')] })
+  const other = vi.fn<PropertyLoader>(async () => ({ a: { score: 7 } }))
+  reader.rerender({ load: other, notes: [note('a')] })
+  await settle()
+  expect(reader.current.properties.get('a')).toEqual({ score: 7 })
+  reject(new Error('failed'))
+  await settle()
+  expect(load).toHaveBeenCalledOnce()
+  expect(reader.current.properties.get('a')).toEqual({ score: 7 })
+  expect(reader.current.failed).toBe(false)
 })

@@ -28,7 +28,18 @@ export function savedSearchesSection(v: SidebarView) {
         'searches-heading',
         t('sidebar.savedSearches'),
         'searches-list',
-        null,
+        props.onNewSavedSearch && !props.readOnly ? (
+          <button
+            type="button"
+            className="tool tool-small"
+            aria-label={t('search.newSaved')}
+            title={t('search.newSaved')}
+            aria-haspopup="dialog"
+            onClick={props.onNewSavedSearch}
+          >
+            <Icon name="filter" size="sm" />
+          </button>
+        ) : null,
       )}
       {folded.has('searches') ? null : (
         <ul

@@ -36,6 +36,7 @@ export function useLibrarySidebar({
   openPalette,
   create,
   openToday,
+  openDailyCalendar,
   askEmptyTrash,
   menus,
   headerAction,
@@ -57,6 +58,7 @@ export function useLibrarySidebar({
   openPalette: (scope?: PaletteSource) => void
   create: () => Promise<void>
   openToday: () => Promise<void>
+  openDailyCalendar: (() => void) | undefined
   askEmptyTrash: () => void
   menus: RefObject<SidebarMenus | null>
   headerAction: ReactNode
@@ -159,6 +161,10 @@ export function useLibrarySidebar({
     onCloseGraph?.()
     sidebarFilter(next)
   })
+  const sidebarNewSavedSearch = useStable(() => {
+    onCloseGraph?.()
+    savedSearch.newSavedSearch()
+  })
   const sidebarRunSavedSearch = useStable((id: string) => {
     onCloseGraph?.()
     runSavedSearch(id)
@@ -223,6 +229,7 @@ export function useLibrarySidebar({
       onCopyFailed={sidebarCopyFailed}
       onNewNote={core && editing ? sidebarNewNote : undefined}
       onOpenToday={core ? sidebarOpenToday : undefined}
+      onOpenDailyCalendar={openDailyCalendar}
       graphOpen={graphOpen}
       onOpenGraph={core && onOpenGraph ? sidebarOpenGraph : undefined}
       readOnly={!editing}
@@ -233,6 +240,7 @@ export function useLibrarySidebar({
       savedSearches={savedSearchRows}
       activeSearch={graphOpen ? undefined : activeSearch}
       onRunSavedSearch={sidebarRunSavedSearch}
+      onNewSavedSearch={sidebarNewSavedSearch}
       onRenameSavedSearch={sidebarRenameSavedSearch}
       onEditSavedSearch={sidebarEditSavedSearch}
       onDeleteSavedSearch={sidebarDeleteSavedSearch}

@@ -52,6 +52,7 @@ pub struct Empty {}
 pub enum Scope {
     All,
     Titles,
+    Tasks,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

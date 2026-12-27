@@ -1059,13 +1059,15 @@ button {
   height: var(--size-segment-height);
 }
 
-/* Unseen Changes: the filter row, then Mark All Read beside it in the same row height. */
+/* A source with its own trailing action, both in the same row height. */
+.daily-source,
 .unseen-source {
   display: flex;
   align-items: center;
   gap: var(--space-1);
 }
 
+.daily-source > .source,
 .unseen-source > .source {
   flex: 1;
   min-width: 0;
@@ -2506,10 +2508,6 @@ button {
   flex: 1;
   border-radius: var(--radius-capsule);
 }
-.property-editor textarea {
-  width: 100%;
-  box-sizing: border-box;
-}
 .inspector-info {
   position: relative;
 }
@@ -3872,6 +3870,31 @@ div.card-placeholder {
   padding-inline-start: var(--size-window-controls-inset);
 }
 
+.window[data-focus] .editor-toolbar .writing-tools > .segment {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: auto;
+  padding-inline: var(--space-4);
+  font-size: var(--font-size-footnote);
+  white-space: nowrap;
+}
+
+@media (width < 820px) {
+  .writing-tools > .segment > span:last-child {
+    display: none;
+  }
+}
+
+.editor[data-paragraph-focus] {
+  --writing-context: var(--color-text-tertiary);
+  --writing-transition: color var(--motion-duration-quick) var(--motion-easing-out);
+}
+
+:root[data-motion='reduced'] .editor[data-paragraph-focus] {
+  --writing-transition: none;
+}
+
 /* With Split in Focus Mode, the title and metadata line up with the two panes. */
 .window[data-focus] .content:has(> .panes-split) > :is(.title, .note-meta) {
   box-sizing: border-box;
@@ -4079,6 +4102,31 @@ div.card-placeholder {
   min-height: 0;
 }
 
+.outline-scope {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-block-end: var(--space-3);
+  padding-inline-start: var(--space-3);
+  font-size: var(--font-size-footnote);
+}
+
+.outline-scope select {
+  flex: 1;
+  min-width: 0;
+}
+
+.outline-task-state {
+  display: inline-flex;
+  color: var(--color-accent-text);
+  flex: none;
+  align-self: flex-start;
+}
+
+.outline-task-state[data-done] {
+  color: var(--color-status-done);
+}
+
 .outline .outline-filter {
   flex: none;
   margin-block-end: var(--space-3);
@@ -4110,10 +4158,11 @@ div.card-placeholder {
   text-overflow: ellipsis;
   font-size: var(--font-size-caption);
   font-weight: var(--font-weight-regular);
-  color: var(--color-text-tertiary);
+  color: var(--color-text-secondary);
 }
 
 .outline-tree {
+  position: relative;
   overflow-y: auto;
   margin: 0;
   padding: 0;
@@ -4130,6 +4179,17 @@ div.card-placeholder {
   color: var(--color-text-secondary);
   cursor: default;
   transition: background-color var(--motion-duration-hover) var(--motion-easing-out);
+}
+
+.outline-tree[data-windowed] > li:not([aria-hidden]) {
+  position: absolute;
+  inset-inline: 0;
+}
+
+.outline-tree[data-windowed] .outline-row {
+  box-sizing: border-box;
+  height: 100%;
+  align-items: center;
 }
 
 .outline-row:hover {
@@ -4545,7 +4605,7 @@ button.note-info-row:focus-visible {
 .note-info-excerpt {
   display: block;
   overflow: hidden;
-  color: var(--color-text-tertiary);
+  color: var(--color-text-secondary);
   font-size: var(--font-size-caption);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -4589,6 +4649,35 @@ button.note-info-row:focus-visible {
   border-top: 1px solid var(--color-line-separator);
 }
 
+.property-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) var(--space-5);
+}
+
+.outline-filter input::placeholder,
+.note-info-filter input::placeholder,
+.property-editor textarea::placeholder {
+  color: var(--color-text-secondary);
+  opacity: 1;
+}
+
+.property-editor textarea {
+  width: 100%;
+  min-width: 0;
+  resize: vertical;
+  box-sizing: border-box;
+  padding: var(--space-3);
+  border: 1px solid var(--color-line-separator);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-editor);
+  color: var(--color-text-primary);
+  font: var(--font-size-footnote) / 1.5 var(--font-family-mono);
+  outline-color: var(--color-focus-ring);
+}
+
+.property-editor,
 .note-goal-editor {
   display: grid;
   gap: var(--space-3);
@@ -4598,6 +4687,7 @@ button.note-info-row:focus-visible {
 }
 
 .note-goal-editor label,
+.property-actions,
 .note-goal-actions {
   display: flex;
   align-items: center;
@@ -4617,16 +4707,20 @@ button.note-info-row:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
+.property-editor [aria-invalid='true'],
 .note-goal-editor [aria-invalid='true'] {
   border-color: var(--color-text-destructive);
 }
 
+.note-info-empty.note-info-width-error,
+.property-editor [role='alert'],
 .note-goal-editor [role='alert'] {
   margin: 0;
   color: var(--color-text-destructive);
   font-size: var(--font-size-footnote);
 }
 
+.property-actions .button,
 .note-goal-actions .button {
   padding-inline: var(--space-3);
 }

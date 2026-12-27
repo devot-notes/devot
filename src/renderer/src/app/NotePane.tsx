@@ -28,6 +28,7 @@ import type { useFind } from '../find/useFind'
 import { displayTitle, useHeadlines, type HeadlineLoader } from '../headlines'
 import type { useHistoryBar } from '../HistoryBar'
 import { t } from '../i18n'
+import { FocusToggle, useWritingTools } from './WritingTools'
 import { ToolIcon } from '../icons/Icon'
 import type { useImageMenu } from '../imageMenu'
 import type { ViewedImage } from '../ImageViewer'
@@ -35,7 +36,8 @@ import { NoteTitle } from '../NoteTitle'
 import { ModeControl, editorOnly, type Mode } from '../ModeControl'
 import { shownMode } from '../viewModes'
 import type { useNoteActions } from '../noteActions'
-import { NoteEditor, type ApplyRestore } from '../NoteEditor'
+import type { ApplyRestore } from '../NoteEditor'
+import { DeferredNoteEditor as NoteEditor } from './DeferredNoteEditor'
 import type { NoteAiAccess } from '../noteInfo/NoteInfoCard'
 import { LiveNoteInfoSummary } from '../noteInfo/NoteInfoSummary'
 import { LivePreview } from '../preview/Preview'
@@ -195,6 +197,8 @@ export function NotePane({
   const htmlDocument = useHtmlDocument(openText)
   const readingWidth = useNoteReadingWidth(openText)
   const shown = shownMode(mode, htmlDocument)
+  const writing = useWritingTools()
+  const showWritingTools = focus && editing && editorOnly(shown) && !htmlDocument
   const selectedTags = (selectedNote?.tagIds ?? []).flatMap(
     (id) => tags.find((tag) => tag.id === id) ?? [],
   )
@@ -241,16 +245,20 @@ export function NotePane({
     >
       <div className="toolbar editor-toolbar" data-devot-part="toolbar" data-tauri-drag-region>
         <div className="trail-buttons" data-tauri-drag-region>
-          <button
-            type="button"
-            className="tool"
-            aria-label={t('mode.focus')}
-            title={titleWithKey('mode.focusTitle', 'view.focus')}
-            aria-pressed={focus}
-            onClick={toggleFocus}
-          >
-            <ToolIcon name={focus ? 'mode.focus.exit' : 'mode.focus'} />
-          </button>
+          <FocusToggle
+            active={focus}
+            toggle={toggleFocus}
+            focusEditor={() => {
+              if (
+                editing &&
+                !switching &&
+                !htmlDocument &&
+                shown !== 'preview' &&
+                document.activeElement !== titleRef.current
+              )
+                editorRef.current?.focus()
+            }}
+          />
           <div className="trail-history" data-tauri-drag-region="false">
             <button
               type="button"
@@ -277,6 +285,7 @@ export function NotePane({
         </div>
         {selected && !inTrash && !multiIds ? (
           <>
+            {showWritingTools ? writing.tools : null}
             <ModeControl mode={shown} htmlDocument={htmlDocument} onChange={setMode} />
             <button
               type="button"
@@ -435,6 +444,7 @@ export function NotePane({
               autoFocusIfFree={selected === restoreKeyboard.current}
               hidden={shown === 'preview'}
               write={shown === 'write'}
+              writingAids={showWritingTools ? writing.options : undefined}
               readingWidth={readingWidth}
               onText={openText.changed}
               links={{

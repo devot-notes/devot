@@ -26,12 +26,12 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-const mount = () => {
+const mount = (extra: TableColumn[] = []) => {
   const host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
   const onChange = vi.fn<(next: TableSettings) => void>()
-  const props = { columns, settings, onChange }
+  const props = { columns: [...columns, ...extra], settings, onChange }
   act(() =>
     root.render(
       <>
@@ -90,4 +90,69 @@ it('can clear a single condition even when the column is outside the viewport', 
   expect(onChange).toHaveBeenCalledWith({ ...settings, filters: { 'field:tags': 'filled' } })
   click('button[aria-label="Clear sort for Tags"]')
   expect(onChange).toHaveBeenLastCalledWith({ ...settings, sort: undefined })
+})
+
+function wideTable() {
+  const extra = Array.from({ length: 12000 }, (_, i): TableColumn => ({
+    id: `property:Metric ${i}`,
+    key: 'Metric ' + i,
+    type: 'number',
+  }))
+  const view = mount(extra)
+  view.open()
+  const search = view.host.querySelector<HTMLInputElement>('.pick-filter')!
+  const find = (value: string) =>
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(search, value)
+      search.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  return { ...view, find }
+}
+
+it('bounds the number of controls on wide tables and retains keyboard focus across a page boundary', () => {
+  const { host, click } = wideTable()
+  const rows = host.querySelectorAll<HTMLElement>('[data-table-column]')
+  expect(rows.length).toBeLessThan(65)
+  const last = rows[rows.length - 1]!
+  const down = last.querySelectorAll('button')[1]!
+  const label = down.getAttribute('aria-label')
+  act(() => down.click())
+  expect(host.querySelector('[data-table-column]')?.getAttribute('data-table-column')).toBe(
+    last.getAttribute('data-table-column'),
+  )
+  expect(document.activeElement?.getAttribute('aria-label')).toBe(label)
+  click('button[aria-label="Previous columns"]')
+  expect(host.querySelector('[data-table-column]')?.getAttribute('data-table-column')).toBe(
+    'field:title',
+  )
+  click('button[aria-label="Next columns"]')
+  expect(host.querySelector('[data-table-column]')?.getAttribute('data-table-column')).toBe(
+    last.getAttribute('data-table-column'),
+  )
+})
+
+it('finds a distant field and moves it next to the title in one action', () => {
+  const { host, click, find, onChange } = wideTable()
+  find('metric 11999')
+  expect(host.querySelectorAll('[data-table-column]')).toHaveLength(1)
+  click('button[aria-label="Move Metric 11999 next to Title"]')
+  expect(host.querySelectorAll('[data-table-column]')[1]?.getAttribute('data-table-column')).toBe(
+    'property:Metric 11999',
+  )
+  click('.button-default')
+  expect(onChange.mock.calls[0]?.[0].order?.[0]).toBe('property:Metric 11999')
+})
+
+it('shows only matching columns across all pages and keeps the title', () => {
+  const { host, click, find, onChange } = wideTable()
+  find('metric 1')
+  click('button[aria-label="Show matching columns only"]')
+  click('.button-default')
+  const result = onChange.mock.calls[0]?.[0]
+  expect(result?.hidden).toContain('property:Metric 235')
+  expect(result?.hidden).not.toContain('property:Metric 11999')
+  expect(result?.hidden).not.toContain('field:title')
+  expect(result?.filters).toEqual({})
+  expect(result?.sort).toBeUndefined()
+  expect(host.querySelector('dialog')).toBeNull()
 })

@@ -130,6 +130,7 @@ export interface AppCommandActions {
   openListed: (by: -1 | 1) => Run
   pickTemplate: () => Run
   openToday: () => Run
+  openDailyCalendar: (() => Run) | undefined
   quickTag: (id: string) => Run
   setStatus: (id: string, status: NoteStatus) => Run
   setMode: (mode: Mode) => Run
@@ -301,6 +302,7 @@ export function appHandlers(at: AppCommandState, act: AppCommandActions): Comman
     if (at.hasPrevious) handlers['note.previous'] = { run: () => act.openListed(-1) }
     handlers['note.newFromTemplate'] = { run: act.pickTemplate }
     handlers['note.today'] = { run: act.openToday }
+    if (act.openDailyCalendar) handlers['note.dailyCalendar'] = { run: act.openDailyCalendar }
   }
   const { openNote } = at
   if (openNote && !at.selectedIsTemplate && editingAllowed()) {

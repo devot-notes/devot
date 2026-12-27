@@ -18,15 +18,19 @@ export interface SearchCore {
 
 /** Rewrite only unqualified spans so filters and parentheses survive verbatim. */
 export function titlesOnly(query: string): string {
+  return scopedText(query, 'title')
+}
+
+function scopedText(query: string, field: 'title' | 'task') {
   const { spans } = searchPlan(query)
-  let titled = query
+  let scoped = query
   for (const { clause, start, end } of spans.reverse()) {
     if (clause.field === 'any') {
-      titled =
-        titled.slice(0, start) + 'title:' + quoteSearchPhrase(clause.value) + titled.slice(end)
+      scoped =
+        scoped.slice(0, start) + field + ':' + quoteSearchPhrase(clause.value) + scoped.slice(end)
     }
   }
-  return titled
+  return scoped
 }
 
 /** Rust has checked the query's length and its scope (`screens::message`). */
@@ -34,9 +38,15 @@ export function searchHandlers(core: () => Promise<SearchCore>): ScreensHandlers
   return {
     search: async (args) => {
       const typed = String(args['query'])
-      const query = args['scope'] === 'titles' ? titlesOnly(typed) : typed
+      const tasks = args['scope'] === 'tasks'
+      const query = tasks
+        ? scopedText(typed, 'task')
+        : args['scope'] === 'titles'
+          ? titlesOnly(typed)
+          : typed
       if (parseSearch(query).length === 0) return { rows: [], capped: false }
-      const result = await (await core()).search(query, undefined, { flush: true })
+      const scope = tasks ? { bookId: null, filter: null, tasksOnly: true } : undefined
+      const result = await (await core()).search(query, scope, { flush: true })
       return { rows: result.found, capped: result.capped }
     },
   }

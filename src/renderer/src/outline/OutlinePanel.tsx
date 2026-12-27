@@ -1,31 +1,34 @@
 import {
   memo,
   useCallback,
-  useDeferredValue,
   useEffect,
   useMemo,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
   type KeyboardEvent,
 } from 'react'
+import { jumpIndex } from '../listWindow'
+import { useOutlineWindow } from './useOutlineWindow'
 import { Chevron } from '../Chevron'
-import { currentLocale, t } from '../i18n'
+import { currentLocale, format, t } from '../i18n'
 import { Icon } from '../icons/Icon'
 import { formatNumber } from '../format'
 import type { ScrollPane } from '../preview/scrollSync'
 import type { Mode } from '../viewModes'
-import { useText, type TextStore } from '../textStore'
+import type { TextStore } from '../textStore'
+import { watchOutline } from './watchOutline'
 import {
   currentHeading,
   headingPath,
   matchingHeadings,
-  outlineHeadings,
   shownAncestor,
   shownHeadings,
   type OutlineHeading,
 } from './headings'
 
+import { matchingTasks, type TaskScope } from './taskOutline'
 import type { LineStore } from './lineStore'
 const depthOf = (headings: readonly OutlineHeading[], index: number) => {
   let depth = 0
@@ -36,6 +39,7 @@ const depthOf = (headings: readonly OutlineHeading[], index: number) => {
 export interface OutlineTreeProps {
   headings: readonly OutlineHeading[]
   folded: ReadonlySet<string>
+  taskScope?: TaskScope | undefined
   /** The source line the reader is at: the caret's, or the top of the preview. */
   line: number
   onJump: (line: number) => void
@@ -44,35 +48,58 @@ export interface OutlineTreeProps {
 }
 
 export function OutlineTree({ line, ...props }: OutlineTreeProps) {
-  return <OutlineRows {...props} current={currentHeading(props.headings, line)} />
+  const row = currentHeading(props.headings, line)
+  const current = props.taskScope && props.headings[row]?.line !== line ? -1 : row
+  return <OutlineRows {...props} current={current} />
 }
 
 // Moving within one section should never reconcile the entire tree.
 const OutlineRows = memo(function OutlineRows(
   props: Omit<OutlineTreeProps, 'line'> & { current: number },
 ) {
-  const { headings, folded, current } = props
+  const { headings, folded, current, taskScope } = props
   const [query, setQuery] = useState('')
   const input = useRef<HTMLInputElement>(null)
   const filter = query.trim()
   const shown = useMemo(
-    () => (filter ? matchingHeadings(headings, filter) : shownHeadings(headings, folded)),
-    [headings, folded, filter],
+    () =>
+      taskScope
+        ? matchingTasks(headings, taskScope, filter)
+        : filter
+          ? matchingHeadings(headings, filter)
+          : shownHeadings(headings, folded),
+    [headings, folded, filter, taskScope],
   )
   const marked = shownAncestor(headings, shown, current)
   const [active, setActive] = useState<string | null>(null)
   const rows = useRef(new Map<string, HTMLElement>())
-  const tabStop =
-    (active === null ? undefined : shown.find((i) => headings[i]!.key === active)) ??
-    (marked >= 0 ? marked : shown[0])
+  const { visible, list, tabStop, totalHeight, onScroll, indexOf, pageSize } = useOutlineWindow(
+    headings,
+    shown,
+    filter,
+    marked,
+    active,
+    taskScope,
+  )
+  const pending = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    if (pending.current && active === pending.current) {
+      rows.current.get(active)?.focus()
+      pending.current = null
+    }
+  }, [active])
 
-  if (headings.length === 0) return <p className="outline-empty">{t('outline.empty')}</p>
+  if (!taskScope && headings.length === 0)
+    return <p className="outline-empty">{t('outline.empty')}</p>
 
+  const searchLabel = t(taskScope ? 'outline.taskFilter' : 'outline.filter')
   const move = (to: number | undefined) => {
     const key = to === undefined ? undefined : headings[to]?.key
     if (key === undefined) return
     setActive(key)
-    rows.current.get(key)?.focus()
+    const el = rows.current.get(key)
+    if (el) el.focus()
+    else pending.current = key
   }
 
   const clear = () => {
@@ -108,7 +135,7 @@ const OutlineRows = memo(function OutlineRows(
       return
     }
     const heading = headings[index]!
-    const at = shown.indexOf(index)
+    const at = indexOf(index)
     const rtl = document.dir === 'rtl'
     switch (event.key) {
       case '/':
@@ -121,9 +148,13 @@ const OutlineRows = memo(function OutlineRows(
       case 'ArrowUp':
         return handled(() => move(shown[at - 1]))
       case 'Home':
-        return handled(() => move(shown[0]))
       case 'End':
-        return handled(() => move(shown[shown.length - 1]))
+      case 'PageUp':
+      case 'PageDown':
+        return handled(() => {
+          const row = jumpIndex(event.key, at, shown.length, pageSize(index))
+          if (row !== undefined) move(shown[row])
+        })
       case rtl ? 'ArrowLeft' : 'ArrowRight':
         return handled(() => {
           if (filter || !heading.hasChildren) return
@@ -149,9 +180,9 @@ const OutlineRows = memo(function OutlineRows(
           ref={input}
           type="text"
           role="searchbox"
-          aria-label={t('outline.filter')}
+          aria-label={searchLabel}
           aria-keyshortcuts="/"
-          placeholder={t('outline.filter')}
+          placeholder={searchLabel}
           value={query}
           onChange={(event) => {
             setQuery(event.target.value)
@@ -181,18 +212,48 @@ const OutlineRows = memo(function OutlineRows(
       </div>
       {shown.length === 0 ? (
         <p className="outline-empty" role="status">
-          {t('outline.noMatches')}
+          {t(taskScope ? 'command.taskEmpty' : 'outline.noMatches')}
         </p>
       ) : (
-        <ul className="outline-tree" role="tree" aria-label={t('outline.label')}>
-          {shown.map((index) => {
+        <ul
+          className="outline-tree"
+          role="tree"
+          aria-label={t(taskScope ? 'command.tasks' : 'outline.label')}
+          data-windowed={totalHeight !== undefined || undefined}
+          ref={list}
+          onScroll={onScroll}
+        >
+          {totalHeight !== undefined ? (
+            <li role="none" aria-hidden="true" style={{ height: totalHeight }} />
+          ) : null}
+          {visible.map(({ index, height, top, position, siblings }) => {
             const heading = headings[index]!
             const branch = !filter && heading.hasChildren
             const isFolded = branch && folded.has(heading.key)
             const depth = filter ? 0 : depthOf(headings, index)
-            const path = filter ? headingPath(headings, index) : ''
+            const task = heading.task
+            const label = task && !heading.label ? t('command.taskBlank') : heading.label
+            const path = task
+              ? [
+                  format(t('preview.codeLine'), { n: formatNumber(heading.line, currentLocale()) }),
+                  task.section,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
+              : filter
+                ? headingPath(headings, index)
+                : ''
+            const title = task
+              ? [t(task.checked ? 'command.taskDone' : 'command.taskTodo'), label, path].join(' · ')
+              : path
+                ? path + ' / ' + label
+                : label
             return (
-              <li key={heading.key} role="none">
+              <li
+                key={heading.key}
+                role="none"
+                style={top === undefined ? undefined : { top, height }}
+              >
                 <div
                   ref={(el) => {
                     if (el) rows.current.set(heading.key, el)
@@ -201,11 +262,14 @@ const OutlineRows = memo(function OutlineRows(
                   className="outline-row"
                   role="treeitem"
                   aria-level={depth + 1}
+                  aria-posinset={position}
+                  aria-setsize={siblings}
                   aria-expanded={branch ? !isFolded : undefined}
                   aria-current={index === marked ? 'location' : undefined}
                   tabIndex={index === tabStop ? 0 : -1}
                   data-current={index === marked ? '' : undefined}
-                  title={path ? path + ' / ' + heading.label : heading.label}
+                  title={title}
+                  aria-label={task ? title : undefined}
                   style={{ '--outline-depth': depth } as React.CSSProperties}
                   onClick={() => {
                     setActive(heading.key)
@@ -214,7 +278,15 @@ const OutlineRows = memo(function OutlineRows(
                   onFocus={() => setActive(heading.key)}
                   onKeyDown={(event) => onKeyDown(event, index)}
                 >
-                  {branch ? (
+                  {task ? (
+                    <span
+                      className="outline-task-state"
+                      data-done={task.checked || undefined}
+                      aria-hidden="true"
+                    >
+                      <Icon name={task.checked ? 'status.completed' : 'status.none'} size="sm" />
+                    </span>
+                  ) : branch ? (
                     <span
                       className="outline-fold"
                       aria-hidden="true"
@@ -229,7 +301,7 @@ const OutlineRows = memo(function OutlineRows(
                     <span className="outline-fold" aria-hidden="true" />
                   )}
                   <span className="outline-label">
-                    {heading.label}
+                    {label}
                     {path ? <span className="outline-path">{path}</span> : null}
                   </span>
                 </div>
@@ -285,19 +357,60 @@ export function OutlinePanel(props: OutlinePanelProps) {
     if (mode === 'preview' && pane instanceof HTMLElement) pane.focus({ preventScroll: true })
     else onLeave()
   }, [mode, previewPane, onLeave])
-  const text = useDeferredValue(useText(props.text))
-  const headings = useMemo(() => outlineHeadings(text), [text])
+  const [scope, setScope] = useState<'headings' | TaskScope>('headings')
+  const tasks = scope !== 'headings'
+  const [taskHint, setTaskHint] = useState(false)
+  const [snapshot, setSnapshot] = useState<{ tasks: boolean; rows: readonly OutlineHeading[] }>()
+  const headings = snapshot?.tasks === tasks ? snapshot.rows : undefined
+  const reader = useRef<ReturnType<typeof watchOutline> | null>(null)
+  useLayoutEffect(() => {
+    const live = watchOutline(props.text, (rows) => setSnapshot({ tasks, rows }), {
+      tasks,
+      taskHint: setTaskHint,
+    })
+    reader.current = live
+    return () => {
+      reader.current = null
+      live.close()
+    }
+  }, [props.text, tasks])
+  const jump = useCallback(
+    (target: number) => reader.current?.jump(target, props.onJump),
+    [props.onJump],
+  )
   const line = useReadingLine(props.mode, props.caret, props.previewPane)
   return (
-    <nav className="outline" aria-label={t('outline.label')}>
-      <OutlineTree
-        headings={headings}
-        folded={props.folded}
-        line={line}
-        onJump={props.onJump}
-        onToggle={props.onToggle}
-        onLeave={leave}
-      />
+    <nav className="outline" aria-label={t('outline.label')} aria-busy={headings === undefined}>
+      {tasks || taskHint ? (
+        <label className="outline-scope">
+          <Icon name={tasks ? 'format.taskList' : 'outline'} size="sm" />
+          <select
+            className="note-info-select"
+            aria-label={t('outline.scope')}
+            value={scope}
+            onChange={(event) => setScope(event.currentTarget.value as typeof scope)}
+          >
+            <option value="headings">{t('outline.headings')}</option>
+            <option value="open">{t('outline.openTasks')}</option>
+            <option value="all">{t('command.taskAll')}</option>
+            <option value="done">{t('outline.doneTasks')}</option>
+          </select>
+        </label>
+      ) : null}
+      {headings ? (
+        <OutlineTree
+          key={tasks ? 'tasks' : 'headings'}
+          taskScope={scope === 'headings' ? undefined : scope}
+          headings={headings}
+          folded={props.folded}
+          line={line}
+          onJump={jump}
+          onToggle={props.onToggle}
+          onLeave={leave}
+        />
+      ) : (
+        <p className="outline-empty">{t(tasks ? 'command.taskLoading' : 'outline.loading')}</p>
+      )}
     </nav>
   )
 }

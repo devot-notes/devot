@@ -335,3 +335,16 @@ describe('SearchField filter pills and autocomplete', () => {
     expect(uiZh.input().value).toBe('')
   })
 })
+
+it('can start the first saved search from syntax help before typing any text', async () => {
+  const onNewSearch = vi.fn<() => void>()
+  const { host, onChange } = mount('', { onNewSearch })
+  await act(async () => host.querySelector<HTMLButtonElement>('.search-help-button')!.click())
+  const button = host.querySelector<HTMLButtonElement>('.search-help button')!
+  expect(button.textContent).toContain('New Saved Search')
+  act(() => button.click())
+  expect(onNewSearch).toHaveBeenCalledOnce()
+  expect(onChange).not.toHaveBeenCalled()
+  expect(host.querySelector('.search-help')).toBeNull()
+  expect(document.activeElement).toBe(host.querySelector('.search-help-button'))
+})

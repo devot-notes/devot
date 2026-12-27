@@ -1,7 +1,8 @@
 import { isMap, isScalar, parseDocument } from 'yaml'
 import type { ReadingWidth } from './editorSettings'
 import { frontMatterHead } from './frontMatterHead'
-import { WIDTH_KEY, WIDTH_LINE } from './readingWidth'
+import { isHtmlDocument } from './htmlDocument'
+import { noteReadingWidth, WIDTH_KEY, WIDTH_LINE } from './readingWidth'
 
 function isWidthScalarKey(key: unknown): boolean {
   return typeof key === 'string' && WIDTH_KEY.test(key)
@@ -13,6 +14,8 @@ function isWidthScalarKey(key: unknown): boolean {
  */
 export function withNoteReadingWidth(markdown: string, width: ReadingWidth | null): string {
   const head = frontMatterHead(markdown)
+  if (head === null && (isHtmlDocument(markdown) || /^---[ \t]*(?:\r?\n|$)/.test(markdown)))
+    return markdown
   if (head === null) return width === null ? markdown : `---\nwidth: ${width}\n---\n${markdown}`
   const eol = head.includes('\r\n') ? '\r\n' : '\n'
   const lines = head.split(/\r?\n/)
@@ -23,11 +26,36 @@ export function withNoteReadingWidth(markdown: string, width: ReadingWidth | nul
   const innerYaml = inner.join('\n')
 
   if (innerYaml.trim() !== '') {
-    const doc = parseDocument(innerYaml, { schema: 'failsafe', uniqueKeys: false })
-    if (doc.errors.length > 0) return markdown
+    const doc = parseDocument(innerYaml, { schema: 'failsafe' })
+    if (doc.errors.length || doc.warnings.length) return markdown
     if (doc.contents !== null) {
-      if (!isMap(doc.contents)) return markdown
-      if (doc.contents.flow || doc.contents.tag) {
+      if (!isMap(doc.contents) || doc.contents.anchor || doc.contents.tag) return markdown
+      // A width key may be user data (dimensions, a nested map or an anchor). Touch only
+      // the single ordinary scalar already understood by the reading view.
+      const entries = doc.contents.items.filter(
+        (pair) => isScalar(pair.key) && isWidthScalarKey(pair.key.value),
+      )
+      const entry = entries[0]
+      if (entries.length > 1 || (!entry && width === null)) return markdown
+      if (
+        entry &&
+        (!isScalar(entry.value) ||
+          entry.value.anchor ||
+          entry.value.tag ||
+          !isScalar(entry.key) ||
+          entry.key.anchor ||
+          entry.key.tag ||
+          !noteReadingWidth(head))
+      )
+        return markdown
+      if (!doc.contents.flow) {
+        const start = doc.contents.range?.[0]
+        if (
+          (start && innerYaml[start - 1] !== '\n') ||
+          inner.filter((line) => WIDTH_LINE.test(line)).length !== entries.length
+        )
+          return markdown
+      } else {
         doc.contents.items = doc.contents.items.filter(
           (pair) => !(isScalar(pair.key) && isWidthScalarKey(pair.key.value)),
         )
@@ -56,9 +84,15 @@ export function withNoteReadingWidth(markdown: string, width: ReadingWidth | nul
   const kept: string[] = []
   let replaced = false
   for (const line of inner) {
-    if (WIDTH_LINE.test(line)) {
+    const field = WIDTH_LINE.exec(line)
+    if (field) {
+      const plain = /^(['"]?)(?:moderate|wide|full)\1([ \t]*(?:#.*)?)$/i.exec(field[1] ?? '')
+      if (!plain) return markdown
+      const quote = plain[1] ?? ''
+      const suffix = plain[2] ?? ''
+      if (width === null && suffix.trim()) kept.push(suffix.trimStart())
       if (width !== null && !replaced) {
-        kept.push(`width: ${width}`)
+        kept.push('width: ' + quote + width + quote + suffix)
         replaced = true
       }
     } else kept.push(line)

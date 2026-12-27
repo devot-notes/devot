@@ -27,6 +27,7 @@ export function withWrites<T extends NoteSummary>(
 }
 
 function sameNote(a: NoteSummary, b: NoteSummary): boolean {
+  if (a === b) return true
   return (
     a.id === b.id &&
     a.title === b.title &&
@@ -75,24 +76,27 @@ export const countsAlike = (a: NoteSummary, b: NoteSummary) =>
 /**
  * `sorted` with each changed note in the place `compare` gives it, or in the
  * place of the one it replaced when the order is the given one (no
- * `compare`); a note `sorted` does not list stays out. `sorted` itself when
- * none of them is listed.
+ * `compare`). For a sorted group whose membership changed, `members` holds
+ * the replacements that belong in this group, including those newly added.
  */
 export function movedInOrder<T>(
   sorted: T[],
   changed: readonly (readonly [was: T, now: T])[],
   compare?: (a: T, b: T) => number,
+  members?: ReadonlySet<T>,
 ): T[] {
   let next = sorted
   for (const [was, now] of changed) {
     const at = next.indexOf(was)
-    if (at < 0) continue
+    const include = compare && members ? members.has(now) : at >= 0
+    if (at < 0 && !include) continue
     if (next === sorted) next = [...sorted]
     if (!compare) {
       next[at] = now
       continue
     }
-    next.splice(at, 1)
+    if (at >= 0) next.splice(at, 1)
+    if (!include) continue
     let low = 0
     let high = next.length
     while (low < high) {
@@ -105,23 +109,41 @@ export function movedInOrder<T>(
   return next
 }
 
+// New notes often arrive at one end and an edit often changes just one
+// summary. Only the middle that differs can need lookup by ID.
+function differingRows<T extends NoteSummary>(prev: readonly T[], next: readonly T[]) {
+  let from = 0
+  const shortest = Math.min(prev.length, next.length)
+  while (from < shortest && sameNote(prev[from]!, next[from]!)) from++
+  let tail = 0
+  while (
+    tail < shortest - from &&
+    sameNote(prev[prev.length - 1 - tail]!, next[next.length - 1 - tail]!)
+  )
+    tail++
+  const before = new Map<string, T>()
+  for (let i = from; i < prev.length - tail; i++) {
+    const old = prev[i]!
+    before.set(old.id, old)
+  }
+  return { from, until: next.length - tail, before }
+}
+
 /**
  * A reloaded list (`next`) with each note that did not change since `prev`
  * kept as its earlier object; `prev` itself when nothing changed at all.
  */
 export function keepUnchanged<T extends NoteSummary>(prev: T[], next: T[]): T[] {
-  const before = new Map(prev.map((n) => [n.id, n]))
-  let changed = prev.length !== next.length
-  const kept = next.map((n, i) => {
+  if (prev === next) return prev
+  if (!prev.length || !next.length) return prev.length === next.length ? prev : next
+  const { from, until, before } = differingRows(prev, next)
+  if (from === next.length && prev.length === next.length) return prev
+  return next.map((n, i) => {
+    if (i < from) return prev[i]!
+    if (i >= until) return prev[i + prev.length - next.length]!
     const old = before.get(n.id)
-    if (old && sameNote(old, n)) {
-      if (prev[i] !== old) changed = true
-      return old
-    }
-    changed = true
-    return n
+    return old && sameNote(old, n) ? old : n
   })
-  return changed ? kept : prev
 }
 
 /** `list` with the rows of the notes read again (`read`) in their places; notes it does not list are left out. */
@@ -139,9 +161,11 @@ export function withSummaries<T extends NoteSummary>(list: T[], read: readonly T
 
 /** The IDs of the notes listed in only one of `prev` and `next`, or listed differently. */
 export function changedNotes(prev: readonly NoteSummary[], next: readonly NoteSummary[]): string[] {
-  const before = new Map(prev.map((n) => [n.id, n]))
+  if (prev === next) return []
+  const { from, until, before } = differingRows(prev, next)
   const changed: string[] = []
-  for (const n of next) {
+  for (let i = from; i < until; i++) {
+    const n = next[i]!
     const old = before.get(n.id)
     before.delete(n.id)
     if (!old || !sameNote(old, n)) changed.push(n.id)

@@ -206,6 +206,16 @@ describe('Saved searches in the sidebar', () => {
     expect(html).toMatch(/data-sidebar-row="search:s1" tabindex="-1"[^>]*aria-pressed="false"/)
   })
 
+  it('offers a shortcut to compose another search only in writable libraries', () => {
+    const props = { savedSearches: searches, onNewSavedSearch: () => {} }
+    expect(render(sectionStore(memoryStorage(), 'main'), [book], props)).toContain(
+      'aria-label="New Saved Search"',
+    )
+    expect(
+      render(sectionStore(memoryStorage(), 'main'), [book], { ...props, readOnly: true }),
+    ).not.toContain('New Saved Search')
+  })
+
   it('has no section without saved searches, and folds like the others', () => {
     expect(render(sectionStore(memoryStorage(), 'main'))).not.toContain('Saved Searches')
     const storage = memoryStorage()
@@ -227,11 +237,13 @@ describe('Sidebar in a workspace', () => {
       statusCounts: new Map([['active', 2]]),
       workspace: { book: space, parents: [top], library: [{ ...top, children: [space] }] },
       onOpenToday: noop,
+      onOpenDailyCalendar: noop,
     })
 
   it('shows its title with the notebooks above it, and a way back up', () => {
     const html = inWorkspace()
     expect(html).toContain('aria-label="Workspace Projects"')
+    expect(html).not.toContain('Daily Notes Calendar')
     expect(html).toContain('>Projects<')
     expect(html).toContain('aria-label="Open Work as Workspace"')
     expect(html).toContain('aria-label="Go Up a Level"')
@@ -274,6 +286,18 @@ describe("Today's Note and pinned tags", () => {
     expect(found.every(([, at]) => at >= 0)).toBe(true)
     const positions = found.map(([, at]) => at)
     expect(positions).toEqual([...positions].sort((a, b) => a - b))
+  })
+
+  it('keeps the calendar trigger separate from the Today row action', () => {
+    const html = render(sectionStore(memoryStorage(), 'main'), [book], {
+      onOpenToday: noop,
+      onOpenDailyCalendar: noop,
+    })
+    expect(html).toMatch(
+      /data-sidebar-row="today"[^>]*>.*?<\/button><button[^>]*aria-label="Daily Notes Calendar"/,
+    )
+    expect(html).toContain('aria-haspopup="dialog"')
+    expect(html.match(/data-sidebar-row="today"/g)).toHaveLength(1)
   })
 
   it('renders pinned tags ahead of unpinned tags with data-pinned and tag-pin indicator', () => {

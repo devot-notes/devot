@@ -16,6 +16,7 @@ import { openAfter, type ListSelection } from '../listSelection'
 import { traceNoteSwitch } from '../noteSwitchTrace'
 import { saveEdits } from '../saveGuards'
 import { useStable } from '../stable'
+import { prepareNoteEditor } from './DeferredNoteEditor'
 import type { FocusRequest } from './focusRequest'
 import type { LibraryLists } from './useLibraryLists'
 import type { ViewState } from './useLibraryView'
@@ -105,7 +106,10 @@ export function useOpenNote({
       )
     }
     // A link may point at a note that is gone; leave the selection alone then.
-    const name = await core.title(id).catch((e: unknown) => {
+    const title = core.title(id)
+    const preparing = prepareNoteEditor()
+    const ready = preparing ? Promise.all([title, preparing]).then(([name]) => name) : title
+    const name = await ready.catch((e: unknown) => {
       console.warn('W_NOTE_OPEN_FAILED', id, errorCode(e))
       return undefined
     })

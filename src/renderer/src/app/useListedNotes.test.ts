@@ -43,3 +43,54 @@ describe('the note lists of earlier saves', () => {
     expect(await collected(earlier)).toBe(true)
   })
 })
+
+it('moves notes across pinned, tagged and status groups without re-sorting a large library', () => {
+  let reads = 0
+  const notes = summaries(50_000).map((n, i): NoteSummary => ({
+    ...n,
+    status: i === 1 ? 'none' : 'active',
+    get title() {
+      reads++
+      return n.title
+    },
+  }))
+  const books: never[] = []
+  const locale = ['en']
+  const by = { kind: 'status', status: 'active' } as const
+  const order = { key: 'title', direction: 'asc' } as const
+  const hook = renderHook(
+    (list: NoteSummary[]) => useNoteGroups(list, books, null, by, order, locale),
+    { props: notes },
+  )
+  const next = [...notes]
+  next[0] = { ...notes[0]!, status: 'none' }
+  next[1] = { ...notes[1]!, status: 'active', pinned: true }
+  next[2] = { ...notes[2]!, tagIds: ['tag'], pinned: true }
+  next[11] = { ...notes[11]!, pinned: false }
+  reads = 0
+  hook.rerender(next)
+  expect(reads).toBeLessThan(300)
+  expect(hook.current.pinned.slice(0, 2)).toEqual([next[1], next[2]])
+  expect(hook.current.others).toContain(next[11])
+  expect(hook.current.others).not.toContain(next[2])
+  expect(hook.current.pinned).not.toContain(next[0])
+})
+
+it('reuses a previously ordered filter when revisited and drops its result when notes change', () => {
+  const books: never[] = []
+  const locale = ['en']
+  const notes = summaries(300)
+  const hook = renderHook(
+    ({ list, tagId }: { list: NoteSummary[]; tagId: string }) =>
+      useNoteGroups(list, books, null, { kind: 'tag', tagId }, ORDER, locale),
+    { props: { list: notes, tagId: 'one' } },
+  )
+  const empty = hook.current
+  hook.rerender({ list: notes, tagId: 'other' })
+  expect(hook.current).not.toBe(empty)
+  hook.rerender({ list: notes, tagId: 'one' })
+  expect(hook.current).toBe(empty)
+  const added = { ...notes[0]!, tagIds: ['one'] }
+  hook.rerender({ list: [added, ...notes.slice(1)], tagId: 'one' })
+  expect(hook.current.pinned).toEqual([added])
+})

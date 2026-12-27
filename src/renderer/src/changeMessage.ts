@@ -22,6 +22,8 @@ export function changeMessage(code: string): string {
       })
     case 'E_NOTE_NOT_TRASHED':
       return t('change.noteNotTrashed')
+    case 'E_DAILY_NOTE_MISSING':
+      return t('sidebar.dailyMissing')
     case LICENCE_REQUIRED:
       return t('change.licenceRequired')
     case 'E_AUTHORSHIP_RESTORE_STALE':

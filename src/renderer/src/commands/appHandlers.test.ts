@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { NoteSummary } from '../../../core'
+import { withoutChanges } from './registry'
 import { appHandlers, type AppCommandActions, type AppCommandState } from './appHandlers'
 
 vi.mock('../licence', () => ({ editingAllowed: () => true }))
@@ -56,6 +57,18 @@ const actions = (): AppCommandActions => {
 }
 
 describe('appHandlers', () => {
+  it('opens the calendar without running Today, including in read-only workspaces once lists are ready', () => {
+    const act = actions()
+    const commands = withoutChanges(appHandlers(state({ inWorkspace: true }), act))
+    commands['note.dailyCalendar']?.run()
+    expect(act.openDailyCalendar).toHaveBeenCalledOnce()
+    expect(act.openToday).not.toHaveBeenCalled()
+    expect(appHandlers(state({ coreReady: false }), act)['note.dailyCalendar']).toBeUndefined()
+    expect(
+      appHandlers(state(), { ...act, openDailyCalendar: undefined })['note.dailyCalendar'],
+    ).toBeUndefined()
+  })
+
   it('offers Save Search only for a typed query once the core runs', () => {
     expect(appHandlers(state(), actions())['search.save']).toBeUndefined()
     expect(appHandlers(state({ query: ' a ' }), actions())['search.save']).toBeDefined()

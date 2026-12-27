@@ -1,13 +1,44 @@
+import lucideCatalog from '../../design/icons/notebook-lucide.json'
+import catalog from '../../design/icons/notebook-symbols.json'
 import kubaiCatalog from '../../design/icons/notebook-kubai.json'
 import {
   KUBAI_ICON_PREFIX,
-  NOTEBOOK_LUCIDE_ICONS,
-  NOTEBOOK_SYMBOLS,
-  notebookSfOrLucideIcon,
+  LUCIDE_ICON_PREFIX,
   type NotebookIconCategory,
   type NotebookIconSet,
   type NotebookSymbol,
 } from './notebookIcons'
+
+export const NOTEBOOK_SYMBOLS: readonly NotebookSymbol[] = Object.entries(catalog.symbols).map(
+  ([name, entry]) => ({
+    name,
+    category: entry.category as NotebookIconCategory,
+    keywords: entry.keywords,
+  }),
+)
+
+const byName = new Map(NOTEBOOK_SYMBOLS.map((s) => [s.name, s]))
+
+export const CATEGORY_ICONS: Readonly<Record<NotebookIconCategory, string>> = Object.fromEntries(
+  catalog.categories.map((c) => [c.id, c.icon]),
+) as Record<NotebookIconCategory, string>
+
+/** `name` is what `books.icon` stores: `lucide:<glyph>`. */
+export const NOTEBOOK_LUCIDE_ICONS: readonly NotebookSymbol[] = Object.entries(
+  lucideCatalog.symbols,
+).map(([glyph, entry]) => ({
+  name: `${LUCIDE_ICON_PREFIX}${glyph}`,
+  category: entry.category as NotebookIconCategory,
+  keywords: entry.keywords,
+}))
+
+const lucideByName = new Map(NOTEBOOK_LUCIDE_ICONS.map((s) => [s.name, s]))
+
+export const CATEGORY_LUCIDE_GLYPHS: Readonly<Record<NotebookIconCategory, string>> =
+  Object.fromEntries(lucideCatalog.categories.map((c) => [c.id, c.icon])) as Record<
+    NotebookIconCategory,
+    string
+  >
 
 const notebookKubaiIcons: readonly NotebookSymbol[] = Object.entries(kubaiCatalog.symbols).map(
   ([glyph, entry]) => ({
@@ -25,7 +56,7 @@ export const CATEGORY_KUBAI_GLYPHS: Readonly<Record<NotebookIconCategory, string
   >
 
 export const notebookIcon = (name: string): NotebookSymbol | undefined =>
-  notebookSfOrLucideIcon(name) ?? kubaiByName.get(name)
+  byName.get(name) ?? lucideByName.get(name) ?? kubaiByName.get(name)
 
 const iconsBySet: Readonly<Record<NotebookIconSet, readonly NotebookSymbol[]>> = {
   sfSymbols: NOTEBOOK_SYMBOLS,

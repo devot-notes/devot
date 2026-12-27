@@ -197,6 +197,10 @@ export function ListPane({
       <NoteTable
         {...layoutHeader}
         view={view.libraryView}
+        books={view.books}
+        onRows={view.reportTableRows}
+        selection={shownSelection}
+        onSelection={changeListSelection}
         notes={galleryNotes}
         tags={tagsById}
         fittedWidth={fittedWidth}
@@ -217,6 +221,7 @@ export function ListPane({
   ) : galleryShown ? (
     <Suspense fallback={<TablePending fittedWidth={fittedWidth} />}>
       <NoteGallery
+        preferenceView={view.libraryView}
         {...layoutHeader}
         view={listView}
         notes={galleryNotes}

@@ -145,3 +145,61 @@ describe('windowed row height estimation', () => {
     }
   })
 })
+
+it('measures a different long view afresh instead of using heights from rows that left', async () => {
+  let observerCb: ResizeObserverCallback | undefined
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(cb: ResizeObserverCallback) {
+        observerCb = cb
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  )
+  const box = document.createElement('div')
+  document.body.append(box)
+  const freshRoot = createRoot(box)
+  const draw = async (view: string) => {
+    const many = Array.from({ length: 10_000 }, (_, i) => note(view + i))
+    await act(async () =>
+      freshRoot.render(
+        <NoteList
+          view={view}
+          title="All Notes"
+          pinned={[]}
+          notes={many}
+          tags={new Map()}
+          selected={undefined}
+          onSelect={onSelect}
+          onCreate={undefined}
+        />,
+      ),
+    )
+  }
+  try {
+    await draw('first')
+    const items = [...box.querySelectorAll<HTMLElement>('[data-note-id]')]
+    const outer = items[0]!.parentElement!
+    Object.defineProperty(outer, 'clientHeight', { value: 450 })
+    const entries = [outer, ...items].map((element) => {
+      Object.defineProperty(element, 'getBoundingClientRect', {
+        configurable: true,
+        value: () => ({ height: 300 }),
+      })
+      return { target: element } as unknown as ResizeObserverEntry
+    })
+    await act(async () => observerCb?.(entries, {} as ResizeObserver))
+    expect(box.querySelectorAll('[data-note-id]').length).toBeLessThan(10)
+    await draw('other')
+    const rows = box.querySelectorAll('[data-note-id]')
+    expect(rows.length).toBeGreaterThanOrEqual(20)
+    expect(rows.length).toBeLessThan(70)
+  } finally {
+    await act(async () => freshRoot.unmount())
+    box.remove()
+    vi.unstubAllGlobals()
+  }
+})

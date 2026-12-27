@@ -17,14 +17,8 @@ interface Trail {
   places: Place[]
 }
 
-function target(pane: HTMLElement, href: string, footnote: boolean) {
-  if (href === '#') return pane
-  let fragment: string
-  try {
-    fragment = decodeURIComponent(href.slice(1))
-  } catch {
-    return null
-  }
+function target(pane: HTMLElement, fragment: string, footnote: boolean) {
+  if (fragment === '') return pane
   const find = (id: string) => pane.querySelector<HTMLElement>(`[id="${CSS.escape(id)}"]`)
   return find(fragmentId(fragment, footnote ? undefined : (candidate) => !!find(candidate)))
 }
@@ -38,11 +32,11 @@ export function useFragmentTrail(noteId: string | undefined, frame: RefObject<HT
   const [trail, setTrail] = useState<Trail>()
   if (trail && trail.noteId !== noteId) setTrail(undefined)
 
-  const follow = (link: HTMLAnchorElement, href: string, partial = false) => {
+  const follow = (link: HTMLAnchorElement, fragment: string, partial = false) => {
     const pane = frame.current
     if (!pane) return false
     const footnote = link.matches('[data-footnote-ref], [data-footnote-backref]')
-    const destination = target(pane, href, footnote)
+    const destination = target(pane, fragment, footnote)
     if (!destination) return false
     const top = pane.scrollTop
     if (partial && destination !== pane) {
@@ -58,15 +52,26 @@ export function useFragmentTrail(noteId: string | undefined, frame: RefObject<HT
     const offset = inset(link, pane)
     if (destination === pane) pane.scrollTo({ top: 0, behavior: 'instant' })
     else destination.scrollIntoView({ block: 'start' })
+    // Continue tabbing from the section, not the start of the article.
+    const heading = document.activeElement === link && destination instanceof HTMLHeadingElement
+    if (heading) {
+      if (!destination.hasAttribute('tabindex')) {
+        destination.tabIndex = -1
+        destination.addEventListener('blur', () => destination.removeAttribute('tabindex'), {
+          once: true,
+        })
+      }
+      destination.focus({ preventScroll: true })
+    }
     // Footnotes already have explicit return links. Other jumps should be reversible.
-    if (!footnote && parent?.classList.contains('panes') && pane.scrollTop !== top) {
+    if (!footnote && parent?.classList.contains('panes') && (heading || pane.scrollTop !== top)) {
       const place = { top, inset: offset, link: new WeakRef(link) }
       setTrail((before) => ({
         noteId,
         parent,
         places: [...(before?.places.slice(-15) ?? []), place],
       }))
-      pane.focus({ preventScroll: true })
+      if (!heading) pane.focus({ preventScroll: true })
     }
     return true
   }

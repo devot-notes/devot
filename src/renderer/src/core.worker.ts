@@ -18,6 +18,7 @@ import type {
   SavedSearchService,
   TagService,
   TemplateService,
+  TemplateServiceOptions,
   PluginRendererSpec,
   PreviewNote,
   PreviewOptions,
@@ -35,7 +36,6 @@ import { agentReviews } from './agentReviews'
 import { applyBatch } from '../../core/batch'
 import { createBookService } from '../../core/books'
 import { captureNote, captureShare, type SharedNote } from '../../core/capture'
-import { openTodaysNote } from '../../core/dailyNotes'
 import { duplicateNote } from '../../core/duplicate'
 import { createClock } from '../../core/hlc'
 import { createIdGenerator } from '../../core/ids'
@@ -43,21 +43,14 @@ import { createNoteService } from '../../core/notes/service'
 import { observeWrites } from '../../core/observeWrites'
 import type { DrawingAppearance } from '../../core/plugins/drawings'
 import type { PropertyValue } from '../../core/propertyTypes'
-import {
-  createPieceRenderer,
-  createPreviewRegistry,
-  PIECE_LENGTH,
-  renderPreview,
-} from '../../core/preview'
-import { createBlockSplitter, shareSplitter } from '../../core/preview/blocks'
+import type { PreviewPlugins } from './workerPreview'
 import { createSavedSearchService } from '../../core/savedSearches'
 import { createTagService } from '../../core/tags'
-import { createTemplateService } from '../../core/templates'
+import { splitTemplates } from '../../core/libraryLists'
 import { seedWelcome } from '../../core/welcome'
 import { errorCode } from '../../core/errors'
 import { noteCounts } from '../../core/noteCounts'
-import { noteFrontMatter, noteTally } from '../../core/noteFacts'
-import { createLivePreviewRenderer } from '../../core/preview/live'
+import { noteTally } from '../../core/noteTally'
 import type { CardLabels } from '../../core/preview/card'
 import { libraryWarmFeatures } from '../../core/preview/warmFeatures'
 import type { SyncEngine, SyncStatus } from '../../core/sync/engine'
@@ -99,7 +92,7 @@ let relayed: ReturnType<typeof relayOut> | undefined
 let books: BookService | undefined
 let tags: TagService | undefined
 let savedSearches: SavedSearchService | undefined
-let templates: TemplateService | undefined
+let templates: (() => Promise<TemplateService>) | undefined
 let newId: (() => string) | undefined
 let welcome: ((content: WelcomeContent) => Promise<string | null>) | undefined
 const imports = importRuns()
@@ -119,37 +112,18 @@ let coreParts:
       newId: () => string
     }
   | undefined
-// One piece renderer for the window's life, so piece keys never repeat; the plugins' renderers change under it.
-let previewRegistry = createPreviewRegistry({ builtins: true })
-let pluginRevision = 0
-let pluginNotesRevision = 0
-let pluginLanguages: readonly string[] = []
+const loadPreview = () => import('./workerPreview')
+type PreviewModule = Awaited<ReturnType<typeof loadPreview>>
+const preview = lazyOnce<PreviewModule, ReturnType<PreviewModule['createWorkerPreview']>>(
+  loadPreview,
+)
+let plugins: PreviewPlugins | undefined
 /** The plugins that draw SVG in this window: only they prune their kept drawings. */
 let drawingPlugins: ReadonlySet<string> = new Set()
-let pluginRender: RenderPluginBlock | undefined
-const noteSplitter = shareSplitter(createBlockSplitter(PIECE_LENGTH))
-const pieces = createPieceRenderer({
-  capacity: 300_000,
-  split: noteSplitter(),
-  registry: {
-    register: (renderer) => previewRegistry.register(renderer),
-    ids: () => previewRegistry.ids(),
-    renderers: () => previewRegistry.renderers(),
-  },
-  pluginLanguages: () => pluginLanguages,
-})
 
-const pluginRevisions = () => ({
-  pluginRenderers: pluginRevision,
-  pluginNotes: pluginNotesRevision,
-})
-
-/** A language a plugin here draws is drawn live, so its kept drawings are not shown. */
-function withoutDrawnLanguages<T extends { keptLanguages?: readonly string[] }>(options: T): T {
-  if (!options.keptLanguages) return options
-  const { keptLanguages, ...rest } = options
-  const languages = keptLanguages.filter((l) => !pluginLanguages.includes(l))
-  return (languages.length > 0 ? { ...rest, keptLanguages: languages } : rest) as T
+async function requiredPreview() {
+  await preview.start(({ createWorkerPreview }) => createWorkerPreview(required, plugins))
+  return preview.current!
 }
 
 const required = () => {
@@ -158,21 +132,6 @@ const required = () => {
 }
 
 const restoring = restorePause(imports, () => mirror.current, required)
-
-const livePreview = createLivePreviewRenderer({
-  renderHead: (markdown, options, known, characters) =>
-    pieces.head(
-      markdown,
-      { ...withoutDrawnLanguages(options), ...pluginRevisions() },
-      known,
-      characters,
-    ),
-  renderPieces: (markdown, options, known) =>
-    pieces(markdown, { ...withoutDrawnLanguages(options), ...pluginRevisions() }, known),
-  linkTargets: (ids, embeds) => required().linkTargets(ids, embeds),
-  onTargetsFailed: () => console.warn('W_LINK_TARGETS_FAILED'),
-  split: noteSplitter(),
-})
 
 const requiredTags = () => {
   if (!tags) throw new Error('E_CORE_NOT_READY')
@@ -188,9 +147,19 @@ const requiredBooks = () => {
   return books
 }
 
+function deferredTemplates(options: TemplateServiceOptions) {
+  const deferred = lazyOnce<typeof import('../../core/templates'), TemplateService>(
+    () => import('../../core/templates'),
+  )
+  return async () => {
+    await deferred.start(({ createTemplateService }) => createTemplateService(options))
+    return deferred.current!
+  }
+}
+
 const requiredTemplates = () => {
   if (!templates) throw new Error('E_CORE_NOT_READY')
-  return templates
+  return templates()
 }
 
 const importParts = () => {
@@ -243,7 +212,7 @@ const coreApi = {
     books = createBookService({ storage, clock, newId: ids })
     tags = createTagService({ storage, clock, newId: ids })
     savedSearches = createSavedSearchService({ storage, clock, newId: ids })
-    templates = createTemplateService({
+    templates = deferredTemplates({
       storage,
       notes: service,
       books,
@@ -452,29 +421,39 @@ const coreApi = {
     relayed?.heard(message.noteId)
     return required().receive(fromWireRelay(message))
   },
-  listWithTemplates: () => requiredTemplates().listWithNotes(),
-  createTemplate: () => requiredTemplates().create(),
+  listWithTemplates: async () => {
+    if (!coreParts) throw new Error('E_CORE_NOT_READY')
+    return splitTemplates(await coreParts.storage.listNotes())
+  },
+  createTemplate: async () => (await requiredTemplates()).create(),
   /**
    * Saves an edit of a template; a built-in one is read-only, so the edit
    * goes to a new template of the user's own (its ID is returned).
    */
-  saveTemplate: (id: string, edit: { title?: string; body?: string }) =>
-    requiredTemplates().save(id, edit),
-  templateDraft: (id: string, now: number, bookId: string | null) =>
-    requiredTemplates().draft(id, { now }, bookId),
-  applyTemplate: (id: string, now: number, bookId: string | null) =>
-    requiredTemplates().apply(id, { now }, bookId),
-  applyTemplateTo: (id: string, noteId: string, now: number) =>
-    requiredTemplates().applyTo(id, noteId, { now }),
-  openTodaysNote: (settings: DailyNotesSettings, now: number, create: boolean) =>
-    openTodaysNote({
-      notes: required(),
-      templates: requiredTemplates(),
-      books: requiredBooks(),
+  saveTemplate: async (id: string, edit: { title?: string; body?: string }) =>
+    (await requiredTemplates()).save(id, edit),
+  templateDraft: async (id: string, now: number, bookId: string | null) =>
+    (await requiredTemplates()).draft(id, { now }, bookId),
+  applyTemplate: async (id: string, now: number, bookId: string | null) =>
+    (await requiredTemplates()).apply(id, { now }, bookId),
+  applyTemplateTo: async (id: string, noteId: string, now: number) =>
+    (await requiredTemplates()).applyTo(id, noteId, { now }),
+  openTodaysNote: async (settings: DailyNotesSettings, now: number, create: boolean) => {
+    const notes = required()
+    const bookService = requiredBooks()
+    const [templateService, { openTodaysNote }] = await Promise.all([
+      requiredTemplates(),
+      import('../../core/dailyNotes'),
+    ])
+    return openTodaysNote({
+      notes,
+      templates: templateService,
+      books: bookService,
       settings,
       at: now,
       create,
-    }),
+    })
+  },
   listBooks: () => requiredBooks().list(),
   createBook: (name: string, parentId: string | null) => requiredBooks().create(name, parentId),
   renameBook: (id: string, name: string) => requiredBooks().rename(id, name),
@@ -518,21 +497,28 @@ const coreApi = {
     const { exportMarkdown } = await loadExport()
     return exportMarkdown({ ...parts, target, untitled, sink })
   },
-  renderPreview: (markdown: string, options: PreviewOptions) => renderPreview(markdown, options),
+  renderPreview: async (markdown: string, options: PreviewOptions) =>
+    (await requiredPreview()).renderPreview(markdown, options),
   noteCounts: (markdown: string) => noteCounts(markdown),
   /** The open note's words, characters and tasks, which the page asks for once per text (noteTally.ts). */
   noteTally: (markdown: string) => noteTally(markdown),
   /** The open note's front matter as rows, from its `frontMatterHead`. */
-  noteFrontMatter: (head: string, note: PreviewNote | undefined, untitled: string) =>
-    noteFrontMatter(head, note, untitled),
+  noteFrontMatter: async (head: string, note: PreviewNote | undefined, untitled: string) => {
+    const { noteFrontMatter } = await import('../../core/noteFacts')
+    return noteFrontMatter(head, note, untitled)
+  },
   /** The open note's preview in pieces; `known` are the keys of the pieces the page shows. */
-  renderPreviewPieces: (markdown: string, options: PreviewOptions, known: string[]) =>
-    pieces(markdown, { ...options, ...pluginRevisions() }, known),
+  renderPreviewPieces: async (markdown: string, options: PreviewOptions, known: string[]) => {
+    const { pieces, pluginRevisions } = await requiredPreview()
+    return pieces(markdown, { ...options, ...pluginRevisions() }, known)
+  },
   /** The preview closed, so the pieces it showed are kept no longer than a note left. */
-  forgetShownPieces: () => pieces.forgetShown(),
+  forgetShownPieces: () => preview.current?.pieces.forgetShown(),
   /** A preview render the page does not show, which leaves the open note's pieces cached. */
-  warmPreviewPieces: (markdown: string, options: PreviewOptions) =>
-    pieces.sample(markdown, { ...options, ...pluginRevisions() }),
+  warmPreviewPieces: async (markdown: string, options: PreviewOptions) => {
+    const { pieces, pluginRevisions } = await requiredPreview()
+    return pieces.sample(markdown, { ...options, ...pluginRevisions() })
+  },
   /** The code languages, math and emoji the open note and the first `listed` notes use. */
   warmFeatures: (openText: string, listed: string[]) => {
     const parts = coreParts
@@ -543,13 +529,13 @@ const coreApi = {
    * The open note's live preview: its pieces with the note's linked notes in, and its task
    * progress and line count. Link targets are asked again when `scope` or the links change.
    */
-  renderLivePreview: (
+  renderLivePreview: async (
     markdown: string,
     options: Omit<PreviewOptions, 'noteLinks'>,
     known: string[],
     scope: string,
     headCharacters?: number,
-  ) => livePreview(markdown, options, known, scope, headCharacters),
+  ) => (await requiredPreview()).livePreview(markdown, options, known, scope, headCharacters),
   /** The plugin drawings the note keeps. */
   noteDrawings: (noteId: string) => {
     const parts = coreParts
@@ -584,21 +570,17 @@ const coreApi = {
   /** Plugins' preview renderers; `render` asks the page, which asks the plugin. Pieces rendered before render again. */
   setPluginRenderers: (specs: PluginRendererSpec[], render: RenderPluginBlock) => {
     // The page sends `render` as a proxy; the one before is let go so its port closes.
-    ;(pluginRender as Comlink.Remote<RenderPluginBlock> | undefined)?.[Comlink.releaseProxy]()
-    pluginRender = render
-    previewRegistry = createPreviewRegistry({
-      builtins: true,
-      plugins: { specs, render, linkTargets: (ids) => required().linkTargets(ids) },
-    })
-    pluginLanguages = specs.map((s) => s.language)
+    ;(plugins?.render as Comlink.Remote<RenderPluginBlock> | undefined)?.[Comlink.releaseProxy]()
+    // A window may register renderers before showing any Markdown.
+    plugins = { specs, render }
+    preview.current?.setPlugins(plugins)
     drawingPlugins = new Set(
       specs.filter((s) => s.output === 'svg').map((s) => s.key.slice(0, s.key.indexOf('/'))),
     )
-    pluginRevision += 1
   },
   /** The notes plugins' blocks may show changed: the pieces that may hold such a block render again, the rest stay. */
   pluginNotesChanged: () => {
-    pluginNotesRevision += 1
+    preview.current?.notesChanged()
   },
   /**
    * Prepares the mirror (once); nothing runs until `mirrorReconcile`. Notes a file changed outside Devot is brought back

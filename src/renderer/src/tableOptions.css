@@ -69,3 +69,13 @@
   color: var(--color-text-secondary);
   font-size: var(--font-size-footnote);
 }
+
+.table-column-pages {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
+  margin-bottom: var(--space-3);
+}

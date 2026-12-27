@@ -3,7 +3,8 @@
 // the status of every note named through the note service; the board keeps
 // its moves so each one undoes as one step.
 import { NOTE_STATUSES, type NoteStatus } from '../../core/storage'
-import { entryOffsets, windowRuns } from './listWindow'
+import { OVERSCAN_PX, windowRuns, type EntryOffsets } from './listWindow'
+import { cardOffsets, type CardHeights } from './cardHeights'
 import { createStore } from './store'
 
 interface Card {
@@ -33,7 +34,34 @@ export function boardColumns<T extends Card>(
 
 /** The cards column by column, for selecting ranges and stepping through the notes. */
 export function boardOrder(columns: readonly BoardColumn<Card>[]): string[] {
-  return columns.flatMap((c) => c.notes.map((n) => n.id))
+  const order: string[] = []
+  for (const column of columns) for (const note of column.notes) order.push(note.id)
+  return order
+}
+
+function positionOf(
+  columns: readonly BoardColumn<Card>[],
+  from: string,
+  positions?: ReadonlyMap<string, number>,
+) {
+  let index = positions?.get(from)
+  if (positions && index === undefined) return
+  for (let at = 0; at < columns.length; at++) {
+    const notes = columns[at]!.notes
+    if (index === undefined) {
+      const found = notes.findIndex((note) => note.id === from)
+      if (found !== -1) return { at, index: found }
+    } else {
+      if (index < notes.length) return { at, index }
+      index -= notes.length
+    }
+  }
+}
+
+function boardEdge(columns: readonly BoardColumn<Card>[], key: string) {
+  if (key === 'Home') return columns.find((c) => c.notes.length)?.notes[0]?.id
+  if (key === 'End') return columns.findLast((c) => c.notes.length)?.notes.at(-1)?.id
+  return undefined
 }
 
 /**
@@ -45,11 +73,12 @@ export function cardStep(
   columns: readonly BoardColumn<Card>[],
   from: string,
   direction: 'up' | 'down' | 'left' | 'right',
+  positions?: ReadonlyMap<string, number>,
 ): string | undefined {
-  const at = columns.findIndex((c) => c.notes.some((n) => n.id === from))
-  const column = columns[at]
-  if (!column) return undefined
-  const index = column.notes.findIndex((n) => n.id === from)
+  const position = positionOf(columns, from, positions)
+  if (!position) return undefined
+  const { at, index } = position
+  const column = columns[at]!
   if (direction === 'up' || direction === 'down') {
     return column.notes[index + (direction === 'down' ? 1 : -1)]?.id
   }
@@ -70,13 +99,13 @@ export function boardJump(
   columns: readonly BoardColumn<Card>[],
   from: string,
   key: string,
+  positions?: ReadonlyMap<string, number>,
 ): string | undefined {
-  const order = boardOrder(columns)
-  if (key === 'Home') return order[0]
-  if (key === 'End') return order.at(-1)
+  if (key === 'Home' || key === 'End') return boardEdge(columns, key)
   const by = key === 'PageDown' ? 1 : key === 'PageUp' ? -1 : 0
   if (!by) return undefined
-  const at = columns.findIndex((c) => c.notes.some((n) => n.id === from))
+  const at = positionOf(columns, from, positions)?.at
+  if (at === undefined) return undefined
   for (let i = at + by; i >= 0 && i < columns.length; i += by) {
     const cards = columns[i]!.notes
     if (cards.length > 0) return cards[0]!.id
@@ -94,9 +123,7 @@ export function columnJump(
   status: NoteStatus,
   key: string,
 ): string | undefined {
-  const order = boardOrder(columns)
-  if (key === 'Home') return order[0]
-  if (key === 'End') return order.at(-1)
+  if (key === 'Home' || key === 'End') return boardEdge(columns, key)
   const by = key === 'PageDown' ? 1 : key === 'PageUp' ? -1 : 0
   if (!by) return undefined
   const at = columns.findIndex((c) => c.status === status)
@@ -282,13 +309,12 @@ export function createBoardHistories(limit = BOARDS_KEPT) {
   }
 }
 
-const OVERSCAN_PX = 600
 const FIRST_CARDS = 30
 
 export interface ColumnWindow {
   /** The cards to render, as sorted runs [start, end) of the column's cards. */
   runs: [number, number][]
-  offsets: Float64Array
+  offsets: EntryOffsets
 }
 
 /**
@@ -298,19 +324,23 @@ export interface ColumnWindow {
  * keyboard never loses its card.
  */
 export function columnWindow(
-  ids: readonly string[],
-  heightOf: (id: string) => number,
+  heights: CardHeights,
+  start: number,
+  count: number,
   gap: number,
   view: { top: number; height: number } | undefined,
   kept: ReadonlySet<string>,
 ): ColumnWindow {
-  const offsets = entryOffsets(ids.map(heightOf), gap)
+  const offsets = cardOffsets(heights, start, count, gap)
   const keep: number[] = []
-  ids.forEach((id, i) => {
-    if (kept.has(id)) keep.push(i - 2, i - 1, i, i + 1, i + 2)
-  })
-  if (!view || view.height === 0) {
-    for (let i = 0; i < Math.min(ids.length, FIRST_CARDS); i += 1) keep.push(i)
+  for (const id of kept) {
+    const at = heights.index.get(id)
+    if (at === undefined || at < start || at >= start + count) continue
+    const i = at - start
+    keep.push(i - 2, i - 1, i, i + 1, i + 2)
+  }
+  if (!view || view.height === 0 || !heights.measured) {
+    for (let i = 0; i < Math.min(count, FIRST_CARDS); i += 1) keep.push(i)
     return { runs: windowRuns(offsets, gap, null, 0, keep), offsets }
   }
   return { runs: windowRuns(offsets, gap, view, OVERSCAN_PX, keep), offsets }

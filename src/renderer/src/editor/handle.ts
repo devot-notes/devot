@@ -2,6 +2,7 @@ import { EditorSelection } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import * as Y from 'yjs'
 import { reviewSteps, undoGroup, type ReviewStep } from '../../../core/authorship'
+import { isHtmlDocument } from '../../../core/htmlDocument'
 import type { ImageSize } from '../../../core/images'
 import type { CommandId } from '../commands/registry'
 import { imageMenuTarget, type ImageMenuTarget, type ImageSource } from '../imageMenu'
@@ -58,7 +59,7 @@ export interface EditorHandle {
     to: number,
     make: (text: string) => Promise<string | null>,
   ) => Promise<boolean>
-  /** Replaces `expected` at the start of the document (including inserting at 0 when `expected` is empty). */
+  /** Replaces the exact front matter prefix including its line break, or inserts one when absent. */
   replacePrefix?: (expected: string, replacement: string) => boolean
   pastePlain: () => Promise<void>
   suggest: () => void
@@ -185,8 +186,19 @@ export function editorHandle(
     linkAtCursor: () => linkForNewNote(ready.state, ready.state.selection.main.head) ?? null,
     moveRange: (from, to, make) => moveRange(ready, from, to, make, isShown),
     replacePrefix: (expected, replacement) => {
-      if (!isShown() || ready.state.sliceDoc(0, expected.length) !== expected) return false
-      ready.dispatch({ changes: { from: 0, to: expected.length, insert: replacement } })
+      const { state } = ready
+      if (!isShown() || state.readOnly) return false
+      // A prefix with no final line break was the whole document when editing began.
+      if (expected) {
+        if (!expected.endsWith('\n') && state.doc.length !== expected.length) return false
+        if (state.sliceDoc(0, expected.length) !== expected) return false
+      } else {
+        // No second header if a sync or another inspector action won the race.
+        const start = state.sliceDoc(0, 1024)
+        if (isHtmlDocument(start) || /^---[ \t]*(?:\n|$)/.test(start)) return false
+      }
+      const changes = state.changes({ from: 0, to: expected.length, insert: replacement })
+      ready.dispatch({ changes, selection: state.selection.map(changes, 1) })
       return true
     },
     pastePlain: () => {
