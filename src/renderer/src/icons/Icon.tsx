@@ -26,7 +26,7 @@ import {
   KUBAI_ICONS,
   kubaiGlyphs,
   kubaiInstanceId,
-  KUBAI_VIEWBOX,
+  kubaiViewBox,
   kubaiContent,
   kubaiMarkup,
   loadKubaiGlyphs,
@@ -263,7 +263,7 @@ export function KubaiGlyph({
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      viewBox={KUBAI_VIEWBOX}
+      viewBox={kubaiViewBox(content)}
       width={BOXES[size]}
       height={BOXES[size]}
       fill="none"
@@ -453,7 +453,7 @@ function kubaiElement(span: HTMLSpanElement, name: IconName, glyph: string, box:
     span.className = 'icon-host'
     span.removeAttribute('style')
     delete span.dataset['pending']
-    span.innerHTML = kubaiMarkup(content, box, 'icon-svg icon-kubai', id)
+    span.innerHTML = kubaiMarkup(glyph, content, box, 'icon-svg icon-kubai', id)
     return true
   }
   if (draw()) return

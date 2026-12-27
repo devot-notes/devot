@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import catalog from '../../../../design/icons/kubai.json'
 import notebooks from '../../../../design/icons/notebook-kubai.json'
-import { KUBAI_GLYPHS } from './kubaiGlyphs'
+import { KUBAI_GLYPHS, KUBAI_LAYERED } from './kubaiGlyphs'
 import { ICONS } from './symbols'
 
 vi.mock('../editorSettings', () => ({
@@ -48,6 +48,21 @@ describe('the Kubai icon set', () => {
       expect(catalog.symbols).not.toHaveProperty(name)
     expect(catalog.symbols['note.pinned']).toBe('pin:fill')
     expect(catalog.symbols['status.none']).toBe('circle-dashed:outline')
+  })
+
+  it('keeps layered gradients, motion targets and isolated ids on app and notebook icons', () => {
+    for (const name of ['folder', 'coffee', 'settings', 'sparkles']) {
+      const content = KUBAI_GLYPHS[name]
+      expect(content).toContain('<linearGradient')
+      expect(content).toContain('data-n=')
+      expect(content).toContain('__K__')
+    }
+  })
+
+  it('uses the layered canvas for every animated glyph', () => {
+    for (const key of Object.keys(KUBAI_LAYERED)) {
+      expect(KUBAI_GLYPHS[key]).toContain('data-n=')
+    }
   })
 
   it('paints through classes, since the window refuses style attributes', () => {

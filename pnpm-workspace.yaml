@@ -13,18 +13,20 @@ allowBuilds:
   workerd: false
   sharp: false
 
-# The Kubai two-tone glyphs come from 0.13.1, a day old when they were generated; it only feeds
-# scripts/icons/kubai.ts, and the glyphs it writes are reviewed in the diff.
+# Pin the recently published Kubai release used by the generated icon catalog.
 minimumReleaseAgeExclude:
-  - kubai-icons@0.13.1 || 0.17.0
+  - kubai-icons@0.35.2
 
-# remark-math pulls katex in through micromark-extension-math (unused by
-# Devot, which renders math with temml); keep it on a patched release.
 overrides:
+  # Patched selector parser for cheerio and css-select, plus tooling and MCP fixes.
+  'css-what@>=6 <8.1.0': 8.1.0
+  'semver@>=7 <7.8.6': 7.8.6
+  'hono@>=4 <4.13.26': 4.13.26
   # Keep the HTML and diagram parsers on patched transitive dependencies.
   'parse5@>=7 <8.1.1': 8.1.1
   'domutils@>=1.3.0 <4.1.0': 4.1.0
   'es-toolkit@>=1.26.0 <1.53.1': 1.54.0
+  # remark-math pulls katex in through micromark-extension-math.
   katex: ^0.18.2
   # Patched releases of miniflare dependencies, not yet picked up by miniflare.
   'miniflare>undici': ^7.30.1
