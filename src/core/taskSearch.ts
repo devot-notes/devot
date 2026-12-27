@@ -59,7 +59,9 @@ export async function taskRowsFromBodies(
   ids: readonly string[],
   state: TaskState,
   limit: number,
+  term = '',
 ) {
+  const needle = foldText(term)
   const rows: TaskRow[] = []
   for (const noteId of ids) {
     if (rows.length >= limit) break
@@ -67,6 +69,7 @@ export async function taskRowsFromBodies(
     if (!note) continue
     visitTaskLines(note.bodyMd, ({ at, checked, text }) => {
       if (state !== 'task' && checked !== (state === 'done')) return false
+      if (needle && !foldText(text).includes(needle)) return false
       rows.push({ noteId, bodyVersion: note.bodyVersion, at, checked, text: taskLabel(text) })
       return rows.length >= limit
     })

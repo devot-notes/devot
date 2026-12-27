@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished } from 'vitest'
 import * as Y from 'yjs'
 import {
   BODY,
@@ -13,6 +13,7 @@ import {
   type LinkGraph,
 } from '../../src/core'
 import { TEMPLATES_BOOK_ID } from '../../src/core/templatesBook'
+import { restoreLocalStorage, useMemoryLocalStorage } from '../support/local-storage'
 import { coreServices } from '../support/core-services'
 import { tempSqliteAdapter } from '../support/sqlite-adapter'
 
@@ -179,36 +180,72 @@ describe('layoutGraph', () => {
 })
 
 describe('the link graph of a library', () => {
-  it('links the live notes outside Templates, named by their titles', async () => {
-    const storage = tempSqliteAdapter('devot-graph-')
-    const { clock, newId, notes, books, tags } = coreServices(storage)
-    const templates = createTemplateService({ storage, notes, books, tags, clock, newId })
-    const write = async (id: string, text: string) => {
-      const opened = await notes.open(id)
-      const doc = new Y.Doc()
-      Y.applyUpdate(doc, opened.state)
-      const before = Y.encodeStateVector(doc)
-      doc.getText(BODY).insert(0, text)
-      await notes.applyUpdate(id, Y.encodeStateAsUpdate(doc, before))
-      await notes.flush()
-    }
-    const a = await notes.create('Alpha')
-    const b = await notes.create('Beta')
-    const gone = await notes.create('Gone')
-    const lone = await notes.create('Lone')
-    const template = await templates.create('Template')
-    await write(a, `${noteLink('Beta', b)} ${noteLink('Gone', gone)}`)
-    await write(template, noteLink('Alpha', a))
-    await notes.trash(gone)
+  it.each(['sqlite', 'memory'])(
+    'links live notes outside Templates, respecting indexed selections in %s',
+    async (kind) => {
+      useMemoryLocalStorage()
+      onTestFinished(restoreLocalStorage)
+      const storage =
+        kind === 'sqlite'
+          ? tempSqliteAdapter('devot-graph-')
+          : (await import('../../src/renderer/src/storage/memory')).memoryStorage
+      const { clock, newId, notes, books, tags } = coreServices(storage)
+      const templates = createTemplateService({ storage, notes, books, tags, clock, newId })
+      const write = async (id: string, text: string) => {
+        const opened = await notes.open(id)
+        const doc = new Y.Doc()
+        Y.applyUpdate(doc, opened.state)
+        const before = Y.encodeStateVector(doc)
+        doc.getText(BODY).insert(0, text)
+        await notes.applyUpdate(id, Y.encodeStateAsUpdate(doc, before))
+        await notes.flush()
+      }
+      const a = await notes.create('Alpha')
+      const b = await notes.create('Beta')
+      const gone = await notes.create('Gone')
+      const lone = await notes.create('Lone')
+      const template = await templates.create('Template')
+      await write(a, `${noteLink('Beta', b)} ${noteLink('Gone', gone)}`)
+      await write(template, noteLink('Alpha', a))
+      await notes.trash(gone)
 
-    const graph = await notes.linkGraph({ showOrphans: false })
-    expect(graph.notes.map((n) => n.title).sort()).toEqual(['Alpha', 'Beta'])
-    expect(graph.links).toHaveLength(1)
-    const withOrphans = await notes.linkGraph({ showOrphans: true })
-    expect(withOrphans.notes.map((n) => n.title).sort()).toEqual(['Alpha', 'Beta', 'Lone'])
-    const local = await notes.linkGraph(lone)
-    expect(local.notes.map((n) => n.title)).toEqual(['Lone'])
-  })
+      const graph = await notes.linkGraph({ showOrphans: false })
+      expect(graph.notes.map((n) => n.title).sort()).toEqual(['Alpha', 'Beta'])
+      expect(graph.links).toHaveLength(1)
+      const withOrphans = await notes.linkGraph({ showOrphans: true })
+      expect(withOrphans.notes.map((n) => n.title).sort()).toEqual(['Alpha', 'Beta', 'Lone'])
+      const window = await storage.listLinkGraph(TEMPLATES_BOOK_ID, 1, {
+        ids: [a, lone, template, gone],
+        direction: 'inside',
+      })
+      expect(window.notes.map((n) => n.title).sort()).toEqual(['Alpha', 'Lone'])
+      expect(window.links).toEqual([])
+      expect(window.unresolved).toEqual([[a, gone]])
+      expect(window.linksCapped).toBe(false)
+      const inbound = await storage.listLinkGraph(TEMPLATES_BOOK_ID, 1, {
+        ids: [b],
+        direction: 'incoming',
+      })
+      expect(inbound.links).toEqual([[a, b]])
+      expect(inbound.linksCapped).toBe(false)
+      expect(inbound.notes.map((n) => n.title).sort()).toEqual(['Alpha', 'Beta'])
+      const noLiveTargets = await storage.listLinkGraph(TEMPLATES_BOOK_ID, 1, {
+        ids: [gone, template],
+        direction: 'both',
+      })
+      expect(noLiveTargets.notes).toEqual([])
+      expect(noLiveTargets.links).toEqual([])
+      expect(noLiveTargets.unresolved).toEqual([])
+      const outbound = await storage.listLinkGraph(TEMPLATES_BOOK_ID, 1, {
+        ids: [a],
+        direction: 'outgoing',
+      })
+      expect(outbound.linksCapped).toBe(true)
+      expect(outbound.links.length + outbound.unresolved!.length).toBe(1)
+      const local = await notes.linkGraph(lone)
+      expect(local.notes.map((n) => n.title)).toEqual(['Lone'])
+    },
+  )
 
   it('rejects linkGraph when a pending dirty note save fails instead of returning stale topology', async () => {
     const base = tempSqliteAdapter('devot-graph-fail-')

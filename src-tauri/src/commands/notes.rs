@@ -2,9 +2,10 @@ use super::authorship::validate_agent_writes;
 #[cfg(test)]
 use crate::storage::MAX_SEARCH_IDS;
 use crate::storage::{
-    AgentWriteRow, Db, LinkGraph, MAX_BODY_BYTES, MAX_BODY_VERSION, MAX_LINKS, MAX_TITLE_CHARS,
-    MAX_YDOC_BYTES, NOTE_STATUSES, NoteBody, NoteHead, NoteMeta, NoteQuery, NoteRecord,
-    NoteSummary, TaskRow, TaskState, TrashedNote, Write, valid_hlc, valid_note_id, validate_query,
+    AgentWriteRow, Db, GraphWindow, LinkGraph, MAX_BODY_BYTES, MAX_BODY_VERSION, MAX_LINKS,
+    MAX_TITLE_CHARS, MAX_YDOC_BYTES, NOTE_STATUSES, NoteBody, NoteHead, NoteMeta, NoteQuery,
+    NoteRecord, NoteSummary, TaskRow, TaskState, TrashedNote, Write, valid_hlc, valid_note_id,
+    validate_query,
 };
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -368,10 +369,15 @@ pub async fn notes_tasks(
     ids: Vec<String>,
     filter: TaskState,
     limit: u32,
+    term: Option<String>,
 ) -> Result<Vec<TaskRow>, String> {
     validate_body_ids(&ids).map_err(String::from)?;
     validate_search_limit(limit).map_err(String::from)?;
-    db.call(move |store| store.task_rows(&ids, filter, limit))
+    let term = term.unwrap_or_default();
+    if term.chars().count() > crate::storage::MAX_TERM_CHARS {
+        return Err("E_SEARCH_TERM_INVALID".into());
+    }
+    db.call(move |store| store.task_rows(&ids, filter, limit, &term))
         .await
         .map_err(|e| e.to_string())
 }
@@ -588,14 +594,28 @@ fn validate_link_graph(exclude_book_id: &str, limit: u32) -> Result<(), &'static
     Ok(())
 }
 
+fn validate_graph_ids(ids: &[String]) -> Result<(), &'static str> {
+    if ids.len() > MAX_GRAPH_NOTES as usize {
+        return Err("E_NOTE_IDS_TOO_MANY");
+    }
+    if !ids.iter().all(|id| valid_note_id(id)) {
+        return Err("E_NOTE_ID_INVALID");
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn note_link_graph(
     db: State<'_, Db>,
     exclude_book_id: String,
     limit: u32,
+    selection: Option<GraphWindow>,
 ) -> Result<LinkGraph, String> {
     validate_link_graph(&exclude_book_id, limit).map_err(String::from)?;
-    db.call(move |store| store.link_graph(&exclude_book_id, limit))
+    if let Some(window) = &selection {
+        validate_graph_ids(&window.ids).map_err(String::from)?;
+    }
+    db.call(move |store| store.link_graph(&exclude_book_id, limit, selection.as_ref()))
         .await
         .map_err(|e| e.to_string())
 }
@@ -752,6 +772,19 @@ mod tests {
     #[test]
     fn takes_the_link_graph_outside_a_notebook_up_to_its_limit() {
         const TEMPLATES: &str = "00000000-0000-7000-8000-000000000001";
+        assert_eq!(validate_graph_ids(&[]), Ok(()));
+        assert_eq!(
+            validate_graph_ids(&vec![TEMPLATES.into(); MAX_GRAPH_NOTES as usize]),
+            Ok(())
+        );
+        assert_eq!(
+            validate_graph_ids(&vec![TEMPLATES.into(); MAX_GRAPH_NOTES as usize + 1]),
+            Err("E_NOTE_IDS_TOO_MANY")
+        );
+        assert_eq!(
+            validate_graph_ids(&["invalid".into()]),
+            Err("E_NOTE_ID_INVALID")
+        );
         assert_eq!(validate_link_graph(TEMPLATES, 1), Ok(()));
         assert_eq!(validate_link_graph(TEMPLATES, MAX_GRAPH_LINKS), Ok(()));
         assert_eq!(

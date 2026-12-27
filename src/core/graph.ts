@@ -97,7 +97,7 @@ export interface GraphOptions {
   limit?: number | undefined
   workspaceBookIds?: readonly string[] | undefined
   query?: string | undefined
-  /** Pre-resolved full-text search hits for `query` when text clauses exist. */
+  /** Pre-resolved IDs for all query alternatives in the current workspace. */
   searchMatchIds?: ReadonlySet<string> | undefined
   depth?: number | undefined
   incoming?: boolean | undefined
@@ -285,6 +285,10 @@ function compileBranch(
   }
 }
 
+export function localGraphDepth(depth: number | undefined) {
+  return clamp(Math.round(depth ?? LOCAL_GRAPH_DEPTH), MIN_LOCAL_GRAPH_DEPTH, MAX_LOCAL_GRAPH_DEPTH)
+}
+
 /**
  * Filters and builds the graph topology (notes, optional tags/unresolved nodes, explicit directed
  * links, and optional semantic edges) prior to layout.
@@ -297,11 +301,7 @@ export function graphOf(
   const focus = options.focus
   const retainFocus = options.retainFocus
   const activeFocus = focus ?? retainFocus
-  const depth = clamp(
-    Math.round(options.depth ?? LOCAL_GRAPH_DEPTH),
-    MIN_LOCAL_GRAPH_DEPTH,
-    MAX_LOCAL_GRAPH_DEPTH,
-  )
+  const depth = localGraphDepth(options.depth)
   const incoming = options.incoming ?? true
   const outgoing = options.outgoing ?? true
   const neighborLinks = options.neighborLinks ?? true
@@ -325,8 +325,8 @@ export function graphOf(
     if (!rawById.has(s)) rawById.set(s, { id: s, title: '' })
     if (!rawById.has(t)) rawById.set(t, { id: t, title: '' })
   }
-  if (activeFocus !== undefined && !rawById.has(activeFocus)) {
-    rawById.set(activeFocus, { id: activeFocus, title: options.focusTitle ?? '' })
+  if (activeFocus !== undefined && options.focusTitle !== undefined && !rawById.has(activeFocus)) {
+    rawById.set(activeFocus, { id: activeFocus, title: options.focusTitle })
   }
 
   // Deduplicate directed explicit links between live notes in rawById.
@@ -353,12 +353,13 @@ export function graphOf(
     options.searchMatchIds,
   )
 
-  // Filter live notes by workspace, query, and orphan visibility (local focus always stays eligible).
+  // Local focus bypasses search and orphan filters, never the workspace boundary.
   const eligible = new Set<string>()
   for (const note of rawById.values()) {
+    if (workspaceSet && (note.bookId == null || !workspaceSet.has(note.bookId))) continue
     const isLocalFocus = focus !== undefined && note.id === focus
     if (!isLocalFocus) {
-      if (workspaceSet && (note.bookId == null || !workspaceSet.has(note.bookId))) continue
+      if (options.searchMatchIds && !options.searchMatchIds.has(note.id)) continue
       if (!queryMatches(note)) continue
       const degree = (inCount.get(note.id) ?? 0) + (outCount.get(note.id) ?? 0)
       if (degree === 0 && !showOrphans) continue
@@ -395,7 +396,7 @@ export function graphOf(
   let keptIds: string[]
   const bfsDist = new Map<string, number>()
   if (focus !== undefined) {
-    bfsDist.set(focus, 0)
+    if (eligible.has(focus)) bfsDist.set(focus, 0)
     const outAdj = new Map<string, string[]>()
     const inAdj = new Map<string, string[]>()
     for (const [s, t] of activeDirected) {
@@ -406,7 +407,7 @@ export function graphOf(
       i.push(s)
       inAdj.set(t, i)
     }
-    let ring = [focus]
+    let ring = [...bfsDist.keys()]
     for (let step = 0; step < depth; step += 1) {
       const next: string[] = []
       for (const cur of ring) {
@@ -446,8 +447,7 @@ export function graphOf(
     activeFocus !== undefined && keptIds.includes(activeFocus) ? activeFocus : undefined
   let capped = Boolean(
     raw.notesCapped ||
-    raw.linksCapped ||
-    raw.links.length + (raw.unresolved?.length ?? 0) >= MAX_GRAPH_LINKS,
+    (raw.linksCapped ?? raw.links.length + (raw.unresolved?.length ?? 0) >= MAX_GRAPH_LINKS),
   )
   if (keptIds.length > limit) {
     const deg = new Map<string, number>()
@@ -456,6 +456,10 @@ export function graphOf(
       deg.set(t, (deg.get(t) ?? 0) + 1)
     }
 
+    for (const { source, target } of activeSemantic) {
+      deg.set(source, (deg.get(source) ?? 0) + 1)
+      deg.set(target, (deg.get(target) ?? 0) + 1)
+    }
     capped = true
     const head = priorityFocus !== undefined && limit > 0 ? [priorityFocus] : []
     const rest = keptIds

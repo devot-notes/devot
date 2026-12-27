@@ -176,7 +176,11 @@ export interface NoteService {
   /** Called before the database is replaced (backup restore), so no sweep deletes what it chose from the old data. */
   holdCompaction(): Promise<void>
   resumeCompaction(): void
-  taskRows(state: TaskState, scope?: SearchScope): Promise<{ rows: LibraryTask[]; capped: boolean }>
+  taskRows(
+    state: TaskState,
+    scope?: SearchScope,
+    term?: string,
+  ): Promise<{ rows: LibraryTask[]; capped: boolean }>
   /**
    * Templates are never found. `flush: false` (the `[[` popup runs on every key) searches as stored and writes nothing.
    * `shortInTitles` looks for text too short for the search index in titles only, which reads no body.

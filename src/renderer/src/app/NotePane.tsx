@@ -390,6 +390,7 @@ export function NotePane({
               </div>
               {selectedNote ? (
                 <LiveNoteInfoSummary
+                  inspectorInfoVisible={outline.tab.active === 'info'}
                   key={selected}
                   core={core}
                   text={openText}
@@ -514,6 +515,7 @@ export function NotePane({
                   selectedIsTemplate &&
                   selectedNote && (
                     <LiveNoteInfoSummary
+                      inspectorInfoVisible={outline.tab.active === 'info'}
                       inline
                       core={core}
                       text={openText}

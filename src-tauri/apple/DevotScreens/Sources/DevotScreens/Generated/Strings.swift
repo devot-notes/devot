@@ -1234,6 +1234,10 @@ public enum L10n {
     text("command.tasks", "Tasks")
   }
 
+  public static func commandTaskFind() -> String {
+    text("command.taskFind", "Search task text")
+  }
+
   public static func commandTaskState() -> String {
     text("command.taskState", "Task status")
   }
@@ -2106,6 +2110,14 @@ public enum L10n {
     text("palette.placeholder.book", "Search notebooks...")
   }
 
+  public static func paletteRunSaved() -> String {
+    text("palette.runSaved", "Open Saved Search")
+  }
+
+  public static func palettePlaceholderSaved() -> String {
+    text("palette.placeholder.saved", "Find a saved search...")
+  }
+
   public static func palettePlaceholderTag() -> String {
     text("palette.placeholder.tag", "Search tags...")
   }
@@ -2538,6 +2550,14 @@ public enum L10n {
     fill(text("preview.linkRefused", "Only https links open from the preview: {href}"), ["href": p0])
   }
 
+  public static func previewBackToLink() -> String {
+    text("preview.backToLink", "Back to link")
+  }
+
+  public static func previewSectionMissing(href p0: String) -> String {
+    fill(text("preview.sectionMissing", "Section not found: {href}"), ["href": p0])
+  }
+
   public static func previewCopyLink() -> String {
     text("preview.copyLink", "Copy Link")
   }
@@ -2674,12 +2694,72 @@ public enum L10n {
     text("noteInfo.properties", "Properties")
   }
 
+  public static func noteInfoWordGoal() -> String {
+    text("noteInfo.wordGoal", "Word goal")
+  }
+
+  public static func noteInfoSetGoal() -> String {
+    text("noteInfo.setGoal", "Set goal…")
+  }
+
+  public static func noteInfoRemoveGoal() -> String {
+    text("noteInfo.removeGoal", "Remove word goal")
+  }
+
+  public static func noteInfoGoalRange(max p0: String) -> String {
+    fill(text("noteInfo.goalRange", "Enter a whole number from 1 to {max}."), ["max": p0])
+  }
+
+  public static func noteInfoGoalFailed() -> String {
+    text("noteInfo.goalFailed", "Could not update the goal. Check the note properties and try again.")
+  }
+
   public static func noteInfoReadingWidth() -> String {
     text("noteInfo.readingWidth", "Reading Width")
   }
 
   public static func noteInfoReadingWidthDefault() -> String {
     text("noteInfo.readingWidthDefault", "Default")
+  }
+
+  public static func noteInfoFilterMentions() -> String {
+    text("noteInfo.filterMentions", "Filter mentions")
+  }
+
+  public static func noteInfoFilterBacklinks() -> String {
+    text("noteInfo.filterBacklinks", "Filter backlinks")
+  }
+
+  public static func noteInfoFindingBacklinks() -> String {
+    text("noteInfo.findingBacklinks", "Looking for backlinks…")
+  }
+
+  public static func noteInfoBacklinksFailed() -> String {
+    text("noteInfo.backlinksFailed", "Could not load backlinks.")
+  }
+
+  public static func noteInfoMentionsFailed() -> String {
+    text("noteInfo.mentionsFailed", "Could not load mentions.")
+  }
+
+  public static func noteInfoRetry() -> String {
+    text("noteInfo.retry", "Try Again")
+  }
+
+  public static func noteInfoLinkFailed() -> String {
+    text("noteInfo.linkFailed", "Could not link this mention. Check the source note and try again.")
+  }
+
+  public static func noteInfoLinking() -> String {
+    text("noteInfo.linking", "Linking…")
+  }
+
+  public static func noteInfoNoResults() -> String {
+    text("noteInfo.noResults", "No results")
+  }
+
+  public static func noteInfoShowMore() -> String {
+    text("noteInfo.showMore", "Show more")
   }
 
   public static func noteInfoBacklinks() -> String {
@@ -2864,6 +2944,14 @@ public enum L10n {
 
   public static func outlineLabel() -> String {
     text("outline.label", "Outline")
+  }
+
+  public static func outlineFilter() -> String {
+    text("outline.filter", "Find a heading")
+  }
+
+  public static func outlineNoMatches() -> String {
+    text("outline.noMatches", "No matching headings")
   }
 
   public static func outlineEmpty() -> String {
@@ -3312,6 +3400,70 @@ public enum L10n {
 
   public static func pdfNext() -> String {
     text("pdf.next", "Next Page")
+  }
+
+  public static func pdfRead() -> String {
+    text("pdf.read", "Find and Quote")
+  }
+
+  public static func pdfFind() -> String {
+    text("pdf.find", "Find in PDF")
+  }
+
+  public static func pdfSearching() -> String {
+    text("pdf.searching", "Searching pages…")
+  }
+
+  public static func pdfPosition(current p0: String, total p1: String) -> String {
+    fill(text("pdf.position", "{current} of {total} on this page"), ["current": p0, "total": p1])
+  }
+
+  public static func pdfSearchNext() -> String {
+    text("pdf.searchNext", "Press Return to search other pages.")
+  }
+
+  public static func pdfSelectHint() -> String {
+    text("pdf.selectHint", "Select text to copy it with a page link.")
+  }
+
+  public static func pdfCopyQuote() -> String {
+    text("pdf.copyQuote", "Copy Quote with Page Link")
+  }
+
+  public static func pdfTruncated() -> String {
+    text("pdf.truncated", "Only part of this page is shown.")
+  }
+
+  public static func pdfIncomplete() -> String {
+    text("pdf.incomplete", "No match in the text we could read.")
+  }
+
+  public static func pdfNoText() -> String {
+    text("pdf.noText", "This page has no selectable text.")
+  }
+
+  public static func pdfTextFailed() -> String {
+    text("pdf.textFailed", "Could not read text from this page.")
+  }
+
+  public static func pdfGoTo() -> String {
+    text("pdf.goTo", "Go to Page")
+  }
+
+  public static func pdfZoomIn() -> String {
+    text("pdf.zoomIn", "Zoom In")
+  }
+
+  public static func pdfZoomOut() -> String {
+    text("pdf.zoomOut", "Zoom Out")
+  }
+
+  public static func pdfPageLinkCopied() -> String {
+    text("pdf.pageLinkCopied", "Page link copied")
+  }
+
+  public static func pdfQuoteCopied() -> String {
+    text("pdf.quoteCopied", "Quote and page link copied")
   }
 
   public static func pdfCopyPage() -> String {
@@ -5148,6 +5300,38 @@ public enum L10n {
 
   public static func graphNeighborLinks() -> String {
     text("graph.neighborLinks", "Neighbor links")
+  }
+
+  public static func graphNoVisibleLinks() -> String {
+    text("graph.noVisibleLinks", "No links match the current directions.")
+  }
+
+  public static func graphPartialLocal() -> String {
+    text("graph.partialLocal", "Partial graph")
+  }
+
+  public static func graphNarrowLocal() -> String {
+    text("graph.narrowLocal", "Try one link direction.")
+  }
+
+  public static func graphOneHop() -> String {
+    text("graph.oneHop", "Show one hop")
+  }
+
+  public static func graphHopOne() -> String {
+    text("graph.hopOne", "1 hop")
+  }
+
+  public static func graphFilterConnections() -> String {
+    text("graph.filterConnections", "Filter connections")
+  }
+
+  public static func graphNoConnections() -> String {
+    text("graph.noConnections", "No matching connections.")
+  }
+
+  public static func graphMoreConnections() -> String {
+    text("graph.moreConnections", "Show more connections")
   }
 
   public static func graphConnections() -> String {
@@ -7046,6 +7230,18 @@ public enum L10n {
     text("noteList.resize", "Resize Note List")
   }
 
+  public static func boardUndoMove() -> String {
+    text("board.undoMove", "Undo Move")
+  }
+
+  public static func boardRedoMove() -> String {
+    text("board.redoMove", "Redo Move")
+  }
+
+  public static func boardRedo() -> String {
+    text("board.redo", "Redo")
+  }
+
   public static func boardResize() -> String {
     text("board.resize", "Resize Board")
   }
@@ -7198,6 +7394,58 @@ public enum L10n {
     text("table.clearFilter", "Clear Filter")
   }
 
+  public static func tableColumns() -> String {
+    text("table.columns", "Columns")
+  }
+
+  public static func tableManageColumns() -> String {
+    text("table.manageColumns", "Manage Columns")
+  }
+
+  public static func tableColumnHint() -> String {
+    text("table.columnHint", "Choose the columns for this view. The title stays first.")
+  }
+
+  public static func tableFindColumn() -> String {
+    text("table.findColumn", "Find a column")
+  }
+
+  public static func tableNoColumns() -> String {
+    text("table.noColumns", "No matching columns")
+  }
+
+  public static func tableEarlier(column p0: String) -> String {
+    fill(text("table.earlier", "Move {column} up"), ["column": p0])
+  }
+
+  public static func tableLater(column p0: String) -> String {
+    fill(text("table.later", "Move {column} down"), ["column": p0])
+  }
+
+  public static func tableFirst() -> String {
+    text("table.first", "Move Next to Title")
+  }
+
+  public static func tableResetOrder() -> String {
+    text("table.resetOrder", "Reset Order")
+  }
+
+  public static func tableClearColumnFilter(column p0: String) -> String {
+    fill(text("table.clearColumnFilter", "Clear filter for {column}"), ["column": p0])
+  }
+
+  public static func tableClearColumnSort(column p0: String) -> String {
+    fill(text("table.clearColumnSort", "Clear sort for {column}"), ["column": p0])
+  }
+
+  public static func tableCondition(column p0: String, condition p1: String) -> String {
+    fill(text("table.condition", "{column} · {condition}"), ["column": p0, "condition": p1])
+  }
+
+  public static func tableConditions() -> String {
+    text("table.conditions", "Table sort and filters")
+  }
+
   public static func tableHideColumn() -> String {
     text("table.hideColumn", "Hide Column")
   }
@@ -7228,6 +7476,18 @@ public enum L10n {
 
   public static func tableClearFilters() -> String {
     text("table.clearFilters", "Clear Filters")
+  }
+
+  public static func tableLoading() -> String {
+    text("table.loading", "Loading properties")
+  }
+
+  public static func tableLoadFailed() -> String {
+    text("table.loadFailed", "Some properties could not be loaded.")
+  }
+
+  public static func tableRetry() -> String {
+    text("table.retry", "Try Again")
   }
 
   public static func tableWriteFailed() -> String {

@@ -45,6 +45,19 @@ describe('the editor footer counts', () => {
     )
     expect(html).toContain('title="Word goal: 1,500"')
     expect(html).toContain('Words 1,600 / 1,500')
+    expect(html).toContain('class="editor-word-count"')
+    expect(html).toContain('scaleX(1)')
+  })
+
+  it('shows goal progress at a glance, yielding to a selection', () => {
+    const counts = { words: 375, characters: 2400, goal: 1500 }
+    const total = renderToStaticMarkup(<CountsFooter counts={{ ...counts, selection: null }} />)
+    expect(total).toContain('scaleX(0.25)')
+    const picked = renderToStaticMarkup(
+      <CountsFooter counts={{ ...counts, selection: { words: 4, characters: 10 } }} />,
+    )
+    expect(picked).not.toContain('progress-bar')
+    expect(picked).toContain('Words 4 of 375')
   })
 
   it('keeps its line before the first count, so the panes do not move when it arrives', () => {

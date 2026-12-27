@@ -126,3 +126,151 @@ export function fuzzyRank<T>(query: string, items: readonly T[], text: (item: T)
   }
   return ranked.map(({ item, score, ranges }): Ranked<T> => ({ item, score, ranges }))
 }
+
+// Reuse the normalized characters for one immutable snapshot. A code is the
+// folded character's ID plus four low bits for the original word boundary bonus.
+// IDs, including multi-codepoint folds, are local to the snapshot.
+function prepare(labels: readonly string[]) {
+  const ids = new Map<string, number>()
+  type SymbolInfo = { id: number; word: boolean; lower: boolean; upper: boolean }
+  const ascii: SymbolInfo[] = []
+  const alphabet = new Map<number, SymbolInfo>()
+  const offsets = new Uint32Array(labels.length + 1)
+  const codes = new Uint32Array(labels.reduce((n, s) => n + Math.min(MAX_TEXT, s.length), 0))
+  let at = 0
+  for (let i = 0; i < labels.length; i++) {
+    let prev
+    const start = at
+    const label = labels[i]!
+    for (let j = 0; j < label.length;) {
+      const point = label.codePointAt(j)!
+      j += point > 0xffff ? 2 : 1
+      let symbol = point < 128 ? ascii[point] : alphabet.get(point)
+      if (!symbol) {
+        const char = String.fromCodePoint(point)
+        const key = fold(char)
+        const id = ids.get(key) ?? (ids.size + 1) * 16
+        ids.set(key, id)
+        symbol = { id, word: WORD.test(char), lower: LOWER.test(char), upper: UPPER.test(char) }
+        if (point < 128) ascii[point] = symbol
+        else alphabet.set(point, symbol)
+      }
+      const extra = !prev
+        ? FIRST
+        : !prev.word && symbol.word
+          ? BOUNDARY
+          : prev.lower && symbol.upper
+            ? CAMEL
+            : 0
+      codes[at++] = symbol.id + extra
+      prev = symbol
+      if (at - start === MAX_TEXT) break
+    }
+    offsets[i + 1] = at
+  }
+  return { codes, offsets, ids }
+}
+
+// Score only, with two scratch rows shared by all candidates. Recover the
+// highlighter's path with fuzzyMatch only for the small set the user sees.
+function scorer(codes: Uint32Array, needle: readonly number[]) {
+  let prev = new Float64Array(MAX_TEXT)
+  let cur = new Float64Array(MAX_TEXT)
+  return (start: number, end: number) => {
+    const n = end - start
+    if (needle.length > n) return NONE
+    if (needle.length === 1) {
+      let best = NONE
+      for (let i = start; i < end; i++) {
+        const code = codes[i]!
+        if ((code & ~15) !== needle[0]) continue
+        if (i === start) return MATCH + FIRST
+        const leading = Math.min(i - start, LEADING_MAX)
+        best = Math.max(best, MATCH + (code & 15) - leading)
+      }
+      return best
+    }
+    let found = 0
+    for (let i = start; i < end; i++) {
+      if ((codes[i]! & ~15) === needle[found] && ++found === needle.length) break
+    }
+    if (found < needle.length) return NONE
+    let best = NONE
+    for (let j = 0; j < n; j++) {
+      const code = codes[start + j]!
+      const value =
+        (code & ~15) === needle[0] ? MATCH + (code & 15) - Math.min(j, LEADING_MAX) : NONE
+      prev[j] = value
+      if (value > best) best = value
+    }
+    for (let i = 1; i < needle.length; i++) {
+      let bestGap = NONE
+      best = NONE
+      cur[i - 1] = NONE
+      for (let j = i; j < n; j++) {
+        if (j > i) bestGap = Math.max(bestGap, prev[j - 2]! + j - 2)
+        const code = codes[start + j]!
+        const value =
+          (code & ~15) === needle[i]
+            ? MATCH +
+              (code & 15) +
+              Math.max(prev[j - 1]! + CONSECUTIVE, bestGap - GAP_OPEN - (j - 2))
+            : NONE
+        cur[j] = value
+        if (value > best) best = value
+      }
+      const swap = prev
+      prev = cur
+      cur = swap
+    }
+    return best
+  }
+}
+
+/** A lazy picker for repeated bounded queries on one fixed set of labels. */
+export function createFuzzyPicker<T>(items: readonly T[], text: (item: T) => string) {
+  let index: (ReturnType<typeof prepare> & { labels: string[] }) | undefined
+  return (query: string, limit: number): Ranked<T>[] => {
+    if (limit <= 0) return []
+    if (!query.trim()) return items.slice(0, limit).map((item) => ({ item, score: 0, ranges: [] }))
+    if (limit > 256 || items.length < 128) return fuzzyRank(query, items, text).slice(0, limit)
+    if (!index) {
+      const labels = items.map(text)
+      index = { labels, ...prepare(labels) }
+    }
+    const { labels, ids, codes, offsets } = index
+    const needle = Array.from(query.replace(/\s+/g, ''))
+      .slice(0, MAX_QUERY)
+      .map((c) => ids.get(fold(c)) ?? 0)
+    if (needle.includes(0)) return []
+    const scoreOf = scorer(codes, needle)
+    const top: { index: number; score: number; length: number }[] = []
+    for (let i = 0; i < items.length; i++) {
+      const score = scoreOf(offsets[i]!, offsets[i + 1]!)
+      if (score === NONE) continue
+      const length = labels[i]!.length
+      const last = top.at(-1)
+      if (
+        top.length >= limit &&
+        last &&
+        (last.score > score || (last.score === score && last.length <= length))
+      )
+        continue
+      let low = 0
+      let high = top.length
+      while (low < high) {
+        const mid = (low + high) >>> 1
+        const other = top[mid]!
+        if (other.score > score || (other.score === score && other.length <= length)) low = mid + 1
+        else high = mid
+      }
+      top.splice(low, 0, { index: i, score, length })
+      if (top.length > limit) top.pop()
+    }
+    return top.map(({ index: i, score }) => ({
+      item: items[i]!,
+      score,
+      ranges: fuzzyMatch(query, labels[i]!)!.ranges,
+    }))
+  }
+}

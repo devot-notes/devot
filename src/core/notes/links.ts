@@ -5,21 +5,13 @@ import {
   createGraphSnapshot,
   LOCAL_SEMANTIC_MIN_SCORE,
   LOCAL_SEMANTIC_TOP_K,
-  MAX_GRAPH_LINKS,
-  MAX_GRAPH_NOTES,
   MAX_SEMANTIC_GRAPH_EDGES,
 } from '../graph'
 import { findBacklinks, linkText, noteLinks, noteUri } from '../links'
-import { queryNotes } from '../propertySearch'
+import { readGraph } from './graphRead'
 import { findMention, mentionable, mentionExcerpt } from '../mentions'
 import type { NoteLinkTarget } from '../preview/registry'
-import {
-  excludeTemplates,
-  needsSearchIndex,
-  searchPlan,
-  resolveSearch,
-  SEARCH_LIMIT,
-} from '../search'
+import { excludeTemplates, SEARCH_LIMIT } from '../search'
 import { MAX_BODY_IDS, type NoteSummary } from '../storage'
 import { TEMPLATES_BOOK_ID } from '../templatesBook'
 import { BODY } from './body'
@@ -65,6 +57,7 @@ export function linkMethods(
     return (await storage.getSummaries([id]))[0]?.title ?? ''
   }
 
+  let graphGeneration = 0
   let cachedSnapshot: { key: string; render: ReturnType<typeof createGraphSnapshot> } | undefined
 
   return {
@@ -73,26 +66,39 @@ export function linkMethods(
     async linkGraph(options) {
       const req = typeof options === 'string' ? { focus: options } : (options ?? {})
       const focus = req.focus
-      const activeFocus = focus ?? req.retainFocus
       const wantSemantic = Boolean(req.showSemantic && storage.semanticGraphEdges)
-      const wsKey = req.workspaceBookIds ? [...req.workspaceBookIds].sort().join(',') : ''
-      const snapshotKey = `${focus ?? ''}\0${req.retainFocus ?? ''}\0${wsKey}\0${wantSemantic ? '1' : '0'}\0${req.query?.trim() ?? ''}`
+      const snapshotKey = JSON.stringify([
+        focus,
+        req.retainFocus,
+        req.workspaceBookIds?.toSorted(),
+        wantSemantic,
+        req.query?.trim(),
+        req.showOrphans ?? true,
+        req.depth,
+        req.incoming,
+        req.outgoing,
+        req.neighborLinks,
+      ])
 
       if (req.reuseSnapshot && cachedSnapshot && cachedSnapshot.key === snapshotKey) {
         return cachedSnapshot.render(req)
       }
 
+      const generation = ++graphGeneration
+      cachedSnapshot = undefined
       const settledSaves = await saveAll()
       const failedSave = settledSaves.find(
         (result): result is PromiseRejectedResult => result.status === 'rejected',
       )
       if (failedSave) throw failedSave.reason
 
-      const [raw, books, tags, focusTitle, semanticEdges] = await Promise.all([
-        storage.listLinkGraph(TEMPLATES_BOOK_ID, MAX_GRAPH_LINKS),
-        storage.listBooks(),
-        storage.listTags(),
-        activeFocus === undefined ? undefined : titleOf(activeFocus),
+      // Empty book IDs mean no workspace access. The native semantic API
+      // interprets an omitted book list as the whole library.
+      if (req.workspaceBookIds?.every((id) => id === TEMPLATES_BOOK_ID)) {
+        return createGraphSnapshot({ notes: [], links: [] })(req)
+      }
+      const metadata = Promise.all([storage.listBooks(), storage.listTags()])
+      const semantic =
         wantSemantic && storage.semanticGraphEdges
           ? storage
               .semanticGraphEdges({
@@ -107,44 +113,19 @@ export function linkMethods(
                 limit: MAX_SEMANTIC_GRAPH_EDGES,
               })
               .catch(() => [])
-          : [],
+          : Promise.resolve([])
+      const [{ raw, searchMatchIds }, [books, tags], semanticEdges] = await Promise.all([
+        readGraph(storage, req, metadata, semantic, summaries),
+        metadata,
+        semantic,
       ])
-
-      // Body, link and property predicates need the same scoped results as the list.
-      // A graph snapshot alone may omit edges or the underlying Markdown.
-      let searchMatchIds: ReadonlySet<string> | undefined
-      if (req.query?.trim()) {
-        const { branches } = searchPlan(req.query)
-        const liveBooks = books.filter((b) => b.deletedAt === null)
-        const liveTags = tags.filter((t) => t.deletedAt === null)
-        const nameable = liveBooks.filter((b) => b.id !== TEMPLATES_BOOK_ID)
-        const scopeIds = (req.workspaceBookIds ?? []).filter((id) => id !== TEMPLATES_BOOK_ID)
-        const matches = new Set<string>()
-        for (const clauses of branches) {
-          const resolved = resolveSearch(clauses, { books: liveBooks, tags: liveTags, nameable })
-          if (!resolved || !needsSearchIndex(resolved)) continue
-          searchMatchIds = matches
-          if (req.workspaceBookIds?.length && !scopeIds.length) continue
-          // Scope every alternative before its result limit.
-          if (scopeIds.length) resolved.sets.push({ kind: 'book', ids: scopeIds, negate: false })
-          const query = excludeTemplates(resolved)
-          const ids = query.properties?.length
-            ? (await queryNotes(storage, query, MAX_GRAPH_NOTES)).map((h) => h.id)
-            : storage.searchGraphNoteIds
-              ? await storage.searchGraphNoteIds(query, MAX_GRAPH_NOTES)
-              : (await storage.searchNotes(query, SEARCH_LIMIT)).map((h) => h.id)
-          for (const id of ids) matches.add(id)
-        }
-      }
-
       const render = createGraphSnapshot(raw, {
         books,
         tags,
-        focusTitle,
         semanticEdges,
         searchMatchIds,
       })
-      cachedSnapshot = { key: snapshotKey, render }
+      if (generation === graphGeneration) cachedSnapshot = { key: snapshotKey, render }
       return render(req)
     },
 

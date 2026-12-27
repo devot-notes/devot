@@ -64,3 +64,23 @@ it('drops rows when a writer moves the source after the query', async () => {
   }
   expect((await notes.taskRows('todo', { bookId: book, filter: null })).rows).toEqual([])
 })
+
+it('matches task lines before applying the page limit and keeps offsets for long and repeated labels', async () => {
+  const { notes } = setup()
+  const id = await notes.create('Weekly')
+  const body =
+    '- [ ] skip\n'.repeat(SEARCH_LIMIT + 1) +
+    '- [x] find here\n- [ ] ' +
+    'x'.repeat(170) +
+    'FiNd Here\n- [ ] find here'
+  await notes.setBody(id, body)
+  const found = await notes.taskRows('todo', undefined, '  find here  ')
+  expect(found.capped).toBe(false)
+  expect(found.rows).toHaveLength(2)
+  expect(found.rows[0]?.text).toBe('x'.repeat(160))
+  expect(taskLocation(found.rows[1]!, body)).toBe(SEARCH_LIMIT + 4)
+  expect((await notes.taskRows('done', undefined, 'find')).rows).toHaveLength(1)
+  expect((await notes.taskRows('task', undefined, 'find')).rows).toHaveLength(3)
+  expect((await notes.taskRows('task', undefined, 'task:find')).rows).toEqual([])
+  expect((await notes.taskRows('todo', undefined, ' ')).capped).toBe(true)
+})

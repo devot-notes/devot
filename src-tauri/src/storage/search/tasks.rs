@@ -97,7 +97,9 @@ impl Store {
         ids: &[String],
         filter: TaskState,
         limit: u32,
+        term: &str,
     ) -> super::Result<Vec<TaskRow>> {
+        let needle = super::fold_text(term);
         let state = match filter {
             TaskState::Task => -1,
             TaskState::Todo => 0,
@@ -116,7 +118,8 @@ impl Store {
             .prepare_cached("SELECT body_md FROM notes WHERE id=?1")?;
         let mut indexed = self.conn.prepare_cached(
             "SELECT at,checked,substr(line,1,?3) FROM note_tasks
-             WHERE note_id=?1 AND (?2=-1 OR checked=?2) ORDER BY at LIMIT ?4",
+             WHERE note_id=?1 AND (?2=-1 OR checked=?2)
+             AND (?5='' OR instr(devot_fold(line),?5)>0) ORDER BY at LIMIT ?4",
         )?;
         let mut rows = notes.query([serde_json::to_string(ids).expect("string IDs")])?;
         while let Some(row) = rows.next()? {
@@ -138,6 +141,7 @@ impl Store {
                 let (mut byte, mut at) = (0, 0);
                 for task in super::task_lines(&body)
                     .filter(|t| state == -1 || i32::from(t.checked) == state)
+                    .filter(|t| needle.is_empty() || super::fold_text(t.text()).contains(&needle))
                     .take(remaining)
                 {
                     at += body[byte..task.at].encode_utf16().count();
@@ -153,7 +157,8 @@ impl Store {
                     note_id,
                     state,
                     super::EXCERPT_CHARS as i64,
-                    remaining as i64
+                    remaining as i64,
+                    needle
                 ])?;
                 while let Some(t) = tasks.next()? {
                     result.push(make(t.get(0)?, t.get(1)?, t.get(2)?));

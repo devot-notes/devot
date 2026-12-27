@@ -1,4 +1,5 @@
 import { TEMPLATES_BOOK_ID } from '../books'
+import { clipChars } from '../text'
 import { errorCode } from '../errors'
 import {
   excludeTemplates,
@@ -6,6 +7,7 @@ import {
   mergeSearchHits,
   resolveSearch,
   SEARCH_LIMIT,
+  MAX_TERM_CHARS,
   shortInTitles,
   tidyExcerpt,
   type SearchClause,
@@ -47,16 +49,23 @@ export function searchMethods(
   // Where the system has no sentence model, it never will in this run.
   let unavailable = false
   return {
-    async taskRows(state, scope) {
+    async taskRows(state, scope, term = '') {
       await saveAll()
-      const [query] = await resolved([[{ field: 'has', value: state, negate: false }]], scope)
+      const needle = clipChars(term.trim(), MAX_TERM_CHARS)
+      // Apply the same predicate to the source notes and their indexed lines.
+      // Filtering a page after clipping it would hide older matching tasks.
+      const field = state === 'task' ? 'task' : state === 'todo' ? 'task-todo' : 'task-done'
+      const [query] = await resolved(
+        [[{ field: needle ? field : 'has', value: needle || state, negate: false }]],
+        scope,
+      )
       if (!query) return { rows: [], capped: false }
       // Each source has at least one matching task. One extra source suffices
       // to detect overflow even when every source has exactly one task.
       const sources = await storage.searchNotes(excludeTemplates(query), SEARCH_LIMIT + 1)
       if (!sources.length) return { rows: [], capped: false }
       const ids = sources.map((n) => n.id)
-      const tasks = await storage.getTaskRows(ids, state, SEARCH_LIMIT + 1)
+      const tasks = await storage.getTaskRows(ids, state, SEARCH_LIMIT + 1, needle)
       const before = new Map(sources.map((n) => [n.id, n]))
       const after = new Map((await storage.getSummaries(ids)).map((n) => [n.id, n]))
       const rows = tasks.flatMap((task) => {

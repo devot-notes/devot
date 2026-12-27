@@ -119,9 +119,11 @@ function viewParts(view: string): { filter: string; book: string } | undefined {
  * Whether `view` is the key of a library view that can show a board: All
  * Notes, a notebook (a workspace too), Pinned or a tag, each as the window
  * keys its list (`<filter>|<notebook ID or nothing>`). A status filter is
- * one column already; search results, Templates and the Trash have no board.
+ * one column already. Saved searches have a stable ID; a transient search,
+ * Templates and the Trash have no board.
  */
 export function isBoardView(view: string): boolean {
+  if (view.startsWith('saved:')) return isId(view.slice(6))
   const parts = viewParts(view)
   const match = parts && BOARD_FILTERS.exec(parts.filter)
   if (!match) return false
@@ -131,7 +133,6 @@ export function isBoardView(view: string): boolean {
 
 /** Whether `view` can show a gallery: a view that can show a board, or a status filter. */
 export function isGalleryView(view: string): boolean {
-  if (view.startsWith('saved:')) return isId(view.slice(6))
   if (isBoardView(view)) return true
   const status = STATUS_FILTER.exec(viewParts(view)?.filter ?? '')?.groups?.['status']
   return status !== undefined && (NOTE_STATUSES as readonly string[]).includes(status)

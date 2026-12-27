@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { NoteSummary } from '../../../core'
 import type { BookNode } from '../../../core/books'
-import { commandEntries, libraryEntries, withTagClause } from './entries'
+import { commandEntries, libraryEntries, sourceEntries, withTagClause } from './entries'
 import { outlineEntries } from './outlineEntries'
 
 const node = (id: string, name: string, children: BookNode[] = [], depth = 0): BookNode => ({
@@ -305,4 +305,24 @@ describe('withTagClause', () => {
     expect(withTagClause('', tag("'quoted'"))).toBe(`tag:"'quoted'" `)
     expect(withTagClause('milk', tag(`Clients' "urgent"`))).toBe(`milk tagId:${id} `)
   })
+})
+it('shows the saved search source only when available and distinguishes duplicate names', () => {
+  expect(sourceEntries((key) => key, false).map((x) => x.id)).not.toContain('saved')
+  expect(sourceEntries((key) => key, true)).toContainEqual(
+    expect.objectContaining({ id: 'saved', shortcut: '?' }),
+  )
+  const { saved } = libraryEntries({
+    tags: [],
+    tree: [],
+    notes: [],
+    headlines: new Map(),
+    savedSearches: [
+      { id: 'a', name: 'Review', query: 'status:active' },
+      { id: 'b', name: 'Review', query: 'status:completed' },
+    ],
+  })
+  expect(saved.map((e) => [e.id, e.label, e.detail])).toEqual([
+    ['a', 'Review', 'status:active'],
+    ['b', 'Review', 'status:completed'],
+  ])
 })

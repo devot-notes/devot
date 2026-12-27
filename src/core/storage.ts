@@ -139,6 +139,13 @@ export interface LinkGraphNote {
   tagIds?: string[]
 }
 
+/** An indexed read around at most MAX_GRAPH_NOTES live notes. "inside" includes unresolved
+ * targets from those notes, but never another live note outside the selection. */
+export interface GraphWindow {
+  ids: readonly string[]
+  direction: 'inside' | 'incoming' | 'outgoing' | 'both'
+}
+
 export interface LinkGraph {
   notes: LinkGraphNote[]
   /** Directed `[source, target]` links between live notes. */
@@ -361,7 +368,12 @@ export interface StorageAdapter {
   getBodies(ids: readonly string[]): Promise<NoteBody[]>
   /** The heads of `ids` (at most MAX_BODY_IDS) whose body opens with `---`, in their order, trashed notes included; purged and unknown IDs are left out. */
   getHeads(ids: readonly string[]): Promise<NoteHead[]>
-  getTaskRows(ids: readonly string[], filter: TaskState, limit: number): Promise<TaskRow[]>
+  getTaskRows(
+    ids: readonly string[],
+    filter: TaskState,
+    limit: number,
+    term?: string,
+  ): Promise<TaskRow[]>
   /** Live notes meeting every condition, best matches first, each with its excerpt; at most `limit`. */
   searchNotes(query: NoteQuery, limit: number, offset?: number): Promise<NoteSummary[]>
   /**
@@ -380,7 +392,7 @@ export interface StorageAdapter {
   /** Live notes outside `excludeBookId` whose body links to `id` (the link index), the note itself left out, most recently updated first (then by ID, descending); at most `limit` (MAX_BACKLINKS), without excerpts. */
   listBacklinks(id: string, excludeBookId: string, limit: number): Promise<NoteSummary[]>
   /** The link index between two different live notes outside `excludeBookId`, at most `limit` links in index order, with the title of each note they name. */
-  listLinkGraph(excludeBookId: string, limit: number): Promise<LinkGraph>
+  listLinkGraph(excludeBookId: string, limit: number, selection?: GraphWindow): Promise<LinkGraph>
   /** Not purged, most recently deleted first. */
   listTrash(): Promise<TrashedNote[]>
   /** Final: no later write restores it. An attachment another non-purged note still shows passes to that note, a live one before one in the Trash, then the smallest ID. */

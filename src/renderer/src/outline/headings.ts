@@ -1,3 +1,4 @@
+import { filterWords } from '../filterWords'
 import { outlineEntries } from '../palette/outlineEntries'
 
 export interface OutlineHeading {
@@ -73,7 +74,36 @@ export function shownAncestor(
   shown: readonly number[],
   index: number,
 ): number {
-  const visible = new Set(shown)
-  for (let i = index; i >= 0; i = headings[i]!.parent) if (visible.has(i)) return i
+  // Rows stay in document order. Look up at most six levels instead of allocating a set per move.
+  for (let i = index; i >= 0; i = headings[i]!.parent) {
+    let lo = 0
+    let hi = shown.length - 1
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1
+      const row = shown[mid]!
+      if (row === i) return i
+      if (row < i) lo = mid + 1
+      else hi = mid - 1
+    }
+  }
   return -1
+}
+
+/** Literal words in any order, across all headings, even those under a folded parent. */
+export function matchingHeadings(headings: readonly OutlineHeading[], query: string): number[] {
+  const matchesLabel = filterWords(query)
+  const matches: number[] = []
+  headings.forEach(({ label }, index) => {
+    if (matchesLabel(label)) matches.push(index)
+  })
+  return matches
+}
+
+/** A result's ancestors disambiguate headings with the same label. */
+export function headingPath(headings: readonly OutlineHeading[], index: number): string {
+  const path = []
+  for (let i = headings[index]!.parent; i >= 0; i = headings[i]!.parent) {
+    path.push(headings[i]!.label)
+  }
+  return path.reverse().join(' / ')
 }

@@ -16,13 +16,12 @@ import { clamp } from '../../../core/clamp'
 import {
   stepGraphPhysics,
   type GraphColorKey,
-  type GraphEdge,
   type GraphForceConfig,
   type GraphNote,
   type GraphView,
 } from '../../../core/graph'
 import { t } from '../i18n'
-import { EdgeLayer } from './edgeLayer'
+import { EdgeScene, type PaintEdges } from './edgeLayer'
 import { motionReduced } from '../motionPreference'
 import { useStable } from '../stable'
 import { shownAppearance, subscribeAppearance } from '../theme/appearance'
@@ -33,7 +32,7 @@ import {
   FEW_NOTES,
   fitCamera,
   LABEL_ZOOM,
-  neighbourhood,
+  LabelOrder,
   noteAt,
   LabelRows,
   toWorld,
@@ -164,17 +163,6 @@ function resolveColorStyle(color: GraphColorKey, ink: GraphInk): string {
   return ink.node
 }
 
-/** Up to 2-hop neighborhood around `center` for global-mode focus spotlighting. */
-function neighbourhoodTwoHop(edges: readonly GraphEdge[], center: number): Set<number> {
-  const hop1 = neighbourhood(edges, center)
-  const hop2 = new Set(hop1)
-  for (const edge of edges) {
-    if (hop1.has(edge.source)) hop2.add(edge.target)
-    if (hop1.has(edge.target)) hop2.add(edge.source)
-  }
-  return hop2
-}
-
 function drawArrowhead(
   g: CanvasRenderingContext2D,
   tipX: number,
@@ -190,13 +178,18 @@ function drawArrowhead(
   g.fill()
 }
 
-function paintBuffers(count: number) {
+function paintBuffers(view?: GraphView) {
+  const count = view?.notes.length ?? 0
   return {
     screenX: new Float64Array(count),
     screenY: new Float64Array(count),
     radii: new Float64Array(count),
     styles: new Array<string>(count),
-    layer: new EdgeLayer(),
+    baseStyles: new Array<string>(count),
+    ink: undefined as GraphInk | undefined,
+    most: view?.notes.reduce((m, n) => Math.max(m, n.links), 0) ?? 0,
+    scene: new EdgeScene(view?.edges ?? []),
+    labels: new LabelOrder(view?.notes ?? []),
     widths: new Map<string, Map<string, number>>(),
   }
 }
@@ -229,19 +222,18 @@ function drawGraph(
   g.setTransform(ratio, 0, 0, ratio, 0, 0)
   g.clearRect(0, 0, width, height)
 
-  const { notes, edges } = view
+  const { notes } = view
   const count = notes.length
   if (count === 0) return
 
   const focusIdx = focus !== undefined ? notes.findIndex((n) => n.id === focus) : -1
   const spotlightCenter = hovered >= 0 ? hovered : keyboardSelected >= 0 ? keyboardSelected : -1
-  const near =
-    spotlightCenter >= 0
-      ? neighbourhood(edges, spotlightCenter)
-      : !compact && focusIdx >= 0
-        ? neighbourhoodTwoHop(edges, focusIdx)
-        : undefined
-  const most = notes.reduce((m, n) => Math.max(m, n.links), 0)
+  const near = buffers.scene.near(spotlightCenter, compact ? -1 : focusIdx)
+  const { most, baseStyles } = buffers
+  if (buffers.ink !== ink) {
+    buffers.ink = ink
+    for (let i = 0; i < count; i++) baseStyles[i] = resolveColorStyle(notes[i]!.color, ink)
+  }
   const zScale = clamp(camera.zoom, 0.72, 1.15)
   const { screenX, screenY, radii, styles } = buffers
   for (let i = 0; i < count; i += 1) {
@@ -250,13 +242,11 @@ function drawGraph(
     screenY[i] = camera.y + ys[i]! * camera.zoom
     radii[i] = dotRadius(note, most) * zScale
     styles[i] =
-      note.id === focus || i === hovered || i === keyboardSelected
-        ? ink.focus
-        : resolveColorStyle(note.color, ink)
+      note.id === focus || i === hovered || i === keyboardSelected ? ink.focus : baseStyles[i]!
   }
 
-  const paintEdges = (ctx: CanvasRenderingContext2D, margin: number) => {
-    for (const edge of edges) {
+  const paintEdges: PaintEdges = (ctx, margin, lines, pass) => {
+    for (const edge of lines) {
       const a = edge.source
       const b = edge.target
       const ax = screenX[a]!
@@ -272,12 +262,12 @@ function drawGraph(
         continue
       }
       const isActive =
-        spotlightCenter >= 0
-          ? a === spotlightCenter || b === spotlightCenter
-          : near
-            ? near.has(a) && near.has(b)
-            : false
-      const dimmed = near !== undefined && !isActive
+        pass === 'highlight' ||
+        (pass === 'normal' &&
+          (spotlightCenter >= 0
+            ? a === spotlightCenter || b === spotlightCenter
+            : near !== undefined && near.has(a) && near.has(b)))
+      const dimmed = pass === 'normal' && near !== undefined && !isActive
       const ctrl = curveControl(
         { x: ax, y: ay },
         { x: bx, y: by },
@@ -323,8 +313,13 @@ function drawGraph(
     }
   }
 
-  if (edges.length < 2000 || near || moving) paintEdges(g, 40)
-  else buffers.layer.draw(g, { width, height, camera, xs, ys, ink, ratio, showArrows }, paintEdges)
+  buffers.scene.draw(
+    g,
+    { width, height, camera, xs, ys, ink, ratio, showArrows, focus: compact ? -1 : focusIdx },
+    spotlightCenter,
+    moving,
+    paintEdges,
+  )
 
   // 2. Nodes with knock-out surface halo, hub orbits, hollow orphans, tag diamonds, unresolved rings
   for (let i = 0; i < count; i += 1) {
@@ -416,17 +411,7 @@ function drawGraph(
     camera.zoom >= LABEL_ZOOM ||
     count <= FEW_NOTES ||
     (near !== undefined && near.size <= 16)
-  const order = Array.from({ length: count }, (_, i) => i).sort((a, b) => {
-    const score = (idx: number) => {
-      if (idx === hovered) return 1_000_000
-      if (idx === keyboardSelected) return 900_000
-      if (notes[idx]!.id === focus) return 800_000
-      if (near?.has(idx)) return 100_000 + notes[idx]!.links
-      return notes[idx]!.links
-    }
-    return score(b) - score(a)
-  })
-
+  const order = buffers.labels.order(hovered, keyboardSelected, focusIdx, near)
   const placed = new LabelRows(15)
   g.textAlign = 'center'
   g.textBaseline = 'top'
@@ -585,7 +570,7 @@ const GraphCanvasImpl = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function
     physicsRef.current = { kind: 'settled' }
   }, [])
 
-  const buffers = useMemo(() => paintBuffers(view?.notes.length ?? 0), [view])
+  const buffers = useMemo(() => paintBuffers(view), [view])
   const paintNow = useCallback(() => {
     const el = canvasRef.current
     if (!el) return
@@ -736,8 +721,8 @@ const GraphCanvasImpl = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function
       if (preferFocusNeighborhood && !compact && focus !== undefined) {
         const focusIdx = view.notes.findIndex((n) => n.id === focus)
         if (focusIdx >= 0) {
-          const near = neighbourhoodTwoHop(view.edges, focusIdx)
-          if (near.size > 0) indices = [...near]
+          const near = buffers.scene.near(-1, focusIdx)
+          if (near?.size) indices = [...near]
         }
       }
       const pts = indices
@@ -747,7 +732,7 @@ const GraphCanvasImpl = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function
       reportZoom(cameraRef.current.zoom)
       scheduleRedraw()
     },
-    [view, fitInsets, focus, compact, reportZoom, scheduleRedraw],
+    [view, buffers, fitInsets, focus, compact, reportZoom, scheduleRedraw],
   )
 
   const fit = useCallback(() => fitWithMode(false), [fitWithMode])

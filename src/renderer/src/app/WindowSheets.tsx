@@ -12,7 +12,7 @@ import type { usePalette, usePaletteLibrary } from './usePalette'
 
 const ImageViewer = lazy(() => import('../ImageViewer').then((m) => ({ default: m.ImageViewer })))
 
-const NO_LIBRARY = { book: [], tag: [], note: [], content: [] }
+const NO_LIBRARY = { saved: [], book: [], tag: [], note: [], content: [] }
 
 /** The main window's sheets and dialogs that stack above the notices, in their order. */
 export function WindowSheets(props: {
@@ -55,7 +55,7 @@ export function WindowSheets(props: {
               ...commandEntries(commands.commands, t),
               ...props.pluginEntries(props.noteOpen),
             ],
-            source: sourceEntries(t),
+            source: sourceEntries(t, Boolean(props.paletteLibrary?.saved.length)),
             line: [],
             content: [],
             ...(props.paletteLibrary ?? NO_LIBRARY),

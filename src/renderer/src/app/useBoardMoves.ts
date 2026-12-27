@@ -1,4 +1,5 @@
-import { useRef } from 'react'
+import { useState, useSyncExternalStore } from 'react'
+import { TEMPLATES_BOOK_ID } from '../../../core/books'
 import type { NoteStatus } from '../../../core'
 import { errorCode } from '../../../core/errors'
 import {
@@ -28,8 +29,26 @@ export function useBoardMoves({
   const { listView, canBoard, boardNotes, boardStatusList, setMovedTo } = view
   const { changeBooks, batchFailures, setBatchFailed } = libraryChanges
   // Status changes on a board view, however made (drops, keys, menus, the editor), are kept per view, in memory, so Undo and Redo on a board take back or make again the last one.
-  const boardMoves = useRef<ReturnType<typeof createBoardHistories>>(undefined)
-  const boardHistory = () => (boardMoves.current ??= createBoardHistories()).forView(listView)
+  const [boardMoves] = useState(() => createBoardHistories())
+  const boardHistory = () => boardMoves.forView(listView)
+  const available = useSyncExternalStore(
+    boardMoves.subscribe,
+    () => (editing && view.boardShown ? boardMoves.available(listView) : 'none'),
+    () => 'none',
+  )
+  const canUndo = available === 'undo' || available === 'both'
+  const canRedo = available === 'redo' || available === 'both'
+  // A status change can remove a card from the saved query. Undo still needs that
+  // card's current status, without reaching into another workspace or the Trash.
+  const historyCards = (move: BoardMove) => {
+    if (!view.activeSearch) return boardNotes
+    return move.flatMap(({ id }) => {
+      const note = view.liveById.get(id)
+      if (!note || note.bookId === TEMPLATES_BOOK_ID) return []
+      if (view.workspaceNode && (!note.bookId || !view.workspaceIds?.has(note.bookId))) return []
+      return [{ id, status: view.movedTo.get(id) ?? note.status }]
+    })
+  }
   // The board shows changes before the lists have them, so an Undo straight after one finds it there.
   const showWhile = async <T>(changes: BoardMove, write: () => Promise<T>): Promise<T> => {
     if (changes.length === 0) return write()
@@ -106,14 +125,14 @@ export function useBoardMoves({
   )
   const undoMove = useStable(() => {
     if (!editing) return
-    const changes = boardHistory().undo((move) => undoChanges(move, boardNotes))
+    const changes = boardHistory().undo((move) => undoChanges(move, historyCards(move)))
     if (changes) void applyMove(changes)
   })
   const redoMove = useStable(() => {
     if (!editing) return
-    const changes = boardHistory().redo((move) => redoChanges(move, boardNotes))
+    const changes = boardHistory().redo((move) => redoChanges(move, historyCards(move)))
     if (changes) void applyMove(changes)
   })
 
-  return { setStatus, setNotesStatus, moveCards, stepCards, undoMove, redoMove }
+  return { setStatus, setNotesStatus, moveCards, stepCards, undoMove, redoMove, canUndo, canRedo }
 }

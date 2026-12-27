@@ -330,7 +330,8 @@ export const memoryStorage: StorageAdapter = {
       return n && n.purgedAt === undefined ? [{ id, title: n.title, bodyMd: n.bodyMd }] : []
     })
   },
-  getTaskRows: (ids, filter, limit) => taskRowsFromBodies(memoryStorage, ids, filter, limit),
+  getTaskRows: (ids, filter, limit, term) =>
+    taskRowsFromBodies(memoryStorage, ids, filter, limit, term),
   async getHeads(ids) {
     return ids.flatMap((id) => {
       const n = storedNote(id)
@@ -422,7 +423,9 @@ export const memoryStorage: StorageAdapter = {
     }
     return found
   },
-  async listLinkGraph(excludeBookId, limit) {
+  async listLinkGraph(excludeBookId, limit, selection) {
+    const selected = selection && new Set(selection.ids)
+    const direction = selection?.direction
     const allStored = read<Stored>(NOTES)
     const excludedLive = new Set(
       allStored.filter((n) => n.deletedAt === null && n.bookId === excludeBookId).map((n) => n.id),
@@ -449,8 +452,23 @@ export const memoryStorage: StorageAdapter = {
     let seen = 0
     let linksCapped = false
     for (const source of [...live.keys()].sort()) {
+      const fromSelected = selected?.has(source)
+      if (selected && !fromSelected && (direction === 'inside' || direction === 'outgoing'))
+        continue
       for (const target of noteLinks(live.get(source)!.bodyMd)) {
         if (target === source || excludedLive.has(target)) continue
+        if (selected) {
+          const inbound =
+            direction !== 'outgoing' &&
+            direction !== 'inside' &&
+            selected.has(target) &&
+            live.has(target)
+          const outbound =
+            direction !== 'incoming' &&
+            fromSelected &&
+            (direction !== 'inside' || selected.has(target) || !live.has(target))
+          if (!inbound && !outbound) continue
+        }
         if (seen >= limit) {
           linksCapped = true
           break
@@ -461,9 +479,9 @@ export const memoryStorage: StorageAdapter = {
       }
       if (linksCapped) break
     }
-    const recent = [...live.values()].sort(
-      (a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : 1),
-    )
+    const recent = selected
+      ? [...live.values()].filter((n) => selected.has(n.id))
+      : [...live.values()].sort((a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : 1))
     // The native raw-note cap, independent of `limit` and of the graph's display cap.
     const notesCapped = recent.length > MAX_GRAPH_RAW_NOTES
     const keptNotes = new Map(recent.slice(0, MAX_GRAPH_RAW_NOTES).map((n) => [n.id, n]))

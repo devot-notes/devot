@@ -5,6 +5,7 @@ import { NOTE_STATUSES } from '../../core/storage'
 import type { NoteSummary } from '../../core'
 import {
   propertyType,
+  validPropertyKey,
   type Properties,
   type PropertyType,
   type PropertyValue,
@@ -22,6 +23,8 @@ export interface TableSettings {
   sort?: { column: string; descending: boolean } | undefined
   filters: Readonly<Record<string, TableFilter>>
   hidden: readonly string[]
+  /** Manual order, excluding the fixed title. A missing order follows prevalence. */
+  order?: readonly string[] | undefined
   /** Properties added from the table that no note holds yet. */
   added: readonly string[]
 }
@@ -45,6 +48,7 @@ export function tableColumns(
     const own = properties.get(note.id)
     if (!own) continue
     for (const key in own) {
+      if (!Object.hasOwn(own, key)) continue
       counts.set(key, (counts.get(key) ?? 0) + 1)
       const list = values.get(key)
       if (list) list.push(own[key]!)
@@ -55,12 +59,90 @@ export function tableColumns(
   const keys = [...counts.keys()].sort(
     (a, b) => counts.get(b)! - counts.get(a)! || collator.compare(a, b),
   )
-  const hidden = new Set(settings.hidden)
   const columns: TableColumn[] = FIELDS.map((field) => ({ id: `field:${field}`, field }))
   for (const key of keys) {
     columns.push({ id: propertyColumnId(key), key, type: propertyType(values.get(key) ?? []) })
   }
-  return columns.filter((c) => c.id === 'field:title' || !hidden.has(c.id))
+  return arrangeTableColumns(withFilteredProperties(columns, settings.filters), settings)
+}
+
+/** A filter must still apply when a narrower search contains no copies of its property. */
+export function withFilteredProperties(
+  columns: readonly TableColumn[],
+  filters: TableSettings['filters'],
+): readonly TableColumn[] {
+  const ids = Object.keys(filters).filter((id) => id.startsWith('property:'))
+  if (!ids.length) return columns
+  const present = new Set<string>(columns.map((column) => column.id))
+  const next = [...columns]
+  for (const id of ids) {
+    const key = id.slice('property:'.length)
+    if (present.has(id) || !validPropertyKey(key)) continue
+    const boolean = filters[id] === 'checked' || filters[id] === 'unchecked'
+    next.push({ id: propertyColumnId(key), key, type: boolean ? 'checkbox' : 'text' })
+  }
+  return next
+}
+
+export function tableValue(
+  properties: ReadonlyMap<string, Properties>,
+  id: string,
+  key: string,
+): PropertyValue | undefined {
+  const own = properties.get(id)
+  return own && Object.hasOwn(own, key) ? own[key] : undefined
+}
+
+type ColumnLayout = Pick<TableSettings, 'hidden' | 'order'>
+
+/** Changing visibility or position doesn't require scanning all the notes again. */
+export function arrangeTableColumns(
+  columns: readonly TableColumn[],
+  layout: ColumnLayout,
+): TableColumn[] {
+  const { order, hidden } = layout
+  const excluded = new Set(hidden)
+  const visible = columns.filter((c) => c.id === 'field:title' || !excluded.has(c.id))
+  if (!order?.length) return visible
+  const remaining = new Map<string, TableColumn>(visible.map((column) => [column.id, column]))
+  const arranged: TableColumn[] = []
+  for (const id of ['field:title', ...order]) {
+    const column = remaining.get(id)
+    if (column) {
+      arranged.push(column)
+      remaining.delete(id)
+    }
+  }
+  return arranged.concat([...remaining.values()])
+}
+
+export function moveTableColumn(
+  columns: readonly TableColumn[],
+  settings: TableSettings,
+  id: string,
+  move: 'up' | 'down' | 'first',
+): TableSettings {
+  const arranged = arrangeTableColumns(columns, { ...settings, hidden: [] })
+  const at = arranged.findIndex((column) => column.id === id)
+  const to = move === 'first' ? 1 : move === 'up' ? at - 1 : at + 1
+  if (at < 1 || to < 1 || to >= arranged.length || at === to) return settings
+  // A scoped search or a batch still loading may temporarily omit properties in this view.
+  const order = [...new Set([...(settings.order ?? []), ...arranged.map((c) => c.id)])].filter(
+    (entry) => entry !== 'field:title' && entry !== id,
+  )
+  const place = order.indexOf(arranged[to]!.id)
+  order.splice(move === 'first' ? 0 : move === 'down' ? place + 1 : place, 0, id)
+  return { ...settings, order }
+}
+
+export function applyColumnLayout(settings: TableSettings, layout: ColumnLayout): TableSettings {
+  const hidden = new Set(layout.hidden)
+  hidden.delete('field:title')
+  const filters = Object.fromEntries(
+    Object.entries(settings.filters).filter(([id]) => !hidden.has(id)),
+  )
+  const sort = settings.sort && !hidden.has(settings.sort.column) ? settings.sort : undefined
+  return { ...settings, order: layout.order, hidden: [...hidden], filters, sort }
 }
 
 type Sortable = string | number | boolean | null
@@ -79,7 +161,7 @@ function cellOf(
     const tags = tagNames(note)
     return tags.length === 0 ? null : tags.join(', ')
   }
-  const value = properties.get(note.id)?.[column.key]
+  const value = tableValue(properties, note.id, column.key)
   if (value === undefined || value === null) return null
   if (Array.isArray(value)) return value.length === 0 ? null : value.join(', ')
   return value as Sortable
@@ -196,7 +278,18 @@ export function readTableSettings(value: unknown): TableSettings {
         filters[column] = filter as TableFilter
     }
   }
-  return { sort, filters, hidden: strings(value['hidden']), added: strings(value['added']) }
+  const order = [...new Set(strings(value['order']))].filter((id) =>
+    id.startsWith('property:')
+      ? validPropertyKey(id.slice('property:'.length))
+      : id !== 'field:title' && FIELDS.some((field) => id === 'field:' + field),
+  )
+  return {
+    sort,
+    filters,
+    hidden: strings(value['hidden']),
+    added: strings(value['added']),
+    order: order.length ? order : undefined,
+  }
 }
 
 /** Views whose table settings are kept, the one changed last at the end. */
@@ -215,16 +308,27 @@ export function tableSettingsStore(storage: KeyValue | undefined) {
       return {}
     }
   }
+  const write = (entries: [string, unknown][]) => {
+    try {
+      storage?.setItem(STORE_KEY, JSON.stringify(Object.fromEntries(entries.slice(-VIEWS_KEPT))))
+    } catch {
+      console.warn('W_TABLE_SETTINGS_SAVE_FAILED')
+    }
+  }
+  // Earlier versions used the transient list selection key, which contains the whole query.
+  const stable = (view: string) => !view.startsWith('search|')
   return {
-    load: (view: string): TableSettings => readTableSettings(all()[view]),
+    forgetSearches() {
+      const entries = Object.entries(all())
+      const kept = entries.filter(([id]) => stable(id))
+      if (kept.length !== entries.length) write(kept)
+    },
+    load: (view: string): TableSettings =>
+      stable(view) ? readTableSettings(all()[view]) : NO_SETTINGS,
     save(view: string, settings: TableSettings) {
-      const { [view]: _, ...others } = all()
-      const kept = Object.entries(others).slice(-(VIEWS_KEPT - 1))
-      try {
-        storage?.setItem(STORE_KEY, JSON.stringify(Object.fromEntries([...kept, [view, settings]])))
-      } catch {
-        console.warn('W_TABLE_SETTINGS_SAVE_FAILED')
-      }
+      if (!stable(view)) return
+      const kept = Object.entries(all()).filter(([id]) => id !== view && stable(id))
+      write([...kept, [view, settings]])
     },
   }
 }

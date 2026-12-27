@@ -149,6 +149,49 @@ export function neighbourhood(
   return out
 }
 
+/** Camera movement changes coordinates but not label priority. Sort by degree
+ * only once, then move selected notes and their neighbors to the front. */
+export class LabelOrder {
+  private readonly ranked: number[]
+  private last?: {
+    hovered: number
+    keyboard: number
+    focus: number
+    near: ReadonlySet<number> | undefined
+    order: number[]
+  }
+
+  constructor(notes: readonly Pick<GraphNote, 'links'>[]) {
+    this.ranked = notes.map((_, i) => i).sort((a, b) => notes[b]!.links - notes[a]!.links)
+  }
+
+  order(hovered: number, keyboard: number, focus: number, near: ReadonlySet<number> | undefined) {
+    if (!near && hovered < 0 && keyboard < 0 && focus < 0) return this.ranked
+    const last = this.last
+    if (
+      last &&
+      last.hovered === hovered &&
+      last.keyboard === keyboard &&
+      last.focus === focus &&
+      last.near === near
+    )
+      return last.order
+    const front: number[] = []
+    const rest: number[] = []
+    for (const index of [hovered, keyboard, focus]) {
+      if (index >= 0 && index < this.ranked.length && !front.includes(index)) front.push(index)
+    }
+    for (const index of this.ranked) {
+      if (index === hovered || index === keyboard || index === focus) continue
+      if (near?.has(index)) front.push(index)
+      else rest.push(index)
+    }
+    const order = front.concat(rest)
+    this.last = { hovered, keyboard, focus, near, order }
+    return order
+  }
+}
+
 // All label boxes have the same height. Only the three adjacent rows can intersect a candidate.
 export class LabelRows {
   readonly height: number

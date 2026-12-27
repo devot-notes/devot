@@ -66,6 +66,8 @@ export function useAppCommands({
   changeLayout,
   startSearch,
   saveSearch,
+  runSavedSearch,
+  editSavedSearch,
   showAgentHistory,
   showTasks,
   askNotes,
@@ -115,6 +117,8 @@ export function useAppCommands({
   changeLayout: (layout: ListLayout) => void
   startSearch: (where: 'all' | 'view') => void
   saveSearch: () => void
+  runSavedSearch: (id: string) => void
+  editSavedSearch: (id: string) => void
   showAgentHistory: (() => void) | undefined
   showTasks: () => void
   askNotes: () => void
@@ -301,6 +305,11 @@ export function useAppCommands({
         showLibrary(next)
       },
       openWorkspace: stableOpenWorkspace,
+      runSavedSearch: (id) => {
+        leaveGraph()
+        runSavedSearch(id)
+      },
+      editSavedSearch,
       moveNote,
       showFilter: (next) => {
         leaveGraph()

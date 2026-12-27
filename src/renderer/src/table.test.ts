@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest'
+import { memoryStorage } from '../../../tests/support/local-storage'
 import type { NoteSummary } from '../../core'
 import type { Properties } from '../../core/propertyTypes'
 import {
   NO_SETTINGS,
+  applyColumnLayout,
+  moveTableColumn,
   editText,
   parseCell,
   readTableSettings,
   tableColumns,
   tableRows,
+  tableValue,
   tableSettingsStore,
   withFilter,
   type TableSettings,
@@ -47,6 +51,80 @@ const rows = (settings: TableSettings) =>
       collator,
     ),
   )
+
+describe('column layout', () => {
+  const columns = tableColumns(notes, properties, NO_SETTINGS, collator)
+  const idsOf = (settings: TableSettings) =>
+    tableColumns(notes, properties, settings, collator).map((column) => column.id)
+
+  it('keeps the title first and appends new properties after a custom order', () => {
+    const settings = {
+      ...NO_SETTINGS,
+      added: ['new'],
+      order: ['property:owner', 'field:updated', 'field:title'],
+    }
+    expect(idsOf(settings).slice(0, 4)).toEqual([
+      'field:title',
+      'property:owner',
+      'field:updated',
+      'field:status',
+    ])
+    expect(idsOf(settings).at(-1)).toBe('property:new')
+    expect(idsOf({ ...settings, order: undefined }).slice(0, 3)).toEqual([
+      'field:title',
+      'field:status',
+      'field:tags',
+    ])
+  })
+
+  it('moves a column without losing positions for properties missing from these results', () => {
+    const layout = { ...NO_SETTINGS, order: ['property:owner', 'property:other', 'field:updated'] }
+    const next = moveTableColumn(columns, layout, 'field:updated', 'up')
+    expect(idsOf(next).slice(0, 3)).toEqual(['field:title', 'field:updated', 'property:owner'])
+    expect(next.order).toContain('property:other')
+    expect(moveTableColumn(columns, next, 'field:updated', 'up')).toBe(next)
+    expect(moveTableColumn(columns, next, 'field:title', 'down')).toBe(next)
+    expect(moveTableColumn(columns, next, 'property:missing', 'up')).toBe(next)
+    const first = moveTableColumn(columns, next, 'property:due', 'first')
+    expect(idsOf(first)[1]).toBe('property:due')
+    expect(idsOf(moveTableColumn(columns, first, 'property:due', 'down'))[2]).toBe('property:due')
+  })
+
+  it('removes hidden conditions only on apply, retaining unrelated filters and the title', () => {
+    const settings = {
+      ...NO_SETTINGS,
+      sort: { column: 'field:status', descending: true },
+      filters: {
+        'field:status': 'empty',
+        'property:done': 'checked',
+        'field:title': 'filled',
+      } as const,
+    }
+    const next = applyColumnLayout(settings, {
+      hidden: ['field:status', 'field:title'],
+      order: ['property:done'],
+    })
+    expect(next.filters).toEqual({ 'property:done': 'checked', 'field:title': 'filled' })
+    expect(next.sort).toBeUndefined()
+    expect(next.hidden).toEqual(['field:status'])
+    expect(idsOf(next).slice(0, 3)).toEqual(['field:title', 'property:done', 'field:tags'])
+    expect(settings.sort).toBeDefined()
+  })
+
+  it('round-trips per-view sequences and validates ids without reintroducing duplicates', () => {
+    const order = ['property:due', 'field:status']
+    const store = tableSettingsStore(memoryStorage())
+    store.save('saved:a', { ...NO_SETTINGS, order })
+    store.save('saved:b', NO_SETTINGS)
+    expect(store.load('saved:a').order).toEqual(order)
+    expect(store.load('saved:b').order).toBeUndefined()
+    expect(
+      readTableSettings({
+        order: ['field:title', 'bad', 'property:', 'property:title', ...order, ...order, null],
+      }).order,
+    ).toEqual(order)
+  })
+})
 
 describe('tableColumns', () => {
   it('lists the fields, then properties by how many notes hold them, typed by their values', () => {
@@ -176,6 +254,24 @@ describe('table settings', () => {
     })
   })
 
+  it('preserves stable view settings and retires transient searches without retaining queries', () => {
+    const transient = 'search|{"query":"personal text"}'
+    const saved = 'saved:example'
+    const options = { ...NO_SETTINGS, hidden: ['field:status'] }
+    const storage = memoryStorage({
+      'devot.tables': JSON.stringify({ [transient]: options, [saved]: options }),
+    })
+    const store = tableSettingsStore(storage)
+    expect(store.load(transient)).toEqual(NO_SETTINGS)
+    store.forgetSearches()
+    expect(storage.getItem('devot.tables')).not.toContain('personal text')
+    store.save(transient, options)
+    store.save('all|', { ...NO_SETTINGS, hidden: ['field:tags'] })
+    expect(storage.getItem('devot.tables')).not.toContain('personal text')
+    expect(store.load(saved)).toEqual(options)
+    expect(store.load('all|').hidden).toEqual(['field:tags'])
+  })
+
   it('keep each view, the last 100 changed, and survive storage that fails', () => {
     const map = new Map<string, string>()
     const store = tableSettingsStore({
@@ -197,4 +293,32 @@ describe('table settings', () => {
     expect(broken.load('v')).toEqual(NO_SETTINGS)
     expect(() => broken.save('v', NO_SETTINGS)).not.toThrow()
   })
+})
+
+it('never displays an inherited member as an existing property', () => {
+  const own = new Map<string, Properties>([
+    ['a', { constructor: 'mine' }],
+    ['b', {}],
+  ])
+  expect(tableValue(own, 'a', 'constructor')).toBe('mine')
+  expect(tableValue(own, 'b', 'constructor')).toBeUndefined()
+  expect(tableValue(own, 'b', '__proto__')).toBeUndefined()
+  const settings = withFilter(NO_SETTINGS, 'property:constructor', 'filled')
+  expect(
+    ids(
+      tableRows(
+        notes,
+        tableColumns(notes, own, settings, collator),
+        own,
+        settings,
+        noTags,
+        collator,
+      ),
+    ),
+  ).toEqual(['a'])
+})
+it('keeps a checked or filled filter meaningful when no result has the property', () => {
+  expect(rows(withFilter(NO_SETTINGS, 'property:absent', 'filled'))).toEqual([])
+  expect(rows(withFilter(NO_SETTINGS, 'property:absent', 'checked'))).toEqual([])
+  expect(rows(withFilter(NO_SETTINGS, 'property:absent', 'empty'))).toEqual(['a', 'b', 'c', 'd'])
 })

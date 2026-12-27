@@ -42,8 +42,9 @@ export function libraryEntries(source: {
   tree: readonly BookNode[]
   tags: readonly { id: string; name: string; color?: TagColorValue | null }[]
   notes: readonly NoteSummary[]
+  savedSearches?: readonly { id: string; name: string; query: string }[]
   headlines: ReadonlyMap<string, string>
-}): { book: PaletteEntry[]; tag: PaletteEntry[]; note: PaletteEntry[] } {
+}): { book: PaletteEntry[]; tag: PaletteEntry[]; saved: PaletteEntry[]; note: PaletteEntry[] } {
   const book: PaletteEntry[] = []
   const names = new Map<string, string>()
   const walk = (nodes: readonly BookNode[], parent: string | undefined) => {
@@ -77,27 +78,39 @@ export function libraryEntries(source: {
     label: t.name,
     ...(t.color ? { tagColor: t.color } : {}),
   }))
-  return { book, tag, note }
+  const saved = (source.savedSearches ?? []).map((s): PaletteEntry => ({
+    kind: 'saved',
+    id: s.id,
+    label: s.name,
+    detail: s.query,
+  }))
+  return { book, tag, saved, note }
 }
 
-export function sourceEntries(label: (key: MessageKey) => string): PaletteEntry[] {
+export function sourceEntries(
+  label: (key: MessageKey) => string,
+  hasSaved: boolean,
+): PaletteEntry[] {
   const names: Record<PaletteSource, MessageKey> = {
     command: 'palette.source.command',
     book: 'palette.source.book',
     tag: 'palette.source.tag',
+    saved: 'sidebar.savedSearches',
     outline: 'palette.source.outline',
     line: 'palette.source.line',
     note: 'palette.source.note',
   }
-  return PALETTE_SOURCES.map((source): PaletteEntry => {
-    const key = SOURCE_KEYS[source]
-    return {
-      kind: 'source',
-      id: source,
-      label: label(names[source]),
-      ...(key === undefined ? {} : { shortcut: key }),
-    }
-  })
+  return PALETTE_SOURCES.filter((source) => source !== 'saved' || hasSaved).map(
+    (source): PaletteEntry => {
+      const key = SOURCE_KEYS[source]
+      return {
+        kind: 'source',
+        id: source,
+        label: label(names[source]),
+        ...(key === undefined ? {} : { shortcut: key }),
+      }
+    },
+  )
 }
 
 /** The query with a clause for the tag added, unless it already has one. */

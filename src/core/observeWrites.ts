@@ -17,7 +17,7 @@ export function observeWrites(
     openNote: (id) => storage.openNote(id),
     getBodies: (ids) => storage.getBodies(ids),
     getHeads: (ids) => storage.getHeads(ids),
-    getTaskRows: (ids, filter, limit) => storage.getTaskRows(ids, filter, limit),
+    getTaskRows: (ids, filter, limit, term) => storage.getTaskRows(ids, filter, limit, term),
     searchNotes: (query, limit, offset) => storage.searchNotes(query, limit, offset),
     ...(semanticSearch ? { semanticSearch: (query) => semanticSearch(query) } : {}),
     ...(semanticStatus ? { semanticStatus: () => semanticStatus() } : {}),
@@ -26,7 +26,8 @@ export function observeWrites(
       ? { searchGraphNoteIds: (query, limit) => searchGraphNoteIds(query, limit) }
       : {}),
     listBacklinks: (id, excludeBookId, limit) => storage.listBacklinks(id, excludeBookId, limit),
-    listLinkGraph: (excludeBookId, limit) => storage.listLinkGraph(excludeBookId, limit),
+    listLinkGraph: (excludeBookId, limit, selection) =>
+      storage.listLinkGraph(excludeBookId, limit, selection),
     listTrash: () => storage.listTrash(),
     ...libraryWrites(storage, (change) => {
       if (change.operation !== 'markAgentWritesSeen') changed(change.mirrorNotes)
