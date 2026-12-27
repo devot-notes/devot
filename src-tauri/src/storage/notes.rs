@@ -349,6 +349,8 @@ impl Store {
                       AND s.book_id IS ?2 AND t.id=?3 AND t.deleted_at IS NULL
                       AND t.purged_at IS NULL AND t.body_version=?4
                       AND t.book_id IS ?5 AND t.title=?6
+                      AND NOT EXISTS(SELECT 1 FROM notes old WHERE old.id=?7
+                                     AND old.deleted_at IS NULL AND old.purged_at IS NULL)
                 )",
                 params![
                     note.id,
@@ -357,6 +359,7 @@ impl Store {
                     target.target_version,
                     target.target_book_id,
                     target.target_title,
+                    target.missing_id,
                 ],
                 |row| row.get(0),
             )?;

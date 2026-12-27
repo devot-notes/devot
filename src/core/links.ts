@@ -34,16 +34,21 @@ const neighborText = (text: string) =>
 
 // Keep the exact UTF-16 offset for the editor. Only inspect the requested
 // connection, even when the source has thousands of links on a single line.
-export function linkContext(markdown: string, targetId: string) {
+export function linkContext(
+  markdown: string,
+  targetId: string,
+  explicit?: { at: number; start: number; end: number; label: string },
+) {
   for (const match of markdown.matchAll(NOTE_LINK)) {
-    if (match[1] !== targetId) continue
+    if (match[1] !== targetId || (explicit && match.index !== explicit.at)) continue
     const at = match.index
-    const end = at + match[0].length
+    const from = explicit?.start ?? at
+    const end = explicit?.end ?? at + match[0].length
     // Include a guard on either side so a neighboring URI cut in half
     // never appears as a fragment of an ID in the excerpt.
     const radius = 96
     const guard = match[0].length
-    let start = Math.max(0, at - radius)
+    let start = Math.max(0, from - radius)
     let stop = Math.min(markdown.length, end + radius)
     const base = Math.max(0, start - guard)
     for (const other of markdown.slice(base, stop + guard + 1).matchAll(NOTE_LINK)) {
@@ -54,11 +59,11 @@ export function linkContext(markdown: string, targetId: string) {
     }
     if (start && /[\uDC00-\uDFFF]/.test(markdown[start]!)) start--
     if (stop < markdown.length && /[\uDC00-\uDFFF]/.test(markdown[stop]!)) stop++
-    const left = markdown.slice(start, at).split(/[\r\n]/)
+    const left = markdown.slice(start, from).split(/[\r\n]/)
     const right = markdown.slice(end, stop).split(/[\r\n]/)
     let before = (start && left.length === 1 ? '…' : '') + left.at(-1)!
     let after = right[0]! + (stop < markdown.length && right.length === 1 ? '…' : '')
-    const alias = after.startsWith(')') && /!?\[((?:[^\]\\]|\\.)*)\]\($/.exec(before)
+    const alias = !explicit && after.startsWith(')') && /!?\[((?:[^\]\\]|\\.)*)\]\($/.exec(before)
     if (alias) {
       before = before.slice(0, alias.index)
       after = after.slice(1)
@@ -67,7 +72,7 @@ export function linkContext(markdown: string, targetId: string) {
       at,
       before: neighborText(before),
       after: neighborText(after),
-      label: alias ? alias[1]!.replace(/\\([[\]\\|*_~\x60<&])/g, '$1') : '',
+      label: (explicit?.label ?? (alias ? alias[1]! : '')).replace(/\\([[\]\\|*_~\x60<&])/g, '$1'),
     }
   }
   return null

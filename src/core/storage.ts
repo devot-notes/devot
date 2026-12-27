@@ -354,6 +354,7 @@ export interface AiWriteScope {
 }
 
 export interface LinkReview {
+  missingId?: string
   targetId: string
   targetVersion: number
   targetBookId: string | null

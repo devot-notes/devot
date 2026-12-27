@@ -5622,6 +5622,42 @@ public enum L10n {
     text("graph.layerTags", "Tag nodes")
   }
 
+  public static func graphReviewMissing() -> String {
+    text("graph.reviewMissing", "Review unresolved links")
+  }
+
+  public static func graphMissingFrom() -> String {
+    text("graph.missingFrom", "Source note and missing ID")
+  }
+
+  public static func graphReplaceWith() -> String {
+    text("graph.replaceWith", "Replacement note")
+  }
+
+  public static func graphRepair() -> String {
+    text("graph.repair", "Replace destination")
+  }
+
+  public static func graphRepairPlan(target p0: String) -> String {
+    fill(text("graph.repairPlan", "Only the link shown here will point to “{target}”. Its text will stay the same."), ["target": p0])
+  }
+
+  public static func graphRepairDone(target p0: String) -> String {
+    fill(text("graph.repairDone", "The link now points to “{target}”."), ["target": p0])
+  }
+
+  public static func graphRepairUndo() -> String {
+    text("graph.repairUndo", "Original destination restored.")
+  }
+
+  public static func graphRepairFailed() -> String {
+    text("graph.repairFailed", "Could not replace this link. Check the notes and try again.")
+  }
+
+  public static func graphMissingUnavailable() -> String {
+    text("graph.missingUnavailable", "No matching Markdown link is available. Open the source note to check it.")
+  }
+
   public static func graphLayerUnresolved() -> String {
     text("graph.layerUnresolved", "Unresolved links")
   }

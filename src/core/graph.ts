@@ -289,6 +289,35 @@ export function localGraphDepth(depth: number | undefined) {
   return clamp(Math.round(depth ?? LOCAL_GRAPH_DEPTH), MIN_LOCAL_GRAPH_DEPTH, MAX_LOCAL_GRAPH_DEPTH)
 }
 
+// Only a tie straddling the cap needs an ID comparison. Keep complete
+// groups unsorted until the final ordering of the visible nodes.
+function cappedIds(
+  ids: string[],
+  limit: number,
+  focus: string | undefined,
+  rank: (id: string) => number,
+) {
+  const selected = focus !== undefined && limit > 0 ? [focus] : []
+  if (selected.length === limit) return selected
+  const tiers = new Map<number, string[]>()
+  for (const id of ids) {
+    if (id === focus) continue
+    const key = rank(id)
+    const group = tiers.get(key)
+    if (group) group.push(id)
+    else tiers.set(key, [id])
+  }
+  for (const key of [...tiers.keys()].sort((a, b) => a - b)) {
+    const group = tiers.get(key)!
+    const room = limit - selected.length
+    if (group.length > room) group.sort()
+    const take = Math.min(group.length, room)
+    for (let i = 0; i < take; i++) selected.push(group[i]!)
+    if (selected.length === limit) break
+  }
+  return selected
+}
+
 /**
  * Filters and builds the graph topology (notes, optional tags/unresolved nodes, explicit directed
  * links, and optional semantic edges) prior to layout.
@@ -480,16 +509,14 @@ export function graphOf(
     }
     for (const [source, target] of activeDirected) record(source, target)
     for (const { source, target } of activeSemantic) record(source, target)
-    const distance = (id: string) => bfsDist.get(id) ?? MAX_LOCAL_GRAPH_DEPTH + 1
     capped = true
-    const head = priorityFocus !== undefined && limit > 0 ? [priorityFocus] : []
-    const rest = keptIds
-      .filter((id) => id !== priorityFocus)
-      .sort(
-        (a, b) =>
-          distance(a) - distance(b) || (deg.get(b) ?? 0) - (deg.get(a) ?? 0) || (a < b ? -1 : 1),
-      )
-    keptIds = [...head, ...rest.slice(0, Math.max(0, limit - head.length))]
+    // Each edge contributes at most once to a note's degree. Make a
+    // single hop outweigh every possible degree difference.
+    const step = activeDirected.length + activeSemantic.length + 1
+    keptIds = cappedIds(keptIds, limit, priorityFocus, (id) => {
+      const distance = bfsDist.get(id) ?? MAX_LOCAL_GRAPH_DEPTH + 1
+      return distance * step - (deg.get(id) ?? 0)
+    })
   }
 
   keptIds.sort((a, b) => (a < b ? -1 : 1))
@@ -713,10 +740,12 @@ class Cells {
   used = 0
   first: Int32Array
   after: Int32Array
-  // Only populated for points that are still coincident at the depth limit.
-  coincident = new Map<number, number>()
+  leafOf: Int32Array
+  order: Int32Array
 
-  constructor(capacity: number) {
+  constructor(count: number, capacity = count * 4 + 16) {
+    this.leafOf = new Int32Array(count)
+    this.order = new Int32Array(count)
     this.originX = new Float64Array(capacity)
     this.originY = new Float64Array(capacity)
     this.mass = new Float64Array(capacity)
@@ -732,7 +761,7 @@ class Cells {
   // Nearly coincident points can need a long path before splitting into
   // separate quadrants. A fixed 4N capacity silently drops typed-array writes.
   private grow() {
-    const next = new Cells(this.mass.length * 2)
+    const next = new Cells(this.leafOf.length, this.mass.length * 2)
     for (const key of [
       'originX',
       'originY',
@@ -742,11 +771,12 @@ class Cells {
       'size',
       'child',
       'leaf',
+      'leafOf',
+      'order',
     ] as const) {
       next[key].set(this[key])
     }
     next.used = this.used
-    next.coincident = this.coincident
     Object.assign(this, next)
   }
 
@@ -790,7 +820,7 @@ function buildCells(cells: Cells, x: Float64Array, y: Float64Array, count: numbe
   const size = Math.max(maxX - minX, maxY - minY, 1)
   cells.child.fill(-1, 0, cells.used * 4)
   cells.used = 0
-  cells.coincident.clear()
+  let visited = 0
   const root = cells.cell(size)
   cells.originX[root] = minX
   cells.originY[root] = minY
@@ -806,7 +836,10 @@ function buildCells(cells: Cells, x: Float64Array, y: Float64Array, count: numbe
         break
       }
       if (depth >= MAX_TREE_DEPTH) {
-        cells.coincident.set(i, at)
+        // This leaf already has a representative. Record its extra
+        // occupants here, as the traversal below will only see the first.
+        cells.leafOf[i] = at
+        cells.order[visited++] = i
         break
       }
       const half = cells.size[at]! / 2
@@ -823,13 +856,22 @@ function buildCells(cells: Cells, x: Float64Array, y: Float64Array, count: numbe
     }
   }
 
-  // Each parent was allocated before its children. Thread the traversal once
-  // for every body to reuse: enter its last quadrant, or skip its whole subtree.
-  // This preserves the order of the old depth-first stack (quadrants 3..0).
-  const { first, after, child, leaf } = cells
+  // Visit nearby bodies together for cache locality. Each still sums the
+  // same forces in depth-first order (quadrants 3..0), independent of peers.
+  // Reuse the width buffer for squared widths. A negative value prevents
+  // descent into a leaf even when the body is at its exact centre.
+  const { first, after, child, leaf, size: width2, leafOf, order } = cells
   after[0] = -1
-  for (let at = 0; at < cells.used; at++) {
-    if (leaf[at]! >= 0) continue
+  for (let at = 0; at >= 0;) {
+    const held = leaf[at]!
+    if (held >= 0) {
+      leafOf[held] = at
+      order[visited++] = held
+      width2[at] = -1
+      at = after[at]!
+      continue
+    }
+    width2[at] = width2[at]! * width2[at]!
     let next = after[at]!
     for (let q = 0; q < 4; q++) {
       const quadrant = child[at * 4 + q]!
@@ -838,6 +880,7 @@ function buildCells(cells: Cells, x: Float64Array, y: Float64Array, count: numbe
       next = quadrant
     }
     first[at] = next
+    at = next
   }
 }
 
@@ -854,9 +897,11 @@ function repel(
   gravity: number,
   dt?: number,
 ) {
-  const { first, after, cx, cy, size, leaf, mass } = cells
+  const { first, after, cx, cy, size: width2, order, leafOf, mass } = cells
   const minDistance2 = dt === undefined ? 0.01 : 4
-  for (let i = 0; i < x.length; i++) {
+  for (let body = 0; body < x.length; body++) {
+    const i = order[body]!
+    const own = leafOf[i]!
     const px = x[i]!
     const py = y[i]!
     let fx = 0
@@ -865,13 +910,12 @@ function repel(
       let ex = px - cx[at]!
       let ey = py - cy[at]!
       let d2 = ex * ex + ey * ey
-      const held = leaf[at]!
-      if (held < 0 && size[at]! * size[at]! >= THETA2 * d2) {
+      if (width2[at]! >= THETA2 * d2) {
         at = first[at]!
         continue
       }
       let bodies = mass[at]!
-      if (held === i || (held >= 0 && bodies > 1 && cells.coincident.get(i) === at)) {
+      if (at === own) {
         // Do not skip the other notes sharing this leaf, or repel a note from itself.
         bodies--
       }
@@ -958,7 +1002,7 @@ function solveLayout(
 
   const dx = new Float64Array(count)
   const dy = new Float64Array(count)
-  const cells = new Cells(count * 4 + 16)
+  const cells = new Cells(count)
   const steps = clamp(Math.floor(WORK / count), MIN_STEPS, MAX_STEPS)
   let heat = edgeLen * Math.sqrt(count) * 0.2
   const cool = heat / steps
@@ -1031,8 +1075,8 @@ export function stepGraphPhysics(
   // time step. Switching spring laws here made the entire graph jump on drag.
   const dt = alpha * 0.015
   let cells = physicsTrees.get(x)
-  if (!cells) {
-    cells = new Cells(count * 4 + 16)
+  if (!cells || cells.order.length !== count) {
+    cells = new Cells(count)
     physicsTrees.set(x, cells)
   }
   buildCells(cells, x, y, count)

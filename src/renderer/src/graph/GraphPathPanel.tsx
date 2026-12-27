@@ -1,7 +1,9 @@
 import type { NoteSummary } from '../../../core/storage'
 import { TEMPLATES_BOOK_ID } from '../../../core/templatesBook'
 import { useLinkInspection, type OpenGraphNote, type InspectionProps } from './LinkInspection'
-import { useId, useMemo, useState } from 'react'
+import { useEffect, useEffectEvent, useId, useMemo, useState } from 'react'
+import { quoteSearchPhrase } from '../../../core/search'
+import type { Core } from '../core-client'
 import type { GraphView } from '../../../core/graph'
 import { Chevron } from '../Chevron'
 import { countOf } from '../format'
@@ -39,13 +41,17 @@ function rankedChoices(choices: readonly Choice[], exclude: string | undefined, 
   return exact.concat(prefix, contains, ids)
 }
 
-function Endpoint({
+export function Endpoint({
   label,
   choices,
   selected,
   exclude,
   choose,
+  request,
+  onEdit,
 }: {
+  onEdit?: () => void
+  request?: (page: { ids: string[]; term: string }) => void
   label: string
   choices: readonly Choice[]
   selected: string | undefined
@@ -65,6 +71,11 @@ function Endpoint({
   const current = active === undefined ? 0 : choicesHere.findIndex((n) => n.id === active)
   const setCursor = (index: number) => setActive(choicesHere[index]?.id)
   const first = Math.floor(Math.max(0, current) / PAGE) * PAGE
+  const page = useMemo(() => choicesHere.slice(first, first + PAGE), [choicesHere, first])
+  const visible = page.map((n) => n.id).join(',')
+  useEffect(() => {
+    if (request && open) request({ term, ids: visible ? visible.split(',') : [] })
+  }, [request, visible, term, open])
   const begin = () => {
     setActive(undefined)
     setQuery('')
@@ -93,6 +104,7 @@ function Endpoint({
             if (!open) begin()
           }}
           onChange={(event) => {
+            onEdit?.()
             setQuery(event.target.value)
             setActive(undefined)
           }}
@@ -141,7 +153,7 @@ function Endpoint({
       {open && (
         <>
           <ul role="listbox" aria-label={label} id={list}>
-            {choicesHere.slice(first, first + PAGE).map((note, i) => (
+            {page.map((note, i) => (
               <li
                 key={note.id}
                 id={list + '-' + (first + i)}
@@ -189,6 +201,91 @@ function Endpoint({
   )
 }
 
+export function useNoteChoices(
+  core: Core | undefined,
+  open: boolean,
+  base: GraphView['notes'] | undefined,
+  library: ReadonlyMap<string, NoteSummary> | undefined,
+  workspaceBookIds: readonly string[] | undefined,
+  priority?: string,
+) {
+  const raw = useMemo(() => {
+    if (!open) return []
+    const scope = workspaceBookIds && new Set(workspaceBookIds)
+    const notes = library
+      ? [...library.values()].filter(
+          (n) =>
+            n.bookId !== TEMPLATES_BOOK_ID &&
+            (!scope || (n.bookId !== null && scope.has(n.bookId))),
+        )
+      : (base?.filter((n) => n.kind === 'note') ?? [])
+    return notes
+  }, [open, base, library, workspaceBookIds])
+  const blank = useMemo(() => new Set(raw.filter((n) => !n.title).map((n) => n.id)), [raw])
+  const [cache, setCache] = useState(() => ({ blank, names: new Map<string, string>() }))
+  if (cache.blank !== blank) setCache({ blank, names: new Map() })
+  const names = cache.names
+  const [page, request] = useState<{ term: string; ids: string[] }>({ term: '', ids: [] })
+  const read = useEffectEvent((ids: string[]) => {
+    if (!core || !open) return
+    const wanted = ids.filter((id) => blank.has(id) && !names.has(id)).slice(0, PAGE * 2)
+    if (!wanted.length) return
+    void core
+      .headlines(wanted)
+      .then((found) =>
+        setCache((prev) => {
+          if (prev.blank !== blank) return prev
+          const next = new Map(prev.names)
+          for (const id of wanted) next.set(id, found[id] ?? '')
+          return { blank, names: next }
+        }),
+      )
+      .catch(() => {})
+  })
+  useEffect(() => {
+    if (!core || !blank.size || !open) return
+    // Only label visible rows and a small initial page. Use indexed search
+    // for names further down instead of scanning every untitled document.
+    const initial: string[] = priority && blank.has(priority) ? [priority] : []
+    for (const id of blank) {
+      initial.push(id)
+      if (initial.length === PAGE * 2) break
+    }
+    read([...new Set([...page.ids, ...initial])])
+  }, [core, blank, page, open, priority])
+  useEffect(() => {
+    if (!core || !open || page.term.length < 2 || blank.size <= PAGE * 2) return
+    let alive = true
+    const timer = window.setTimeout(() => {
+      void core
+        .search(quoteSearchPhrase(page.term), undefined, { flush: false })
+        .then(({ found }) => (alive ? read(found.map((n) => n.id)) : undefined))
+        .catch(() => {})
+    }, 150)
+    return () => {
+      alive = false
+      window.clearTimeout(timer)
+    }
+  }, [core, blank, page.term, open])
+  const choices = useMemo(() => {
+    const notes = names.size
+      ? raw.map((n) => ({ id: n.id, title: n.title || names.get(n.id) || '' }))
+      : raw
+    const counts = new Map<string, number>()
+    for (const n of notes) counts.set(n.title, (counts.get(n.title) ?? 0) + 1)
+    const list = notes.map(({ id, title }) => {
+      const display = title || t('note.untitled')
+      return {
+        id,
+        title: counts.get(title)! > 1 ? display + ' · ' + id.slice(-6) : display,
+        search: display.normalize('NFKC').toLowerCase(),
+      }
+    })
+    return library ? list : list.sort((a, b) => a.title.localeCompare(b.title))
+  }, [raw, library, names])
+  return { choices, request, names }
+}
+
 export function GraphPathPanel({
   reviewLink,
   core,
@@ -225,28 +322,7 @@ export function GraphPathPanel({
   const extended = selection?.extended === true
   const base = extended ? undefined : view.notes
   const library = extended ? summaries : undefined
-  const choices = useMemo<Choice[]>(() => {
-    if (!open) return []
-    const scope = workspaceBookIds && new Set(workspaceBookIds)
-    const notes = library
-      ? [...library.values()].filter(
-          (n) =>
-            n.bookId !== TEMPLATES_BOOK_ID &&
-            (!scope || (n.bookId !== null && scope.has(n.bookId))),
-        )
-      : (base?.filter((n) => n.kind === 'note') ?? [])
-    const counts = new Map<string, number>()
-    for (const n of notes) counts.set(n.title, (counts.get(n.title) ?? 0) + 1)
-    const list = notes.map(({ id, title }) => {
-      const display = title || t('note.untitled')
-      return {
-        id,
-        title: counts.get(title)! > 1 ? display + ' · ' + id.slice(-6) : display,
-        search: display.normalize('NFKC').toLowerCase(),
-      }
-    })
-    return library ? list : list.sort((a, b) => a.title.localeCompare(b.title))
-  }, [open, base, library, workspaceBookIds])
+  const { choices, request } = useNoteChoices(core, open, base, library, workspaceBookIds)
   const update = (next: PathSelection | undefined) => {
     setLimit(24)
     onChange(next)
@@ -281,6 +357,7 @@ export function GraphPathPanel({
           )}
           <p>{t(extended ? 'graph.beyondHint' : 'graph.pathScope')}</p>
           <Endpoint
+            request={request}
             label={t('graph.pathStart')}
             choices={choices}
             selected={selection.source}
@@ -288,6 +365,7 @@ export function GraphPathPanel({
             choose={(source) => update({ ...selection, source })}
           />
           <Endpoint
+            request={request}
             label={t('graph.pathEnd')}
             choices={choices}
             selected={selection.target}

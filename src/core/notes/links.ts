@@ -9,6 +9,7 @@ import { TEMPLATES_BOOK_ID } from '../templatesBook'
 import { BODY } from './body'
 import type { NoteContext } from './context'
 import type { Kernel } from './kernel'
+import { graphRepairMethods } from './graphRepair'
 import type { GraphLinkReview, MentionCheck, NoteService } from './types'
 
 // One `getSummaries` read.
@@ -42,6 +43,9 @@ export function linkMethods(
   | 'undoGraphLink'
   | 'compareGraphNotes'
   | 'linkSource'
+  | 'missingLinkSource'
+  | 'repairGraphLink'
+  | 'undoGraphRepair'
   | 'linkTargets'
   | 'summaries'
   | 'mentions'
@@ -140,6 +144,7 @@ export function linkMethods(
     }
   }
   return {
+    ...graphRepairMethods(ctx, k),
     reviewGraphLink,
     async appendGraphLink(expected, scope) {
       const { sourceId, targetId, version } = expected

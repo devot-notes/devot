@@ -122,3 +122,30 @@
 .graph-link-sheet .confirm-actions {
   flex-wrap: wrap;
 }
+
+.graph-review-missing {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--color-accent-text);
+  cursor: pointer;
+}
+.graph-repair .graph-endpoint li {
+  box-sizing: border-box;
+}
+.graph-repair mark {
+  color: var(--color-text-primary);
+  background: var(--color-fill-track);
+  border-radius: var(--radius-card);
+  padding-inline: var(--space-1);
+}
+
+.graph-repair .confirm-actions,
+.graph-repair .graph-replacement,
+.graph-repair .graph-endpoint,
+.graph-repair .sheet-detail {
+  margin-block-start: var(--space-3);
+}
+.graph-repair .graph-endpoint input {
+  font-size: var(--font-size-body);
+}

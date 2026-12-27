@@ -44,6 +44,7 @@ pub fn valid_hlc(hlc: &str) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LinkReview {
+    pub missing_id: Option<String>,
     pub target_id: String,
     pub target_version: i64,
     pub target_book_id: Option<String>,

@@ -256,6 +256,18 @@ export interface NoteService {
     to: string,
     workspaceBookIds?: readonly string[],
   ): Promise<Array<{ id: string; title: string; excerpt: string }> | null>
+  /** Only the first explicit Markdown destination whose note is absent or trashed. */
+  missingLinkSource(
+    noteId: string,
+    targetId: string,
+    scope?: readonly string[],
+  ): Promise<LinkSource | null>
+  repairGraphLink(
+    source: LinkSource,
+    newTargetId: string,
+    scope?: readonly string[],
+  ): Promise<Uint8Array>
+  undoGraphRepair(source: LinkSource, newTargetId: string): Promise<Uint8Array>
   /** One explicit edge, verified against both live endpoints and the source document. */
   linkSource(
     noteId: string,

@@ -392,6 +392,12 @@ const coreApi = {
     required().undoGraphLink(...args),
   compareGraphNotes: (...args: Parameters<NoteService['compareGraphNotes']>) =>
     required().compareGraphNotes(...args),
+  missingLinkSource: (...args: Parameters<NoteService['missingLinkSource']>) =>
+    required().missingLinkSource(...args),
+  repairGraphLink: (...args: Parameters<NoteService['repairGraphLink']>) =>
+    required().repairGraphLink(...args),
+  undoGraphRepair: (...args: Parameters<NoteService['undoGraphRepair']>) =>
+    required().undoGraphRepair(...args),
   linkSource: (id: string, targetId: string, scope?: readonly string[]) =>
     required().linkSource(id, targetId, scope),
   backlinks: (id: string) => required().backlinks(id),

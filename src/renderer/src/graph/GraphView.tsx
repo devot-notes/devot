@@ -1,3 +1,4 @@
+import { GraphRepairSheet } from './GraphRepairSheet'
 import { GraphTimeline } from './GraphTimeline'
 import { GraphLinkSheet } from './GraphLinkSheet'
 import type { LinkSource } from '../../../core/notes/types'
@@ -327,6 +328,23 @@ export function GraphView(props: {
     [view, settings.controlsOpen, route, routeView],
   )
 
+  // Freeze the reviewed graph while a successful write removes its missing edge.
+  const [repair, setRepair] = useState<{
+    core: Core
+    scopeKey: string
+    view: GraphData
+    target?: string
+  }>()
+  if (repair && (repair.core !== core || repair.scopeKey !== scopeKey || !props.editing))
+    setRepair(undefined)
+  const canReview = !!props.editing && !!core && !!view?.notes.some((n) => n.kind === 'unresolved')
+  const reviewMissing = useCallback(
+    (target?: string) => {
+      if (core && view && canReview)
+        setRepair({ core, scopeKey, view, ...(target ? { target } : {}) })
+    },
+    [core, scopeKey, view, canReview],
+  )
   const handleZoomChange = useCallback((z: number) => {
     setZoomPct(Math.round(z * 100))
   }, [])
@@ -391,6 +409,17 @@ export function GraphView(props: {
 
   return (
     <section className="graph-view" aria-label={t('graph.title')} data-devot-part="graph-view">
+      {repair && repair.core === core && repair.scopeKey === scopeKey && props.editing && (
+        <GraphRepairSheet
+          core={repair.core}
+          view={repair.view}
+          target={repair.target}
+          summaries={props.summaries}
+          scope={activeWorkspaceIds}
+          close={() => setRepair(undefined)}
+          onOpen={handleOpenNode}
+        />
+      )}
       {pair && pair.core === core && pair.scopeKey === scopeKey && props.editing && (
         <GraphLinkSheet
           core={pair.core}
@@ -419,6 +448,7 @@ export function GraphView(props: {
           }
           onOpenNote={handleOpenNode}
           onSelectTag={handleSelectTag}
+          onMissing={canReview ? reviewMissing : undefined}
           onZoomChange={handleZoomChange}
         />
 
@@ -685,6 +715,15 @@ export function GraphView(props: {
                 />
                 <span className="graph-switch" aria-hidden />
               </label>
+              {canReview && (
+                <button
+                  type="button"
+                  className="graph-path-toggle graph-review-missing"
+                  onClick={() => reviewMissing()}
+                >
+                  {t('graph.reviewMissing')}
+                </button>
+              )}
               <label className="graph-toggle-row">
                 <span>{t('graph.layerArrows')}</span>
                 <input

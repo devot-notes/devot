@@ -6555,6 +6555,7 @@ fn reviewed_link_checks_the_target_inside_the_source_write() {
     let mut source = store.get_note("a", false).unwrap().unwrap();
     let mut target = store.get_note("b", false).unwrap().unwrap();
     let mut check = LinkReview {
+        missing_id: Some("old".to_owned()),
         target_id: target.id.clone(),
         target_title: target.title.clone(),
         target_version: target.body_version,
@@ -6573,6 +6574,14 @@ fn reviewed_link_checks_the_target_inside_the_source_write() {
     let saved = store.get_note("a", false).unwrap().unwrap();
     let mut changed = saved.clone();
     changed.body_md.push_str("must not land");
+    // A sync or restore brought back the original destination before commit.
+    store.put_note(&note("old", "Returned", 2), &[]).unwrap();
+    assert!(matches!(
+        store.put_reviewed_note(&changed, &[], None, None, Some(&check)),
+        Err(StorageError::BodyStale)
+    ));
+    assert_eq!(store.get_note("a", false).unwrap().unwrap(), saved);
+    check.missing_id = None;
     target.deleted_at = Some(2);
     target.deleted_hlc = Some("0000000000002-0000-test".into());
     store.put_note(&target, &[]).unwrap();

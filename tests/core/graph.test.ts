@@ -194,6 +194,33 @@ describe('graphOf', () => {
     expect(tagColored.notes.find((n) => n.id === 'a')?.color).toBe('palette:purple')
   })
 
+  it('breaks cap ties by ID across arbitrary input orders and returns stable indices', () => {
+    const data = raw([
+      ['f', 'z'],
+      ['a', 'f'],
+      ['b', 'f'],
+      ['b', 'f'],
+      ['z', 'H'],
+      ['b', 'H'],
+      ['H', 'u'],
+      ['H', 'v'],
+    ])
+    data.notes.push({ id: 'q', title: 'Peer' })
+    data.notes.reverse()
+    const semanticEdges = [{ source: 'f', target: 'q', score: 0.9 }]
+    for (const focus of [{ focus: 'f' }, { retainFocus: 'f' }]) {
+      const ranked = ['f', 'b', 'z', 'a', 'q', 'H']
+      for (let limit = 0; limit <= ranked.length; limit++) {
+        const graph = graphOf(data, { ...focus, limit, showSemantic: true, semanticEdges })
+        expect(graph.notes.map((n) => n.id)).toEqual(ranked.slice(0, limit).sort())
+        for (const { source, target, kind } of graph.edges) {
+          const pair = [graph.notes[source]!.id, graph.notes[target]!.id]
+          expect(kind === 'semantic' ? [['f', 'q']] : data.links).toContainEqual(pair)
+        }
+      }
+    }
+  })
+
   it('keeps the most linked notes past the limit, the focus always, and says it is capped', () => {
     const links: [string, string][] = [
       ['hub', 'a'],
@@ -675,6 +702,38 @@ describe('graphOf audit regressions', () => {
 })
 
 describe('stepGraphPhysics', () => {
+  it('opens the quadrant exactly on the distance boundary and groups it beyond', () => {
+    // Width 54. The two right-hand notes have centre (60,84), exactly
+    // 60 units away from the left note and farther from the origin.
+    const x = Float64Array.of(0, 60, 60, 0)
+    const y = Float64Array.of(0, 60, 108, 84)
+    const vx = new Float64Array(4)
+    const vy = new Float64Array(4)
+    stepGraphPhysics(x, y, vx, vy, [], -1, 0.5)
+    const scale = 56 * 56 * 0.015 * 0.5 * 0.78
+    expect(vx[3]).toBeCloseTo((-60 * 2 * scale) / (60 ** 2 + 24 ** 2), 13)
+    expect(vx[0]).toBeCloseTo((-60 * 2 * scale) / (60 ** 2 + 84 ** 2), 13)
+  })
+
+  it('counts only the other occupants of each coincident leaf after subdivision', () => {
+    const x = Float64Array.of(0, 90, 0, 0, 90)
+    const y = Float64Array.of(0, 0, 0, 90, 0)
+    const vx = new Float64Array(5)
+    const vy = new Float64Array(5)
+    stepGraphPhysics(x, y, vx, vy, [], 3, 0.5)
+    // Compare on axes with zero gravity. Each overlapping pair gets
+    // one separation impulse in addition to the distant cells' repulsion.
+    const scale = 56 * 56 * 0.015 * 0.5 * 0.78
+    const distance2 = (i: number) => (i - 6) ** 2 + (i - 5) ** 2 + 4
+    for (const i of [0, 2]) {
+      expect(vx[i]).toBeCloseTo(((i - 6) / distance2(i) - 2 / 90) * scale, 13)
+    }
+    for (const i of [1, 4]) {
+      expect(vy[i]).toBeCloseTo(((i - 5) / distance2(i) - 1 / 180) * scale, 13)
+    }
+    expect([x[3], y[3], vx[3], vy[3]]).toEqual([0, 90, 0, 0])
+  })
+
   it('separates all unpinned notes when a zoomed-out layout rounds them to the same place', () => {
     const n = 12
     const x = new Float64Array(n)

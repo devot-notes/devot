@@ -1471,7 +1471,8 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
           const ok = db
             .prepare(`SELECT 1 FROM notes s,notes t
              WHERE s.id=? AND s.deleted_at IS NULL AND s.purged_at IS NULL AND s.book_id IS ?
-             AND t.id=? AND t.deleted_at IS NULL AND t.purged_at IS NULL AND t.body_version=? AND t.book_id IS ? AND t.title=?`)
+             AND t.id=? AND t.deleted_at IS NULL AND t.purged_at IS NULL AND t.body_version=? AND t.book_id IS ? AND t.title=?
+             AND NOT EXISTS(SELECT 1 FROM notes old WHERE old.id=? AND old.deleted_at IS NULL AND old.purged_at IS NULL)`)
             .get(
               note.id,
               note.bookId,
@@ -1479,6 +1480,7 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
               linkReview.targetVersion,
               linkReview.targetBookId,
               linkReview.targetTitle,
+              linkReview.missingId ?? null,
             )
           if (!ok) throw new Error('E_NOTE_BODY_STALE')
         }

@@ -247,6 +247,17 @@ export const messages = {
   'graph.layerSemantic': 'Semantic links',
   'graph.layerOrphans': 'Orphan notes',
   'graph.layerTags': 'Tag nodes',
+  'graph.reviewMissing': 'Review unresolved links',
+  'graph.missingFrom': 'Source note and missing ID',
+  'graph.replaceWith': 'Replacement note',
+  'graph.repair': 'Replace destination',
+  'graph.repairPlan':
+    'Only the link shown here will point to “{target}”. Its text will stay the same.',
+  'graph.repairDone': 'The link now points to “{target}”.',
+  'graph.repairUndo': 'Original destination restored.',
+  'graph.repairFailed': 'Could not replace this link. Check the notes and try again.',
+  'graph.missingUnavailable':
+    'No matching Markdown link is available. Open the source note to check it.',
   'graph.layerUnresolved': 'Unresolved links',
   'graph.layerArrows': 'Directional arrows',
   'graph.forceCenter': 'Center',

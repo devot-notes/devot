@@ -602,6 +602,7 @@ export interface GraphCanvasProps {
   ariaLabel: string
   onOpenNote: (id: string, options?: { newWindow?: boolean; focusOnly?: boolean }) => void
   onSelectTag?: (tagName: string) => void
+  onMissing?: ((id: string) => void) | undefined
   onZoomChange?: (zoom: number) => void
 }
 
@@ -620,6 +621,7 @@ const GraphCanvasImpl = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function
     ariaLabel,
     onOpenNote,
     onSelectTag,
+    onMissing,
     onZoomChange,
   },
   ref,
@@ -1133,7 +1135,10 @@ const GraphCanvasImpl = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function
       onSelectTag?.(node.title)
       return
     }
-    if (node.kind !== 'note') return
+    if (node.kind === 'unresolved') {
+      onMissing?.(node.id)
+      return
+    }
     onOpenNote(node.id, {
       newWindow: Boolean(modifiers?.shiftKey),
       focusOnly: Boolean(modifiers?.metaKey || modifiers?.ctrlKey),

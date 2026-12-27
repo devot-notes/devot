@@ -73,6 +73,10 @@ function mount(
     linkGraph: unknown
     semanticStatus: unknown
     linkSource?: unknown
+    headlines?: unknown
+    missingLinkSource?: unknown
+    repairGraphLink?: unknown
+    undoGraphRepair?: unknown
     reviewGraphLink?: unknown
     appendGraphLink?: unknown
     undoGraphLink?: unknown
@@ -1116,4 +1120,67 @@ it('scrubs note dates without reading the graph again or resetting the camera', 
   expect(el.querySelector('.graph-timeline input')).toBeNull()
   expect(el.querySelector('canvas')).toBe(canvas)
   expect(linkGraph).toHaveBeenCalledOnce()
+})
+
+it('previews one missing destination before replacing it and can undo after a graph refresh', async () => {
+  const missing: GraphData = {
+    ...sampleView,
+    notes: [
+      { ...sampleView.notes[0]!, title: '' },
+      { ...sampleView.notes[1]!, title: '' },
+      { ...sampleView.notes[1]!, id: 'unresolved:gone', kind: 'unresolved', title: 'gone' },
+    ],
+    edges: [{ source: 0, target: 2, kind: 'link', bidirectional: false }],
+    links: [],
+  }
+  const source = {
+    noteId: 'a',
+    targetId: 'gone',
+    bookId: 'b1',
+    bodyVersion: 4,
+    at: 23,
+    before: 'See ',
+    label: 'forest',
+    after: ' now',
+  }
+  const missingLinkSource = vi.fn<() => Promise<typeof source>>(async () => source)
+  const repairGraphLink = vi.fn<() => Promise<Uint8Array>>(async () => new Uint8Array([1]))
+  const undoGraphRepair = vi.fn<() => Promise<Uint8Array>>(async () => new Uint8Array([2]))
+  const { host: el } = mount(
+    {
+      linkGraph: async () => (repairGraphLink.mock.calls.length ? sampleView : missing),
+      semanticStatus: async () => ({ state: 'ready' }),
+      headlines: async () => ({ a: 'Source headline', b: 'A familiar trail' }),
+      missingLinkSource,
+      repairGraphLink,
+      undoGraphRepair,
+    },
+    { editing: true, workspaceBookIds: ['b1'] },
+  )
+  await act(async () => {
+    await Promise.resolve()
+  })
+  const click = async (selector: string) =>
+    act(async () => el.querySelector<HTMLButtonElement>(selector)!.click())
+  await click('.graph-review-missing')
+  expect(missingLinkSource).toHaveBeenCalledWith('a', 'gone', ['b1'])
+  expect(el.querySelector('.graph-repair mark')?.textContent).toBe('forest')
+  const target = el.querySelector<HTMLInputElement>('.graph-replacement input')!
+  act(() => target.focus())
+  await click('.graph-replacement [role=option]')
+  expect(el.querySelector('.graph-repair')?.textContent).toContain('A familiar trail')
+  expect(repairGraphLink).not.toHaveBeenCalled()
+  const type = (value: string) =>
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(target, value)
+      target.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  type('unknown trail')
+  expect(el.querySelector<HTMLButtonElement>('.graph-repair .button-default')!.disabled).toBe(true)
+  type('familiar')
+  await click('.graph-replacement [role=option]')
+  await click('.graph-repair .button-default')
+  expect(repairGraphLink).toHaveBeenCalledExactlyOnceWith(source, 'b', ['b1'])
+  await click('.graph-repair .graph-link-undo')
+  expect(undoGraphRepair).toHaveBeenCalledExactlyOnceWith(source, 'b')
 })

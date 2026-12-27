@@ -17103,6 +17103,40 @@
         }
       }
     },
+    "graph.missingFrom" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Source note and missing ID"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "源笔记和失效目标 ID"
+          }
+        }
+      }
+    },
+    "graph.missingUnavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No matching Markdown link is available. Open the source note to check it."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有找到可替换的 Markdown 链接。请打开源笔记检查。"
+          }
+        }
+      }
+    },
     "graph.moreConnections" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17664,6 +17698,108 @@
         }
       }
     },
+    "graph.repair" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace destination"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "替换链接目标"
+          }
+        }
+      }
+    },
+    "graph.repairDone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The link now points to “{target}”."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "链接已指向“{target}”。"
+          }
+        }
+      }
+    },
+    "graph.repairFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not replace this link. Check the notes and try again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法替换这处链接。请检查笔记后重试。"
+          }
+        }
+      }
+    },
+    "graph.repairPlan" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only the link shown here will point to “{target}”. Its text will stay the same."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只将上面这处链接指向“{target}”，保留原有显示文字。"
+          }
+        }
+      }
+    },
+    "graph.repairUndo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original destination restored."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已恢复原链接目标。"
+          }
+        }
+      }
+    },
+    "graph.replaceWith" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replacement note"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "替代笔记"
+          }
+        }
+      }
+    },
     "graph.resetDefaults" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17711,6 +17847,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "预览直接链接"
+          }
+        }
+      }
+    },
+    "graph.reviewMissing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Review unresolved links"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检查悬空链接"
           }
         }
       }

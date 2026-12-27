@@ -817,7 +817,12 @@ export const memoryStorage: StorageAdapter = {
         target.purgedAt !== undefined ||
         target.bodyVersion !== linkReview.targetVersion ||
         target.bookId !== linkReview.targetBookId ||
-        target.title !== linkReview.targetTitle
+        target.title !== linkReview.targetTitle ||
+        (linkReview.missingId !== undefined &&
+          all.some(
+            (n) =>
+              n.id === linkReview.missingId && n.deletedAt === null && n.purgedAt === undefined,
+          ))
       )
         throw new Error('E_NOTE_BODY_STALE')
     }
