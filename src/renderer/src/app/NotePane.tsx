@@ -28,7 +28,7 @@ import type { useFind } from '../find/useFind'
 import { displayTitle, useHeadlines, type HeadlineLoader } from '../headlines'
 import type { useHistoryBar } from '../HistoryBar'
 import { t } from '../i18n'
-import { useWritingTools } from './WritingTools'
+import { FocusToggle, useWritingTools } from './WritingTools'
 import { ToolIcon } from '../icons/Icon'
 import type { useImageMenu } from '../imageMenu'
 import type { ViewedImage } from '../ImageViewer'
@@ -245,16 +245,20 @@ export function NotePane({
     >
       <div className="toolbar editor-toolbar" data-devot-part="toolbar" data-tauri-drag-region>
         <div className="trail-buttons" data-tauri-drag-region>
-          <button
-            type="button"
-            className="tool"
-            aria-label={t('mode.focus')}
-            title={titleWithKey('mode.focusTitle', 'view.focus')}
-            aria-pressed={focus}
-            onClick={toggleFocus}
-          >
-            <ToolIcon name={focus ? 'mode.focus.exit' : 'mode.focus'} />
-          </button>
+          <FocusToggle
+            active={focus}
+            toggle={toggleFocus}
+            focusEditor={() => {
+              if (
+                editing &&
+                !switching &&
+                !htmlDocument &&
+                shown !== 'preview' &&
+                document.activeElement !== titleRef.current
+              )
+                editorRef.current?.focus()
+            }}
+          />
           <div className="trail-history" data-tauri-drag-region="false">
             <button
               type="button"

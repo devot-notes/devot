@@ -7,7 +7,7 @@ import {
   restoreLocalStorage,
   useMemoryLocalStorage,
 } from '../../../../tests/support/local-storage'
-import { useWritingTools, writingStore } from './WritingTools'
+import { FocusToggle, useWritingTools, writingStore } from './WritingTools'
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 vi.mock('../icons/Icon', () => ({ ToolIcon: () => null }))
@@ -62,4 +62,25 @@ describe('writing tools', () => {
     act(() => root!.render(<Harness />))
     expect(toggles()).toEqual(['true', 'true'])
   })
+})
+
+it('keeps pointer toggles from taking the caret while keyboard activation stays on the control', () => {
+  const host = document.createElement('div')
+  const editor = document.createElement('textarea')
+  document.body.append(host, editor)
+  root = createRoot(host)
+  const toggle = vi.fn<() => void>()
+  const focusEditor = vi.fn<() => void>(() => editor.focus())
+  act(() => root!.render(<FocusToggle active={false} toggle={toggle} focusEditor={focusEditor} />))
+  const button = host.querySelector('button')!
+  const down = new MouseEvent('mousedown', { button: 0, cancelable: true, bubbles: true })
+  button.dispatchEvent(down)
+  expect(down.defaultPrevented).toBe(true)
+  button.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }))
+  expect(document.activeElement).toBe(editor)
+  button.focus()
+  button.click()
+  expect(document.activeElement).toBe(button)
+  expect(toggle).toHaveBeenCalledTimes(2)
+  expect(focusEditor).toHaveBeenCalledOnce()
 })

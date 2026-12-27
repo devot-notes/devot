@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { WritingAids } from '../editor/writingAids'
+import { titleWithKey } from '../commands/titles'
 import { current } from '../focus'
 import { t } from '../i18n'
 import { ToolIcon } from '../icons/Icon'
@@ -71,4 +72,31 @@ export function useWritingTools() {
     </div>
   )
   return { tools, options }
+}
+
+export function FocusToggle({
+  active,
+  toggle,
+  focusEditor,
+}: {
+  active: boolean
+  toggle: () => void
+  focusEditor: () => void
+}) {
+  return (
+    <button
+      type="button"
+      className="tool"
+      aria-label={t('mode.focus')}
+      title={titleWithKey('mode.focusTitle', 'view.focus')}
+      aria-pressed={active}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={(event) => {
+        toggle()
+        if (event.detail > 0 && !active) focusEditor()
+      }}
+    >
+      <ToolIcon name={active ? 'mode.focus.exit' : 'mode.focus'} />
+    </button>
+  )
 }
