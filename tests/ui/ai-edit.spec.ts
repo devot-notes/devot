@@ -141,7 +141,8 @@ test('a preset from the editor menu proposes a diff, applied as one undo step', 
 
   await pickNoteMore(page, 'Revision History…')
   const history = page.getByRole('dialog', { name: 'Revision History' })
-  await expect(history.getByRole('option').first()).toContainText('Edited with AI')
+  const versions = history.getByRole('listbox', { name: 'Versions' })
+  await expect(versions.getByRole('option').first()).toContainText('Edited with AI')
 })
 
 test('a proposed change taller than its box scrolls from the keyboard', async ({ page }) => {
