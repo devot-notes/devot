@@ -478,6 +478,7 @@ button {
   .sort-chip,
   .segment,
   .pick-row,
+  .agent-activity summary,
   .picker-option,
   .tag-suggestion,
   .palette-row,
@@ -5890,6 +5891,9 @@ button.model-popup[aria-disabled='true'] {
   flex-wrap: wrap;
   gap: var(--space-3);
 }
+.library-health .button[aria-expanded='true'] {
+  background: var(--color-fill-track);
+}
 .library-health dl {
   margin: var(--space-4) 0;
   font-variant-numeric: tabular-nums;
@@ -5997,9 +6001,47 @@ button.model-popup[aria-disabled='true'] {
   text-align: start;
 }
 
-.task-source:hover,
-.task-source:focus-visible {
+/* Preserve the list and its scroll position during background refreshes.
+   A short read shouldn't flash all rows in their disabled colour. */
+.task-source[aria-disabled='true'] {
+  opacity: 1;
+  cursor: progress;
+}
+
+[data-sheet-row]:is(:hover, :focus-visible) {
   background: var(--color-fill-hover);
+}
+
+[data-sheet-row]:focus-visible {
+  outline: var(--size-focus-ring) solid var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--size-focus-ring));
+}
+
+[data-sheet-row]:active:not([aria-disabled='true']) {
+  background: var(--color-fill-track);
+  transition-duration: var(--motion-duration-quick);
+}
+
+[data-sheet-list],
+.sheet .ai-edit-diff,
+.sheet .pick-list {
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+:root[data-motion='full']
+  :is(
+    .library-health > div,
+    .agent-activity details[open] > :not(summary),
+    .sheet.ai-edit > .ai-edit-diff,
+    .sheet.ai-edit > .pick-list,
+    .sheet > .pick-list[data-sheet-list]
+  ) {
+  animation: bar-in var(--motion-duration-popover) var(--motion-easing-out);
+}
+
+:root[data-motion='reduced'] [data-sheet-row] {
+  transition: none;
 }
 
 .task-source .pick-name:last-child {
@@ -6928,8 +6970,22 @@ button.model-popup[aria-disabled='true'] {
   margin: 0 0 var(--space-7);
 }
 
+.agent-activity summary {
+  padding: var(--space-4);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.agent-activity details[open] > summary {
+  background: var(--color-fill-hover);
+}
+
+.agent-activity details > :not(summary) {
+  margin-inline: var(--space-4);
+}
+
 .agent-activity details {
-  padding: var(--space-4) 0;
+  padding: var(--space-2) 0;
   border-bottom: 1px solid var(--color-line-hairline);
   overflow-wrap: anywhere;
 }

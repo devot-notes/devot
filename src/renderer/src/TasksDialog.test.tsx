@@ -91,3 +91,48 @@ it('discards old workspace rows and can retry after a read failure', async () =>
   })
   expect(host.querySelector('[role="status"]')?.textContent).toContain('No matching tasks')
 })
+
+it('keeps one tab stop, focus and scroll container through a refresh without opening stale results', async () => {
+  const rows = [row, { ...row, at: 17 }, { ...row, at: 22 }]
+  type Page = Awaited<ReturnType<Core['taskRows']>>
+  let finish!: (result: Page) => void
+  const pending = new Promise<Page>((resolve) => {
+    finish = resolve
+  })
+  const taskRows = vi
+    .fn<Core['taskRows']>()
+    .mockResolvedValueOnce({ rows, capped: false })
+    .mockReturnValueOnce(pending)
+  const open = vi.fn<() => void>()
+  await act(async () =>
+    root.render(
+      <TasksDialog core={{ taskRows }} workspace={undefined} onOpen={open} onClose={() => {}} />,
+    ),
+  )
+  const list = host.querySelector('ul')!
+  const buttons = Array.from(list.querySelectorAll('button'))
+  const press = async (key: string, metaKey = false) =>
+    act(async () => {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key, metaKey, bubbles: true }),
+      )
+    })
+  await act(async () => buttons[0]!.focus())
+  await press('End')
+  expect(document.activeElement).toBe(buttons[2])
+  await press('ArrowUp')
+  await press('Home', true)
+  expect(document.activeElement).toBe(buttons[1])
+  expect(buttons.map((b) => b.tabIndex)).toEqual([-1, 0, -1])
+  await act(async () => {
+    window.dispatchEvent(new Event(NOTES_LOADED))
+  })
+  expect(host.querySelector('ul')).toBe(list)
+  expect(list.getAttribute('aria-busy')).toBe('true')
+  buttons[1]!.click()
+  expect(open).not.toHaveBeenCalled()
+  await act(async () => finish({ rows: rows.slice(1), capped: false }))
+  expect(document.activeElement).toBe(buttons[1])
+  buttons[1]!.click()
+  expect(open).toHaveBeenCalledWith(rows[1])
+})

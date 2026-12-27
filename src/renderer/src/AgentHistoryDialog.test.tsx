@@ -61,3 +61,31 @@ it('shows partial and reviewed changes using only the current library names', as
     await act(async () => root.unmount())
   }
 })
+
+it('retries a failed history read in place', async () => {
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const agentOperationHistory = vi
+    .fn<() => Promise<AgentOperation[]>>()
+    .mockRejectedValueOnce(new Error())
+    .mockResolvedValueOnce([])
+  try {
+    await act(async () =>
+      root.render(
+        <AgentHistoryDialog
+          core={{ agentOperationHistory }}
+          notes={[]}
+          books={[]}
+          onClose={() => {}}
+        />,
+      ),
+    )
+    const retry = host.querySelector<HTMLButtonElement>('[role=alert] button')
+    expect(retry).toBeTruthy()
+    await act(async () => retry!.click())
+    expect(agentOperationHistory).toHaveBeenCalledTimes(2)
+    expect(host.querySelector('[role=alert]')).toBeNull()
+  } finally {
+    await act(async () => root.unmount())
+  }
+})

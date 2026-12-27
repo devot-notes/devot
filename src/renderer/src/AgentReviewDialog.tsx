@@ -39,6 +39,11 @@ export function AgentReviewDialog({
     followClose: true,
     onOpen: () => cancel.current?.focus(),
   })
+  // Approval replaces the primary action with Undo. Repeated Return must
+  // never activate it without an intentional focus change.
+  useEffect(() => {
+    if (receipt) cancel.current?.focus()
+  }, [receipt])
   const dismissIdle = useStable(() => {
     if (!busy && !receipt) onClose()
   })

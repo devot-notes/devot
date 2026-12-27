@@ -1,3 +1,4 @@
+import { useSheetRows } from './sheetRows'
 import { useEffect, useMemo, useState } from 'react'
 import type { AgentOperation } from './agentReviews'
 import { exactDate } from './format'
@@ -25,21 +26,29 @@ export function AgentHistoryDialog({
   onClose: () => void
 }) {
   const dialog = useModalDialog({ onCancel: onClose, followClose: true })
-  const [entries, setEntries] = useState<AgentOperation[] | null>()
+  const [result, setResult] = useState<{
+    core: typeof core
+    attempt: number
+    rows: AgentOperation[] | null
+  }>()
+  const [attempt, retry] = useState(0)
+  const entries = result?.core === core && result.attempt === attempt ? result.rows : undefined
+  const keyOf = (entry: AgentOperation) => entry.receipt.id + entry.action
+  const rowProps = useSheetRows(entries?.map(keyOf) ?? [])
   useEffect(() => {
     let active = true
     void core.agentOperationHistory().then(
       (rows) => {
-        if (active) setEntries(rows)
+        if (active) setResult({ core, attempt, rows })
       },
       () => {
-        if (active) setEntries(null)
+        if (active) setResult({ core, attempt, rows: null })
       },
     )
     return () => {
       active = false
     }
-  }, [core])
+  }, [core, attempt])
   const titles = useMemo(
     () => new Map(notes.map((n) => [n.id, n.title || t('note.untitled')])),
     [notes],
@@ -56,7 +65,15 @@ export function AgentHistoryDialog({
       <p className="sheet-detail">{t('agentReview.historyDetail')}</p>
       {entries === null ? (
         <p className="sheet-error" role="alert">
-          {t('agentReview.historyError')}
+          {t('agentReview.historyError')}{' '}
+          <button
+            className="button"
+            onClick={() => {
+              retry((n) => n + 1)
+            }}
+          >
+            {t('aiEdit.retry')}
+          </button>
         </p>
       ) : !entries?.length ? (
         <p role="status" className="sheet-detail">
@@ -65,7 +82,7 @@ export function AgentHistoryDialog({
       ) : (
         <section
           className="ai-edit-diff agent-activity"
-          tabIndex={0}
+          data-sheet-list=""
           aria-labelledby="agent-activity-title"
         >
           {entries.map((entry) => {
@@ -76,8 +93,8 @@ export function AgentHistoryDialog({
                 ? t(labels[entry.receipt.operation] ?? 'agentReview.update')
                 : t(entry.action === 'undo' ? 'agentReview.undo' : 'agentReview.approve')
             return (
-              <details key={id + entry.action}>
-                <summary>
+              <details key={keyOf(entry)}>
+                <summary {...rowProps(keyOf(entry))}>
                   <strong>{name}</strong> · {action}
                   {entry.action === 'direct' && <> · {t(`agentReview.${entry.receipt.outcome}`)}</>}
                   <span>{exactDate(entry.at, locale)}</span>

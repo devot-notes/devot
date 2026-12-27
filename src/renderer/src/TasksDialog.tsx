@@ -1,3 +1,4 @@
+import { useSheetRows } from './sheetRows'
 import { useEffect, useState } from 'react'
 import { SEARCH_LIMIT } from '../../core/search'
 import type { LibraryTask, TaskState } from '../../core/storage'
@@ -48,9 +49,14 @@ export function TasksDialog({
     }
   }, [core, state, bookId, generation])
   const page =
-    result?.generation === generation && result.state === state && result.bookId === bookId
+    result?.state === state &&
+    result.bookId === bookId &&
+    (result.page || result.generation === generation)
       ? result.page
       : undefined
+  const refreshing = result?.generation !== generation
+  const keyOf = (row: LibraryTask) => row.noteId + ':' + row.at
+  const rowProps = useSheetRows(page?.rows.map(keyOf) ?? [])
   return (
     <dialog {...dialog} className="sheet" aria-labelledby="tasks-title">
       <h2 id="tasks-title" className="sheet-title">
@@ -80,10 +86,23 @@ export function TasksDialog({
           {page ? t('command.taskEmpty') : t('command.taskLoading')}
         </p>
       ) : (
-        <ul className="pick-list" aria-labelledby="tasks-title">
+        <ul
+          className="pick-list"
+          data-sheet-list=""
+          aria-busy={refreshing}
+          aria-labelledby="tasks-title"
+        >
           {page.rows.map((row) => (
-            <li key={row.noteId + ':' + row.at}>
-              <button className="pick-row task-source" onClick={() => onOpen(row)}>
+            <li key={keyOf(row)}>
+              <button
+                {...rowProps(keyOf(row))}
+                aria-disabled={refreshing}
+                className="pick-row task-source"
+                title={row.text + ' · ' + (row.title || t('note.untitled'))}
+                onClick={() => {
+                  if (!refreshing) onOpen(row)
+                }}
+              >
                 <span
                   aria-label={row.checked ? t('command.taskDone') : t('command.taskTodo')}
                   role="img"
