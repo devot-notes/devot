@@ -26,6 +26,23 @@ export interface PieceNote {
   version: number
 }
 
+// Numbering mutates references inside a footnote after rendering. These numbers
+// have their own part in the footer key. Compare only the underlying content,
+// leaving the cached item (including the href of each nested call) untouched.
+function itemShape(note: PieceNote) {
+  if (!note.calls.length) return JSON.stringify(note.item)
+  const { item, calls } = structuredClone({ item: note.item, calls: note.calls })
+  for (const call of calls) {
+    delete call.properties['id']
+    call.children = []
+  }
+  return JSON.stringify(item)
+}
+
+export function sameFootnote(a: PieceNote, b: PieceNote): boolean {
+  return a.calls.length === b.calls.length && itemShape(a) === itemShape(b)
+}
+
 export interface PieceFootnotes {
   calls: Element[]
   notes: PieceNote[]

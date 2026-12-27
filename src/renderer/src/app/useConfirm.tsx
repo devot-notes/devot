@@ -2,7 +2,6 @@ import { useState, type Dispatch, type SetStateAction } from 'react'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { bookDeleteDetail, noteCount } from '../format'
 import { currentLocale, format, t } from '../i18n'
-import type { ListSelection } from '../listSelection'
 import type { LibraryChanges } from './useLibraryChanges'
 
 /** A permanent delete waiting for the user to confirm it. */
@@ -17,12 +16,10 @@ export type Confirm =
 export function useConfirm({
   trash,
   libraryChanges,
-  setMulti,
   setSelected,
 }: {
   trash: readonly unknown[]
   libraryChanges: LibraryChanges
-  setMulti: (selection: ListSelection | undefined) => void
   setSelected: Dispatch<SetStateAction<string | undefined>>
 }) {
   const { changeBooks, deleteBook, runBatch } = libraryChanges
@@ -36,11 +33,7 @@ export function useConfirm({
       return void (await changeBooks((c) => c.deleteSavedSearch(pending.id)))
     }
     if (pending.kind === 'book') return void (await deleteBook(pending.id))
-    if (pending.kind === 'many') {
-      await runBatch(pending.ids, { kind: 'purge' })
-      setMulti(undefined)
-      return setSelected(undefined)
-    }
+    if (pending.kind === 'many') return runBatch(pending.ids, { kind: 'purge' })
     await changeBooks((c) => (pending.kind === 'empty' ? c.emptyTrash() : c.purge(pending.id)))
     setSelected(undefined)
   }

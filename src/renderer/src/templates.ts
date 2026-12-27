@@ -35,10 +35,19 @@ export function currentRecentTemplates() {
   return recentTemplates(localStore())
 }
 
+export function templateFilter(query: string) {
+  const fold = (value: string) => value.normalize('NFC').toLocaleLowerCase()
+  const words = [...new Set(fold(query.trim()).split(/\s+/))]
+  return (title: string) => {
+    const text = fold(title)
+    return words.every((word) => text.includes(word))
+  }
+}
+
 /**
  * The picker's two groups: the recently used templates that still exist,
  * in the order used, then every other one by title (untitled last), each
- * narrowed to titles containing `query` in any case.
+ * narrowed to titles containing the words in `query` in any case.
  */
 export function templateGroups<T extends { id: string; title: string }>(
   templates: readonly T[],
@@ -46,12 +55,10 @@ export function templateGroups<T extends { id: string; title: string }>(
   query: string,
   locales: readonly string[],
 ): { recent: T[]; others: T[] } {
-  const needle = query.trim().toLocaleLowerCase()
-  const shown = needle
-    ? templates.filter((t) => t.title.toLocaleLowerCase().includes(needle))
-    : [...templates]
+  const matches = templateFilter(query)
+  const shown = query.trim() ? templates.filter((t) => matches(t.title)) : [...templates]
   const byId = new Map(shown.map((t) => [t.id, t]))
-  const first = recent.flatMap((id) => {
+  const first = [...new Set(recent)].flatMap((id) => {
     const template = byId.get(id)
     return template ? [template] : []
   })

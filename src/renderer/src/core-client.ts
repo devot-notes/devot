@@ -29,6 +29,37 @@ const wire: WireStorage = DEVOT_UI_TEST ? toWire(memoryStorage) : tauriWire
 
 const workers = new WeakMap<Core, Worker>()
 
+const spawnWorker = () =>
+  new Worker(new URL('./core.worker.ts', import.meta.url), { type: 'module' })
+let prepared: (() => Worker) | undefined
+
+/**
+ * Load the worker script in parallel with the desktop window's locale and first render. It has no
+ * storage connection until startCore takes it. A failed preload leaves normal startup and retry
+ * in charge, and a window that never mounts releases the spare worker.
+ */
+export function prepareCoreWorker() {
+  if (prepared) return
+  let worker: Worker
+  try {
+    worker = spawnWorker()
+  } catch {
+    return
+  }
+  const take = () => {
+    clearTimeout(timeout)
+    worker.removeEventListener('error', discard)
+    worker.removeEventListener('messageerror', discard)
+    prepared = undefined
+    return worker
+  }
+  const discard = () => take().terminate()
+  const timeout = setTimeout(discard, 10_000)
+  worker.addEventListener('error', discard)
+  worker.addEventListener('messageerror', discard)
+  prepared = take
+}
+
 export function stopCore(core: Core) {
   workers.get(core)?.terminate()
 }
@@ -65,7 +96,7 @@ export async function startCore(
     reporting?: (storage: WireStorage) => WireStorage
   } = {},
 ): Promise<Core> {
-  const worker = new Worker(new URL('./core.worker.ts', import.meta.url), { type: 'module' })
+  const worker = prepared?.() ?? spawnWorker()
   const core = await connectCore(worker, {
     // A node ID of this start's own, never kept in the web view's storage:
     // another build of the app shares that, and two processes must never
@@ -76,10 +107,17 @@ export async function startCore(
       const served = windowed.onWrote
         ? reportingWrites(noted, windowed.onWrote, historyChanged)
         : noted
-      return c.init(Comlink.proxy(served), newNodeId(), {
-        lean: windowed.lean ?? false,
-        relayAll: windowed.relayAll ?? false,
-      })
+      return c.init(
+        Comlink.proxy(served),
+        newNodeId(),
+        {
+          lean: windowed.lean ?? false,
+          relayAll: windowed.relayAll ?? false,
+        },
+        // The active catalog belongs to this window. Load the starter text only when
+        // requested and never call back into the worker while it waits for the reply.
+        Comlink.proxy(async () => (await import('./starterTemplates')).starterTemplates()),
+      )
     },
     onSaveProblems,
     ...(windowed.onRelay ? { onRelay: windowed.onRelay } : {}),

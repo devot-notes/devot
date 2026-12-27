@@ -6,6 +6,7 @@ import {
   createClock,
   createIdGenerator,
   createNoteService,
+  TEMPLATES_BOOK_ID,
   type NoteSummary,
   type TrashedNote,
 } from '../../../core'
@@ -205,6 +206,79 @@ describe('useLibraryLists', () => {
       listTags: async () => [{ id: 't', name: 'work', color: null, deletedAt: null }],
     } as unknown as Core
     expect(await loadedDuring(() => hook.current.refresh(retagged))).toEqual([null])
+  })
+
+  it('shares stable storage rows on reload while still tracking optimistic edits separately', async () => {
+    const { hook } = lists()
+    const initial = await act(() => hook.current.refresh(fakeCore([note('a'), note('b')])))
+    const same = await act(() => hook.current.refresh(fakeCore([note('a'), note('b')])))
+    expect(same.notes).toBe(initial.notes)
+    expect(hook.current.notes).toBe(initial.notes)
+    act(() => hook.current.retitleListed('a', 'Optimistic'))
+    const core = { noteSummaries: async () => [note('b', 2)] } as unknown as Core
+    await act(() => hook.current.patch(core, ['b']))
+    expect(hook.current.notes.map((n) => [n.title, n.updatedAt])).toEqual([
+      ['Optimistic', 1],
+      ['b', 2],
+    ])
+    const refreshed = await act(() => hook.current.refresh(fakeCore([note('a'), note('b', 2)])))
+    expect(refreshed.notes[0]).toBe(initial.notes[0])
+    expect(hook.current.notes[0]!.title).toBe('a')
+    expect(hook.current.notes[1]!.updatedAt).toBe(2)
+    expect(initial.notes[1]!.updatedAt).toBe(1)
+  })
+
+  it('reports a changed ID once when it crosses the template boundary and keeps the other rows', async () => {
+    let library = {
+      notes: [note('a'), note('b')],
+      templates: [{ ...note('t'), bookId: TEMPLATES_BOOK_ID }] as NoteSummary[],
+    }
+    const hook = renderHook(useLibraryLists, {
+      props: {
+        listLibrary: async () => library,
+        setResults: () => {},
+        rerunSearch: () => {},
+      },
+    })
+    const core = fakeCore([])
+    await act(() => hook.current.refresh(core))
+    const template = hook.current.templates[0]
+    const kept = hook.current.notes[0]
+    library = {
+      notes: [note('a')],
+      templates: [
+        { ...note('t'), bookId: TEMPLATES_BOOK_ID },
+        { ...note('b'), bookId: TEMPLATES_BOOK_ID },
+      ],
+    }
+    expect(await loadedDuring(() => hook.current.refresh(core))).toEqual([['b']])
+    expect(hook.current.templates[0]).toBe(template)
+    expect(hook.current.notes[0]).toBe(kept)
+    library = {
+      ...library,
+      templates: [{ ...library.templates[0]!, title: 'New' }, library.templates[1]!],
+    }
+    expect(await loadedDuring(() => hook.current.refresh(core))).toEqual([['t']])
+    expect(await loadedDuring(() => hook.current.refresh(core))).toEqual([[]])
+  })
+
+  it('falls back to a full read for duplicate, mismatched and newly templated patches', async () => {
+    const { hook } = lists()
+    for (const found of [
+      [note('a'), note('a')],
+      [note('a'), note('c')],
+      [note('a'), { ...note('b'), bookId: TEMPLATES_BOOK_ID }],
+    ]) {
+      await act(() => hook.current.refresh(fakeCore([note('a'), note('b'), note('c')])))
+      const current = {
+        ...fakeCore([note('a'), note('c')]),
+        noteSummaries: async () => found,
+      } as unknown as Core
+      listed = 0
+      await act(() => hook.current.patch(current, ['a', 'b']))
+      expect(listed).toBe(1)
+      expect(hook.current.notes.map((n) => n.id)).toEqual(['a', 'c'])
+    }
   })
 
   it('patches the rows of written notes without listing the library again', async () => {

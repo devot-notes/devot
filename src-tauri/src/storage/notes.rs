@@ -74,6 +74,16 @@ pub(super) const GRAPH_NOTES_SQL: &str =
      FROM notes INDEXED BY notes_list
      WHERE deleted_at IS NULL AND (book_id IS NULL OR book_id <> @excludeBook)
      ORDER BY updated_at DESC, id DESC LIMIT @noteLimit";
+/// The requested IDs are already distinct. Read just the graph projection and
+/// sort once, after combining these rows with the initial metadata window.
+pub(super) const GRAPH_ENDPOINTS_SQL: &str =
+    "SELECT n.id, n.title, n.book_id AS bookId, n.status, n.pinned, n.updated_at AS updatedAt,
+            (SELECT group_concat(nt.tag_id) FROM note_tags nt
+               JOIN tags t ON t.id = nt.tag_id AND t.deleted_at IS NULL
+              WHERE nt.note_id = n.id AND nt.present = 1) AS tagIds
+     FROM json_each(@ids) j JOIN notes n ON n.id = j.value
+     WHERE n.deleted_at IS NULL AND n.purged_at IS NULL
+       AND (n.book_id IS NULL OR n.book_id <> @excludeBook)";
 /// Cap on raw live notes returned for graph filtering before layout capping.
 pub const MAX_GRAPH_NOTES_RAW: i64 = 10_000;
 pub(super) const TRASH_LIST_SQL: &str =
@@ -97,7 +107,7 @@ pub const MAX_HEAD_CHARS: i64 = 8_192;
 pub(super) const NOTE_HEADS_SQL: &str = "SELECT n.id, substr(n.body_md, 1, @chars) AS head,
             substr(n.body_md, @chars + 1, 1) NOT IN ('', char(10), char(13)) AS continued
      FROM json_each(@ids) j JOIN notes n ON n.id = j.value
-     WHERE n.purged_at IS NULL AND substr(n.body_md, 1, 3) = '---' ORDER BY j.key";
+     WHERE n.purged_at IS NULL AND (@preview OR substr(n.body_md, 1, 3) = '---') ORDER BY j.key";
 
 pub(super) fn summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<NoteSummary> {
     let tags: Option<String> = row.get(7)?;
@@ -116,6 +126,21 @@ pub(super) fn summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<NoteSummary> 
         excerpt: None,
         task: None,
         link: None,
+    })
+}
+
+fn graph_note(row: &rusqlite::Row<'_>) -> rusqlite::Result<GraphNote> {
+    let tags: Option<String> = row.get(6)?;
+    Ok(GraphNote {
+        id: row.get(0)?,
+        title: row.get(1)?,
+        book_id: row.get(2)?,
+        status: row.get(3)?,
+        pinned: row.get(4)?,
+        updated_at: row.get(5)?,
+        tag_ids: tags
+            .map(|t| t.split(',').map(String::from).collect())
+            .unwrap_or_default(),
     })
 }
 
@@ -204,13 +229,13 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// The start of each of `ids` whose body opens with a front matter fence, at most
-    /// MAX_HEAD_CHARS characters, in their order; purged and unknown IDs are left out.
-    pub fn get_heads(&self, ids: &[String]) -> Result<Vec<NoteHead>> {
+    /// At most MAX_HEAD_CHARS of each body, in order. Only preview warm-up reads bodies
+    /// without a front matter fence. Purged and unknown IDs are left out.
+    pub fn get_heads(&self, ids: &[String], preview: bool) -> Result<Vec<NoteHead>> {
         let mut statement = self.conn.prepare_cached(NOTE_HEADS_SQL)?;
         let ids = serde_json::to_string(ids).unwrap_or_else(|_| "[]".into());
         let rows = statement.query_map(
-            rusqlite::named_params! { "@ids": ids, "@chars": MAX_HEAD_CHARS },
+            rusqlite::named_params! { "@ids": ids, "@chars": MAX_HEAD_CHARS, "@preview": preview },
             |row| {
                 Ok(NoteHead {
                     id: row.get(0)?,
@@ -274,6 +299,17 @@ impl Store {
             .optional()?)
     }
 
+    #[cfg(test)]
+    pub fn put_scoped_note(
+        &mut self,
+        note: &NoteRecord,
+        links: &[String],
+        writes: Option<&[AgentWriteRow]>,
+        scope: Option<&super::AiWriteScope>,
+    ) -> Result<()> {
+        self.put_reviewed_note(note, links, writes, scope, None)
+    }
+
     /// Each metadata field keeps the value with the newer HLC, so a stale copy never undoes a newer
     /// change. The body (Yjs state and its snapshot) is written as given. The TypeScript adapter
     /// (tests/support/sqlite-adapter.ts) does the same. Also replaces the note's link index rows
@@ -286,12 +322,13 @@ impl Store {
     /// refused with `StorageError::Purged` so its writer hears it is gone rather than a false success.
     /// With `writes`, the note's agent_writes rows are replaced in the same transaction, each
     /// keeping whether it was seen; `None` leaves them as they are.
-    pub fn put_scoped_note(
+    pub fn put_reviewed_note(
         &mut self,
         note: &NoteRecord,
         links: &[String],
         writes: Option<&[AgentWriteRow]>,
         scope: Option<&super::AiWriteScope>,
+        review: Option<&super::LinkReview>,
     ) -> Result<()> {
         let tx = self.conn.transaction()?;
         if let Some(scope) = scope {
@@ -301,6 +338,34 @@ impl Store {
                 note.book_id.as_deref(),
                 note.body_version == 0,
             )?;
+        }
+        if let Some(target) = review {
+            // A reviewed link depends on two live notes. The normal version
+            // check below still guards the source body and all index writes.
+            let valid: bool = tx.query_row(
+                "SELECT EXISTS(
+                    SELECT 1 FROM notes s, notes t
+                    WHERE s.id=?1 AND s.deleted_at IS NULL AND s.purged_at IS NULL
+                      AND s.book_id IS ?2 AND t.id=?3 AND t.deleted_at IS NULL
+                      AND t.purged_at IS NULL AND t.body_version=?4
+                      AND t.book_id IS ?5 AND t.title=?6
+                      AND NOT EXISTS(SELECT 1 FROM notes old WHERE old.id=?7
+                                     AND old.deleted_at IS NULL AND old.purged_at IS NULL)
+                )",
+                params![
+                    note.id,
+                    note.book_id,
+                    target.target_id,
+                    target.target_version,
+                    target.target_book_id,
+                    target.target_title,
+                    target.missing_id,
+                ],
+                |row| row.get(0),
+            )?;
+            if !valid {
+                return Err(StorageError::BodyStale);
+            }
         }
         let written = tx.execute(
             "INSERT INTO notes (id, title, title_hlc, body_md, ydoc, book_id, book_hlc,
@@ -507,8 +572,12 @@ impl Store {
         // Deferred: one read snapshot for both queries, never taking (or waiting on) the write lock
         // the connection's default Immediate behavior would.
         let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Deferred)?;
-        let books = book_ids.map(|ids| serde_json::json!(ids).to_string());
-        let eligible_notes: HashSet<String> = tx
+        let encode = |ids: &[String]| {
+            serde_json::to_string(ids)
+                .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))
+        };
+        let books = book_ids.map(encode).transpose()?;
+        let eligible_notes: Vec<String> = tx
             .prepare_cached(
                 "SELECT id FROM notes INDEXED BY notes_list
              WHERE deleted_at IS NULL AND purged_at IS NULL AND (book_id IS NULL OR book_id <> ?1)
@@ -516,20 +585,29 @@ impl Store {
             )?
             .query_map(params![exclude_book, books], |row| row.get(0))?
             .collect::<rusqlite::Result<_>>()?;
-        let mut excluded_pairs = HashSet::new();
-        {
-            let mut stmt = tx.prepare_cached("SELECT source_id, target_id FROM links")?;
-            let mut rows = stmt.query([])?;
-            while let Some(row) = rows.next()? {
-                let a = row.get_ref(0)?.as_str().map_err(rusqlite::Error::from)?;
-                let b = row.get_ref(1)?.as_str().map_err(rusqlite::Error::from)?;
-                if a != b && eligible_notes.contains(a) && eligible_notes.contains(b) {
-                    excluded_pairs.insert((a.min(b).to_owned(), a.max(b).to_owned()));
+        // Every excluded link has a live source in this scope. Drive a
+        // workspace read from those IDs so unrelated edges need no scan.
+        let has_pairs = eligible_notes.len() > 1;
+        let selected = book_ids.map(|_| encode(&eligible_notes)).transpose()?;
+        GraphEligibility::from_links(eligible_notes, |add| {
+            if has_pairs {
+                let sql = if selected.is_some() {
+                    "SELECT l.source_id, l.target_id FROM json_each(?1) s
+                     CROSS JOIN links l ON l.source_id = s.value"
+                } else {
+                    "SELECT source_id, target_id FROM links"
+                };
+                let mut stmt = tx.prepare_cached(sql)?;
+                let mut rows = stmt.query(rusqlite::params_from_iter(selected.iter()))?;
+                while let Some(row) = rows.next()? {
+                    let a = row.get_ref(0)?.as_str().map_err(rusqlite::Error::from)?;
+                    let b = row.get_ref(1)?.as_str().map_err(rusqlite::Error::from)?;
+                    add(a, b);
                 }
             }
-        }
-        tx.commit()?;
-        Ok(GraphEligibility::new(eligible_notes, excluded_pairs))
+            tx.commit()?;
+            Ok(())
+        })
     }
 
     /// Recent or explicitly selected live notes, plus both endpoints of each displayed live link.
@@ -541,68 +619,50 @@ impl Store {
     ) -> Result<LinkGraph> {
         // Deferred: a read-only snapshot that neither takes nor waits on the write lock.
         let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Deferred)?;
-        let read_link = |row: &rusqlite::Row<'_>| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, i64>(2)? != 0,
-            ))
+        let mut links = Vec::new();
+        let mut unresolved = Vec::new();
+        // Route rows directly into the two response lists. The extra probe
+        // tells us the window is capped without decoding its strings.
+        let mut read_links = |mut rows: rusqlite::Rows<'_>| -> rusqlite::Result<bool> {
+            while let Some(row) = rows.next()? {
+                if links.len() + unresolved.len() == limit as usize {
+                    return Ok(true);
+                }
+                let pair = (row.get(0)?, row.get(1)?);
+                if row.get::<_, bool>(2)? {
+                    links.push(pair);
+                } else {
+                    unresolved.push(pair);
+                }
+            }
+            Ok(false)
         };
         let probe = i64::from(limit) + 1;
-        let rows = if let Some(window) = selection {
+        let links_capped = if let Some(window) = selection {
             use GraphDirection::*;
             let ids = serde_json::to_string(&window.ids).unwrap_or_else(|_| "[]".into());
-            tx.prepare_cached(GRAPH_WINDOW_SQL)?
-                .query_map(
-                    rusqlite::named_params! {
-                        "@excludeBook": exclude_book, "@limit": probe, "@ids": ids,
-                        "@incoming": matches!(window.direction, Incoming | Both),
-                        "@outgoing": window.direction != Incoming,
-                        "@inside": window.direction == Inside,
-                    },
-                    read_link,
-                )?
-                .collect::<rusqlite::Result<Vec<_>>>()?
+            let mut statement = tx.prepare_cached(GRAPH_WINDOW_SQL)?;
+            read_links(statement.query(rusqlite::named_params! {
+                "@excludeBook": exclude_book, "@limit": probe, "@ids": ids,
+                "@incoming": matches!(window.direction, Incoming | Both),
+                "@outgoing": window.direction != Incoming,
+                "@inside": window.direction == Inside,
+            })?)?
         } else {
-            tx.prepare_cached(LINK_GRAPH_SQL)?
-                .query_map(
-                    rusqlite::named_params! { "@excludeBook": exclude_book, "@limit": probe },
-                    read_link,
-                )?
-                .collect::<rusqlite::Result<Vec<_>>>()?
+            let mut statement = tx.prepare_cached(LINK_GRAPH_SQL)?;
+            read_links(statement.query(rusqlite::named_params! {
+                "@excludeBook": exclude_book, "@limit": probe
+            })?)?
         };
-        let links_capped = rows.len() > limit as usize;
-        let mut links = Vec::with_capacity(rows.len());
-        let mut unresolved = Vec::new();
-        for (source, target, live) in rows.into_iter().take(limit as usize) {
-            if live {
-                links.push((source, target));
-            } else {
-                unresolved.push((source, target));
-            }
-        }
         let mut notes = if selection.is_some() {
             Vec::new()
         } else {
             tx.prepare_cached(GRAPH_NOTES_SQL)?
-            .query_map(
-                rusqlite::named_params! { "@excludeBook": exclude_book, "@noteLimit": MAX_GRAPH_NOTES_RAW + 1 },
-                |row| {
-                    let tags: Option<String> = row.get(6)?;
-                    Ok(GraphNote {
-                        id: row.get(0)?,
-                        title: row.get(1)?,
-                        book_id: row.get(2)?,
-                        status: row.get(3)?,
-                        pinned: row.get(4)?,
-                        updated_at: row.get(5)?,
-                        tag_ids: tags
-                            .map(|t| t.split(',').map(String::from).collect())
-                            .unwrap_or_default(),
-                    })
-                },
-            )?
-            .collect::<rusqlite::Result<Vec<_>>>()?
+                .query_map(
+                    rusqlite::named_params! { "@excludeBook": exclude_book, "@noteLimit": MAX_GRAPH_NOTES_RAW + 1 },
+                    graph_note,
+                )?
+                .collect::<rusqlite::Result<Vec<_>>>()?
         };
         let notes_capped = notes.len() > MAX_GRAPH_NOTES_RAW as usize;
         if notes_capped {
@@ -620,21 +680,17 @@ impl Store {
                 .filter(|id| !known.contains(id.as_str()))
                 .collect();
             if !missing.is_empty() {
-                let ids = missing.into_iter().cloned().collect::<Vec<_>>();
-                notes.extend(
-                    self.get_summaries(&ids)?
-                        .into_iter()
-                        .filter(|n| n.book_id.as_deref() != Some(exclude_book))
-                        .map(|n| GraphNote {
-                            id: n.id,
-                            title: n.title,
-                            book_id: n.book_id,
-                            status: n.status,
-                            pinned: n.pinned,
-                            updated_at: n.updated_at,
-                            tag_ids: n.tag_ids,
-                        }),
-                );
+                // Serialize borrowed IDs once, without cloning the endpoints
+                // or retaining a second collection of full summary records.
+                let ids = serde_json::to_string(&missing).unwrap_or_else(|_| "[]".into());
+                notes.reserve_exact(missing.len());
+                let mut statement = tx.prepare_cached(GRAPH_ENDPOINTS_SQL)?;
+                for row in statement.query_map(
+                    rusqlite::named_params! { "@ids": ids, "@excludeBook": exclude_book },
+                    graph_note,
+                )? {
+                    notes.push(row?);
+                }
             }
         }
         tx.commit()?;

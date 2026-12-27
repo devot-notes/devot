@@ -1,3 +1,4 @@
+import { createListIndex } from './listIndex'
 import { describe, expect, it } from 'vitest'
 import {
   clipInset,
@@ -23,6 +24,48 @@ describe('what changed in a list', () => {
   it('finds rows that changed order', () => {
     expect(rowChange(['a', 'b', 'c'], ['c', 'a', 'b']).reordered).toBe(true)
     expect(rowChange(['a', 'b'], ['a', 'b']).reordered).toBe(false)
+  })
+
+  it('uses ordered IDs to detect every change even when inserted and removed rows mask a reorder', () => {
+    const index = createListIndex()
+    const before = index([Array.from({ length: 32 }, (_, i) => ({ id: String(i) }))])
+    for (let pass = 0; pass < 100; pass++) {
+      const after = index([
+        Array.from({ length: 39 }, (_, i) => ({ id: String(i) }))
+          .filter((_, i) => (i + pass) % 11 !== 0)
+          .sort((a, b) => ((Number(a.id) * pass) % 41) - ((Number(b.id) * pass) % 41)),
+      ])
+      const expected = rowChange(before.order, after.order)
+      const change = rowChange(before, after)
+      expect([...change.left]).toEqual([...expected.left])
+      expect([...change.entered]).toEqual([...expected.entered])
+      expect(change.reordered).toBe(expected.reordered)
+    }
+  })
+
+  it('keeps a move between the first and last of fifty thousand rows eligible for animation', () => {
+    const index = createListIndex()
+    const rows = Array.from({ length: 50_000 }, (_, i) => ({ id: String(i) }))
+    const before = index([rows])
+    for (const after of [
+      index([[rows.at(-1)!], rows.slice(0, -1)]),
+      index([rows.slice(1), [rows[0]!]]),
+    ]) {
+      const change = rowChange(before, after)
+      expect(change).toEqual({ entered: new Set(), left: new Set(), reordered: true })
+      expect(playsChange(change, before.order.length)).toBe(true)
+    }
+    const deleted = index([rows.slice(1)])
+    expect(rowChange(before, deleted)).toEqual({
+      entered: new Set(),
+      left: new Set(['0']),
+      reordered: false,
+    })
+    expect(rowChange(deleted, before)).toEqual({
+      entered: new Set(['0']),
+      left: new Set(),
+      reordered: false,
+    })
   })
 
   it('plays a small change only, never a list with nothing in common', () => {

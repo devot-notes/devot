@@ -1,6 +1,7 @@
-import { describe, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { createPieceRenderer, PIECE_LENGTH, type PreviewOptions } from '../../src/core'
 import { createBlockSplitter, shareSplitter } from '../../src/core/preview/blocks'
+import { taskProgress } from '../../src/core/extract'
 import { createLivePreviewRenderer } from '../../src/core/preview/live'
 import { sampleNote } from '../../scripts/bench/fixtures'
 import { expectWithinBudget } from '../support/budget'
@@ -25,6 +26,15 @@ function noteWithDefinitions(bytes: number): string {
     })
 }
 
+function middleParagraph(note: string): number {
+  // Adding definitions changes the words after "goes on". Verify the cursor
+  // still lands inside a paragraph near the middle, not at slice(-1).
+  const at = note.indexOf('Notes about **bold claims**', note.length / 2)
+  expect(at).toBeGreaterThanOrEqual(note.length / 2)
+  expect(at).toBeLessThan(note.length * 0.6)
+  return at + 'Notes '.length
+}
+
 const median = (values: number[]) => [...values].sort((a, b) => a - b)[values.length >> 1]!
 
 describe('the live preview of a 250 KB note with footnotes and reference definitions', () => {
@@ -32,7 +42,7 @@ describe('the live preview of a 250 KB note with footnotes and reference definit
     const render = createPieceRenderer()
     const note = noteWithDefinitions(250_000)
     let known = (await render(note, options)).map((piece) => piece.key)
-    const at = note.indexOf('goes on for a while', note.length / 2)
+    const at = middleParagraph(note)
     const times: number[] = []
     for (let i = 1; i <= EDITS; i += 1) {
       const edited = `${note.slice(0, at)}${'x'.repeat(i)}${note.slice(at)}`
@@ -80,3 +90,39 @@ describe.each(BIG_EDIT_BUDGETS_MS)('the live preview of a %d-byte note', (bytes,
     expectWithinBudget(context, median(times), budget)
   })
 })
+
+it('keeps repeated typing local in a 200 KB live preview with tasks, references and footnotes', async (context) => {
+  const split = shareSplitter(createBlockSplitter(PIECE_LENGTH, { localEdits: true }))
+  const render = createLivePreviewRenderer({
+    renderPieces: createPieceRenderer({ split: split() }),
+    linkTargets: async () => ({}),
+    onTargetsFailed: () => {},
+    split: split(),
+  })
+  const note = noteWithDefinitions(200_000)
+  const first = await render(note, options, [], '')
+  const tasks = taskProgress(note)
+  expect(tasks.total).toBeGreaterThan(0)
+  const footer = first.pieces.at(-1)!
+  expect(footer.parts?.length).toBeGreaterThan(0)
+  let known = first.pieces.map((piece) => piece.key)
+  const at = middleParagraph(note)
+  const times: number[] = []
+  const changed: number[] = []
+  for (let i = 1; i <= 30; i++) {
+    const edited = structuredClone([note.slice(0, at) + 'a'.repeat(i) + note.slice(at)])[0]!
+    const start = performance.now()
+    const { pieces, lines, tasks: current } = await render(edited, options, known, '')
+    times.push(performance.now() - start)
+    expect(current).toEqual(tasks)
+    expect(lines).toBe(first.lines)
+    expect(pieces.at(-1)?.key === footer.key).toBe(true)
+    const sent = pieces.filter((piece) => piece.nodes)
+    expect(sent.length).toBeLessThanOrEqual(3)
+    const block = pieces.findLastIndex((piece) => !piece.parts && piece.offset <= at)
+    changed.push(pieces[block + 1]!.offset - pieces[block]!.offset)
+    known = pieces.map((piece) => piece.key)
+  }
+  expect(median(changed)).toBeLessThan(PIECE_LENGTH / 2)
+  expectWithinBudget(context, median(times), EDIT_BUDGET_MS)
+}, 60_000)

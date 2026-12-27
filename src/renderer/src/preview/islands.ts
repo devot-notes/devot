@@ -102,7 +102,12 @@ export interface IslandMounter {
    * appearance; call it after each patch. The `rendered` given last runs
    * each time an island's content is put in place (the layout changed).
    */
-  mount(host: Element, context: IslandContext, rendered?: () => void): void
+  mount(
+    host: Element,
+    context: IslandContext,
+    rendered?: () => void,
+    candidates?: readonly Element[],
+  ): void
   dispose(): void
 }
 
@@ -330,7 +335,12 @@ export function createIslandMounter(
     )
   }
 
-  const mount = (host: Element, context: IslandContext, rendered?: () => void) => {
+  const mount = (
+    host: Element,
+    context: IslandContext,
+    rendered?: () => void,
+    candidates?: readonly Element[],
+  ) => {
     onRendered = rendered
     lastHost = host
     lastContext = context
@@ -362,7 +372,7 @@ export function createIslandMounter(
     }
     let mountedSync = false
     let firstMermaid = true
-    for (const el of host.querySelectorAll(`[${ISLAND_ATTRIBUTE}]`)) {
+    for (const el of candidates ?? host.querySelectorAll(`[${ISLAND_ATTRIBUTE}]`)) {
       const kind = el.getAttribute(ISLAND_ATTRIBUTE) ?? ''
       const first = kind === 'mermaid' && firstMermaid
       if (kind === 'mermaid') firstMermaid = false

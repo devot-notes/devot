@@ -31,6 +31,8 @@ import {
   type MarkdownParser,
 } from '@lezer/markdown'
 import { FRONT_MATTER_CLOSE_LINE, FRONT_MATTER_OPEN_LINE } from '../../../core/frontMatterHead'
+import { fenceLanguageWord } from '../../../core/codeMeta'
+import { languageForCode } from './codeLanguage'
 import { leaveMarkupKeys } from './enter'
 
 export const FRONT_MATTER = 'FrontMatter'
@@ -345,7 +347,7 @@ const loadingLanguages = new WeakMap<Promise<LanguageSupport>, Language>()
 
 /** The language of a fence's info word: CodeMirror's lookup, with its own placeholder while one loads. */
 export function fenceLanguage(info: string): LanguageDescription | Language | null {
-  const found = LanguageDescription.matchLanguageName(languages, info, true)
+  const found = languageForCode(fenceLanguageWord(info))
   if (!found || found.support) return found
   const loading = found.load()
   let placeholder = loadingLanguages.get(loading)

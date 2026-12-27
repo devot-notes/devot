@@ -53,15 +53,115 @@ export function dailyEntries(
   titles: readonly string[],
 ) {
   const wanted = new Set(titles.map((title) => title.normalize('NFC')))
+  return matchingEntries(notes, bookId, (title) => wanted.has(title))
+}
+
+function matchingEntries(
+  notes: readonly Titled[],
+  bookId: string | null,
+  include: (title: string) => boolean,
+) {
   const entries = new Map<string, { note: Titled; count: number }>()
   for (const note of notes) {
     const key = dailyKey(note, bookId)
-    if (key === undefined || !wanted.has(key)) continue
+    if (key === undefined) continue
     const entry = entries.get(key)
     if (entry) entry.count++
-    else entries.set(key, { note, count: 1 })
+    else if (include(key)) entries.set(key, { note, count: 1 })
   }
   return entries
+}
+
+// Store calendar fields in UTC so an index still works after the system
+// changes time zone. Never parse a title as a local instant: even a standard
+// ISO string would open the previous day west of UTC.
+function dayKey(year: number, month: number, day: number, weekday?: number) {
+  const at = Date.UTC(year, month, day)
+  const date = new Date(at)
+  if (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month &&
+    date.getUTCDate() === day &&
+    (weekday === undefined || date.getUTCDay() === weekday)
+  )
+    return at
+}
+
+function localNoon(at: number | undefined) {
+  if (at === undefined) return
+  const date = new Date(at)
+  return new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), 12).getTime()
+}
+
+function dayReader(format: DailyTitleFormat) {
+  if (format === 'iso')
+    return (title: string) => {
+      if (title.length !== 10 || !/^\d{4}-\d{2}-\d{2}$/.test(title)) return
+      return dayKey(
+        Number(title.slice(0, 4)),
+        Number(title.slice(5, 7)) - 1,
+        Number(title.slice(8)),
+      )
+    }
+  // Generate the same names as dailyTitle once, not one Intl format per note.
+  const full = format === 'weekdayDayMonthYear'
+  const months = Array.from({ length: 12 }, (_, month) =>
+    formatDate(new Date(2000, month, 1, 12).getTime(), full ? 'MMMM' : 'MMM'),
+  )
+  // January 2, 2000 was a Sunday.
+  const weekdays = full
+    ? Array.from({ length: 7 }, (_, i) =>
+        formatDate(new Date(2000, 0, 2 + i, 12).getTime(), 'dddd'),
+      )
+    : []
+  return (title: string) => {
+    const match = /^(?:([A-Za-z]+) )?(\d{1,2}) ([A-Za-z]+) (\d{4})$/.exec(title)
+    if (!match) return
+    const [, weekday, day, month, year] = match
+    if (full ? !weekday || day!.startsWith('0') : weekday || day!.length !== 2) return
+    return dayKey(
+      Number(year),
+      months.indexOf(month!),
+      Number(day),
+      weekday ? weekdays.indexOf(weekday) : undefined,
+    )
+  }
+}
+
+/** One pass per calendar, not per month. Keep only days with an entry, in
+ * date order for jumping across gaps. Duplicates retain the first listed note. */
+export function dailyCalendarIndex(
+  notes: readonly Titled[],
+  bookId: string | null,
+  format: DailyTitleFormat,
+) {
+  const read = dayReader(format)
+  const days: number[] = []
+  const entries = matchingEntries(notes, bookId, (title) => {
+    const day = read(title)
+    if (day === undefined) return false
+    days.push(day)
+    return true
+  })
+  days.sort((a, b) => a - b)
+  return {
+    entries,
+    around(at: number) {
+      const date = new Date(at)
+      const key = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
+      let lo = 0
+      let hi = days.length
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1
+        if (days[mid]! < key) lo = mid + 1
+        else hi = mid
+      }
+      return {
+        previous: localNoon(days[lo - 1]),
+        next: localNoon(days[days[lo] === key ? lo + 1 : lo]),
+      }
+    },
+  }
 }
 
 /** The live note titled `title` (after NFC normalisation) in `bookId`, or anywhere when there is no daily notebook; the first listed when several. */
@@ -109,25 +209,25 @@ export function openTodaysNote(deps: DailyNotesDeps): Promise<OpenedToday> {
 async function findOrMake(deps: DailyNotesDeps): Promise<OpenedToday> {
   const { notes, templates, books, settings, at } = deps
   const title = dailyTitle(settings.dailyTitleFormat, at, deps.clock)
-  const bookId = dailyNotebookId(settings.dailyNotebook, await books.list())
-  // The list is read from storage: a title typed a moment ago must be there.
+  const bookId =
+    settings.dailyNotebook === null
+      ? null
+      : dailyNotebookId(settings.dailyNotebook, await books.list())
+  // Include pending titles. When creation may use a template, check both the
+  // day's entry and the template against the same library snapshot.
   await notes.flush()
-  const found = findTodaysNote(await notes.list(), title, bookId)
+  const { dailyTemplate } = settings
+  const listed =
+    dailyTemplate !== null && deps.create !== false
+      ? await templates.listWithNotes()
+      : { notes: await notes.list(), templates: [] }
+  const found = findTodaysNote(listed.notes, title, bookId)
   if (found) return { id: found.id, created: false, bookId: found.bookId }
   if (deps.create === false) throw new Error('E_LICENCE_REQUIRED')
-  const template =
-    settings.dailyTemplate !== null &&
-    (await templates.list()).some((t) => t.id === settings.dailyTemplate)
-      ? settings.dailyTemplate
-      : null
-  let id: string
-  if (template === null) {
-    id = await notes.create(title, bookId)
-  } else {
-    id = await templates.apply(template, { now: at, ...deps.clock }, bookId)
-    await notes.setTitle(id, title)
-    if ((await notes.read(id)).bookId !== bookId) await notes.setBook(id, bookId)
-  }
+  const id =
+    dailyTemplate !== null && listed.templates.some((t) => t.id === dailyTemplate)
+      ? await templates.apply(dailyTemplate, { now: at, ...deps.clock }, bookId, title)
+      : await notes.create(title, bookId)
   await notes.flush()
   return { id, created: true, bookId }
 }

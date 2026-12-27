@@ -12,11 +12,15 @@ import {
 } from './text'
 
 interface ReaderProps {
+  quotes?: (() => Map<number, string[]>) | undefined
+  scan?: ((n: number) => Promise<PageContent>) | undefined
+  initialQuery?: string | undefined
   read: (n: number) => Promise<PageContent>
   page: number
   total: number
   go: (page: number) => void
   copy: (selection: string) => void
+  append?: ((selection: string) => boolean) | undefined
 }
 
 function marked(text: string, query: string, matches: number[], index: number | null) {
@@ -54,23 +58,89 @@ function excerpt(element: HTMLElement | null) {
   return selection.toString().trim()
 }
 
-export function Reader({ read, page, total, go, copy }: ReaderProps) {
+// A quote may appear several times. Leave ambiguous matches to Find.
+function cited(text: string, quotes: readonly string[] | undefined) {
+  if (!text || !quotes?.length) return text
+  const flat = text.replaceAll('\n', ' ')
+  const hits: { start: number; end: number }[] = []
+  for (const quote of quotes) {
+    const q = normalizedQuery(quote)
+    if (!q) continue
+    const start = flat.indexOf(q)
+    if (start >= 0 && flat.indexOf(q, start + 1) < 0) hits.push({ start, end: start + q.length })
+  }
+  if (!hits.length) return text
+  hits.sort((a, b) => a.start - b.start)
+  const merged: typeof hits = []
+  for (const hit of hits) {
+    const last = merged.at(-1)
+    if (last && last.end > hit.start) last.end = Math.max(last.end, hit.end)
+    else merged.push(hit)
+  }
+  const parts: ReactNode[] = []
+  let at = 0
+  for (const { start, end } of merged) {
+    if (start > at) parts.push(text.slice(at, start))
+    parts.push(
+      <mark key={start} data-cited title={t('pdf.cited')}>
+        {text.slice(start, end)}
+      </mark>,
+    )
+    at = end
+  }
+  parts.push(text.slice(at))
+  return parts
+}
+
+export function Reader({
+  quotes,
+  scan,
+  initialQuery,
+  read,
+  page,
+  total,
+  go,
+  copy,
+  append,
+}: ReaderProps) {
   const field = useRef<HTMLInputElement>(null)
   const transcript = useRef<HTMLDivElement>(null)
   const pending = useRef<AbortController | null>(null)
   const [loaded, setLoaded] = useState<{ page: number; content: PageContent | null }>()
-  const [value, setValue] = useState('')
+  const [value, setValue] = useState(initialQuery ?? '')
   const [search, setSearch] = useState<{ page: number; query: string; hit: PageMatch | null }>()
+  const visit = useMemo(() => ({ page, read }), [page, read])
+  const [recognition, setRecognition] = useState<{
+    visit: typeof visit
+    state: 'busy' | 'failed'
+  }>()
+  const scanning = recognition?.visit === visit ? recognition.state : undefined
+  const currentVisit = useRef(visit)
+  useLayoutEffect(() => {
+    currentVisit.current = visit
+  }, [visit])
   const [selected, setSelected] = useState(false)
+  const [saved, setSaved] = useState<{ page: number; ok: boolean }>()
+  useEffect(() => {
+    if (!saved) return
+    const timer = setTimeout(() => setSaved(undefined), 2400)
+    return () => clearTimeout(timer)
+  }, [saved])
   // A page change cancels the previous search, even if the user comes back.
   if (search && search.page !== page) setSearch(undefined)
   const query = normalizedQuery(value)
   const content = loaded?.page === page ? loaded.content : undefined
   const text = content?.text ?? ''
   const active = search?.page === page && search.query === query ? search.hit : undefined
-  const index = active?.index ?? null
   const matches = useMemo(() => pageMatches(text, query), [text, query])
-  const shown = useMemo(() => marked(text, query, matches, index), [text, query, matches, index])
+  const index =
+    active?.index ??
+    (initialQuery && query === normalizedQuery(initialQuery) && matches.length ? 0 : null)
+  const [passages, setPassages] = useState(() => quotes?.())
+  const shown = useMemo(
+    () => (query ? marked(text, query, matches, index) : cited(text, passages?.get(page))),
+    [text, query, matches, index, page, passages],
+  )
   useLayoutEffect(() => {
     field.current?.focus()
   }, [])
@@ -92,15 +162,34 @@ export function Reader({ read, page, total, go, copy }: ReaderProps) {
   }, [])
   useLayoutEffect(() => {
     const area = transcript.current
-    if (!area || !shown) return
+    if (!area || !shown || !query) return
     const hit =
       area.querySelector<HTMLElement>('mark[data-current]') ??
       area.querySelector<HTMLElement>('mark')
     if (hit) hit.scrollIntoView({ block: 'center' })
     else area.scrollTop = 0
-  }, [shown])
+  }, [shown, query])
+  function recognize() {
+    if (!scan || scanning === 'busy') return
+    pending.current?.abort()
+    setSearch(undefined)
+    setRecognition({ visit, state: 'busy' })
+    void scan(page).then(
+      (result) => {
+        if (currentVisit.current !== visit) return
+        pending.current?.abort()
+        setSearch(undefined)
+        setRecognition(undefined)
+        setLoaded({ page, content: result })
+        field.current?.focus()
+      },
+      () => {
+        if (currentVisit.current === visit) setRecognition({ visit, state: 'failed' })
+      },
+    )
+  }
   function move(step: 1 | -1) {
-    if (!query || active === null) return
+    if (!query || active === null || scanning === 'busy') return
     pending.current?.abort()
     const controller = new AbortController()
     pending.current = controller
@@ -154,7 +243,7 @@ export function Reader({ read, page, total, go, copy }: ReaderProps) {
         <button
           type="button"
           className="button"
-          disabled={!query || active === null}
+          disabled={!query || active === null || scanning === 'busy'}
           aria-label={t('find.previous')}
           onClick={() => move(-1)}
         >
@@ -163,22 +252,33 @@ export function Reader({ read, page, total, go, copy }: ReaderProps) {
         <button
           type="button"
           className="button"
-          disabled={!query || active === null}
+          disabled={!query || active === null || scanning === 'busy'}
           aria-label={t('find.next')}
           onClick={() => move(1)}
         >
           <Icon name="find.next" size="sm" />
         </button>
       </div>
-      <span role="status" className="pdf-status">
-        {status}
-      </span>
+      {(scanning || query || text) && (
+        <span role="status" className="pdf-status">
+          {scanning === 'busy'
+            ? t('pdf.scanning')
+            : scanning === 'failed'
+              ? t('pdf.scanFailed')
+              : status}
+        </span>
+      )}
+      {content?.recognized && (
+        <span className="pdf-status" role="status">
+          {t(text ? 'pdf.scanned' : 'pdf.scanBlank')}
+        </span>
+      )}
       {content?.partial && <span className="pdf-status">{t('pdf.truncated')}</span>}
       {text ? (
         <div ref={transcript} key={page} className="pdf-transcript" tabIndex={0} dir="auto">
           {shown}
         </div>
-      ) : (
+      ) : content?.recognized ? null : (
         <p className="pdf-status">
           {content === undefined
             ? t('pasteFormat.loading')
@@ -187,18 +287,58 @@ export function Reader({ read, page, total, go, copy }: ReaderProps) {
               : t('pdf.noText')}
         </p>
       )}
-      <button
-        type="button"
-        className="button pdf-quote"
-        disabled={!selected || !text}
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={() => {
-          const quote = excerpt(transcript.current)
-          if (quote) copy(quote)
-        }}
-      >
-        {t('pdf.copyQuote')}
-      </button>
+      {scan && content !== undefined && !text && !content?.recognized && (
+        <button
+          type="button"
+          className="button pdf-recognize"
+          disabled={scanning === 'busy'}
+          onClick={recognize}
+        >
+          {t('pdf.scan')}
+        </button>
+      )}
+      {!!text && (
+        <div className="pdf-quote-actions">
+          {saved?.page === page && (
+            <span role="status" className="pdf-status">
+              {t(saved.ok ? 'pdf.added' : 'pdf.addFailed')}
+            </span>
+          )}
+          {append && (
+            <button
+              type="button"
+              className="button pdf-append"
+              disabled={!selected || !text}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                const quote = excerpt(transcript.current)
+                if (!quote) return
+                const ok = append(quote)
+                setSaved({ page, ok })
+                if (ok) {
+                  document.getSelection()?.removeAllRanges()
+                  setSelected(false)
+                  setPassages(quotes?.())
+                }
+              }}
+            >
+              {t('pdf.append')}
+            </button>
+          )}
+          <button
+            type="button"
+            className="button pdf-quote"
+            disabled={!selected || !text}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              const quote = excerpt(transcript.current)
+              if (quote) copy(quote)
+            }}
+          >
+            {t('pdf.copyQuote')}
+          </button>
+        </div>
+      )}
     </aside>
   )
 }

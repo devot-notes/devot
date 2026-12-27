@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   findMatch,
+  pageReader,
   pageCache,
   pageMatches,
   quotePage,
@@ -140,4 +141,20 @@ describe('find a match in reading order', () => {
     expect(await findMatch(read, 100, 'yes', 1, null, 1, controller.signal)).toBeUndefined()
     expect(read).toHaveBeenCalledOnce()
   })
+})
+
+it('only searches explicitly scanned pages and keeps the recognized text bounded', async () => {
+  const recognize = vi.fn<(n: number) => Promise<string>>(async (n) =>
+    n === 2 ? '  Sample   \r\n Field ' : '\u{1f30d}'.repeat(20001),
+  )
+  const { read, scan } = pageReader(async () => ({ text: '', partial: false }), recognize)
+  const find = () => findMatch(read, 3, 'sample field', 1, null, 1, new AbortController().signal)
+  await find()
+  expect(recognize).not.toHaveBeenCalled()
+  expect(await scan(2)).toEqual({ text: 'Sample\nField', partial: false, recognized: true })
+  expect(await find()).toMatchObject({ page: 2, index: 0 })
+  const long = await scan(3)
+  expect([...long.text]).toHaveLength(20000)
+  expect(long.partial).toBe(true)
+  expect(recognize).toHaveBeenCalledTimes(2)
 })

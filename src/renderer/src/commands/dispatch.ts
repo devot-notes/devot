@@ -1,5 +1,5 @@
 import { useEffect, useInsertionEffect, useRef } from 'react'
-import { earlyKeysWaiting } from '../editor/earlyKeys'
+import { earlyKeysWaiting } from '../earlyInput'
 import { isImeKey } from '../ime'
 import { bridgeEvent } from '../windowEvents'
 import { rememberKey } from './keys'
@@ -55,7 +55,7 @@ export function useWindowCommands(handlers: CommandHandlers) {
   })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || isImeKey(e) || sheetOpen()) return
+      if (e.defaultPrevented || isImeKey(e)) return
       const press = {
         code: e.code,
         key: e.key,
@@ -78,12 +78,32 @@ export function useWindowCommands(handlers: CommandHandlers) {
       )
         return
       const handler = id && latest.current[id]
-      if (!handler) return
+      // A dialog query visits the entire preview. Ordinary typing has no window handler.
+      if (!handler || sheetOpen()) return
       e.preventDefault()
       if (!e.repeat) void handler.run()
     }
+    const onMouse = (e: MouseEvent) => {
+      if (
+        (e.button !== 3 && e.button !== 4) ||
+        e.defaultPrevented ||
+        e.ctrlKey ||
+        e.shiftKey ||
+        e.metaKey ||
+        e.altKey
+      )
+        return
+      const handler = latest.current[e.button === 3 ? 'note.back' : 'note.forward']
+      if (!handler || sheetOpen()) return
+      e.preventDefault()
+      void handler.run()
+    }
+    window.addEventListener('mousedown', onMouse)
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('mousedown', onMouse)
+      window.removeEventListener('keydown', onKey)
+    }
   }, [])
 }
 

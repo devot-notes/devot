@@ -232,6 +232,15 @@ describe('lists and search read covering indexes', () => {
     expect(scoped).not.toMatch(/SCAN (links|notes)\b|TEMP B-TREE/)
   })
 
+  it('reads graph endpoints by primary key without sorting or selecting body metadata', () => {
+    const { db } = sqlite()
+    const sql = LIST_SQL.graphEndpoints
+    const endpoints = plan(db, sql, { ids: '["a","b"]', excludeBook: 'templates' })
+    expect(endpoints).toMatch(/SEARCH n(otes)? USING INDEX sqlite_autoindex_notes_1 \(id=\?\)/)
+    expect(endpoints).not.toMatch(/SCAN (n|notes)\b|TEMP B-TREE/)
+    expect(sql).not.toMatch(/body_|ydoc|created_at/)
+  })
+
   it('runs the same list statements as the Rust store', () => {
     const rust = readFileSync('src-tauri/src/storage/notes.rs', 'utf8')
     const statement = (name: string) =>
@@ -243,6 +252,7 @@ describe('lists and search read covering indexes', () => {
     expect(words(statement('LINK_GRAPH_SQL'))).toBe(words(LIST_SQL.linkGraph))
     expect(words(statement('GRAPH_WINDOW_SQL'))).toBe(words(LIST_SQL.graphWindow))
     expect(words(statement('GRAPH_NOTES_SQL'))).toBe(words(LIST_SQL.graphNotes))
+    expect(words(statement('GRAPH_ENDPOINTS_SQL'))).toBe(words(LIST_SQL.graphEndpoints))
     expect(words(statement('NOTE_SUMMARIES_SQL'))).toBe(words(LIST_SQL.summaries))
     expect(words(statement('NOTE_BODIES_SQL'))).toBe(words(LIST_SQL.bodies))
     expect(words(statement('NOTE_HEADS_SQL'))).toBe(words(LIST_SQL.heads))

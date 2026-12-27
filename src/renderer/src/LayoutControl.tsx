@@ -57,7 +57,7 @@ export function LayoutControl(props: {
       role="group"
       aria-label={t('layout.label')}
     >
-      {shown.map((l) => (
+      {shown.map((l, i) => (
         <button
           key={l.layout}
           ref={props.layout === l.layout ? pressed : undefined}
@@ -66,6 +66,39 @@ export function LayoutControl(props: {
           aria-label={t(l.label)}
           title={t(l.title)}
           aria-pressed={props.layout === l.layout}
+          onKeyDown={(e) => {
+            if (
+              e.defaultPrevented ||
+              e.metaKey ||
+              e.ctrlKey ||
+              e.shiftKey ||
+              e.altKey ||
+              e.nativeEvent.isComposing
+            )
+              return
+            let next: number
+            switch (e.key) {
+              case 'Home':
+                next = 0
+                break
+              case 'End':
+                next = shown.length - 1
+                break
+              case 'ArrowRight':
+                next = (i + 1) % shown.length
+                break
+              case 'ArrowLeft':
+                next = (i + shown.length - 1) % shown.length
+                break
+              default:
+                return
+            }
+            e.preventDefault()
+            if (e.repeat) return
+            const target = shown[next]!.layout
+            if (target === props.layout) pressed.current?.focus()
+            else props.onChange(target, true)
+          }}
           onClick={(e) => props.onChange(l.layout, document.activeElement === e.currentTarget)}
         >
           <Icon name={l.icon} size="sm" />

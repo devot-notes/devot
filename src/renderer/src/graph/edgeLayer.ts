@@ -8,6 +8,7 @@ interface EdgeFrame {
   ratio: number
   ink: object
   showArrows: boolean
+  zooming?: boolean
   focus?: number
   path?: object | undefined
   xs: Float64Array
@@ -31,26 +32,50 @@ function surface(width: number, height: number, density: number) {
   return undefined
 }
 
-function matches(a: EdgeFrame, b: EdgeFrame, pad: number) {
-  return (
-    a.ink === b.ink &&
+// A wheel gesture may temporarily rescale a nearby cached image. Only reuse
+// it when its padding still covers every viewport edge. At rest paint exactly.
+function reusableScale(a: EdgeFrame, b: EdgeFrame, pad: number) {
+  const scale = b.camera.zoom / a.camera.zoom
+  if (scale !== 1 && (!b.zooming || scale < 0.75 || scale > 1.33)) return 0
+  const left = b.camera.x - (a.camera.x + pad) * scale
+  const top = b.camera.y - (a.camera.y + pad) * scale
+  if (
+    left > 0 ||
+    top > 0 ||
+    left + (a.width + pad * 2) * scale < b.width ||
+    top + (a.height + pad * 2) * scale < b.height
+  )
+    return 0
+  return a.ink === b.ink &&
     a.ratio === b.ratio &&
     a.showArrows === b.showArrows &&
     a.focus === b.focus &&
     a.path === b.path &&
     a.width === b.width &&
     a.height === b.height &&
-    a.camera.zoom === b.camera.zoom &&
-    Math.abs(a.camera.x - b.camera.x) <= pad &&
-    Math.abs(a.camera.y - b.camera.y) <= pad &&
     a.xs.length === b.xs.length &&
     a.xs.every((x, i) => x === b.xs[i] && a.ys[i] === b.ys[i])
-  )
+    ? scale
+    : 0
+}
+
+function snapshot(values: Float64Array, previous?: Float64Array) {
+  if (!previous || previous.length !== values.length) return values.slice()
+  previous.set(values)
+  return previous
 }
 
 /** One surface per graph snapshot. Only the edges move as a bitmap, with text and dots painted live. */
 export class EdgeLayer {
-  private cached: { image: HTMLCanvasElement; frame: EdgeFrame } | undefined
+  private cached:
+    | { image: HTMLCanvasElement; context: CanvasRenderingContext2D; frame: EdgeFrame }
+    | undefined
+
+  release() {
+    // Explicitly drop the backing store while the old graph is still awaiting GC.
+    if (this.cached) this.cached.image.width = 0
+    this.cached = undefined
+  }
 
   draw(
     g: CanvasRenderingContext2D,
@@ -59,32 +84,52 @@ export class EdgeLayer {
   ) {
     const { camera, xs, ys } = frame
     const size = surface(frame.width, frame.height, frame.ratio)
-    if (!size) {
-      this.cached = undefined
+    const previous = this.cached
+    if (!size || previous?.context.isContextLost?.()) {
+      this.release()
       return paint(g, 40)
     }
     const { w, h, pad, ratio } = size
-    if (!this.cached || !matches(this.cached.frame, frame, pad)) {
-      const image = this.cached?.image ?? document.createElement('canvas')
+    const scale = previous ? reusableScale(previous.frame, frame, pad) : 0
+    if (!this.cached || !scale) {
+      if (frame.zooming) return paint(g, 40)
+      const image = previous?.image ?? document.createElement('canvas')
       this.cached = undefined
-      image.width = w
-      image.height = h
-      const bg = image.getContext('2d')
-      if (!bg) return paint(g, 40)
+      // Assigning a dimension, even its current value, resets the backing
+      // store. A normal repaint only needs a clear in device coordinates.
+      const resized = image.width !== w || image.height !== h
+      if (image.width !== w) image.width = w
+      if (image.height !== h) image.height = h
+      const bg = previous?.context ?? image.getContext('2d')
+      if (!bg || bg.isContextLost?.()) {
+        image.width = 0
+        return paint(g, 40)
+      }
+      if (previous && !resized) {
+        bg.setTransform(1, 0, 0, 1, 0, 0)
+        bg.clearRect(0, 0, w, h)
+      }
       bg.setTransform(ratio, 0, 0, ratio, pad * ratio, pad * ratio)
       paint(bg, pad + 40)
       this.cached = {
         image,
-        frame: { ...frame, camera: { ...camera }, xs: xs.slice(), ys: ys.slice() },
+        context: bg,
+        frame: {
+          ...frame,
+          camera: { ...camera },
+          xs: snapshot(xs, previous?.frame.xs),
+          ys: snapshot(ys, previous?.frame.ys),
+        },
       }
     }
     const origin = this.cached.frame.camera
+    const by = scale || 1
     g.drawImage(
       this.cached.image,
-      camera.x - origin.x - pad,
-      camera.y - origin.y - pad,
-      w / ratio,
-      h / ratio,
+      camera.x - (origin.x + pad) * by,
+      camera.y - (origin.y + pad) * by,
+      (w / ratio) * by,
+      (h / ratio) * by,
     )
   }
 }
@@ -115,6 +160,10 @@ export class EdgeScene {
       ;(this.byNode[edge.source] ??= []).push(edge)
       ;(this.byNode[edge.target] ??= []).push(edge)
     }
+  }
+
+  release() {
+    this.layer.release()
   }
 
   get dense() {

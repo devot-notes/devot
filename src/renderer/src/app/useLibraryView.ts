@@ -27,6 +27,7 @@ import {
   type ListLayout,
   type ViewLayouts,
 } from '../lastState'
+import { createListOrder, createRowLookup, listLookup } from '../listIndex'
 import type { ListSelection } from '../listSelection'
 import { sameCounts, sameSearchRows } from '../listUpdates'
 import { applyOrder, orderChip, orderLabel, sortLocales, sortView, useListOrder } from '../noteSort'
@@ -127,16 +128,22 @@ export function useLibraryView({
   // The first refresh changes authorship. Waiting for it avoids loading both
   // agent indexes once at core adoption and again as the first rows land.
   const agentWrites = useAgentWrites(listsLoaded ? core : undefined, authorship)
-  // In a workspace the Agents section counts only its notes, and choosing an agent lists only those.
-  const workspaceNoteIds = useMemo(
+  const sidebarNotes = useMemo(
     () =>
       workspaceNode && workspaceIds
-        ? new Set(
-            counted.filter((n) => n.bookId !== null && workspaceIds.has(n.bookId)).map((n) => n.id),
-          )
-        : undefined,
+        ? counted.filter(({ bookId }) => bookId !== null && workspaceIds.has(bookId))
+        : counted,
     [counted, workspaceNode, workspaceIds],
   )
+  // The Agents section only needs the workspace's IDs when there are
+  // writes to scope. Reuse the counted rows, even as agent records reload.
+  const hasWrites = agentWrites.view.byNote.size > 0 || agentWrites.view.authored.size > 0
+  const workspaceNoteIds = useMemo(() => {
+    if (!workspaceNode || !hasWrites) return
+    const ids = new Set<string>()
+    for (const note of sidebarNotes) ids.add(note.id)
+    return ids
+  }, [sidebarNotes, workspaceNode, hasWrites])
   const scopedWrites = useMemo(
     () => (workspaceNoteIds ? inNotes(agentWrites.view, workspaceNoteIds) : agentWrites.view),
     [agentWrites.view, workspaceNoteIds],
@@ -314,13 +321,6 @@ export function useLibraryView({
     })
   }, [canBoard, layoutNotes, movedTo])
   const tagsById = useMemo(() => new Map(tags.map((tag) => [tag.id, tag])), [tags])
-  const sidebarNotes = useMemo(
-    () =>
-      workspaceNode && workspaceIds
-        ? counted.filter((n) => n.bookId !== null && workspaceIds.has(n.bookId))
-        : counted,
-    [counted, workspaceNode, workspaceIds],
-  )
   const statuses = useKept(
     useMemo(() => statusCounts(sidebarNotes), [sidebarNotes]),
     sameCounts,
@@ -369,18 +369,27 @@ export function useLibraryView({
     for (const n of counted) if (n.pinned) count += 1
     return count
   }, [counted])
-  const liveById = useMemo(() => {
+  const [lookup] = useState(createRowLookup<NoteSummary>)
+  const liveById = useMemo(() => lookup(notes, templates), [lookup, notes, templates])
+  const trashById = useMemo(() => {
+    if (!trashRows.length) return
     const map = new Map<string, NoteSummary>()
-    for (const n of notes) map.set(n.id, n)
-    for (const n of templates) map.set(n.id, n)
-    return map
-  }, [notes, templates])
-  const noteById = useMemo(() => {
-    if (trashRows.length === 0) return liveById
-    const map = new Map(liveById)
     for (const n of trashRows) map.set(n.id, n)
     return map
-  }, [liveById, trashRows])
+  }, [trashRows])
+  const noteById = useMemo(() => {
+    if (!trashById) return liveById
+    // The current selection and cross-window updates need only get/has.
+    // Copying every live row for a single trashed note doubles the index.
+    return listLookup(
+      (id) => trashById.get(id) ?? liveById.get(id),
+      () => {
+        const all = new Map(liveById)
+        for (const [id, row] of trashById) all.set(id, row)
+        return all
+      },
+    )
+  }, [liveById, trashById])
   const filterLabel =
     activeFilter === null
       ? undefined
@@ -442,6 +451,7 @@ export function useLibraryView({
   )
   const published = tableShown && tableListing?.view === listView ? tableListing : undefined
   if (tableListing && !published) setTableListing(undefined)
+  const [orderedIds] = useState(createListOrder)
   const listedIds = useMemo(() => {
     if (tableShown) return published?.ids ?? []
     if (boardShown) return boardOrder(boardColumns(boardNotes, boardStatusList))
@@ -451,19 +461,13 @@ export function useLibraryView({
       for (const n of shownRelated) out.push(n.id)
       return out
     }
-    if (inTrash) return trash.map((n) => n.id)
-    if (inTemplates) {
-      const out: string[] = []
-      for (const n of templateRows.pinned) out.push(n.id)
-      for (const n of templateRows.others) out.push(n.id)
-      return out
-    }
-    if (activeFilter?.kind === 'pinned') return groups.pinned.map((n) => n.id)
-    const out: string[] = []
-    for (const n of groups.pinned) out.push(n.id)
-    for (const n of groups.others) out.push(n.id)
-    return out
+    if (inTrash) return orderedIds([trash])
+    if (inTemplates) return orderedIds([templateRows.pinned, templateRows.others])
+    return orderedIds(
+      activeFilter?.kind === 'pinned' ? [groups.pinned] : [groups.pinned, groups.others],
+    )
   }, [
+    orderedIds,
     searching,
     shownResults,
     shownRelated,
@@ -485,12 +489,16 @@ export function useLibraryView({
   const listedSet = useMemo(() => lazySet(listedIds), [listedIds])
   const shownSelection = useMemo(() => {
     if (!multi || multi.view !== listView) return undefined
-    const ids = multi.selection.ids.filter((id) => listedSet.has(id))
+    // Select All already carries the visible sequence. Check it directly
+    // instead of building a second index and another full array of IDs.
+    const all = sameItems(multi.selection.ids, listedIds)
+    const ids = all ? listedIds : multi.selection.ids.filter((id) => listedSet.has(id))
     if (ids.length < 2) return
-    const anchor = listedSet.has(multi.selection.anchor) ? multi.selection.anchor : ids[0]!
-    const lead = listedSet.has(multi.selection.lead) ? multi.selection.lead : anchor
+    const has = (id: string) => (all ? listedIds.includes(id) : listedSet.has(id))
+    const anchor = has(multi.selection.anchor) ? multi.selection.anchor : ids[0]!
+    const lead = has(multi.selection.lead) ? multi.selection.lead : anchor
     return { ids, anchor, lead }
-  }, [multi, listView, listedSet])
+  }, [multi, listView, listedSet, listedIds])
   const multiIds = shownSelection?.ids
   // Another view starts without a selection, also when this one comes back.
   if (multi && multi.view !== listView) setMultiIn(undefined)
@@ -501,10 +509,16 @@ export function useLibraryView({
   const knownNotes = useRef(noteById)
   // oxlint-disable-next-line react/refs -- Callbacks made in this render look notes up in its lists.
   knownNotes.current = noteById
-  const selectedNotes = useMemo(
-    () => multiIds?.flatMap((id) => noteById.get(id) ?? []) ?? [],
-    [multiIds, noteById],
-  )
+  const selectedNotes = useMemo(() => {
+    const rows: NoteSummary[] = []
+    if (multiIds) {
+      for (const id of multiIds) {
+        const row = noteById.get(id)
+        if (row) rows.push(row)
+      }
+    }
+    return rows
+  }, [multiIds, noteById])
 
   return {
     activeSearch,

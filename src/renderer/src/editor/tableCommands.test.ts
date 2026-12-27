@@ -7,10 +7,23 @@ import {
   type Transaction,
   type TransactionSpec,
 } from '@codemirror/state'
-import type { EditorView } from '@codemirror/view'
-import { describe, expect, it } from 'vitest'
+import { keymap, type EditorView } from '@codemirror/view'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setCommandKeys } from '../commands/registry'
 import { noteMarkdown } from './markdown'
-import { TABLE_COMMANDS, inTable, tableCommand, type TableCommandId } from './tableCommands'
+import { reconfigureRegistryKeys } from './registryKeys'
+import { writeBlocks } from './write/blocks'
+import { writeFocusTracking } from './write/focus'
+import { writeTables } from './write/tableGrid'
+import * as tables from './table'
+import {
+  TABLE_COMMANDS,
+  inTable,
+  tableBarStatus,
+  tableCommand,
+  tableKeymap,
+  type TableCommandId,
+} from './tableCommands'
 
 // Test documents mark the cursor with `^` (tables are full of `|`), and a
 // selected range with `«` and `»`.
@@ -467,9 +480,91 @@ describe('the key handlers', () => {
     ])
   })
 
+  it('honors a change or removal of the next-row key in an open Write grid', () => {
+    const doc = lines('^a | b', '---|---', '1 | 2')
+    const initial = state(doc, [
+      noteMarkdown,
+      writeFocusTracking,
+      writeBlocks,
+      writeTables,
+      tableKeymap(),
+    ])
+    const bindings = (s: EditorState, key: string) =>
+      s
+        .facet(keymap)
+        .flat()
+        .filter((b) => b.key === key)
+    const rebind = (keys: string[]) => {
+      setCommandKeys(new Map([['table.nextRow', keys]]))
+      return initial.update({ effects: reconfigureRegistryKeys() }).state
+    }
+    try {
+      const defaults = bindings(state(doc), 'Enter').length
+      const starts = bindings(initial, 'Enter')
+      expect(starts).toHaveLength(defaults + 1)
+      const next = view(initial)
+      expect(starts[0]!.run!(next.v)).toBe(true)
+      expect(next.dispatched.map(show)).toEqual([
+        lines(FORMATTED[0]!, FORMATTED[1]!, '| 1^   | 2   |'),
+      ])
+      const changed = rebind(['Mod+Shift+Enter'])
+      expect(bindings(changed, 'Enter')).toHaveLength(defaults)
+      const rebound = view(changed)
+      expect(bindings(changed, 'Shift-Mod-Enter')[0]!.run!(rebound.v)).toBe(true)
+      expect(rebound.dispatched.map(show)).toEqual(next.dispatched.map(show))
+      expect(bindings(rebind([]), 'Enter')).toHaveLength(defaults)
+    } finally {
+      setCommandKeys(undefined)
+    }
+  })
+
+  it('leaves navigation and structural shortcuts alone while a composition is active', () => {
+    for (const flag of ['compositionStarted', 'composing']) {
+      const inside = view(state(lines('| a^ |', '|-|', '| b |')))
+      Object.assign(inside.v, { [flag]: true })
+      expect(tableCommand('nextRow')(inside.v)).toBe(false)
+      expect(tableCommand('nextCell')(inside.v)).toBe(false)
+      expect(tableCommand('insertColumnRight')(inside.v)).toBe(false)
+      expect(inside.dispatched).toEqual([])
+    }
+  })
+
   it('leave several cursors to the editor', () => {
     const several = view(state(lines('| a^ | b^ |', '|-|-|')))
     expect(tableCommand('nextCell')(several.v)).toBe(false)
     expect(several.dispatched).toEqual([])
+  })
+})
+
+describe('table status in a long document', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+  it('reuses the parsed table for cursor moves and checks boundaries without editing data', () => {
+    const parse = vi.spyOn(tables, 'parseTable')
+    const edits = [
+      vi.spyOn(tables, 'moveColumn'),
+      vi.spyOn(tables, 'moveRow'),
+      vi.spyOn(tables, 'deleteColumn'),
+      vi.spyOn(tables, 'deleteRow'),
+    ]
+    const doc = lines(
+      '| a | b | c |',
+      '|---|:-:|---:|',
+      ...Array<string>(200).fill('| 1 | 2 | 3 |'),
+    )
+    const start = state(doc)
+    expect(inTable(start)).toBe(true)
+    for (const n of [10, 30, 90]) {
+      const next = start.update({ selection: { anchor: start.doc.line(n).from + 6 } }).state
+      expect(tableBarStatus(next)).toEqual({ align: 'center', disabled: new Set() })
+      expect(inTable(next)).toBe(true)
+    }
+    for (const edit of edits) expect(edit).not.toHaveBeenCalled()
+    expect(parse).toHaveBeenCalledOnce()
+    const changed = start.update({ changes: { from: 2, to: 3, insert: 'long' } }).state
+    expect(inTable(changed)).toBe(true)
+    expect(parse).toHaveBeenCalledTimes(2)
+    expect(inTable(EditorState.create({ doc: start.doc }))).toBe(false)
   })
 })

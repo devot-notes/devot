@@ -1,4 +1,4 @@
-import { Fragment, type CSSProperties } from 'react'
+import { Fragment, memo, type CSSProperties, type ReactNode } from 'react'
 import { MAX_BOOK_NAME_CHARS, type BookNode } from '../../../core/books'
 import { trimWhitespace } from '../../../core/text'
 import { BookIcon } from '../BookIcon'
@@ -11,8 +11,53 @@ import { format, libraryRow, subtree } from './model'
 import { NameField } from './NameField'
 import type { SidebarView } from './view'
 
+// Keep events and live selection on the row, while a change to another
+// row can skip its icon lookup, text and number formatting.
+const BookContents = memo(function BookContents({
+  name,
+  icon,
+  color,
+  aiAccess,
+  count,
+  locale,
+  children,
+}: {
+  name: string
+  icon: BookNode['icon']
+  color: BookNode['iconColor']
+  aiAccess: boolean
+  count: number
+  locale: string
+  children: ReactNode
+}) {
+  const total = format(count, locale)
+  return (
+    <>
+      <BookIcon icon={icon} color={color} size="md" />
+      {children ?? (
+        <span className="source-label" dir="auto" title={name}>
+          {name}
+        </span>
+      )}
+      {aiAccess ? (
+        <span
+          className="book-ai"
+          role="img"
+          aria-label={t('book.aiAccessOn')}
+          title={t('book.aiAccessOn')}
+        >
+          <Icon name="notebook.ai" size="sm" />
+        </span>
+      ) : null}
+      <span className="source-count" title={total.length >= 3 ? total : undefined}>
+        {total}
+      </span>
+    </>
+  )
+})
+
 /** A notebook's row in the tree, and its open sub-notebooks after it. */
-export const bookNode = (v: SidebarView, node: BookNode) => {
+export const bookNode = (v: SidebarView, node: BookNode, index: number, siblings: number) => {
   const { props, selectedBook, nameEditing } = v
   const { rows } = v.elements
   const { tree, counts } = props
@@ -55,6 +100,8 @@ export const bookNode = (v: SidebarView, node: BookNode) => {
         }}
         role="treeitem"
         aria-level={node.depth + 1}
+        aria-posinset={index + 1}
+        aria-setsize={siblings}
         aria-selected={isSelected}
         aria-expanded={node.children.length > 0 ? isOpen : undefined}
         aria-owns={showChildren ? groupId : undefined}
@@ -102,53 +149,49 @@ export const bookNode = (v: SidebarView, node: BookNode) => {
             onDrop(e, node)
           }}
         >
-          <span
-            className="disclosure"
-            aria-hidden="true"
-            onClick={(e) => {
-              e.stopPropagation()
-              if (node.children.length > 0) toggle(node.id)
-            }}
-          >
-            {node.children.length > 0 ? <Chevron open={isOpen} closed="right" /> : null}
-          </span>
-          <BookIcon icon={node.icon} color={node.iconColor} size="md" />
-          {editingThis ? (
-            <NameField
-              name={node.name}
-              max={MAX_BOOK_NAME_CHARS}
-              onDone={(name, byKey) => {
-                setEditing(undefined)
-                props.onRenameDone()
-                const clean = name === null ? '' : trimWhitespace(name)
-                if (clean && clean !== node.name) {
-                  props.onRenameBook(node.id, clean)
-                }
-                // The keyboard goes back to the selected notebook, which is
-                // this one unless it was renamed from its menu; this one when
-                // the selected notebook is hidden in a collapsed parent.
-                if (byKey) {
-                  const back = selectedBook ? rows.current.get(selectedBook) : undefined
-                  ;(back ?? rows.current.get(node.id))?.focus()
-                }
-              }}
-            />
-          ) : (
-            <span className="source-label" dir="auto">
-              {node.name}
-            </span>
-          )}
-          {node.aiAccess ? (
+          {node.children.length > 0 ? (
             <span
-              className="book-ai"
-              role="img"
-              aria-label={t('book.aiAccessOn')}
-              title={t('book.aiAccessOn')}
+              className="disclosure"
+              aria-hidden="true"
+              onDoubleClick={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation()
+                toggle(node.id)
+              }}
             >
-              <Icon name="notebook.ai" size="sm" />
+              <Chevron open={isOpen} closed="right" />
             </span>
           ) : null}
-          <span className="source-count">{format(counts.get(node.id) ?? 0)}</span>
+          <BookContents
+            name={node.name}
+            icon={node.icon}
+            color={node.iconColor}
+            aiAccess={node.aiAccess}
+            count={counts.get(node.id) ?? 0}
+            locale={v.locale}
+          >
+            {editingThis ? (
+              <NameField
+                name={node.name}
+                max={MAX_BOOK_NAME_CHARS}
+                onDone={(name, byKey) => {
+                  setEditing(undefined)
+                  props.onRenameDone()
+                  const clean = name === null ? '' : trimWhitespace(name)
+                  if (clean && clean !== node.name) {
+                    props.onRenameBook(node.id, clean)
+                  }
+                  // The keyboard goes back to the selected notebook, which is
+                  // this one unless it was renamed from its menu; this one when
+                  // the selected notebook is hidden in a collapsed parent.
+                  if (byKey) {
+                    const back = selectedBook ? rows.current.get(selectedBook) : undefined
+                    ;(back ?? rows.current.get(node.id))?.focus()
+                  }
+                }}
+              />
+            ) : null}
+          </BookContents>
         </div>
       </li>
       {showChildren ? (
@@ -158,7 +201,7 @@ export const bookNode = (v: SidebarView, node: BookNode) => {
           style={{ '--book-depth': node.depth } as CSSProperties}
         >
           <ul id={groupId} role="group" ref={revealed(`book:${node.id}`)}>
-            {node.children.map((child) => bookNode(v, child))}
+            {node.children.map((child, i) => bookNode(v, child, i, node.children.length))}
           </ul>
         </li>
       ) : null}

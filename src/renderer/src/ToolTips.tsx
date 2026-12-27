@@ -48,7 +48,7 @@ function boxOf(el: Element): Box {
  * a chip, above the button with a notch (below when there is no room), kept
  * inside the window. A button's `title` moves to `data-tip` as the pointer
  * enters it, so the system tooltip never shows beside the bubble (the button
- * keeps its name as `aria-label`); it comes back when the pointer leaves or
+ * keeps its name); it comes back when the pointer leaves or
  * presses. The bubble follows its button through scroll and resize.
  */
 export function ToolTips() {
@@ -61,6 +61,7 @@ export function ToolTips() {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
     let target: HTMLElement | undefined
+    let borrowedLabel: string | undefined
     const hide = () => {
       clearTimeout(timer)
       timer = undefined
@@ -70,6 +71,9 @@ export function ToolTips() {
         if (!target.hasAttribute('title')) target.setAttribute('title', target.dataset['tip'])
         delete target.dataset['tip']
       }
+      if (borrowedLabel && target?.getAttribute('aria-label') === borrowedLabel)
+        target.removeAttribute('aria-label')
+      borrowedLabel = undefined
       target = undefined
       setShown(undefined)
     }
@@ -80,7 +84,16 @@ export function ToolTips() {
       const title = el.getAttribute('title')
       if (!title) return
       target = el
-      if (!el.hasAttribute('aria-label')) el.setAttribute('aria-label', title)
+      // Only a title-only icon needs a temporary name. An action's hint
+      // (such as how many notes it affects) must not replace its live label.
+      if (
+        !el.hasAttribute('aria-label') &&
+        !el.hasAttribute('aria-labelledby') &&
+        !el.textContent?.trim()
+      ) {
+        borrowedLabel = title
+        el.setAttribute('aria-label', title)
+      }
       el.dataset['tip'] = title
       el.removeAttribute('title')
       timer = setTimeout(() => {

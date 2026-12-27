@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { expectWithinBudget } from '../../../tests/support/budget'
+import { highlightTerms, MAX_SEARCH_TERMS, parseSearch, resolveSearch } from '../../core/search'
 import { TEMPLATES_BOOK_ID } from '../../core/books'
 import type { BookRecord, TagRecord } from '../../core/storage'
 import {
@@ -51,6 +53,45 @@ const BOOKS = [
 const TAGS = [tag('t1', 'urgent'), tag('t2', 'project log'), tag('t3', 'reading')]
 
 describe('splitSearchPills', () => {
+  it('agrees with search on case, accents and canonical equivalents', () => {
+    const tags = [tag('a', 'Cafe'), tag('b', 'Caf\u00e9'), tag('c', 'CAF\u00c9')]
+    const query = '#cafe\u0301 #cafe #unlisted sync'
+    expect(splitSearchPills(query, { tags }).pills.map((pill) => pill.value)).toEqual([
+      'cafe\u0301',
+      'cafe',
+    ])
+    const clauses = parseSearch(query)
+    expect(resolveSearch(clauses, { tags, books: [] })?.sets.map((set) => set.ids)).toEqual([
+      ['b', 'c'],
+      ['a'],
+    ])
+    expect(highlightTerms(clauses, tags).body).toEqual(['#unlisted', 'sync'])
+  })
+
+  it('resolves typed filters and highlights across 10k tags within a frame', (context) => {
+    const tags = Array.from({ length: 10_000 }, (_, i) => tag(String(i), 'Project' + i))
+    const query = '#project9999 -tag:project9998 tag:project9997 #unknown sync editor'
+    const times: number[] = []
+    for (let i = 0; i < 7; i += 1) {
+      const start = performance.now()
+      const { pills } = splitSearchPills(query, { tags })
+      const highlights = highlightTerms(parseSearch(query), tags)
+      times.push(performance.now() - start)
+      expect(pills).toHaveLength(3)
+      expect(highlights.title).toEqual(['#unknown', 'sync', 'editor'])
+    }
+    expectWithinBudget(context, times.sort((a, b) => a - b)[3]!, 16)
+  })
+
+  it('keeps filters beyond the parser limit editable instead of rendering inactive pills', () => {
+    const text = 'status:active '.repeat(2_000) + 'plan'
+    const { pills, draft } = splitSearchPills(text)
+    expect(pills).toHaveLength(MAX_SEARCH_TERMS)
+    expect(draft.startsWith('status:active ')).toBe(true)
+    expect(composeSearchValue(pills, draft)).toBe(text)
+    expect(parseSearch(text)).toHaveLength(pills.length)
+  })
+
   it('keeps an unspaced trailing qualifier in draft so saved searches keep their input value', () => {
     expect(splitSearchPills('status:active', { books: BOOKS, tags: TAGS })).toEqual({
       pills: [],
@@ -107,6 +148,76 @@ describe('splitSearchPills', () => {
 })
 
 describe('searchSuggestions', () => {
+  it('keeps exact names ahead of prefixes even beyond the first page', () => {
+    const tags = Array.from({ length: 50 }, (_, i) => tag(String(i), 'Project' + i))
+    tags.push(tag('exact', 'Project'))
+    const { items } = searchSuggestions('#project', 8, { tags })
+    expect(items).toHaveLength(20)
+    expect(items.map((item) => item.label)).toEqual([
+      'Project',
+      ...tags.slice(0, 19).map((t) => t.name),
+    ])
+    const books = [
+      book('first', 'Other Caf\u00e9'),
+      book('next', 'Caf\u00e9 log'),
+      book('last', 'Caf\u00e9'),
+    ]
+    const draft = 'in:cafe\u0301'
+    expect(
+      searchSuggestions(draft, draft.length, { books }).items.map((item) => item.label),
+    ).toEqual(['Caf\u00e9', 'Caf\u00e9 log', 'Other Caf\u00e9'])
+  })
+
+  it('targets the picked notebook when two parents have a child by that name', () => {
+    const a = '01950000-0000-7000-8000-000000000001'
+    const b = '01950000-0000-7000-8000-000000000002'
+    const books = [
+      book('p', 'Clients'),
+      book('q', 'Personal'),
+      { ...book(a, 'Design'), parentId: 'p' },
+      { ...book(b, 'design'), parentId: 'q' },
+    ]
+    const match = searchSuggestions('in:des', 6, { books })
+    expect(match.items.map((item) => item.label)).toEqual(['Clients / Design', 'Personal / design'])
+    const query = applySearchSuggestion([], 'in:des', match, match.items[1]!)
+    expect(query).toBe(`bookId:${b} `)
+    const context = { books, tags: [] }
+    const sets = (text: string) => resolveSearch(parseSearch(text), context)?.sets[0]?.ids
+    expect(sets(query)).toEqual([b])
+    expect(sets('in:design ')).toEqual([a, b])
+    const grouped = 'title:plan OR -book:des'
+    const negative = searchSuggestions(grouped, grouped.length, { books })
+    expect(applySearchSuggestion([], grouped, negative, negative.items[0]!)).toBe(
+      `title:plan OR -bookId:${a}`,
+    )
+  })
+
+  it('disambiguates siblings and ignores Templates in the notebook path', () => {
+    const a = '01950000-0000-7000-8000-000000000001'
+    const b = '01950000-0000-7000-8000-000000000002'
+    const books = [book(TEMPLATES_BOOK_ID, 'Templates'), book(a, 'Work'), book(b, 'Work')]
+    const { items } = searchSuggestions('book:Work', 9, { books })
+    expect(new Set(items.map((item) => item.label)).size).toBe(2)
+    expect(items.map((item) => item.clause)).toEqual([`bookId:${a}`, `bookId:${b}`])
+    const hidden = splitSearchPills(`bookId:${TEMPLATES_BOOK_ID} `, { books })
+    expect(hidden.pills[0]?.label).toBeUndefined()
+    const scoped = [
+      ...books.slice(0, 1),
+      { ...book(a, 'Sketches'), parentId: TEMPLATES_BOOK_ID },
+      { ...book(b, 'Loop'), parentId: b },
+      { ...book('hidden', 'Archived'), deletedAt: 1 },
+    ]
+    const query = `bookId:${a} bookId:${b} `
+    expect(splitSearchPills(query, { books: scoped }).pills.map((item) => item.label)).toEqual([
+      'Sketches',
+      'Loop',
+    ])
+    expect(searchSuggestions('in:', 3, { books: scoped }).items.map((item) => item.label)).toEqual([
+      'Sketches',
+      'Loop',
+    ])
+  })
+
   it('only offers notebook filters outside task-scoped groups', () => {
     const draft = 'task-todo:(book:W OR review) book:W'
     expect(searchSuggestions(draft, draft.indexOf('W') + 1, { books: BOOKS }).items).toEqual([])
@@ -252,6 +363,7 @@ describe('searchSuggestions', () => {
     const idPill = splitSearchPills(`tagId:${trickyTagId} `, { tags: trickyTags })
     expect(idPill.pills).toHaveLength(1)
     expect(idPill.pills[0]?.tagColor).toBe('red')
+    expect(idPill.pills[0]?.label).toBe(trickyTags.at(-1)?.name)
 
     expect(searchSuggestions("in:'don't s", 11, { books: trickyBooks }).items[0]?.label).toBe(
       "Don't stop",

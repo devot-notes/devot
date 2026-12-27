@@ -29,7 +29,7 @@ export function createWorkerPreview(
   let pluginRevision = 0
   let pluginNotesRevision = 0
   let pluginLanguages: readonly string[] = initial?.specs.map((s) => s.language) ?? []
-  const noteSplitter = shareSplitter(createBlockSplitter(PIECE_LENGTH))
+  const noteSplitter = shareSplitter(createBlockSplitter(PIECE_LENGTH, { localEdits: true }))
   const pieces = createPieceRenderer({
     capacity: 300_000,
     split: noteSplitter(),

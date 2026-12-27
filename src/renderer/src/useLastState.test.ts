@@ -9,7 +9,13 @@ import { memoryStorage } from '../../../tests/support/local-storage'
 
 vi.hoisted(() => vi.stubGlobal('DEVOT_UI_TEST', false))
 
-afterEach(unmountAll)
+const prepare = vi.hoisted(() => vi.fn<() => Promise<void> | undefined>())
+vi.mock('./app/DeferredNoteEditor', () => ({ prepareNoteEditor: prepare }))
+
+afterEach(() => {
+  prepare.mockReset()
+  unmountAll()
+})
 
 const memoryStore = () => lastStateStore(memoryStorage(), 'main')
 
@@ -81,6 +87,81 @@ describe('useLastState', () => {
     hook.unmount()
     window.dispatchEvent(new Event('pagehide'))
     expect(first.store.load()?.view).toEqual(ALL)
+  })
+
+  it('prepares only editor code for a saved selection while waiting, then checks the live rows', async () => {
+    const saved: LastState = {
+      view: ALL,
+      mode: 'edit',
+      filter: null,
+      note: { id: NOTE, keyboard: false },
+    }
+    prepare.mockRejectedValueOnce(new Error('E_UNAVAILABLE'))
+    const loading = props({ saved, core: {} as Core, restored: false })
+    const hook = renderHook(useLastState, { props: loading })
+    expect(prepare).toHaveBeenCalledOnce()
+    expect(loading.select).not.toHaveBeenCalled()
+    hook.rerender({ ...loading, listsLoaded: true })
+    await settle()
+    expect(loading.select).not.toHaveBeenCalled()
+    expect(loading.setRestored).toHaveBeenCalledExactlyOnceWith(true)
+  })
+
+  it.each([false, true])(
+    'looks only as far as the saved selection in a large library (selected %s)',
+    async (selected) => {
+      let idsRead = 0
+      const notes = Array.from(
+        { length: 50_000 },
+        (_, i) =>
+          ({
+            get id() {
+              idsRead++
+              return i === 0 ? NOTE : String(i)
+            },
+          }) as NoteSummary,
+      )
+      const saved: LastState = { view: ALL, mode: 'edit', filter: null }
+      if (selected) saved.note = { id: NOTE, keyboard: false }
+      const loading = props({
+        saved,
+        core: {} as Core,
+        restored: false,
+        lists: { notes, templates: [], books: [], tags: [] },
+      })
+      const hook = renderHook(useLastState, { props: loading })
+      hook.rerender({ ...loading, listsLoaded: true })
+      await settle()
+      expect(idsRead).toBe(Number(selected))
+      expect(prepare).toHaveBeenCalledTimes(Number(selected))
+      expect(loading.select).toHaveBeenCalledTimes(Number(selected))
+    },
+  )
+
+  it('can restore a template after looking through the ordinary notes', async () => {
+    const saved: LastState = {
+      view: { kind: 'templates' },
+      mode: 'edit',
+      filter: null,
+      note: { id: NOTE, keyboard: false },
+    }
+    const ready = props({
+      saved,
+      core: {} as Core,
+      restored: false,
+      listsLoaded: true,
+      lists: {
+        notes: [{ id: BOOK } as NoteSummary],
+        templates: [{ id: NOTE } as NoteSummary],
+        books: [],
+        tags: [],
+      },
+      view: { ...props().view, library: { kind: 'templates' }, inTemplates: true },
+    })
+    renderHook(useLastState, { props: ready })
+    await settle()
+    expect(ready.select).toHaveBeenCalledExactlyOnceWith(NOTE, { keyboard: false })
+    expect(prepare).not.toHaveBeenCalled()
   })
 
   it('restores the saved view and note once the lists have loaded, and only once', async () => {

@@ -59,7 +59,7 @@ export function expandTemplate(text: string, context: TemplateContext): string {
   let uuid = context.uuid
   return text.replace(VARIABLE, (whole, rawName: string, format: string | undefined) => {
     const name = rawName.toLowerCase()
-    const fallback = DATE_FORMATS[name]
+    const fallback = Object.hasOwn(DATE_FORMATS, name) ? DATE_FORMATS[name] : undefined
     if (fallback !== undefined) {
       return formatDate(context.now, format?.trim() || fallback, context)
     }
@@ -149,6 +149,15 @@ export interface TemplateServiceOptions {
   starters?: () => readonly StarterTemplate[] | Promise<readonly StarterTemplate[]>
 }
 
+/** Only metadata already shown for the open note. Previewing never reads
+ * the target's body or writes to it. */
+export interface TemplateFillTarget {
+  title: string
+  bookId: string | null
+  status: NoteStatus
+  tags: readonly string[]
+}
+
 export interface TemplateService {
   list(): Promise<NoteSummary[]>
   listWithNotes(): Promise<{ notes: NoteSummary[]; templates: NoteSummary[] }>
@@ -158,13 +167,20 @@ export interface TemplateService {
     id: string,
     clock: TemplateClock,
     bookId?: string | null,
+    target?: TemplateFillTarget,
   ): Promise<TemplateDraft & { bookId: string | null }>
   /** A starter template is read-only: its edit is saved as a new template of the user's own, whose ID is returned. */
   save(id: string, edit: { title?: string; body?: string }): Promise<string>
   /** Keeps what the note has: tags and status stay (the template's tags are added; its status is used only while the note has none), its title unless empty; the template's body goes after the note's text. */
   applyTo(id: string, noteId: string, clock: TemplateClock): Promise<void>
-  /** Goes to `bookId` when the template names no notebook that exists, unless that is not one of the user's live notebooks. */
-  apply(id: string, clock: TemplateClock, bookId: string | null): Promise<string>
+  /** Normally uses `bookId` as a fallback. A daily note always uses its own
+   * notebook and title, including in {{title}} and on the very first write. */
+  apply(
+    id: string,
+    clock: TemplateClock,
+    bookId: string | null,
+    dailyTitle?: string,
+  ): Promise<string>
 }
 
 export function createTemplateService(options: TemplateServiceOptions): TemplateService {
@@ -202,7 +218,7 @@ export function createTemplateService(options: TemplateServiceOptions): Template
     id: string,
     at: TemplateClock,
     fallback: string | null = null,
-    existingTitle = '',
+    existingTitle?: string,
   ) => {
     const starter = isStarterTemplate(id) ? await starterTemplate(id) : undefined
     const template = starter
@@ -218,6 +234,8 @@ export function createTemplateService(options: TemplateServiceOptions): Template
       at,
       existingTitle,
     )
+    // Existing notes and dated entries already have a destination.
+    if (existingTitle !== undefined) return { ...made, bookId: fallback }
     const live = await books.list()
     const bookId =
       resolveNotebook(made.notebook, live) ??
@@ -236,7 +254,21 @@ export function createTemplateService(options: TemplateServiceOptions): Template
       return notes.create(title, TEMPLATES_BOOK_ID)
     },
 
-    draft,
+    async draft(id, at, fallback, target) {
+      if (!target) return draft(id, at, fallback)
+      const made = await draft(id, at, target.bookId, target.title)
+      const combined = [...target.tags]
+      for (const tag of made.tags) {
+        if (!combined.some((name) => sameName(name, tag))) combined.push(tag)
+      }
+      return {
+        ...made,
+        title: target.title || made.title,
+        notebook: null,
+        tags: combined,
+        status: target.status === 'none' ? made.status : target.status,
+      }
+    },
 
     async save(id, edit) {
       let target = id
@@ -258,19 +290,22 @@ export function createTemplateService(options: TemplateServiceOptions): Template
       const made = await draft(id, at, null, note.title)
       // Another note whose save fails must not stop the template; this note's own pending edits still save.
       await notes.flush().catch(() => {})
-      const status = (await storage.listNotes()).find((n) => n.id === noteId)?.status ?? 'none'
+      // A live editor can outlast its note in storage. Check before copying
+      // files or editing a note another window has since moved to Trash.
+      const [target] = await storage.getSummaries([noteId])
+      if (!target) throw new Error('E_NOTE_NOT_FOUND')
       const copies = newFileCopies(made.body, newId)
       if (copies.length > 0) await storage.copyFiles(noteId, copies)
       await notes.fill(noteId, { title: made.title, markdown: replaceFileLinks(made.body, copies) })
-      if (made.status !== null && made.status !== 'none' && status === 'none') {
+      if (made.status !== null && made.status !== 'none' && target.status === 'none') {
         await notes.setStatus(noteId, made.status)
       }
       for (const tag of made.tags) await tags.addToNote(noteId, tag)
     },
 
-    async apply(id, at, fallback) {
-      const { bookId, ...made } = await draft(id, at, fallback)
-      const noteId = await notes.create(made.title, bookId)
+    async apply(id, at, fallback, dailyTitle) {
+      const { bookId, ...made } = await draft(id, at, fallback, dailyTitle)
+      const noteId = await notes.create(dailyTitle ?? made.title, bookId)
       try {
         const copies = newFileCopies(made.body, newId)
         if (copies.length > 0) await storage.copyFiles(noteId, copies)

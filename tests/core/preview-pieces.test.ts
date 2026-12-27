@@ -516,3 +516,69 @@ describe('createPieceRenderer', () => {
     expect(again.filter((p) => p.nodes !== undefined).map((p) => p.line)).toEqual([5])
   })
 })
+
+it('keeps the first definitions in a long footnote list when their paragraph alone is edited', async () => {
+  const render = createPieceRenderer()
+  const text = Array.from(
+    { length: 2050 },
+    (_, i) => `Paragraph ${i}[^n${i}].\n\n[^n${i}]: Detail ${i}.\n\n`,
+  ).join('')
+  const before = await render(text, options)
+  const known = before.map(({ key }) => key)
+  expect(before.at(-1)?.parts).toHaveLength(2050)
+  const edited = await render(text.replace('Paragraph 0', 'paragraph 0'), options, known)
+  expect(edited.at(-1)?.key === known.at(-1)).toBe(true)
+  expect(edited.filter((piece) => piece.nodes).map((piece) => piece.line)).toEqual([1])
+  const changed = await render(text.replace('Detail 0', 'detail 0'), options, known)
+  expect(changed.at(-1)?.key === known.at(-1)).toBe(false)
+  expect(changed.at(-1)?.nodes).toBeDefined()
+})
+
+it('keeps nested calls distinct from their numbers in the assembled footer', async () => {
+  const render = createPieceRenderer({ pieceLength: 95 })
+  const kept = new Map<string, RootContent[]>()
+  const before = 'Initial[^first].\n\n[^first]: First.\n\n' + 'text '.repeat(15) + '\n\n'
+  const note =
+    before + 'Next[^outer].\n\n[^outer]: Ref[^inner].\n\n[^inner]: Original.\n\n[^other]: Other.'
+  assemble(await render(note, options), kept)
+  const typed = note.replace('Next', 'next')
+  const second = await render(typed, options, [...kept.keys()])
+  expect(second.at(-1)?.nodes).toBeUndefined()
+  expect(blocksOnly(assemble(second, kept))).toEqual(
+    blocksOnly(await renderPreview(typed, options)),
+  )
+  const edited = typed.replace('Ref[^inner]', 'Ref[^other]')
+  const third = await render(edited, options, [...kept.keys()])
+  expect(third.at(-1)?.nodes).toBeDefined()
+  expect(blocksOnly(assemble(third, kept))).toEqual(
+    blocksOnly(await renderPreview(edited, options)),
+  )
+})
+
+it('keeps footnotes, references and offsets correct as edited paragraphs move into smaller pieces', async () => {
+  const render = createPieceRenderer({ split: createBlockSplitter(320, { localEdits: true }) })
+  const kept = new Map<string, RootContent[]>()
+  let text =
+    Array.from(
+      { length: 18 },
+      (_, i) =>
+        `## Section ${i}\n\nParagraph ${i} has [a reference][r] and a call[^n].\n\n- item\n  - [ ] nested task\n\n`,
+    ).join('') + '[^n]: Note with [another reference][r].\n\n[r]: https://example.com/before'
+  let known: string[] = []
+  for (const [from, to] of [
+    ['', ''],
+    ['Paragraph 5', 'A paragraph 5'],
+    ['Section 3', 'Section 4'],
+    ['A paragraph 5', 'A starting\nparagraph 5'],
+    ['https://example.com/before', 'https://example.com/after'],
+    ['another reference', 'edited reference'],
+    ['Paragraph 7', 'No call here.\n\nParagraph 7'],
+  ] as const) {
+    text = text.replace(from, to)
+    const pieces = await render(text, options, known)
+    expect(blocksOnly(assemble(pieces, kept))).toEqual(
+      blocksOnly(await renderPreview(text, options)),
+    )
+    known = pieces.map((piece) => piece.key)
+  }
+})

@@ -29,6 +29,8 @@ export const messages = {
   'sidebar.dailyMissing':
     'This note is no longer available. Open the calendar to choose another date.',
   'sidebar.dailyCreate': 'Create Note',
+  'sidebar.dailyPrevious': 'Previous Entry',
+  'sidebar.dailyNext': 'Next Entry',
   'sidebar.dailyDuplicates': '{count} matches. The first listed note opens.',
   'sidebar.dailyLeaves': 'Continuing will leave the current workspace.',
   'sidebar.workspaceLabel': 'Workspace {name}',
@@ -38,9 +40,19 @@ export const messages = {
   'sidebar.pinned': 'Pinned',
   'sidebar.statuses': 'Status',
   'sidebar.tags': 'Tags',
+  'sidebar.matchTags': 'Command-click to add or remove tags. Notes must match all selected tags.',
+  'sidebar.tagKeys':
+    'Shift and the arrow keys move between tags. Shift-Space adds or removes a tag.',
+  'sidebar.tagLimit':
+    'Couldn’t combine tags. Shorten the search or remove a condition. Limit of {terms} terms and {chars} characters.',
   'sidebar.savedSearches': 'Saved Searches',
   'sidebar.trash': 'Trash',
   'sidebar.templates': 'Templates',
+  'sidebar.find': 'Find in Sidebar',
+  'sidebar.findPlaceholder': 'Notebook or #tag',
+  'sidebar.findPrevious': 'Previous Results',
+  'sidebar.findNext': 'Next Results',
+  'sidebar.findClose': 'Close Sidebar Search',
   'sidebar.searchNotebooks': 'Search Notebooks',
   'sidebar.searchTags': 'Search Tags',
   'sidebar.collapseSection': 'Collapse {section}',

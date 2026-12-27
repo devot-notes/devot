@@ -97,6 +97,38 @@ pub async fn file_pdf(db: State<'_, Db>, id: String) -> Result<tauri::ipc::Respo
     Ok(tauri::ipc::Response::new(file.data))
 }
 
+/// Recognize a single stored PDF page on demand. Bound work across all windows,
+/// including when a viewer closes before Vision has finished.
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub async fn file_pdf_recognize(
+    db: State<'_, Db>,
+    id: String,
+    page: u32,
+) -> Result<String, String> {
+    static SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+    if page == 0 {
+        return Err("E_PDF_PAGE".into());
+    }
+    let permit = SLOT.try_acquire().map_err(|_| "E_PDF_RECOGNITION_BUSY")?;
+    let file = attachment(&db, id).await?;
+    if file.mime != "application/pdf" || !file.data.starts_with(b"%PDF-") {
+        return Err("E_FILE_TYPE_REFUSED".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let _permit = permit;
+        crate::native::ios::text_recognition::recognize_pdf_page(&file.data, page)
+            .map(|s| {
+                s.chars()
+                    .take(crate::image_text::MAX_CHARS + 1)
+                    .collect::<String>()
+            })
+            .map_err(String::from)
+    })
+    .await
+    .map_err(|_| "E_PDF_UNREADABLE")?
+}
+
 /// Copies, not shared files: purging the source must keep them.
 #[tauri::command]
 pub async fn files_copy(

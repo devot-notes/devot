@@ -1,9 +1,10 @@
 // Fenced code blocks: every line of a block, fences included, sits in one box (a line decoration);
 // an unclosed fence boxes the rest of the note, as the parser reads it. While the selection is in a
-// block outside a quote or alert, a copy button copies the code without its fences. A completion
+// block outside a quote or alert, its tools copy code or change the language. A completion
 // after an opening fence's backticks lists the fence languages by alias.
 import type { Completion, CompletionContext, CompletionResult } from '@codemirror/autocomplete'
 import { startCompletion } from '@codemirror/autocomplete'
+import { isolateHistory } from '@codemirror/commands'
 import { indentUnit, syntaxTree } from '@codemirror/language'
 import { languages } from '@codemirror/language-data'
 import { Prec, RangeSetBuilder, type EditorState, type Extension } from '@codemirror/state'
@@ -17,13 +18,17 @@ import {
   type ViewUpdate,
 } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
+import { clamp } from '../../../core/clamp'
+import { fenceLanguageWord } from '../../../core/codeMeta'
 import { fuzzyRank } from '../../../core/fuzzy'
 import { writeClipboardText } from '../clipboard'
-import { t } from '../i18n'
+import { sentences, t } from '../i18n'
+import { editorComposes } from '../ime'
 import { editorSettings, subscribeEditorSettings } from '../editorSettings'
 import { iconElement } from '../icons/Icon'
 import { blockUnit, codeStyle, nextLine } from './codeIndent'
-import { context, TOOLBAR_PARSE_MS } from './formatContext'
+import { languageForCode } from './codeLanguage'
+import { context, emptyCodeBody, noteFenceAt, TOOLBAR_PARSE_MS } from './formatContext'
 import { barsMayShow } from './barRules'
 import { BOX_INSET, BOX_MARGIN, BOX_PAD } from './boxes'
 import { buttonIn, motionKeyframes } from './motion'
@@ -91,19 +96,8 @@ export function codeBlockLines(
 }
 
 export function blockAt(state: EditorState, pos: number): SyntaxNode | null {
-  for (
-    let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, -1);
-    node;
-    node = node.parent
-  )
-    if (node.name === 'FencedCode') return node
-  for (
-    let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1);
-    node;
-    node = node.parent
-  )
-    if (node.name === 'FencedCode') return node
-  return null
+  const tree = syntaxTree(state)
+  return noteFenceAt(tree, pos, -1) ?? noteFenceAt(tree, pos, 1)
 }
 
 /** Whether a block is inside a quote (an alert is one): it shows no copy button there. */
@@ -153,45 +147,87 @@ const infoMark = Decoration.mark({ class: 'cm-codeblock-info' })
 
 const COPIED_MS = 1000
 
-class CopyButton extends WidgetType {
+class CodeActions extends WidgetType {
   constructor(
     readonly block: number,
     readonly iconStyle: string,
+    readonly readOnly: boolean,
   ) {
     super()
   }
 
-  override eq(other: CopyButton): boolean {
-    return other.block === this.block && other.iconStyle === this.iconStyle
+  override eq(other: CodeActions): boolean {
+    return (
+      other.block === this.block &&
+      other.iconStyle === this.iconStyle &&
+      other.readOnly === this.readOnly
+    )
   }
 
   toDOM(view: EditorView): HTMLElement {
+    const tools = document.createElement('span')
+    tools.contentEditable = 'false'
+    tools.className = 'cm-codeblock-actions'
+    // The click keeps the editor's selection and focus.
+    tools.addEventListener('mousedown', (event) => event.preventDefault())
+    const target = () => codeTarget(view.state, view.posAtDOM(tools))
+    if (!this.readOnly) {
+      const language = document.createElement('button')
+      language.type = 'button'
+      language.title = t('editor.codeLanguage')
+      language.setAttribute('aria-label', language.title)
+      language.setAttribute('aria-haspopup', 'dialog')
+      language.append(iconElement('format.code', 16))
+      language.addEventListener('click', () => {
+        const at = target()
+        if (at) void chooseCodeLanguage(view, at)
+      })
+      tools.append(language)
+    }
     const button = document.createElement('button')
     button.type = 'button'
     button.className = 'cm-codeblock-copy'
-    button.title = t('editor.copyCodeBlock')
-    button.setAttribute('aria-label', t('editor.copyCodeBlock'))
-    button.contentEditable = 'false'
-    const show = (copied: boolean) => {
-      button.replaceChildren(iconElement(copied ? 'check' : 'code.copyBlock', 16))
-      button.dataset['state'] = copied ? 'copied' : 'idle'
+    button.setAttribute('aria-live', 'polite')
+    tools.append(button)
+    let attempt = 0
+    const show = (state: 'idle' | 'copied' | 'failed') => {
+      button.replaceChildren(
+        iconElement(
+          state === 'copied' ? 'check' : state === 'failed' ? 'code.copyFailed' : 'code.copyBlock',
+          16,
+        ),
+      )
+      button.dataset['state'] = state
+      const label = t('editor.copyCodeBlock')
+      button.title =
+        state === 'idle'
+          ? label
+          : t(state === 'copied' ? 'preview.codeCopied' : 'preview.codeCopyFailed')
+      button.setAttribute('aria-label', state === 'idle' ? label : sentences([label, button.title]))
     }
-    show(false)
-    // The click keeps the editor's selection and focus.
-    button.addEventListener('mousedown', (event) => event.preventDefault())
-    button.addEventListener('click', (event) => {
-      event.preventDefault()
-      const block = blockAt(view.state, view.posAtDOM(button))
-      if (!block) return
-      writeClipboardText(copyText(view.state, block)).then(
+    show('idle')
+    button.addEventListener('click', () => {
+      const at = target()
+      if (!at) return
+      const text = codeForTarget(view.state, at)
+      const mine = ++attempt
+      const feedback = (state: 'copied' | 'failed') => {
+        if (mine !== attempt || !button.isConnected) return
+        show(state)
+        setTimeout(() => {
+          if (mine === attempt && button.isConnected) show('idle')
+        }, COPIED_MS)
+      }
+      if (!text) return feedback('failed')
+      writeClipboardText(text).then(
+        () => feedback('copied'),
         () => {
-          show(true)
-          setTimeout(() => show(false), COPIED_MS)
+          console.warn('W_CODE_COPY_FAILED')
+          feedback('failed')
         },
-        (e: unknown) => console.warn('W_CODE_COPY_FAILED', e instanceof Error ? e.message : ''),
       )
     })
-    return button
+    return tools
   }
 
   override ignoreEvent(): boolean {
@@ -257,7 +293,7 @@ export function blockDecorations(
             line.to,
             line.to,
             Decoration.widget({
-              widget: new CopyButton(block.from, editorSettings().iconStyle),
+              widget: new CodeActions(block.from, editorSettings().iconStyle, state.readOnly),
               side: 1,
             }),
           )
@@ -291,6 +327,7 @@ const boxes = ViewPlugin.fromClass(
       this.iconStyle = iconStyle
       if (
         restyled ||
+        update.state.readOnly !== update.startState.readOnly ||
         update.docChanged ||
         update.viewportChanged ||
         update.selectionSet ||
@@ -319,6 +356,11 @@ const FENCE_LANGUAGES: readonly FenceLanguage[] = (() => {
       out.push({ alias, name: language.name })
     }
   }
+  for (const alias of ['py', 'rs', 'kt', 'cs']) {
+    if (seen.has(alias)) continue
+    const match = languageForCode(alias)
+    if (match) out.push({ alias, name: match.name })
+  }
   return out.sort((a, b) => (a.alias < b.alias ? -1 : a.alias > b.alias ? 1 : 0))
 })()
 
@@ -336,25 +378,96 @@ export interface FenceInfo {
   to: number
 }
 
-/**
- * The info string of the opening fence the cursor is in or right after,
- * or null: one empty cursor, on a fenced block's first line, past the fence.
- */
+function languageSlot(state: EditorState, block: SyntaxNode): FenceInfo | null {
+  const open = block.firstChild
+  if (open?.name !== 'CodeMark' || open.from !== block.from) return null
+  const rest = state.sliceDoc(open.to, state.doc.lineAt(open.from).to)
+  const word = fenceLanguageWord(rest)
+  const from = open.to + (word || rest.trimStart().startsWith(':') ? rest.search(/\S/) : 0)
+  return { fence: state.sliceDoc(open.from, open.to), from, to: from + word.length }
+}
+
+/** One cursor in the language word. A title, filename or metadata pair is never part of it. */
 export function fenceInfoAt(state: EditorState): FenceInfo | null {
   const { ranges, main } = state.selection
-  if (ranges.length > 1 || !main.empty) return null
-  const cx = context(state, TOOLBAR_PARSE_MS)
-  if (!cx) return null
+  if (ranges.length > 1 || !main.empty || !context(state, TOOLBAR_PARSE_MS)) return null
   const pos = main.head
   const block = blockAt(state, pos)
-  const open = block?.firstChild
-  if (!block || open?.name !== 'CodeMark' || open.from !== block.from) return null
-  const line = state.doc.lineAt(open.from)
-  if (pos < open.to || pos > line.to) return null
-  const rest = state.sliceDoc(open.to, line.to)
-  const end = open.to + (/^\S*/.exec(rest)?.[0].length ?? 0)
-  if (pos > end || /\s/.test(state.sliceDoc(open.to, pos))) return null
-  return { fence: state.sliceDoc(open.from, open.to), from: open.to, to: end }
+  if (!block || pos > state.doc.lineAt(block.from).to) return null
+  const slot = languageSlot(state, block)
+  return slot && pos >= slot.from && pos <= slot.to ? slot : null
+}
+
+function replaceLanguage(state: EditorState, info: FenceInfo, alias: string) {
+  const { from, to } = info
+  const right = state.sliceDoc(to, to + 1)
+  // When a metadata pair immediately follows the fence, separate it from the new language.
+  const insert = from === to && alias && right && !/[\s:]/.test(right) ? alias + ' ' : alias
+  return { from, to, insert }
+}
+
+/** The native menu may stay cached for the window's lifetime. Never keep a note alive through it. */
+export interface CodeTarget {
+  doc: WeakRef<EditorState['doc']>
+  at: number
+  readOnly: boolean
+}
+
+export function codeTarget(state: EditorState, pos: number): CodeTarget | undefined {
+  const block = blockAt(state, pos)
+  if (!block || inQuote(block)) return undefined
+  return { doc: new WeakRef(state.doc), at: block.from, readOnly: state.readOnly }
+}
+
+function targetBlock(state: EditorState, target: CodeTarget) {
+  if (target.doc.deref() !== state.doc) return null
+  const block = blockAt(state, target.at)
+  return block?.from === target.at ? block : null
+}
+
+export function codeForTarget(state: EditorState, target: CodeTarget) {
+  const block = targetBlock(state, target)
+  return block ? copyText(state, block) : null
+}
+
+function editableSlot(view: EditorView, target: CodeTarget) {
+  if (target.readOnly || view.state.readOnly || editorComposes(view)) return null
+  const block = targetBlock(view.state, target)
+  return block ? languageSlot(view.state, block) : null
+}
+
+export function setCodeLanguage(view: EditorView, target: CodeTarget, alias: string) {
+  const slot = editableSlot(view, target)
+  if (!slot || (alias !== '' && !FENCE_LANGUAGES.some((language) => language.alias === alias)))
+    return false
+  // Let the change map the editor's selection, even when the point of the menu was elsewhere.
+  view.dispatch({
+    changes: replaceLanguage(view.state, slot, alias),
+    annotations: isolateHistory.of('full'),
+    userEvent: 'input.complete',
+  })
+  return true
+}
+
+const choosing = new WeakSet<EditorView>()
+
+export async function chooseCodeLanguage(view: EditorView, target: CodeTarget) {
+  if (choosing.has(view) || !editableSlot(view, target)) return
+  choosing.add(view)
+  try {
+    const { openCodeLanguageDialog } = await import('./CodeLanguageDialog')
+    const slot = editableSlot(view, target)
+    if (!slot || !view.dom.isConnected) return
+    await openCodeLanguageDialog(
+      view.state.sliceDoc(slot.from, slot.to),
+      (alias) => view.dom.isConnected && setCodeLanguage(view, target, alias),
+    )
+    if (view.dom.isConnected) view.focus()
+  } catch {
+    console.warn('W_CODE_LANGUAGE_PICKER_FAILED')
+  } finally {
+    choosing.delete(view)
+  }
 }
 
 /**
@@ -363,7 +476,7 @@ export function fenceInfoAt(state: EditorState): FenceInfo | null {
  * typed by hand opens nothing on its own.
  */
 export function languageSource(cx: CompletionContext): CompletionResult | null {
-  if (cx.view?.composing) return null
+  if (cx.view?.composing || cx.state.readOnly) return null
   const info = fenceInfoAt(cx.state)
   if (!info) return null
   const query = cx.state.sliceDoc(info.from, cx.pos)
@@ -378,10 +491,11 @@ export function languageSource(cx: CompletionContext): CompletionResult | null {
         displayLabel: `${info.fence}${language.alias}`,
         detail: language.name,
         apply: (view, _c, from) => {
+          if (view.composing || view.state.readOnly || view.state.doc !== cx.state.doc) return
           const now = fenceInfoAt(view.state)
-          const to = now ? now.to : from
+          if (!now || now.from !== from) return
           view.dispatch({
-            changes: { from, to, insert: language.alias },
+            changes: replaceLanguage(view.state, now, language.alias),
             selection: { anchor: from + language.alias.length },
             userEvent: 'input.complete',
           })
@@ -412,26 +526,31 @@ export function openLanguageList(view: EditorView): void {
 
 /** Where the cursor is in a block's text, with what Return and Tab need of the block. */
 interface BlockText {
+  block: SyntaxNode
   pos: number
   /** The block's container prefix (a quote's markers, a list item's indent) as spaces and `>`. */
   prefix: string
   body: boolean
   info: string
-  lines: string[]
+  first: number
+  current: number
+  last: number
 }
 
 function inBlockText(state: EditorState): BlockText | null {
+  if (state.readOnly) return null
   const { ranges, main } = state.selection
   if (ranges.length > 1 || !main.empty) return null
   const block = blockAt(state, main.head)
-  const marks = block?.getChildren('CodeMark') ?? []
-  const open = marks[0]
-  if (!block || !open || open.from !== block.from || main.head < open.to) return null
+  const open = block?.firstChild
+  if (!block || open?.name !== 'CodeMark' || open.from !== block.from || main.head < open.to)
+    return null
   const { doc } = state
   const line = doc.lineAt(main.head)
-  const close = marks.length > 1 ? marks.at(-1) : undefined
-  const last = close ? doc.lineAt(close.from).number - 1 : doc.lines
-  if (close && line.number > last) return null
+  const end = block.lastChild
+  const closed = end?.name === 'CodeMark' && end.from !== open.from
+  const last = doc.lineAt(block.to).number - (closed ? 1 : 0)
+  if (line.number > last) return null
   const openLine = doc.lineAt(open.from)
   const prefix = openLine.text.slice(0, open.from - openLine.from).replace(/[^>\s]/g, ' ')
   const body = line.number > openLine.number
@@ -439,14 +558,31 @@ function inBlockText(state: EditorState): BlockText | null {
   // caret is outside the block's text.
   if (body && main.head - line.from < prefix.length) return null
   const info = state.sliceDoc(open.to, openLine.to)
-  const lines: string[] = []
-  for (let n = openLine.number + 1; n <= last; n++)
-    lines.push(doc.line(n).text.slice(prefix.length))
-  return { pos: main.head, prefix, body, info, lines }
+  return {
+    block,
+    pos: main.head,
+    prefix,
+    body,
+    info,
+    first: openLine.number + 1,
+    current: line.number,
+    last,
+  }
 }
 
-function blockIndentUnit(state: EditorState, at: BlockText): string {
-  return blockUnit(at.lines) ?? codeStyle(at.info).unit ?? state.facet(indentUnit)
+// Keep Enter and Tab bounded in a long pasted file. Sample its start and the lines around the
+// caret. For short blocks the two windows cover every line without reading one twice.
+const INDENT_WINDOW = 64
+function blockIndentUnit(state: EditorState, at: BlockText, style = codeStyle(at.info)): string {
+  const lines: string[] = []
+  const firstEnd = Math.min(at.first + INDENT_WINDOW, at.last + 1)
+  const lastStart = at.last + 1 - INDENT_WINDOW
+  const near =
+    lastStart <= firstEnd ? firstEnd : clamp(at.current - INDENT_WINDOW / 2, firstEnd, lastStart)
+  const read = (n: number) => lines.push(state.doc.line(n).text.slice(at.prefix.length))
+  for (let n = at.first; n < firstEnd; n++) read(n)
+  for (let n = near; n <= at.last && n < near + INDENT_WINDOW; n++) read(n)
+  return blockUnit(lines) ?? style.unit ?? state.facet(indentUnit)
 }
 
 /**
@@ -459,11 +595,14 @@ function blockIndentUnit(state: EditorState, at: BlockText): string {
 export function codeReturn(state: EditorState) {
   const at = inBlockText(state)
   if (!at) return null
+  const blank = !at.body && emptyCodeBody(state, at.block)
+  if (blank) return { selection: { anchor: blank.to }, scrollIntoView: true, userEvent: 'select' }
   const line = state.doc.lineAt(at.pos)
   const before = line.text.slice(at.prefix.length, at.pos - line.from)
   const after = line.text.slice(at.pos - line.from)
+  const style = codeStyle(at.info)
   const { indent, closing } = at.body
-    ? nextLine(codeStyle(at.info), blockIndentUnit(state, at), before, after)
+    ? nextLine(style, () => blockIndentUnit(state, at, style), before, after)
     : { indent: '' }
   // Spaces typed at the end of a line that opens a level go.
   const typed = at.body && indent.length > /^[ \t]*/.exec(before)![0].length
@@ -535,7 +674,10 @@ const theme = EditorView.theme({
   },
   // Every line keeps the editor's rhythm, so line numbers stay evenly spaced: the box reaches past
   // its outer lines instead of padding them. Above the lines under it: the copy button reaches down over them.
-  '.cm-line.cm-codeblock-first': { zIndex: '1' },
+  '.cm-line.cm-codeblock-first': {
+    zIndex: '1',
+    paddingRight: `calc(${BOX_PAD} + var(--size-segment-height) * 2 + var(--space-5))`,
+  },
   '.cm-line.cm-codeblock-first::before': {
     top: `calc(-1 * ${BOX_MARGIN})`,
     borderTopLeftRadius: 'var(--radius-list-row)',
@@ -564,7 +706,7 @@ const theme = EditorView.theme({
   },
   '.cm-codeblock-fence, .cm-codeblock-fence *': { color: 'var(--color-syntax-markup)' },
   '.cm-codeblock-info, .cm-codeblock-info *': { color: 'var(--color-syntax-heading)' },
-  '.cm-codeblock-copy': {
+  '.cm-codeblock-actions': {
     position: 'absolute',
     // In the box's corner, as far from its top as from its side.
     top: `calc(var(--space-2) - ${BOX_MARGIN})`,
@@ -572,20 +714,36 @@ const theme = EditorView.theme({
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    width: 'var(--space-10)',
-    height: 'calc(var(--space-10) - var(--space-1))',
-    padding: '0',
     border: '1px solid var(--color-line-control)',
     borderRadius: 'var(--radius-card)',
     background: 'var(--color-fill-button)',
+    animation: buttonIn,
+  },
+  '.cm-codeblock-actions button': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 'var(--size-segment-height)',
+    height: 'var(--size-segment-height)',
+    padding: '0',
+    border: '0',
+    borderRadius: 'var(--radius-control)',
+    background: 'transparent',
     color: 'var(--color-text-secondary)',
     cursor: 'default',
-    animation: buttonIn,
     transition: 'color var(--motion-duration-color) var(--motion-easing-standard)',
   },
-  '.cm-codeblock-copy:hover': { color: 'var(--color-text-primary)' },
+  '.cm-codeblock-actions button:hover': {
+    color: 'var(--color-text-primary)',
+    background: 'var(--color-fill-tool-hover)',
+  },
+  '.cm-codeblock-actions button:focus-visible': {
+    outline: 'var(--size-focus-ring) solid var(--color-focus-ring)',
+    outlineOffset: '0',
+  },
+  '.cm-codeblock-copy[data-state="failed"]': { color: 'var(--color-status-dropped)' },
   '.cm-codeblock-copy[data-state="copied"]': { color: 'var(--color-status-done)' },
-  '.cm-codeblock-copy .icon': {
+  '.cm-codeblock-actions .icon': {
     display: 'inline-block',
     width: 'var(--size-icon-menu)',
     height: 'var(--size-icon-menu)',
@@ -597,7 +755,7 @@ const theme = EditorView.theme({
     WebkitMaskRepeat: 'no-repeat',
     WebkitMaskPosition: 'center',
   },
-  '.cm-codeblock-copy .icon-svg': { display: 'block', flexShrink: '0' },
+  '.cm-codeblock-actions .icon-svg': { display: 'block', flexShrink: '0' },
 })
 
 export function codeBlocks(): Extension {

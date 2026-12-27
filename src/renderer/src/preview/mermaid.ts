@@ -448,6 +448,7 @@ function diagramLabel(source: string): string {
 
 export interface DiagramPreview {
   label: string
+  source: string
   mount: (host: HTMLElement) => () => void
 }
 
@@ -458,7 +459,12 @@ export function diagramAt(target: Element) {
   return container ? previews.get(container) : undefined
 }
 
-export function registerDiagram(container: Element, svg: SVGSVGElement, markup: string) {
+export function registerDiagram(
+  container: Element,
+  svg: SVGSVGElement,
+  markup: string,
+  source: string,
+) {
   const label = svg.getAttribute('aria-label') || t('mermaid.label')
   container.setAttribute('role', 'button')
   container.setAttribute('tabindex', '0')
@@ -466,6 +472,7 @@ export function registerDiagram(container: Element, svg: SVGSVGElement, markup: 
   container.setAttribute('aria-label', label + ' · ' + t('imageViewer.zoom'))
   previews.set(container, {
     label,
+    source,
     mount(host) {
       const copy = cachedSvgCopy(markup)
       labelDiagram(copy.svg, label)
@@ -506,7 +513,7 @@ function contentFromAnswer(
     return {
       node: copy.svg,
       mounted(container) {
-        if (!styleRoot) unregister = registerDiagram(container, copy.svg, answer.svg)
+        if (!styleRoot) unregister = registerDiagram(container, copy.svg, answer.svg, source)
       },
       dispose: () => {
         unregister?.()

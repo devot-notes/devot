@@ -1,5 +1,5 @@
-import { useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
-import type { BatchChange } from '../../../core'
+import { useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import type { BatchChange, BatchResult } from '../../../core'
 import { bookWithDescendants } from '../../../core/books'
 import { errorCode } from '../../../core/errors'
 import { BatchNotice } from '../BatchNotice'
@@ -33,11 +33,25 @@ export function useLibraryChanges({
   setChangeNotice: Dispatch<SetStateAction<string | undefined>>
 }) {
   const { refresh, reloadStarted, reloadDone, books } = lists
-  const { library, workspace, workspaceNode, setMulti, setMultiIn } = view
+  const { library, workspace, workspaceNode, listView, setMultiIn } = view
   const [renamingBook, setRenamingBook] = useState<string>()
-  const [batchFailed, setBatchFailed] = useState<number>()
+  const [batchProblem, setBatchProblem] = useState<{
+    failed: number
+    total: number
+    conflicts: number
+  }>()
+  const setBatchFailed = (failed: number, total: number, conflicts = 0) =>
+    setBatchProblem({ failed, total, conflicts })
+  const currentView = useStable(() => view.listView)
+  const currentCore = useStable(() => core)
+  const trashRound = useRef(0)
   // Each trash replaces the last one's Undo; `round` restarts the notice's own timer.
-  const [trashed, setTrashed] = useState<{ ids: readonly string[]; round: number }>()
+  const [trashed, setTrashed] = useState<{
+    ids: readonly string[]
+    round: number
+    owner: Core
+    origin: string
+  }>()
   /** Runs a notebook change, then reloads the lists; a refused change is logged by code and shown in a notice. */
   const changeBooks = async (change: (c: Core) => Promise<unknown>) => {
     if (!core) return
@@ -82,38 +96,65 @@ export function useLibraryChanges({
   const moveNote = (noteId: string, bookId: string | null) =>
     changeBooks((c) => c.setBook(noteId, bookId))
 
-  /** One change to several notes, note by note (each its own write); failures are logged by code and counted in a notice, the rest keep their change. Resolves to the notes whose write failed. `notice` false leaves the notice to the caller, so a move over several statuses counts all its failures once. */
-  const batchFailures = async (
+  // A trash, restore or permanent delete can finish after the user has selected different
+  // rows. Remove only the successful IDs, retaining the other rows and their range endpoints.
+  const forgetMoved = ({ changed, failed }: BatchResult) => {
+    if (!changed.length || currentView() !== listView) return
+    const removed = new Set(changed)
+    setSelected((open) => (open && removed.has(open) ? failed[0]?.id : open))
+    setMultiIn((was) => {
+      if (!was || was.view !== listView) return was
+      const selection = was.selection
+      const ids = selection.ids.filter((id) => !removed.has(id))
+      if (ids.length === selection.ids.length) return was
+      if (ids.length < 2) return
+      const anchor = removed.has(selection.anchor) ? ids[0]! : selection.anchor
+      const lead = removed.has(selection.lead) ? ids.at(-1)! : selection.lead
+      return { view: listView, selection: { ids, anchor, lead } }
+    })
+  }
+
+  const executeBatch = async (
     ids: readonly string[],
     change: BatchChange,
-    options?: { notice?: boolean },
-  ): Promise<string[]> => {
-    if (!core) return [...ids]
-    if (ids.length === 0) return []
-    const notice = options?.notice !== false
-    if (notice) setBatchFailed(undefined)
+    notice = true,
+  ): Promise<BatchResult> => {
+    const unique = [...new Set(ids)]
+    const refused = (code: string) => ({ changed: [], failed: unique.map((id) => ({ id, code })) })
+    if (!core || !unique.length) return refused('E_BATCH_NOTE')
+    if (notice) setBatchProblem(undefined)
     reloadStarted()
     try {
       await saveEdits(core)
-      const result = await core.batch([...ids], change).catch((e: unknown) => ({
-        changed: [],
-        failed: ids.map((id) => ({ id, code: errorCode(e) })),
-      }))
+      if (currentCore() !== core) return refused('E_BATCH_NOTE')
+      const result = await core.batch(unique, change).catch((e: unknown) => refused(errorCode(e)))
+      if (currentCore() !== core) return result
       if (result.failed.length > 0) {
         console.warn('W_BATCH_FAILED', change.kind, result.failed.length, result.failed[0]?.code)
-        if (notice) setBatchFailed(result.failed.length)
+        if (notice) setBatchFailed(result.failed.length, unique.length)
       }
       await saveEdits(core)
-      await refresh(core)
-      return result.failed.map((f) => f.id)
+      // Reload failure must not hide an already committed move from Undo.
+      if (currentCore() === core)
+        await refresh(core).catch((error: unknown) => {
+          const code = errorCode(error)
+          console.warn('W_BATCH_REFRESH_FAILED', code)
+          if (currentCore() === core) setChangeNotice(code)
+        })
+      if (
+        currentCore() === core &&
+        (change.kind === 'trash' || change.kind === 'restore' || change.kind === 'purge')
+      )
+        forgetMoved(result)
+      return result
     } finally {
       reloadDone()
     }
   }
   const runBatch = async (ids: readonly string[], change: BatchChange) => {
-    await batchFailures(ids, change)
+    await executeBatch(ids, change)
   }
-  // Every named note gets the write even if it seems to have the value: the lists may lag a change just made (a quick second P unpins again).
+  // The displayed lists may lag a quick second action. Check equality in the core at write time.
   const moveNotes = (ids: readonly string[], bookId: string | null) =>
     runBatch(ids, { kind: 'book', bookId })
   const setNotesPinned = (ids: readonly string[], pinned: boolean) =>
@@ -127,35 +168,41 @@ export function useLibraryChanges({
   const removeTagFromNotes = (ids: readonly string[], tagId: string) =>
     runBatch(ids, { kind: 'removeTag', tagId })
   const trashNotes = async (ids: readonly string[]) => {
+    const round = ++trashRound.current
     setTrashed(undefined)
-    const failed = await batchFailures(ids, { kind: 'trash' })
-    setSelected((open) => (open !== undefined && ids.includes(open) ? undefined : open))
-    setMultiIn((m) => (m?.selection.ids.some((id) => ids.includes(id)) ? undefined : m))
-    const moved = ids.filter((id) => !failed.includes(id))
-    if (moved.length > 0) setTrashed((last) => ({ ids: moved, round: (last?.round ?? 0) + 1 }))
+    const { changed } = await executeBatch(ids, { kind: 'trash' })
+    if (core && currentCore() === core && round === trashRound.current && changed.length)
+      setTrashed({ ids: changed, round, owner: core, origin: listView })
   }
-  const restoreNotes = async (ids: readonly string[]) => {
-    await runBatch(ids, { kind: 'restore' })
-    setSelected(undefined)
-    setMulti(undefined)
-  }
-  const undoTrash = async (ids: readonly string[]) => {
+  const restoreNotes = (ids: readonly string[]) => runBatch(ids, { kind: 'restore' })
+  const undoTrash = async (ids: readonly string[], origin: string) => {
     setTrashed(undefined)
-    const failed = await batchFailures(ids, { kind: 'restore' })
-    const [only] = ids
-    if (ids.length === 1 && only !== undefined && failed.length === 0) setSelected(only)
+    const { changed } = await executeBatch(ids, { kind: 'restore' })
+    if (
+      ids.length === 1 &&
+      changed.length === 1 &&
+      currentCore() === core &&
+      currentView() === origin
+    )
+      setSelected((open) => open ?? changed[0])
   }
   const dismissTrashed = useStable(() => setTrashed(undefined))
-  const batchNotice = batchFailed ? (
-    <BatchNotice failed={batchFailed} onDismiss={() => setBatchFailed(undefined)} />
-  ) : trashed ? (
-    <TrashNotice
-      key={trashed.round}
-      count={trashed.ids.length}
-      onUndo={() => void undoTrash(trashed.ids)}
-      onDismiss={dismissTrashed}
-    />
-  ) : null
+  const batchNotice =
+    batchProblem || trashed ? (
+      <>
+        {batchProblem ? (
+          <BatchNotice {...batchProblem} onDismiss={() => setBatchProblem(undefined)} />
+        ) : null}
+        {trashed && trashed.owner === core ? (
+          <TrashNotice
+            key={trashed.round}
+            count={trashed.ids.length}
+            onUndo={() => void undoTrash(trashed.ids, trashed.origin)}
+            onDismiss={dismissTrashed}
+          />
+        ) : null}
+      </>
+    ) : null
 
   return {
     renamingBook,
@@ -166,7 +213,7 @@ export function useLibraryChanges({
     createBook,
     deleteBook,
     moveNote,
-    batchFailures,
+    executeBatch,
     runBatch,
     moveNotes,
     setNotesPinned,

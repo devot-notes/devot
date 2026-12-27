@@ -50,18 +50,43 @@ it.each(['full', 'reduced'])(
     vi.stubGlobal('cancelAnimationFrame', (id: number) => {
       frames.delete(id)
     })
-    const counts = { curves: 0, strokes: 0, arrows: 0 }
+    const counts = {
+      curves: 0,
+      strokes: 0,
+      arrows: 0,
+      saves: 0,
+      restores: 0,
+      fonts: 0,
+      fontReads: 0,
+      dash: 0,
+    }
+    let dash: number[] = []
+    let trace: number[][] | undefined
     const noop = () => {}
     const context = new Proxy(
       {
         globalAlpha: 1,
         measureText: () => ({ width: 34 }),
         stroke: () => counts.strokes++,
-        quadraticCurveTo: () => counts.curves++,
+        save: () => counts.saves++,
+        restore: () => counts.restores++,
+        setLineDash: (pattern: number[]) => {
+          counts.dash++
+          dash = pattern
+        },
+        quadraticCurveTo: () => {
+          counts.curves++
+          trace?.push(dash)
+        },
         lineTo: () => counts.arrows++,
       },
       {
+        set(target, key, value) {
+          if (key === 'font') counts.fonts++
+          return Reflect.set(target, key, value)
+        },
         get(target, key) {
+          if (key === 'font') counts.fontReads++
           return Reflect.get(target, key) ?? noop
         },
       },
@@ -94,6 +119,14 @@ it.each(['full', 'reduced'])(
       canvas.setPointerCapture = noop
       tick()
       expect(counts.curves).toBeGreaterThanOrEqual(dense.edges.length)
+      // One homogeneous run still strokes every edge at rest. It should
+      // not save/restore context state or reset a dash pattern per edge.
+      expect(counts.strokes).toBeGreaterThanOrEqual(dense.edges.length)
+      expect(counts.saves).toBeLessThan(2 * dense.notes.length + 4)
+      expect(counts.saves).toBe(counts.restores)
+      expect(counts.dash).toBeLessThanOrEqual(1)
+      expect(counts.fonts).toBeLessThanOrEqual(3)
+      expect(counts.fontReads).toBe(0)
       const start = toScreen(fitCamera(dense.notes, 800, 600, 0), dense.notes[0]!)
       const event = (type: string, dx = 0) =>
         canvas.dispatchEvent(
@@ -107,8 +140,8 @@ it.each(['full', 'reduced'])(
         )
       await act(async () => {
         event('pointerdown')
-        event('pointermove', 20)
-        event('pointermove', 40)
+        event('pointermove', -20)
+        event('pointermove', -40)
       })
       expect(frames.size).toBe(1)
       tick()
@@ -116,12 +149,68 @@ it.each(['full', 'reduced'])(
       expect(counts.curves).toBeGreaterThanOrEqual(dense.edges.length)
       expect(counts.strokes).toBeLessThan(900)
       await act(async () => {
-        event('pointerup', 40)
+        event('pointerup', -40)
       })
+      // A refresh returns fresh IDs and coordinates from the worker,
+      // while a manual drag exists only on this canvas.
+      const opened = vi.fn<(id: string) => void>()
+      const refresh = async (view: GraphView) => {
+        await act(async () =>
+          root.render(
+            <GraphCanvas
+              view={view}
+              showArrows
+              fitInsets={0}
+              ariaLabel="Graph"
+              onOpenNote={opened}
+            />,
+          ),
+        )
+      }
+      const click = async (dx: number) => {
+        await act(async () => {
+          event('pointerdown', dx)
+          event('pointerup', dx)
+        })
+      }
+      const renamed = structuredClone(dense)
+      renamed.notes[0]!.title = 'Renamed'
+      await refresh(renamed)
+      await click(-40)
+      expect(opened.mock.calls[0]?.[0]).toBe('0')
       for (let i = 0; i < 120 && frames.size; i++) tick()
       expect(frames.size).toBe(0)
       expect(counts.strokes).toBeGreaterThanOrEqual(dense.edges.length)
       expect(counts.arrows).toBeGreaterThanOrEqual(dense.edges.length * 2)
+      const replaced = structuredClone(renamed)
+      replaced.notes[0]!.id = 'replacement'
+      await refresh(replaced)
+      await click(-40)
+      expect(opened).toHaveBeenCalledTimes(1)
+      await click(0)
+      expect(opened.mock.calls[1]?.[0]).toBe('replacement')
+      // A new mixed layer must reset both dashed styles before solid links,
+      // preserving both arrowheads of a reciprocal link.
+      const mixed: GraphView = {
+        ...dense,
+        edges: [
+          { source: 0, target: 1, kind: 'semantic', bidirectional: true },
+          { source: 1, target: 2, kind: 'tag', bidirectional: false },
+          { source: 2, target: 3, kind: 'link', bidirectional: true },
+          { source: 3, target: 4, kind: 'link', bidirectional: false },
+          { source: 4, target: 5, kind: 'semantic', bidirectional: true },
+          { source: 5, target: 6, kind: 'link', bidirectional: false },
+        ],
+      }
+      await act(async () =>
+        root.render(
+          <GraphCanvas view={mixed} showArrows fitInsets={0} ariaLabel="Graph" onOpenNote={noop} />,
+        ),
+      )
+      trace = []
+      tick()
+      expect(trace).toEqual([[2.5, 4], [2, 3], [], [], [2.5, 4], []])
+      expect(counts.arrows).toBe(8)
     } finally {
       await act(async () => root.unmount())
       host.remove()
@@ -260,6 +349,25 @@ it('fits a large connected component and a lone note across viewport changes', a
     const manual = camera()
     onSize()
     expect(camera()).toEqual(manual)
+    const chain = { ...view, notes: view.notes.slice(0, 2), edges: [], links: [], linkCount: 0 }
+    const show = async (route: boolean) =>
+      act(async () =>
+        root.render(
+          <GraphCanvas
+            ref={handle}
+            view={route ? chain : view}
+            isolated={route}
+            showArrows
+            fitInsets={insets}
+            ariaLabel="Graph"
+            onOpenNote={noop}
+          />,
+        ),
+      )
+    await show(true)
+    expect(camera().zoom).not.toBe(manual.zoom)
+    await show(false)
+    expect(camera()).toEqual(manual)
     viewport.width += 100
     viewport.height += 50
     onSize()
@@ -268,6 +376,26 @@ it('fits a large connected component and a lone note across viewport changes', a
     expect(camera().y).toBeCloseTo(manual.y + 25)
     handle.current!.fit()
     verify()
+    const edge = view.edges[0]!
+    const path = { nodes: new Set([edge.source, edge.target]), edges: new Set([edge]) }
+    await act(async () =>
+      root.render(
+        <GraphCanvas
+          ref={handle}
+          view={view}
+          path={path}
+          showArrows
+          fitInsets={insets}
+          ariaLabel="Graph"
+          onOpenNote={noop}
+        />,
+      ),
+    )
+    labels.length = 0
+    frame(0)
+    // No unrelated labels floating over the route, and a background dot
+    // cannot hide either of the two note names.
+    expect(labels).toHaveLength(2)
   } finally {
     await act(async () => root.unmount())
     host.remove()
@@ -276,4 +404,211 @@ it('fits a large connected component and a lone note across viewport changes', a
     get.mockRestore()
     vi.unstubAllGlobals()
   }
+})
+
+it('reuses accessible rows and the neutral edge layer while moving keyboard focus', async () => {
+  let reads = 0
+  const view: GraphView = {
+    ...dense,
+    notes: dense.notes.map((note) => ({
+      ...note,
+      get title() {
+        reads++
+        return note.title
+      },
+    })),
+  }
+  let curves = 0
+  let frame: FrameRequestCallback = () => {}
+  vi.stubGlobal('requestAnimationFrame', (fn: FrameRequestCallback) => {
+    frame = fn
+    return 1
+  })
+  vi.stubGlobal('cancelAnimationFrame', () => {})
+  const noop = () => {}
+  const context = new Proxy(
+    {
+      globalAlpha: 1,
+      measureText: () => ({ width: 34 }),
+      quadraticCurveTo: () => curves++,
+    },
+    { get: (target, key) => Reflect.get(target, key) ?? noop },
+  ) as unknown as CanvasRenderingContext2D
+  const get = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context)
+  const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800)
+  const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600)
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  const initial = vi.fn<() => void>()
+  const next = vi.fn<() => void>()
+  const render = async (onOpenNote: () => void, showArrows = true, snapshot = view) =>
+    act(async () =>
+      root.render(
+        <GraphCanvas
+          view={snapshot}
+          showArrows={showArrows}
+          fitInsets={0}
+          ariaLabel="Graph"
+          onOpenNote={onOpenNote}
+        />,
+      ),
+    )
+  const key = async (value: string, extra: KeyboardEventInit = {}) =>
+    act(async () => {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: value, ...extra }),
+      )
+    })
+  const tick = () => {
+    curves = 0
+    frame(0)
+  }
+  try {
+    await render(initial)
+    tick()
+    expect(curves).toBeGreaterThanOrEqual(dense.edges.length)
+    const buttons = host.querySelectorAll<HTMLButtonElement>('ul.graph-a11y-list button')
+    expect(buttons.length).toBe(view.notes.length)
+    reads = 0
+    // Identical data with a new outer snapshot still invalidates any
+    // open citation, while the canvas can keep its buffers and buttons.
+    for (let i = 0; i < 8; i++) await render(next, true, { ...view })
+    expect(reads).toBe(0)
+    await act(async () => buttons[0]!.focus())
+    await render(next, true, { ...view })
+    expect(document.activeElement).toBe(buttons[0])
+    await key('ArrowDown')
+    expect(document.activeElement).toBe(buttons[1])
+    expect(reads).toBe(0)
+    tick()
+    expect(curves).toBe(44)
+    reads = 0
+    await render(next, true, { ...view, edges: [], linkCount: 0 })
+    expect(reads).toBe(0)
+    expect(document.activeElement).toBe(buttons[1])
+    tick()
+    expect(curves).toBe(0)
+    reads = 0
+    await key('End')
+    await key('ArrowDown')
+    expect(document.activeElement).toBe(buttons[0])
+    await key('ArrowUp')
+    expect(document.activeElement).toBe(buttons[99])
+    expect(reads).toBe(0)
+    expect(host.querySelectorAll('ul li[data-active]')).toHaveLength(1)
+    expect(host.querySelectorAll('ul button[tabindex="0"]')).toHaveLength(1)
+    expect(host.querySelector('ul button[tabindex="0"]')).toBe(buttons[99])
+    await key('Enter', { metaKey: true })
+    expect(next).toHaveBeenLastCalledWith('99', { focusOnly: true })
+    await key('Home')
+    await act(async () => {
+      buttons[0]!.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))
+    })
+    expect(next).toHaveBeenLastCalledWith('0', { newWindow: true })
+    expect(initial).not.toHaveBeenCalled()
+    await render(next, false)
+    expect(reads).toBe(0)
+    tick()
+    expect(curves).toBeGreaterThanOrEqual(dense.edges.length)
+    await act(async () => host.querySelector('canvas')!.focus())
+    expect(host.querySelector('ul')!.hasAttribute('data-focused')).toBe(false)
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+    get.mockRestore()
+    width.mockRestore()
+    height.mockRestore()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('draws exact dense arrows once at rest after a continuous wheel zoom', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  let frame: FrameRequestCallback | undefined
+  vi.stubGlobal('requestAnimationFrame', (fn: FrameRequestCallback) => {
+    frame = fn
+    return 1
+  })
+  vi.stubGlobal('cancelAnimationFrame', () => {
+    frame = undefined
+  })
+  let curves = 0
+  let blits = 0
+  let arrows = 0
+  const noop = () => {}
+  const context = new Proxy(
+    {
+      globalAlpha: 1,
+      measureText: () => ({ width: 34 }),
+      drawImage: () => blits++,
+      quadraticCurveTo: () => curves++,
+      lineTo: () => arrows++,
+    },
+    { get: (target, key) => Reflect.get(target, key) ?? noop },
+  ) as unknown as CanvasRenderingContext2D
+  const get = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context)
+  const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800)
+  const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600)
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  const tick = () => {
+    const draw = frame
+    frame = undefined
+    draw?.(0)
+  }
+  try {
+    await act(async () =>
+      root.render(
+        <GraphCanvas view={dense} showArrows fitInsets={0} ariaLabel="Graph" onOpenNote={noop} />,
+      ),
+    )
+    const canvas = host.querySelector('canvas')!
+    tick()
+    expect(curves).toBe(dense.edges.length)
+    // The test environment's WheelEvent constructor only initializes deltas.
+    const zoom = (deltaY: number) =>
+      canvas.dispatchEvent(
+        Object.assign(new WheelEvent('wheel', { cancelable: true, deltaY }), {
+          ctrlKey: true,
+          clientX: 400,
+          clientY: 300,
+        }),
+      )
+    blits = curves = arrows = 0
+    for (let i = 0; i < 12; i++) {
+      zoom(-1)
+      tick()
+      vi.advanceTimersByTime(12)
+    }
+    expect(blits).toBe(12)
+    expect(curves).toBe(0)
+    expect(frame).toBeUndefined()
+    vi.advanceTimersByTime(250)
+    tick()
+    expect(curves).toBe(dense.edges.length)
+    expect(arrows).toBeGreaterThanOrEqual(dense.edges.length * 2)
+    // A very large zoom falls back to complete batched geometry, then restores detail.
+    curves = arrows = 0
+    zoom(150)
+    tick()
+    expect(curves).toBe(dense.edges.length)
+    expect(arrows).toBe(0)
+    vi.advanceTimersByTime(250)
+    tick()
+    expect(arrows).toBeGreaterThanOrEqual(dense.edges.length * 2)
+    zoom(1)
+    tick()
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+    get.mockRestore()
+    width.mockRestore()
+    height.mockRestore()
+    vi.advanceTimersByTime(250)
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  }
+  expect(frame).toBeUndefined()
 })

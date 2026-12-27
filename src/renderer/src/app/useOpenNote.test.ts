@@ -122,6 +122,7 @@ function render(initial: Props) {
     const opening = useNoteOpening({ selected, editorRef, panesRef })
     const modes = useMode(undefined)
     const view = {
+      liveById: new Map(props.notes.map((n) => [n.id, n])),
       setMulti,
       workspace,
       workspaceIds: workspace === null ? undefined : props.workspaceIds,
@@ -275,6 +276,31 @@ describe('useOpenNote: select', () => {
 })
 
 describe('useOpenNote: Back and Forward', () => {
+  it('jumps to a distinct live entry, retaining the intervening forward history', async () => {
+    const { core } = fakeCore(['a', 'b', 'c', 'd'])
+    const props = { core, notes: ['a', 'b', 'c', 'd'].map((id) => note(id)) }
+    const nav = render(props)
+    for (const id of ['a', 'b', 'c', 'b', 'd']) await select(nav, id)
+    const menu = nav.current.open.history(-1)
+    expect(menu.items.map((item) => item.id)).toEqual(['b', 'c', 'a'])
+    await act(async () => {
+      await nav.current.open.jump(menu, 2)
+    })
+    expect(nav.current.selected).toBe('a')
+    expect(nav.current.open.history(1).items.map((item) => item.id)).toEqual(['b', 'c', 'd'])
+    await act(async () => {
+      await nav.current.open.jump(menu, 1)
+    })
+    expect(nav.current.selected).toBe('a')
+    const newer = nav.current.open.history(1)
+    nav.rerender({ ...props, notes: [note('a'), note('d')] })
+    await act(async () => {
+      await nav.current.open.jump(newer, 0)
+    })
+    expect(nav.current.selected).toBe('a')
+    expect(nav.current.open.history(1).items.map((item) => item.id)).toEqual(['d'])
+  })
+
   it('steps back and forward along the notes opened', async () => {
     const { core } = fakeCore(['a', 'b', 'c'])
     const nav = render({ core, notes: [note('a'), note('b'), note('c')] })

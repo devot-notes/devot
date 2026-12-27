@@ -5,8 +5,8 @@
 // ...). The indent unit follows the block itself when its lines are
 // indented already, else the language's convention (a tab for Go, four
 // spaces for Python, Rust, Java, C ...), else the editor's indent unit.
-import { LanguageDescription } from '@codemirror/language'
-import { languages } from '@codemirror/language-data'
+import { fenceLanguageWord } from '../../../core/codeMeta'
+import { languageForCode } from './codeLanguage'
 
 type Family = 'brace' | 'python' | 'yaml' | 'ruby' | 'lua' | 'shell' | 'markup' | 'plain'
 
@@ -54,13 +54,10 @@ export interface CodeStyle {
 
 /** The style of a block's info string (`js`, `Python`, `c++ title="x"`); unknown ones are `brace`. */
 export function codeStyle(info: string): CodeStyle {
-  const word = info.trim().split(/\s/)[0]?.toLowerCase() ?? ''
+  const word = fenceLanguageWord(info).toLowerCase()
   if (!word) return { family: 'brace' }
   if (word === 'make' || word === 'makefile' || word === 'mk') return STYLES.makefile!
-  // A name or alias (`python`, `golang`), else a file extension (`py`, `rs`).
-  const found =
-    LanguageDescription.matchLanguageName(languages, word, true) ??
-    LanguageDescription.matchFilename(languages, `file.${word}`)
+  const found = languageForCode(word)
   const name = found?.name.toLowerCase()
   return (name && STYLES[name]) || STYLES[word] || { family: 'brace' }
 }
@@ -168,18 +165,24 @@ export interface NextLine {
  * The indent of the line Return starts, from the line before the cursor
  * (`before`, its container prefix removed) and the text after the cursor.
  */
-export function nextLine(style: CodeStyle, unit: string, before: string, after: string): NextLine {
+export function nextLine(
+  style: CodeStyle,
+  indentUnit: string | (() => string),
+  before: string,
+  after: string,
+): NextLine {
   const indent = /^[ \t]*/.exec(before)![0]
   const text = before.slice(indent.length).trimEnd()
   if (!text) return { indent }
   if (opens(style.family, text)) {
-    const inner = indent + unit
+    const inner = indent + (typeof indentUnit === 'string' ? indentUnit : indentUnit())
     const closer = style.family === 'markup' ? `</${openTag(text)}>` : CLOSERS[text.at(-1)!]
     return closer && after.startsWith(closer)
       ? { indent: inner, closing: closer }
       : { indent: inner }
   }
   if (ends(style.family, text)) {
+    const unit = typeof indentUnit === 'string' ? indentUnit : indentUnit()
     const out = indent.endsWith(unit) ? indent.slice(0, -unit.length) : indent.replace(/[ \t]$/, '')
     return { indent: out }
   }

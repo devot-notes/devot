@@ -1,7 +1,9 @@
 // Notes and Yjs states cross between the core worker and the page framed or coded in the worker, so a save or an
 // open costs the UI thread no per-byte work (a long, much-edited note's state is several MiB).
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { NoteRecord, RevisionRecord } from '../../src/core'
+import * as Comlink from 'comlink'
+import type { LinkGraph, NoteRecord, RevisionRecord } from '../../src/core'
+import { observeWrites } from '../../src/core/observeWrites'
 import { fromBase64, toBase64 } from '../../src/core/base64'
 import { invoke } from '../../src/renderer/src/ipc'
 import { tauriStorage, tauriWire } from '../../src/renderer/src/storage/tauri'
@@ -22,6 +24,79 @@ vi.mock('../../src/renderer/src/ipc', () => ({
 }))
 
 beforeEach(() => vi.mocked(invoke).mockClear())
+
+it('requests bounded heads without the front matter filter only for warm-up', async () => {
+  const storage = fromWire(toWire(observeWrites(tauriStorage, () => {})))
+  await storage.getHeads(['one'], 'preview')
+  expect(invoke).toHaveBeenLastCalledWith('notes_heads', { ids: ['one'], preview: true })
+  await storage.getHeads(['two'])
+  expect(invoke).toHaveBeenLastCalledWith('notes_heads', { ids: ['two'], preview: false })
+})
+
+describe('graph reads across the storage proxy', () => {
+  const graph = {
+    notes: [
+      { id: 'a', title: 'A \\ \u7b14\u8bb0', bookId: 'work', tagIds: ['blue'], updatedAt: 1 },
+      { id: 'b', title: 'B' },
+    ],
+    links: [['a', 'b']],
+    unresolved: [['a', 'missing']],
+    notesCapped: true,
+    linksCapped: false,
+  } satisfies LinkGraph
+  const encoded = () => new TextEncoder().encode(JSON.stringify(graph)).buffer
+
+  it('transfers the original graph buffer to the worker without parsing it on the page', async () => {
+    const original = encoded()
+    const channel = new MessageChannel()
+    Comlink.expose(tauriWire, channel.port1)
+    const remote = Comlink.wrap<WireStorage>(channel.port2)
+    try {
+      vi.mocked(invoke).mockResolvedValueOnce(original)
+      const storage = fromWire({
+        ...tauriWire,
+        listLinkGraph: (...args) => remote.listLinkGraph(...args),
+      })
+      const selection = { ids: ['a'], direction: 'both' } as const
+      const result = await storage.listLinkGraph('templates', 20000, selection)
+      expect(original.byteLength).toBe(0)
+      expect(result).toEqual(graph)
+      expect(invoke).toHaveBeenCalledExactlyOnceWith('note_link_graph', {
+        excludeBookId: 'templates',
+        limit: 20000,
+        selection,
+        transfer: true,
+      })
+    } finally {
+      remote[Comlink.releaseProxy]()
+      channel.port1.close()
+      channel.port2.close()
+    }
+  })
+
+  it('continues to accept object replies from a previous host and in-process adapters', async () => {
+    vi.mocked(invoke).mockResolvedValueOnce(graph)
+    expect(await tauriStorage.listLinkGraph('templates', 1)).toEqual(graph)
+    const storage = fromWire(toWire({ ...tauriStorage, listLinkGraph: async () => graph }))
+    expect(await storage.listLinkGraph('templates', 1)).toBe(graph)
+  })
+
+  it('surfaces transport failures without retrying a read or logging malformed note data', async () => {
+    vi.mocked(invoke).mockRejectedValueOnce(new Error('E_NOTE_ID_INVALID'))
+    await expect(tauriStorage.listLinkGraph('templates', 1)).rejects.toThrow('E_NOTE_ID_INVALID')
+    const bad = [
+      new ArrayBuffer(0),
+      new TextEncoder().encode('{"title":"private note contents"').buffer,
+      new TextEncoder().encode('{"notes":[],"links":[["a"]]}').buffer,
+      new Uint8Array([255, 254, 253]).buffer,
+    ]
+    for (const frame of bad) {
+      vi.mocked(invoke).mockResolvedValueOnce(frame)
+      await expect(tauriStorage.listLinkGraph('templates', 1)).rejects.toThrow(/^E_COMMAND_FAILED$/)
+    }
+    expect(invoke).toHaveBeenCalledTimes(bad.length + 1)
+  })
+})
 
 const MIB = 1 << 20
 
@@ -143,6 +218,28 @@ describe('the worker’s side', () => {
     }
     return { sqlite, puts, storage: fromWire(watched) }
   }
+
+  it('carries a link check in the write frame without persisting it', async () => {
+    const { storage, puts } = stores()
+    const source = note({ bodyMd: 'Original' })
+    const target = note({ id: '0192a6f0-0000-7000-8000-000000000002', bodyMd: 'Target' })
+    const linkReview = {
+      targetId: target.id,
+      targetTitle: target.title,
+      targetBookId: null,
+      targetVersion: 1,
+    }
+    const reviewed = { ...note(), bodyVersion: 1, linkReview }
+    await storage.putNote(source)
+    await expect(storage.putNote(reviewed)).rejects.toThrow('E_NOTE_BODY_STALE')
+    expect(framedNote(puts[1]!.frame).note).toMatchObject({ linkReview })
+    expect((await storage.getNote(source.id))?.bodyMd).toBe('Original')
+    await storage.putNote(target)
+    await storage.putNote(reviewed)
+    const saved = await storage.getNote(source.id)
+    expect(saved).not.toHaveProperty('linkReview')
+    expect(saved?.bodyVersion).toBe(2)
+  })
 
   it('frames notes, finds the links and checks the limits before anything crosses', async () => {
     const { sqlite, puts, storage } = stores()

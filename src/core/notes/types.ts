@@ -6,6 +6,7 @@ import type { Clock } from '../hlc'
 import type { HistoryEntry } from '../revisions'
 import type { SearchScope } from '../search'
 import type {
+  LinkReview,
   AgentWriteSummary,
   LibraryTask,
   TaskState,
@@ -22,6 +23,34 @@ import type { AppendOptions } from '../append'
 import type { NoteRelayMessage, TakenIn } from '../noteRelay'
 
 export type MetaChange = { bookId: string | null } | { status: NoteStatus } | { pinned: boolean }
+
+/** Status a board read, and the clock of its own last write when replaying a move. */
+export interface ExpectedStatus {
+  status: NoteStatus
+  statusHlc?: string | undefined
+}
+
+/** The two status clocks bordering one guarded board move. */
+export interface StatusWrite {
+  before: string
+  after: string
+}
+
+export interface GraphLinkReview extends LinkReview {
+  sourceId: string
+  version: number
+  source: string
+  target: string
+  tail: string
+  addition: string
+}
+
+export interface MentionCheck {
+  targetId: string
+  bodyVersion: number
+  at: number
+  title: string
+}
 
 export interface RowDetail {
   excerpt: string
@@ -89,6 +118,8 @@ export type LinkGraphRequest = Omit<
   GraphOptions,
   'books' | 'tags' | 'semanticEdges' | 'focusTitle' | 'searchMatchIds'
 > & {
+  /** A mounted graph's in-memory cache owner. Omitted by standalone reads. */
+  snapshotOwner?: number | undefined
   /** Reuse the previous storage/semantic snapshot when only display or force settings changed. */
   reuseSnapshot?: boolean | undefined
 }
@@ -165,8 +196,12 @@ export interface NoteService {
   /** Both dates take one new HLC so the change wins over older writes (schema v17). Throws E_NOTE_TIME_INVALID for a date that is not a whole, non-negative millisecond time, or an update before the creation. */
   setDates(id: string, dates: { createdAt?: number; updatedAt?: number }): Promise<void>
   setPinned(id: string, pinned: boolean): Promise<void>
-  /** Writes now (a batch writes each note before the next). On failure it rejects and the field reverts unless changed again meanwhile. A note not in memory is not loaded: its stored record is rewritten with the field changed. `bookChecked`: the caller already ran checkBook. */
-  writeMeta(id: string, change: MetaChange, options?: { bookChecked?: boolean }): Promise<void>
+  /** Writes now (a batch writes each note before the next). On failure it rejects and the field reverts unless changed again meanwhile. A note not in memory is not loaded: its stored record is rewritten with the field changed. `bookChecked`: the caller already ran checkBook. Returns both clocks for a guarded status write, true for other writes, or false when skipEqual found a match. */
+  writeMeta(
+    id: string,
+    change: MetaChange,
+    options?: { bookChecked?: boolean; skipEqual?: boolean; expected?: ExpectedStatus | undefined },
+  ): Promise<boolean | StatusWrite>
   /** Throws E_BOOK_NOT_FOUND unless notes can go in `bookId`: a live notebook or Templates (which count as one); null always passes. */
   checkBook(bookId: string | null): Promise<void>
   /** Number of open notes with changes still to be written, without triggering a save. */
@@ -209,18 +244,58 @@ export interface NoteService {
   }>
   /** Live notes only (never the Trash), as stored. */
   backlinks(id: string): Promise<NoteSummary[]>
+  reviewGraphLink(
+    sourceId: string,
+    targetId: string,
+    scope?: readonly string[],
+  ): Promise<GraphLinkReview | null>
+  appendGraphLink(review: GraphLinkReview, scope?: readonly string[]): Promise<Uint8Array>
+  undoGraphLink(sourceId: string, targetId: string, version: number): Promise<Uint8Array>
+  compareGraphNotes(
+    from: string,
+    to: string,
+    workspaceBookIds?: readonly string[],
+  ): Promise<Array<{ id: string; title: string; excerpt: string }> | null>
+  /** Only the first explicit Markdown destination whose note is absent or trashed. */
+  missingLinkSource(
+    noteId: string,
+    targetId: string,
+    scope?: readonly string[],
+  ): Promise<LinkSource | null>
+  repairGraphLink(
+    source: LinkSource,
+    newTargetId: string,
+    scope?: readonly string[],
+  ): Promise<Uint8Array>
+  undoGraphRepair(source: LinkSource, newTargetId: string): Promise<Uint8Array>
+  /** One explicit edge, verified against both live endpoints and the source document. */
+  linkSource(
+    noteId: string,
+    targetId: string,
+    workspaceBookIds?: readonly string[],
+  ): Promise<LinkSource | null>
   /**
-   * Live notes outside Templates whose body names this note's title as text (findMention) and holds no link to it, best search
+   * Live notes outside Templates whose Markdown names this note's title or fallback headline as text (findMention) and holds no link to it, best search
    * matches first, at most MAX_MENTIONS, each with the line it is named on. Pending edits are saved first. None for a title too short to search.
    */
   mentions(id: string): Promise<NoteMention[]>
   /** The graph of live notes and links outside Templates, laid out (linkGraphView); accepts a focus note ID or full graph options. */
+  graphRoute(
+    source: string,
+    target: string,
+    directed: boolean,
+    workspaceBookIds?: readonly string[],
+  ): Promise<GraphView>
   linkGraph(options?: string | LinkGraphRequest): Promise<GraphView>
+  /** Discard a closed graph's raw window and layout, including pending reads. */
+  releaseGraphSnapshot(owner: number): void
   /**
    * Makes the first unlinked mention of `targetId` in `sourceId` a link to it, its text kept, as one edit with the text before kept as a
    * version. Throws E_MENTION_NOT_FOUND when the note no longer mentions it, or links to it already. Returns the Yjs update.
    */
-  linkMention(sourceId: string, targetId: string): Promise<Uint8Array>
+  linkMention(sourceId: string, targetId: string, expected?: MentionCheck): Promise<Uint8Array>
+  /** Undo only the latest mention link and only while its source has not changed. */
+  undoMention(sourceId: string, targetId: string, previousVersion: number): Promise<Uint8Array>
   /** Pending edits included; a missing or trashed note is left out. Each of `embeds` also carries its body (embeddedBody). */
   linkTargets(
     ids: readonly string[],
@@ -332,4 +407,15 @@ export interface NoteService {
    * the others hold beyond that. A change taken in is saved by the window that made it, which also keeps the versions of its own typing.
    */
   receive(message: NoteRelayMessage): Promise<void>
+}
+
+export interface LinkSource {
+  label: string
+  noteId: string
+  targetId: string
+  bookId: string | null
+  bodyVersion: number
+  at: number
+  before: string
+  after: string
 }

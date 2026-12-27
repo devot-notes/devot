@@ -156,6 +156,7 @@ fn put(db: &Db, note: NoteRecord) -> Result<(), String> {
     tauri::async_runtime::block_on(put_frame(
         db,
         NoteFrame {
+            link_review: None,
             ai_scope: None,
             record: note,
             links: Vec::new(),

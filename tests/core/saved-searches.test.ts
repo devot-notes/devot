@@ -222,6 +222,33 @@ describe('saving a #Name that names a tag', () => {
 })
 
 describe('counting what a saved search matches', () => {
+  it('looks up a common notebook once per saved query, including after a rename', async () => {
+    const { books } = setup()
+    const id = await books.create('Work', null)
+    const [original] = await books.list()
+    let name = 'Work'
+    let reads = 0
+    const context = {
+      books: [
+        {
+          ...original!,
+          get name() {
+            reads += 1
+            return name
+          },
+        },
+      ],
+      tags: [],
+      scope: { bookId: id, filter: null },
+    }
+    const search = { query: 'in:Work (is:active OR is:on_hold OR is:dropped)' }
+    expect(savedSearchBranches(search, context)).toHaveLength(3)
+    expect(reads).toBe(1)
+    name = 'Renamed'
+    expect(savedSearchBranches(search, context)).toEqual([])
+    expect(reads).toBe(2)
+  })
+
   it('follows status and tag changes of the listed notes', async () => {
     const { notes, tags, books, storage } = setup()
     const plan = await notes.create('Plan')

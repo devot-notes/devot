@@ -357,14 +357,16 @@ function patchRange(
   old: readonly ChildNode[],
   next: readonly HastChild[],
   before: Node | null,
-): ChildNode[] {
+): { nodes: ChildNode[]; structural: boolean } {
   const wanted = next.filter(isShown)
+  let structural = wanted.length !== old.length
   const ns = host.namespaceURI
   const out: ChildNode[] = []
   for (let i = 0; i < wanted.length; i += 1) {
     const node = wanted[i]!
     const dom = old[i]
     if (!dom || !sameKind(dom, node, ns)) {
+      structural = true
       const created = create(node, ns) as ChildNode
       if (dom) dom.replaceWith(created)
       else place(host, [created], before)
@@ -374,13 +376,16 @@ function patchRange(
     if (node.type === 'text') {
       if (dom.nodeValue !== node.value) dom.nodeValue = node.value
     } else if (node.type === 'element') {
-      syncAttributes(dom as Element, node)
+      const el = dom as Element
+      const kept = keepsNext(el)
+      syncAttributes(el, node)
+      if (kept !== keepsNext(el)) structural = true
       if (!isIsland(node)) patchChildren(dom, node.children)
     }
     out.push(dom)
   }
   for (const extra of old.slice(wanted.length)) extra.remove()
-  return out
+  return { nodes: out, structural }
 }
 
 function built(
@@ -641,6 +646,7 @@ export function patchPieces(
 
   const before = after.find((piece) => piece.nodes.length > 0)?.nodes[0] ?? controlsOf(host)
   let middle: ShownPiece[] = []
+  let structural = !inOrder
   if (inOrder) {
     let waits = head > 0 && shown[head - 1]!.pending !== undefined
     const builtAfter = after.some((piece) => piece.pending === undefined)
@@ -668,12 +674,14 @@ export function patchPieces(
           count += run[split]!.nodes!.filter(isShown).length
         }
         const patched = run.slice(0, split)
-        const nodes = patchRange(
+        const patch = patchRange(
           host,
           old,
           patched.flatMap((piece) => piece.nodes!),
           until,
         )
+        const { nodes } = patch
+        if (patch.structural) structural = true
         let taken = 0
         for (const piece of patched) {
           const count = piece.nodes!.filter(isShown).length
@@ -691,6 +699,7 @@ export function patchPieces(
             madeNodes.push(...shownPiece.nodes)
             middle.push(shownPiece)
           }
+          if (madeNodes.length) structural = true
           place(host, madeNodes, until)
         }
       }
@@ -724,7 +733,8 @@ export function patchPieces(
       before,
     )
   }
-  tidyChunks(host)
+  // Typing inside a block leaves every chunk boundary intact.
+  if (structural) tidyChunks(host)
 
   const out = [...shown.slice(0, head), ...middle, ...after]
   for (let i = 0; i < out.length; i += 1) {

@@ -5,6 +5,7 @@ import {
   GLOBAL_SEMANTIC_MIN_SCORE,
   GLOBAL_SEMANTIC_TOP_K,
   createGraphSnapshot,
+  type GraphLayoutCache,
   LOCAL_SEMANTIC_MIN_SCORE,
   LOCAL_SEMANTIC_TOP_K,
   MAX_SEMANTIC_GRAPH_EDGES,
@@ -256,6 +257,7 @@ export async function loadGraphSnapshot(
   storage: StorageAdapter,
   req: LinkGraphRequest,
   summaries: Summaries,
+  layout: GraphLayoutCache,
 ) {
   const { focus } = req
   // Empty book IDs mean no workspace access. The native semantic API
@@ -284,10 +286,14 @@ export async function loadGraphSnapshot(
     metadata,
     semantic,
   ])
-  return createGraphSnapshot(raw, {
-    books,
-    tags,
-    semanticEdges,
-    searchMatchIds,
-  })
+  return createGraphSnapshot(
+    raw,
+    {
+      books,
+      tags,
+      semanticEdges,
+      searchMatchIds,
+    },
+    layout,
+  )
 }

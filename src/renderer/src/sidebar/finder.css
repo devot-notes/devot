@@ -1,0 +1,99 @@
+/* Share the traffic-light strip, leaving the pane toggle in place. */
+.sidebar .sidebar-find-trigger {
+  position: absolute;
+  top: calc((var(--size-toolbar-height) - var(--size-segment-height)) / 2);
+  inset-inline-end: var(--size-sidebar-row-inset);
+}
+
+.sidebar .sidebar-find-trigger[data-shifted] {
+  inset-inline-end: calc(
+    var(--size-sidebar-row-inset) + var(--size-toolbar-control) + var(--space-1)
+  );
+}
+
+@media (hover: hover) {
+  .sidebar:not(:hover, :focus-within) .sidebar-find-trigger {
+    opacity: 0;
+  }
+}
+
+:root[data-motion='reduced'] .sidebar-find-trigger {
+  transition: none;
+}
+
+/* Give results the whole viewport, even in short windows. Keep the regular
+   sidebar mounted so Escape returns to the same rows and scroll position. */
+.sidebar-finder ~ :is(.sources, .sidebar-scroll) {
+  display: none;
+}
+
+.sidebar-finder {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.sidebar-finder .search-field {
+  flex-shrink: 0;
+  padding-inline: var(--space-3) var(--space-1);
+  gap: var(--space-1);
+  height: var(--size-toolbar-control);
+}
+
+.sidebar-finder .search-field:focus-within {
+  box-shadow: inset 0 0 0 var(--size-focus-ring) var(--color-focus-ring);
+}
+
+.sidebar-find-results {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.sidebar-find-results [role='option'] {
+  display: flex;
+  align-items: center;
+  min-height: var(--size-sidebar-row);
+  padding: var(--space-1) var(--space-2);
+  gap: var(--space-2);
+  border-radius: var(--radius-button);
+}
+
+.sidebar-find-results [role='option']:hover:not([aria-selected='true']) {
+  background: var(--color-fill-tool-hover);
+}
+
+.sidebar-find-results [aria-selected='true'],
+.sidebar-find-results [role='option']:active {
+  background: var(--color-fill-row-selected);
+}
+
+.sidebar-find-results .source-label > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-find-results small,
+.sidebar-find-pages {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+}
+
+.sidebar-find-pages {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-inline-start: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.sidebar-find-pages [role='status'] {
+  flex: 1;
+}

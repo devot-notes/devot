@@ -203,3 +203,101 @@ it('measures a different long view afresh instead of using heights from rows tha
     vi.unstubAllGlobals()
   }
 })
+
+it('keeps focus and reads fresh rows when edits preserve order or move section boundaries', async () => {
+  const tags = new Map()
+  const pinned = [note('p', true)]
+  let notes = Array.from({ length: 500 }, (_, i) => note('a' + i))
+  const draw = async () =>
+    act(async () =>
+      root.render(
+        <NoteList
+          view="all"
+          title="All Notes"
+          pinned={pinned}
+          notes={notes}
+          tags={tags}
+          selected="a499"
+          onSelect={onSelect}
+          onCreate={undefined}
+        />,
+      ),
+    )
+  await draw()
+  const end = row('a499')
+  await act(async () => end.focus())
+  notes = notes.slice()
+  notes[499] = { ...notes[499]!, title: 'Renamed' }
+  await draw()
+  expect(row('a499')).toBe(end)
+  expect(document.activeElement).toBe(end)
+  expect(end.textContent).toContain('Renamed')
+  expect(host.querySelectorAll('[data-note-id]').length).toBeLessThan(50)
+  const first = notes[0]!
+  notes = notes.slice(1)
+  await act(async () =>
+    root.render(
+      <NoteList
+        view="all"
+        title="All Notes"
+        pinned={[...pinned, { ...first, pinned: true }]}
+        notes={notes}
+        tags={tags}
+        selected="a499"
+        onSelect={onSelect}
+        onCreate={undefined}
+      />,
+    ),
+  )
+  expect(row('a0').nextElementSibling).toBe(header())
+  expect(document.activeElement).toBe(end)
+  await act(async () => {
+    end.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }),
+    )
+  })
+  expect(onSelect).toHaveBeenCalledWith('a498')
+})
+
+it('sizes the first measurement and detail request to the viewport while keeping a distant selection', async () => {
+  const viewport = vi.spyOn(window, 'innerHeight', 'get')
+  const notes = Array.from({ length: 50_000 }, (_, i) => note('cold' + i))
+  try {
+    for (const [height, minimum, maximum] of [
+      [600, 20, 26],
+      [900, 27, 34],
+      [1800, 40, 43],
+    ] as const) {
+      viewport.mockReturnValue(height)
+      const details = vi.fn<(ids: string[]) => Promise<Record<string, never>>>(async () => ({}))
+      await act(async () =>
+        root.render(
+          <NoteList
+            key={height}
+            view="all"
+            title="All Notes"
+            pinned={[]}
+            notes={notes}
+            tags={new Map()}
+            selected="cold49999"
+            details={details}
+            onSelect={onSelect}
+            onCreate={undefined}
+          />,
+        ),
+      )
+      const rendered = Array.from(
+        host.querySelectorAll<HTMLElement>('[data-note-id]'),
+        (item) => item.dataset['noteId'],
+      )
+      expect(rendered.length).toBeGreaterThanOrEqual(minimum)
+      expect(rendered.length).toBeLessThanOrEqual(maximum)
+      expect(rendered[0]).toBe('cold0')
+      expect(rendered.slice(-3)).toEqual(['cold49997', 'cold49998', 'cold49999'])
+      expect(details).toHaveBeenCalledTimes(1)
+      expect(details).toHaveBeenCalledWith(rendered)
+    }
+  } finally {
+    viewport.mockRestore()
+  }
+})

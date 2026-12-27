@@ -10,10 +10,14 @@ import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import { writeClipboardText } from './clipboard'
 import { keyMatches } from './commands/keys'
 import { isImeKey } from './ime'
+import { PdfOutline } from './pdf/PdfOutline'
+import { citationBlock, citedPassages } from './pdf/citations'
+import type { PdfNote } from './useImageViewer'
 import { Reader } from './pdf/Reader'
 import { PageControl } from './pdf/PageControl'
 import { pageBox, zoomStep } from './pdf/controls'
-import { pageCache, quotePage, readPage } from './pdf/text'
+import { isPhoneLayout } from './phone/navigation'
+import { pageReader, quotePage, readPage } from './pdf/text'
 import { t } from './i18n'
 import { Icon } from './icons/Icon'
 import { invoke } from './ipc'
@@ -47,9 +51,21 @@ function fitPage(stage: HTMLElement, el: HTMLCanvasElement, zoom: number) {
     container.scrollTop = first ? 0 : y * box.height - height / 2
   }
   place(stage, el)
-  const observer = new ResizeObserver(() => place(stage, el))
+  // A narrower stage may need scrollbars until the canvas has been resized.
+  // Change the canvas on the next frame, outside observer delivery.
+  let frame: number | undefined
+  const observer = new ResizeObserver(() => {
+    if (frame !== undefined) return
+    frame = requestAnimationFrame(() => {
+      frame = undefined
+      place(stage, el)
+    })
+  })
   observer.observe(stage)
-  return () => observer.disconnect()
+  return () => {
+    observer.disconnect()
+    if (frame !== undefined) cancelAnimationFrame(frame)
+  }
 }
 
 function Page({ doc, number, zoom }: { doc: PDFDocumentProxy; number: number; zoom: number }) {
@@ -108,21 +124,26 @@ function Page({ doc, number, zoom }: { doc: PDFDocumentProxy; number: number; zo
 export default function PdfViewer({
   id,
   initialPage = 1,
+  note,
   onClose,
 }: {
   id: string
+  note?: PdfNote | undefined
   initialPage?: number | undefined
   onClose: () => void
 }) {
-  const [reader, setReader] = useState(false)
+  const [panel, setPanel] = useState<'outline' | 'reader' | { query: string }>()
+  const reader = panel === 'reader' || typeof panel === 'object'
+  const outlineButton = useRef<HTMLButtonElement>(null)
   const readerButton = useRef<HTMLButtonElement>(null)
   const [zoom, setZoom] = useState(1)
-  const closeReader = () => {
-    setReader(false)
-    readerButton.current?.focus()
+  const closePanel = () => {
+    setPanel(undefined)
+    const button = reader ? readerButton : outlineButton
+    button.current?.focus()
   }
   const dialog = useModalDialog({
-    onCancel: reader ? closeReader : onClose,
+    onCancel: panel ? closePanel : onClose,
     returnFocus: 'opener',
     followClose: true,
   })
@@ -130,9 +151,15 @@ export default function PdfViewer({
   const [failed, setFailed] = useState(false)
   const [saveFailed, setSaveFailed] = useState(false)
   const [number, setNumber] = useState(1)
-  const read = useMemo(
-    () => (doc ? pageCache(async (n) => readPage(await doc.getPage(n))) : undefined),
-    [doc],
+  const pages = useMemo(
+    () =>
+      doc
+        ? pageReader(
+            async (n) => readPage(await doc.getPage(n)),
+            (page) => invoke<string>('file_pdf_recognize', { id, page }),
+          )
+        : undefined,
+    [doc, id],
   )
   const [copy, setCopy] = useState<'idle' | 'page' | 'quote' | 'failed'>('idle')
   useEffect(() => {
@@ -140,6 +167,18 @@ export default function PdfViewer({
     const timer = setTimeout(() => setCopy('idle'), 1600)
     return () => clearTimeout(timer)
   }, [copy])
+  const quotes = useMemo(
+    () => (note && doc ? () => citedPassages(note.read() ?? '', id, doc.numPages) : undefined),
+    [note, doc, id],
+  )
+  const append = note?.append
+    ? (selection: string) => {
+        const body = note.read()
+        if (body === null) return false
+        const block = citationBlock(body, id, number, selection)
+        return !!block && note.append!(body, block)
+      }
+    : undefined
   const copyPage = (selection = '') => {
     void writeClipboardText(quotePage(id, number, selection)).then(
       () => setCopy(selection ? 'quote' : 'page'),
@@ -191,7 +230,7 @@ export default function PdfViewer({
     if (keyMatches('Mod+F', event)) {
       event.preventDefault()
       if (reader) dialog.ref.current?.querySelector<HTMLInputElement>('.pdf-reader input')?.select()
-      else setReader(true)
+      else setPanel('reader')
       return
     }
     if (event.target instanceof HTMLInputElement || event.metaKey || event.altKey || event.ctrlKey)
@@ -276,12 +315,24 @@ export default function PdfViewer({
           <button
             type="button"
             className="button"
+            ref={outlineButton}
+            disabled={!doc}
+            aria-pressed={panel === 'outline'}
+            title={t('pdf.outline')}
+            aria-label={t('pdf.outline')}
+            onClick={() => (panel === 'outline' ? closePanel() : setPanel('outline'))}
+          >
+            <Icon name="outline" size="sm" />
+          </button>
+          <button
+            type="button"
+            className="button"
             ref={readerButton}
             disabled={!doc}
             aria-pressed={reader}
             title={t('pdf.read')}
             aria-label={t('pdf.read')}
-            onClick={() => (reader ? closeReader() : setReader(true))}
+            onClick={() => (reader ? closePanel() : setPanel('reader'))}
           >
             <Icon size="sm" name="search" />
           </button>
@@ -339,8 +390,31 @@ export default function PdfViewer({
             <p role="status">{t('pasteFormat.loading')}</p>
           )}
         </div>
-        {reader && doc && read && (
-          <Reader page={number} total={doc.numPages} go={setNumber} read={read} copy={copyPage} />
+        {panel === 'outline' && doc && (
+          <PdfOutline
+            onQuote={(n, query) => {
+              setNumber(n)
+              setPanel({ query })
+            }}
+            id={id}
+            note={note}
+            doc={doc}
+            page={number}
+            go={setNumber}
+          />
+        )}
+        {reader && doc && pages && (
+          <Reader
+            quotes={quotes}
+            initialQuery={typeof panel === 'object' ? panel.query : undefined}
+            append={append}
+            page={number}
+            total={doc.numPages}
+            go={setNumber}
+            read={pages.read}
+            scan={isPhoneLayout(navigator.userAgent) ? undefined : pages.scan}
+            copy={copyPage}
+          />
         )}
       </div>
     </dialog>

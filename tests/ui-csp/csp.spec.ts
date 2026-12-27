@@ -549,12 +549,14 @@ test('code blocks get a styled copy button and split mode scrolls together under
 }) => {
   await start(page)
   const sections = Array.from({ length: 80 }, (_, i) => `## Part ${i + 1}\n\nText ${i + 1}.`)
-  // A bare fence has its button in the block's corner; otherwise a header holds it.
+  // Bare fences anchor the entire toolbar in the corner, including the copy action.
   await newNote(page, '```\nconst x = 1\n```\n\n' + sections.join('\n\n'))
   const preview = page.getByRole('article', { name: 'Preview' })
-  const copy = preview.getByRole('button', { name: 'Copy Code' })
+  const toolbar = preview.locator('pre .code-tools')
+  const copy = toolbar.getByRole('button', { name: 'Copy Code' })
   await preview.locator('pre').hover()
-  await expect(copy).toHaveCSS('position', 'absolute')
+  await expect(toolbar).toHaveCSS('position', 'absolute')
+  await expect(toolbar).toHaveCSS('display', 'flex')
   await expect(copy).toHaveCSS('opacity', '1')
   await copy.click()
   await expect(preview.getByRole('button', { name: 'Copied' })).toBeVisible()

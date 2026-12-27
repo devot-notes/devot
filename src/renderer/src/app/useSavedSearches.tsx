@@ -187,6 +187,7 @@ export function useSavedSearches({
     </Suspense>
   ) : null
   return {
+    query,
     runSavedSearch,
     newSavedSearch,
     activeSearch,

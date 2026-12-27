@@ -5,19 +5,9 @@ export interface Fence {
   readonly depth: number
 }
 
-const QUOTE_MARKER = /^ {0,3}>[ \t]?/
-const OPENING = /^((?: {0,3}>[ \t]?)*) {0,3}(`{3,}|~{3,})(.*)$/s
+const QUOTE_MARKER = / {0,3}>[ \t]?/y
+const OPENING = /^ {0,3}(`{3,}|~{3,})(.*)$/s
 const CLOSING = /^ {0,3}(`{3,}|~{3,})[ \t]*\r?$/
-
-function withoutQuoteMarkers(line: string, depth: number): string | undefined {
-  let rest = line
-  for (let i = 0; i < depth; i += 1) {
-    const marker = QUOTE_MARKER.exec(rest)
-    if (!marker) return undefined
-    rest = rest.slice(marker[0].length)
-  }
-  return rest
-}
 
 /**
  * Reads one line, without its line feed, with `fence` open before it, the CommonMark way: a
@@ -29,20 +19,28 @@ export function readFence(
   line: string,
   fence: Fence | undefined,
 ): { fence: Fence | undefined; code: boolean } {
-  if (fence) {
-    const inner = withoutQuoteMarkers(line, fence.depth)
-    if (inner !== undefined) {
-      const marks = CLOSING.exec(inner)?.[1]
-      const closes = marks !== undefined && marks[0] === fence.mark && marks.length >= fence.size
-      return { fence: closes ? undefined : fence, code: true }
-    }
+  // Consume spaces between quote markers once. A repeated optional
+  // indent can otherwise backtrack over every partition on long quotes.
+  let from = 0
+  let depth = 0
+  const limit = fence?.depth ?? line.length
+  while (depth < limit) {
+    QUOTE_MARKER.lastIndex = from
+    if (!QUOTE_MARKER.test(line)) break
+    from = QUOTE_MARKER.lastIndex
+    depth++
   }
-  const open = OPENING.exec(line)
+  const inner = line.slice(from)
+  if (fence && depth === fence.depth) {
+    const marks = CLOSING.exec(inner)?.[1]
+    const closes = marks !== undefined && marks[0] === fence.mark && marks.length >= fence.size
+    return { fence: closes ? undefined : fence, code: true }
+  }
+  const open = OPENING.exec(inner)
   if (!open) return { fence: undefined, code: false }
-  const [, quotes = '', marks = '', info = ''] = open
+  const [, marks = '', info = ''] = open
   const mark = marks[0] === '~' ? '~' : '`'
   if (mark === '`' && info.includes('`')) return { fence: undefined, code: false }
-  const depth = quotes.split('>').length - 1
   return { fence: { mark, size: marks.length, depth }, code: true }
 }
 

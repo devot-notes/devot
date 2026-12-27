@@ -114,6 +114,7 @@ describe('navigating related notes', () => {
       links()[1]!.click()
     })
     draw(notes, '1')
+    expect(document.activeElement).toBe(rows()[1])
     draw(notes.filter(({ id }) => id !== '1'))
     expect(document.activeElement).toBe(rows()[1])
     expect(rows()[1]!.textContent).toContain('Entry 2')

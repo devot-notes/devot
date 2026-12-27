@@ -4,7 +4,7 @@
 use crate::storage::GraphEligibility;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -108,7 +108,6 @@ fn similarity(a: &[i8], b: &[u8]) -> Option<f32> {
 
 #[derive(PartialEq, Eq)]
 struct GraphCacheKey {
-    revision: u64,
     focus: Option<String>,
     min_score_bits: u32,
     top_k: usize,
@@ -124,7 +123,6 @@ struct GraphCache {
 
 pub(crate) struct Index {
     conn: Connection,
-    revision: u64,
     graph_cache: Option<GraphCache>,
 }
 
@@ -160,7 +158,6 @@ impl Index {
         conn.query_row("SELECT count(*) FROM notes", [], |_| Ok(()))?;
         Ok(Self {
             conn,
-            revision: 1,
             graph_cache: None,
         })
     }
@@ -180,7 +177,6 @@ impl Index {
         tx.execute("INSERT INTO source VALUES (?1)", [cookie])?;
         tx.commit()?;
         self.graph_cache = None;
-        self.revision += 1;
         Ok(())
     }
 
@@ -225,7 +221,7 @@ impl Index {
             params![id, indexed.body_version, indexed.digest.as_slice(), indexed.image_version],
         )?;
         tx.commit()?;
-        self.revision += 1;
+        self.graph_cache = None;
         Ok(())
     }
 
@@ -250,7 +246,7 @@ impl Index {
             tx.execute("DELETE FROM notes WHERE id = ?1", [id])?;
         }
         tx.commit()?;
-        self.revision += 1;
+        self.graph_cache = None;
         Ok(())
     }
 
@@ -272,7 +268,7 @@ impl Index {
             [],
         )?;
         tx.commit()?;
-        self.revision += 1;
+        self.graph_cache = None;
         Ok(())
     }
 
@@ -354,20 +350,22 @@ impl Index {
         eligibility: &Arc<GraphEligibility>,
     ) -> rusqlite::Result<Vec<SemanticEdge>> {
         let key = GraphCacheKey {
-            revision: self.revision,
             focus: focus.map(str::to_owned),
             min_score_bits: min_score.to_bits(),
             top_k,
             limit,
             eligibility_hash: eligibility.fingerprint,
         };
-        if let Some(cache) = &self.graph_cache
+        if let Some(cache) = &mut self.graph_cache
             && cache.key == key
             && (Arc::ptr_eq(&cache.eligibility, eligibility) || cache.eligibility == *eligibility)
         {
+            // A title-only refresh may supply an equal but newly allocated
+            // scope. Keep the same allocation as the database cache.
+            cache.eligibility.clone_from(eligibility);
             return Ok(cache.edges.clone());
         }
-        if focus.is_some_and(|id| !eligibility.eligible_notes.contains(id)) {
+        if focus.is_some_and(|id| eligibility.ordinal(id).is_none()) {
             return Ok(Vec::new());
         }
 
@@ -389,7 +387,8 @@ impl Index {
              SELECT p.note_id, p.tag, p.vector FROM chosen
              CROSS JOIN passages p ON p.note_id = chosen.id",
         )?;
-        let ids = serde_json::json!(eligibility.eligible_notes).to_string();
+        let ids = serde_json::to_string(&eligibility.eligible_notes)
+            .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
         let mut rows = statement.query(params![ids, cap])?;
         let mut by_note: HashMap<String, HashMap<String, Vec<f32>>> = HashMap::new();
         while let Some(row) = rows.next()? {
@@ -414,11 +413,13 @@ impl Index {
         for (_, tags) in &mut centroids {
             tags.retain(|_, sum| normalize(sum));
         }
-        let excluded: HashSet<_> = eligibility
-            .excluded_pairs
+        // Some eligible notes have no passages. Map the remaining centroids
+        // back to their original slots before consulting explicit links.
+        let ordinals = centroids
             .iter()
-            .map(|(a, b)| (a.as_str(), b.as_str()))
-            .collect();
+            .map(|(id, _)| eligibility.ordinal(id).ok_or(rusqlite::Error::InvalidQuery))
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let mut excluded = eligibility.excluded_pairs.iter().copied().peekable();
         let mut neighbors = vec![Vec::new(); centroids.len()];
         for (i, (a, tags)) in centroids.iter().enumerate() {
             if focus.is_some_and(|focus| focus != a) {
@@ -426,8 +427,19 @@ impl Index {
             }
             // Global pairs are scored once. A focus compares with notes on both sides.
             let start = if focus.is_some() { 0 } else { i + 1 };
-            for (j, (b, other)) in centroids.iter().enumerate().skip(start) {
-                if i == j || excluded.contains(&(a.min(b).as_str(), a.max(b).as_str())) {
+            for (j, (_, other)) in centroids.iter().enumerate().skip(start) {
+                if i == j {
+                    continue;
+                }
+                // Both traversals visit canonical pairs in increasing order:
+                // globally i < j, or a single fixed focus with j increasing.
+                let x = ordinals[i];
+                let y = ordinals[j];
+                let pair = (x.min(y), x.max(y));
+                while excluded.peek().is_some_and(|edge| *edge < pair) {
+                    excluded.next();
+                }
+                if excluded.peek() == Some(&pair) {
                     continue;
                 }
                 let score = tags
@@ -496,6 +508,7 @@ fn push_top_k(list: &mut Vec<(usize, f32)>, idx: usize, score: f32, k: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
 
     fn embedded(tag: &str, vector: &[f32]) -> Embedded {
         Embedded {
@@ -652,6 +665,121 @@ mod tests {
         );
     }
     #[test]
+    fn graph_refresh_releases_an_equal_previous_scope_and_respects_new_explicit_links() {
+        let mut index = Index::open(Path::new(":memory:")).unwrap();
+        for id in ["first", "second", "third"] {
+            index
+                .put(id, &indexed(1), &[embedded("en", &[1.0, 0.0])])
+                .unwrap();
+        }
+        let ids = ["first", "gap", "second", "third"].map(String::from);
+        let linked = [("first".to_owned(), "third".to_owned())];
+        let previous = Arc::new(GraphEligibility::new(
+            ids.clone().into(),
+            linked.clone().into(),
+        ));
+        let original = index.graph_edges(None, 0.8, 5, 10, &previous).unwrap();
+        assert_eq!(original.len(), 2);
+        let weak = Arc::downgrade(&previous);
+        drop(previous);
+        let current = Arc::new(GraphEligibility::new(ids.clone().into(), linked.into()));
+        assert_eq!(
+            index.graph_edges(None, 0.8, 5, 10, &current).unwrap(),
+            original
+        );
+        assert!(weak.upgrade().is_none());
+
+        // A note with no indexed passages still occupies its eligibility slot.
+        let changed = Arc::new(GraphEligibility::new(
+            ids.into(),
+            [
+                ("first".into(), "second".into()),
+                ("second".into(), "third".into()),
+            ]
+            .into(),
+        ));
+        for focus in [None, Some("first"), Some("third")] {
+            let edges = index.graph_edges(focus, 0.8, 5, 10, &changed).unwrap();
+            assert_eq!(edges.len(), 1);
+            assert_eq!((&*edges[0].source, &*edges[0].target), ("first", "third"));
+        }
+        assert!(
+            index
+                .graph_edges(Some("second"), 0.8, 5, 10, &changed)
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn graph_cache_releases_stale_scopes_on_index_changes() {
+        let mut index = Index::open(Path::new(":memory:")).unwrap();
+        let cached = |index: &mut Index| {
+            let scope = Arc::new(GraphEligibility::new(["a".into()].into(), HashSet::new()));
+            index.graph_edges(None, 0.8, 1, 10, &scope).unwrap();
+            Arc::downgrade(&scope)
+        };
+        let scope = cached(&mut index);
+        index
+            .put("a", &indexed(1), &[embedded("en", &[1.0, 0.0])])
+            .unwrap();
+        assert!(scope.upgrade().is_none());
+        let scope = cached(&mut index);
+        index.forget_tag("en").unwrap();
+        assert!(scope.upgrade().is_none());
+        index
+            .put("a", &indexed(2), &[embedded("en", &[1.0, 0.0])])
+            .unwrap();
+        let scope = cached(&mut index);
+        index.remove(&["a".into()]).unwrap();
+        assert!(scope.upgrade().is_none());
+    }
+
+    #[test]
+    fn graph_exclusions_match_id_pairs_with_gaps_and_in_both_focus_directions() {
+        let mut index = Index::open(Path::new(":memory:")).unwrap();
+        let mut ids = HashSet::new();
+        let mut explicit = HashSet::new();
+        let mut indexed_ids = Vec::new();
+        for i in 0..15 {
+            let id = format!("n{i:02}");
+            if i % 3 != 1 {
+                index
+                    .put(&id, &indexed(1), &[embedded("en", &[1.0, 0.0])])
+                    .unwrap();
+                indexed_ids.push(id.clone());
+            }
+            for j in 0..i {
+                if (i + j) % 4 != 0 {
+                    explicit.insert((id.clone(), format!("n{j:02}")));
+                }
+            }
+            ids.insert(id);
+        }
+        let scope = Arc::new(GraphEligibility::new(ids, explicit.clone()));
+        for focus in std::iter::once(None).chain(indexed_ids.iter().map(|s| Some(s.as_str()))) {
+            let mut expected = Vec::new();
+            for a in &indexed_ids {
+                for b in &indexed_ids {
+                    if a < b
+                        && focus.is_none_or(|id| id == a || id == b)
+                        && !explicit.contains(&(b.clone(), a.clone()))
+                    {
+                        expected.push((a.clone(), b.clone()));
+                    }
+                }
+            }
+            let actual: Vec<_> = index
+                .graph_edges(focus, 0.8, 10, 100, &scope)
+                .unwrap()
+                .into_iter()
+                .map(|edge| (edge.source, edge.target))
+                .collect();
+            assert_eq!(actual, expected, "{focus:?}");
+        }
+    }
+
+    #[test]
     fn graph_edges_skip_explicit_and_ineligible_neighbors_before_ranking() {
         let mut index = Index::open(Path::new(":memory:")).unwrap();
         let mut ids = HashSet::new();
@@ -672,7 +800,7 @@ mod tests {
                 explicit.insert((id.to_owned(), "focus".to_owned()));
             }
         }
-        let scope = Arc::new(GraphEligibility::new(ids, explicit));
+        let scope = Arc::new(GraphEligibility::new(ids, explicit.clone()));
         let edges = index.graph_edges(Some("focus"), 0.8, 5, 1, &scope).unwrap();
         assert_eq!(edges.len(), 1);
         assert_eq!((&*edges[0].source, &*edges[0].target), ("focus", "sixth"));
@@ -700,7 +828,7 @@ mod tests {
 
         let scope = Arc::new(GraphEligibility::new(
             ["a", "b", "focus"].map(String::from).into(),
-            scope.excluded_pairs.clone(),
+            explicit,
         ));
         let global = index.graph_edges(None, 0.8, 1, 1, &scope).unwrap();
         assert_eq!((&*global[0].source, &*global[0].target), ("a", "b"));

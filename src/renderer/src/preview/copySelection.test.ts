@@ -1,6 +1,21 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { copySelection } from './copySelection'
+
+beforeEach(() => {
+  vi.stubGlobal(
+    'ClipboardItem',
+    class {
+      constructor(private data: Record<string, Promise<Blob>>) {}
+      get types(): string[] {
+        return Object.keys(this.data)
+      }
+      getType(type: string): Promise<Blob> {
+        return this.data[type]!
+      }
+    },
+  )
+})
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -11,15 +26,6 @@ afterEach(() => {
 
 it('offers HTML before plain text to rich paste targets', async () => {
   const order: string[] = []
-  vi.stubGlobal(
-    'ClipboardItem',
-    class {
-      constructor(private data: Record<string, Promise<Blob>>) {}
-      get types(): string[] {
-        return Object.keys(this.data)
-      }
-    },
-  )
   vi.spyOn(navigator.clipboard, 'write').mockImplementation(async (items) => {
     order.push(...items[0]!.types)
   })
@@ -32,16 +38,23 @@ it('offers HTML before plain text to rich paste targets', async () => {
   expect(order).toEqual(['text/html', 'text/plain'])
 })
 
+it('leaves the full source but no preview controls in the HTML of a delayed copy', async () => {
+  let html = ''
+  vi.spyOn(navigator.clipboard, 'write').mockImplementation(async (items) => {
+    html = await (await items[0]!.getType('text/html')).text()
+  })
+  const host = document.createElement('article')
+  host.innerHTML =
+    '<pre><code>x &amp; y</code><span data-devot-ui=""><button aria-expanded="false"></button></span></pre>'
+  document.body.append(host)
+  const selection = window.getSelection()!
+  selection.selectAllChildren(host)
+  await copySelection(Promise.resolve(selection))
+  expect(html).toBe('<pre><code>x &amp; y</code></pre>')
+  expect(host.querySelector('button')).not.toBeNull()
+})
+
 it.each(['empty', 'cancelled'])('does not write an %s selection', async (kind) => {
-  vi.stubGlobal(
-    'ClipboardItem',
-    class {
-      constructor(private data: Record<string, Promise<Blob>>) {}
-      getType(type: string): Promise<Blob> {
-        return this.data[type]!
-      }
-    },
-  )
   const written: Blob[][] = []
   const write = vi.spyOn(navigator.clipboard, 'write').mockImplementation(async (items) => {
     const blobs = await Promise.all([

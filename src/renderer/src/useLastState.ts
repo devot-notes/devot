@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import type { BookRecord, NoteSummary, TagRecord } from '../../core'
 import type { NoteFilter } from '../../core/tags'
+import { prepareNoteEditor } from './app/DeferredNoteEditor'
 import { inEditor } from './commands/dispatch'
 import type { Core } from './core-client'
 import { keyboardIsFree } from './focus'
@@ -18,6 +19,11 @@ import type { Selection } from './Sidebar'
 import { useStable } from './stable'
 
 const LAST_STATE_SAVE_MS = 400
+
+// Each stored ID is checked once. Avoid copying and indexing the whole library to find one note.
+const membership = (...groups: (readonly { id: string }[])[]) => ({
+  has: (id: string) => groups.some((rows) => rows.some((row) => row.id === id)),
+})
 
 /**
  * The window's last state (lastState.ts): saved as the view, the open note and its place change,
@@ -158,7 +164,12 @@ export function useLastState({
   // The view and filter the window started with: a view picked while it
   // loads is the user's, and the restore leaves it alone.
   const startView = useRef({ library, filter })
-  // Restores the last state once the lists have loaded; a gone notebook, tag or note falls back to none. The restored note is the first Back/Forward entry.
+  // Overlap only the editor code with the first list read. The plan below still validates a saved
+  // selection before any note is opened. A failed preload can be retried by select.
+  useEffect(() => {
+    if (saved?.note && !listsLoaded && !restored) void prepareNoteEditor()?.catch(() => {})
+  }, [saved, listsLoaded, restored])
+  // A gone notebook, tag or note falls back to none. The restored note is the first Back/Forward entry.
   const restoreStarted = useRef(false)
   const restoreKeyboard = useRef<string>(undefined)
   useEffect(() => {
@@ -172,9 +183,9 @@ export function useLastState({
       const plan =
         saved && untouched
           ? restorePlan(saved, {
-              books: new Set(books.map((b) => b.id)),
-              tags: new Set(tags.map((tag) => tag.id)),
-              notes: new Set([...notes, ...templates].map((n) => n.id)),
+              books: membership(books),
+              tags: membership(tags),
+              notes: membership(notes, templates),
             })
           : undefined
       if (!plan) return

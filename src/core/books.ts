@@ -145,10 +145,16 @@ function descendants<T extends { id: string }>(
   return ordered
 }
 
-const nameOrder =
-  (locale?: string) =>
-  (a: Pick<BookRecord, 'name'>, b: Pick<BookRecord, 'name'>): number =>
-    a.name.localeCompare(b.name, locale, { sensitivity: 'base' })
+// Old notebooks used localeCompare with base sensitivity and no numeric ordering.
+// Keep one comparator for a whole migration, including its separate sibling groups.
+let legacyOrder: { locale: string | undefined; compare: Intl.Collator['compare'] } | undefined
+
+function nameOrder(a: string, b: string, locale?: string): number {
+  if (!legacyOrder || legacyOrder.locale !== locale) {
+    legacyOrder = { locale, compare: new Intl.Collator(locale, { sensitivity: 'base' }).compare }
+  }
+  return legacyOrder.compare(a, b)
+}
 
 const unkeyed = (book: Pick<BookRecord, 'sortKey' | 'sortKeyHlc'>) =>
   book.sortKey === '' && book.sortKeyHlc === ''
@@ -158,7 +164,7 @@ type Ordered = Pick<BookRecord, 'id' | 'name' | 'sortKey' | 'sortKeyHlc'>
 export const bookOrder = (a: Ordered, b: Ordered, locale?: string): number =>
   compareKeys(a.sortKey, b.sortKey) ||
   Number(unkeyed(b)) - Number(unkeyed(a)) ||
-  (unkeyed(a) ? nameOrder(locale)(a, b) : 0) ||
+  (unkeyed(a) ? nameOrder(a.name, b.name, locale) : 0) ||
   compareKeys(a.id, b.id)
 
 export function buildBookTree(books: readonly BookRecord[]): BookNode[] {
@@ -266,6 +272,35 @@ export function bookWithDescendants(
   const groups = siblingGroups(books, effectiveParents(books))
   const ids = new Set([id])
   for (const book of descendants(groups, id)) ids.add(book.id)
+  return ids
+}
+
+/** The ordered union of several notebook subtrees, e.g. a search for a
+ * name shared by many notebooks. Resolve missing parents and cycles once. */
+export function booksWithDescendants(
+  books: readonly Pick<BookRecord, 'id' | 'parentId'>[],
+  roots: readonly string[],
+): Set<string> {
+  if (roots.length === 1) return bookWithDescendants(books, roots[0]!)
+  const ids = new Set<string>()
+  if (!roots.length) return ids
+  const groups = siblingGroups(books, effectiveParents(books))
+  // Finish each root breadth-first before the next. A previously visited
+  // child already contributed its entire subtree in an earlier traversal.
+  for (const id of roots) {
+    if (ids.has(id)) continue
+    ids.add(id)
+    const pending = [id]
+    for (const parent of pending) {
+      const children = groups.get(parent)
+      if (!children) continue
+      for (const child of children) {
+        if (ids.has(child.id)) continue
+        ids.add(child.id)
+        pending.push(child.id)
+      }
+    }
+  }
   return ids
 }
 
@@ -562,19 +597,28 @@ export function createBookService(options: BookServiceOptions): BookService {
     async settleOrder() {
       const books = await listBooks()
       if (!books.some(unkeyed)) return
+      let batch: BookRecord[] = []
       for (const siblings of siblingGroups(books, effectiveParents(books)).values()) {
         if (!siblings.some(unkeyed)) continue
         siblings.sort((a, b) => bookOrder(a, b, options.locale))
         const waiting = siblings.filter(unkeyed)
         // Counting down from the first keyed sibling, or up from the first key.
         const first = siblings.find((b) => isSortKey(b.sortKey))?.sortKey ?? null
-        const keys = first === null ? sequentialKeys(waiting.length) : []
-        while (keys.length < waiting.length) keys.unshift(keyBetween(null, keys[0] ?? first))
-        // Not a change by the user: the clocks and the update time stay.
-        for (const [i, book] of waiting.entries()) {
-          await storage.putBook({ ...book, sortKey: keys[i]!, sortKeyHlc: '' })
+        const keys = first === null ? sequentialKeys(waiting.length) : undefined
+        // Commit each group from the end. After an interrupted batch, unkeyed siblings
+        // still belong before the committed suffix when the next start resumes.
+        let before = first
+        for (let i = waiting.length - 1; i >= 0; i--) {
+          before = keys?.[i] ?? keyBetween(null, before)
+          // Not a user edit: keep every clock and update time.
+          batch.push({ ...waiting[i]!, sortKey: before })
+          if (batch.length === MAX_PUT_BOOKS) {
+            await storage.putBooks(batch)
+            batch = []
+          }
         }
       }
+      if (batch.length) await storage.putBooks(batch)
     },
   }
 }

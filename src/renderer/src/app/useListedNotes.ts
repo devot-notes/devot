@@ -1,11 +1,10 @@
-import { useMemo, useRef } from 'react'
+import { useMemo, useState } from 'react'
 import type { BookRecord, NoteSummary } from '../../../core'
 import { bookWithDescendants } from '../../../core/books'
 import { noteOrder } from '../../../core/sort'
 import { filterNotes, noteGroups, type NoteFilter } from '../../../core/tags'
-import { changedInPlace, countsAlike, movedInOrder } from '../listUpdates'
+import { changedInPlace, countsAlike, movedInOrder, promotedEdit } from '../listUpdates'
 import { applyOrder, sortView, type ListOrder } from '../noteSort'
-import { useKept } from '../stable'
 
 /**
  * `notes`, or the list kept from an earlier render while the notes count
@@ -13,11 +12,17 @@ import { useKept } from '../stable'
  * counts, so the counts are not taken again. Read its notes' counted fields only.
  */
 export function useCountedNotes(notes: NoteSummary[]): NoteSummary[] {
-  return useKept(
-    notes,
-    (kept, next) =>
-      changedInPlace(kept, next)?.every(([was, now]) => countsAlike(was, now)) ?? false,
+  // A text edit keeps an older list for counts. Compare that pair once,
+  // even while selection and other window state keep changing.
+  const [kept, keep] = useState(notes)
+  const same = useMemo(
+    () =>
+      kept === notes || changedInPlace(kept, notes)?.every(([was, now]) => countsAlike(was, now)),
+    [kept, notes],
   )
+  if (same) return kept
+  keep(notes)
+  return notes
 }
 
 type Grouped = ReturnType<typeof noteGroups<NoteSummary>>
@@ -29,7 +34,14 @@ type View = readonly [
   locales: readonly string[],
 ]
 
-type Listed = { notes: readonly NoteSummary[]; view: View; groups: Grouped }
+type Edit = readonly [NoteSummary, NoteSummary]
+type Cached = { groups: Grouped; relevance: boolean; pending?: Map<string, Edit> }
+type ViewCache = {
+  notes: readonly NoteSummary[]
+  books: readonly BookRecord[]
+  entries: Map<string, Cached>
+  last?: { view: View; groups: Grouped }
+}
 
 const byBookIndex = new WeakMap<readonly NoteSummary[], Map<string | null, NoteSummary[]>>()
 
@@ -56,18 +68,57 @@ function fastBookFilter(
   bookId: string | null,
   by: NoteFilter | null,
 ): NoteSummary[] {
-  if (bookId === null || by !== null) return filterNotes(notes, books, { bookId, by })
-  const ids = bookWithDescendants(books, bookId)
-  const index = notesByBook(notes)
-  if (ids.size === 1) return index.get(bookId) ?? []
-  const out: NoteSummary[] = []
-  for (const note of notes) {
-    if (note.bookId !== null && ids.has(note.bookId)) out.push(note)
+  let rows = notes
+  if (bookId !== null) {
+    const ids = bookWithDescendants(books, bookId)
+    rows =
+      ids.size === 1
+        ? (notesByBook(notes).get(bookId) ?? [])
+        : notes.filter((n) => n.bookId !== null && ids.has(n.bookId))
   }
-  return out
+  return by === null ? rows : filterNotes(rows, books, { bookId: null, by })
 }
 
 const VIEW_CACHE_LIMIT = 12
+const MAX_PENDING = 64
+
+/** Keep a single pair per edited ID per inactive view. A revisit only needs
+ * its original row and the latest summary. Membership changes, including
+ * moves between notebooks, are checked against that view before display. */
+function advance(cache: ViewCache, notes: NoteSummary[], books: readonly BookRecord[]) {
+  if (cache.notes === notes && cache.books === books) return []
+  const edited = cache.books === books ? changedInPlace(cache.notes, notes, MAX_PENDING) : undefined
+  const promoted = !edited && cache.books === books ? promotedEdit(cache.notes, notes) : undefined
+  const changes = promoted ? [promoted] : edited
+  cache.notes = notes
+  cache.books = books
+  if (!changes) {
+    cache.entries.clear()
+    return
+  }
+  if (!changes.length) return edited
+  for (const [key, entry] of cache.entries) {
+    // Relevance follows source order. A promoted row may change its place
+    // there even if the summary itself is unchanged.
+    if (promoted && entry.relevance) {
+      cache.entries.delete(key)
+      continue
+    }
+    const pending = (entry.pending ??= new Map<string, Edit>())
+    for (const change of changes) {
+      const [was, next] = change
+      const first = pending.get(was.id)
+      pending.set(was.id, first ? [first[0], next] : change)
+      if (pending.size > MAX_PENDING) {
+        cache.entries.delete(key)
+        break
+      }
+    }
+  }
+  // Only cached, explicitly sorted entries can reuse a promoted row.
+  // Other views need a fresh pass in the new source order.
+  return edited
+}
 
 function viewCacheKey(
   bookId: string | null,
@@ -82,38 +133,75 @@ function viewCacheKey(
   return `${bookId ?? ''}\u0000${filter}\u0000${orderKey}\u0000${locales.join(',')}`
 }
 
-function groupsOf(
-  notes: NoteSummary[],
-  view: View,
-  was: Listed | undefined,
-  cache: {
-    notes: readonly NoteSummary[]
-    books: readonly BookRecord[]
-    entries: Map<string, Grouped>
-  },
-): Grouped {
-  const [books, bookId, by, order, locales] = view
-  if (cache.notes !== notes || cache.books !== books) {
-    cache.notes = notes
-    cache.books = books
-    cache.entries.clear()
+// Dates reverse in full, including their ID tie-breaker. Titles keep each
+// collating tie newest-first and all untitled notes at the end in either
+// direction. A pair already in the requested order belongs to the same run.
+function reverseOrder(
+  rows: NoteSummary[],
+  order: Exclude<ListOrder, 'relevance'>,
+  locales: readonly string[],
+): NoteSummary[] {
+  const result = rows.slice()
+  if (order.key !== 'title') return result.reverse()
+  const compare = noteOrder<NoteSummary>(order, locales)
+  let end = rows.length
+  while (end && !rows[end - 1]!.title) end--
+  let from = 0
+  for (let to = 1; to <= end; to++) {
+    if (to < end && compare(rows[to - 1]!, rows[to]!) <= 0) continue
+    for (let i = from; i < to; i++) result[end - to + i - from] = rows[i]!
+    from = to
   }
-  const key = viewCacheKey(bookId, by, order, locales)
-  if (key !== null) {
+  return result
+}
+
+function newGroups(notes: NoteSummary[], view: View, cache: ViewCache): Grouped {
+  const [books, bookId, by, order, locales] = view
+  function ready(scope: string | null, filter: NoteFilter | null, sort: ListOrder) {
+    const key = viewCacheKey(scope, filter, sort, locales)
+    if (key === null) return
     const hit = cache.entries.get(key)
-    if (hit) {
-      cache.entries.delete(key)
-      cache.entries.set(key, hit)
-      return hit
+    return hit && !hit.pending ? hit.groups : undefined
+  }
+
+  // Project the current order onto a narrower scope. Filtering in place
+  // preserves all sort ties, including untitled and locale-equivalent rows.
+  const scoped = by && ready(bookId, null, order)
+  const broader = scoped ?? (bookId !== null ? ready(null, null, order) : undefined)
+  if (broader) {
+    const scope = scoped ? null : bookId
+    return {
+      pinned: fastBookFilter(broader.pinned, books, scope, by),
+      others: fastBookFilter(broader.others, books, scope, by),
     }
   }
-  const changed = was?.view.every((part, i) => part === view[i])
-    ? changedInPlace(was.notes, notes)
-    : undefined
+  if (order !== 'relevance') {
+    const prior = ready(bookId, by, {
+      key: order.key,
+      direction: order.direction === 'asc' ? 'desc' : 'asc',
+    })
+    if (prior)
+      return {
+        pinned: reverseOrder(prior.pinned, order, locales),
+        others: reverseOrder(prior.others, order, locales),
+      }
+  }
+  return noteGroups(applyOrder(fastBookFilter(notes, books, bookId, by), order, locales))
+}
+
+function groupsOf(notes: NoteSummary[], view: View, cache: ViewCache): Grouped {
+  const [books, bookId, by, order, locales] = view
+  const edited = advance(cache, notes, books)
+  const key = viewCacheKey(bookId, by, order, locales)
+  const hit = key === null ? undefined : cache.entries.get(key)
+  const same = cache.last?.view.every((part, i) => part === view[i])
+  const was = hit ?? (same ? cache.last : undefined)
+  const changed = hit ? (hit.pending ? [...hit.pending.values()] : []) : edited
   let groups: Grouped
   const membership = changed?.some(([a, b]) => !countsAlike(a, b))
-  if (!was || !changed || (membership && order === 'relevance')) {
-    groups = noteGroups(applyOrder(fastBookFilter(notes, books, bookId, by), order, locales))
+  if (was && changed?.length === 0) groups = was.groups
+  else if (!was || !changed || (membership && order === 'relevance')) {
+    groups = newGroups(notes, view, cache)
   } else {
     const compare = order === 'relevance' ? undefined : noteOrder<NoteSummary>(order, locales)
     // A pin, tag or status change can move a note between groups or in or out
@@ -143,8 +231,10 @@ function groupsOf(
     groups =
       pinned === was.groups.pinned && others === was.groups.others ? was.groups : { pinned, others }
   }
+  cache.last = { view, groups }
   if (key !== null) {
-    cache.entries.set(key, groups)
+    cache.entries.delete(key)
+    cache.entries.set(key, { groups, relevance: order === 'relevance' })
     if (cache.entries.size > VIEW_CACHE_LIMIT) {
       cache.entries.delete(cache.entries.keys().next().value!)
     }
@@ -165,18 +255,12 @@ export function useNoteGroups(
   order: ListOrder,
   locales: readonly string[],
 ): Grouped {
-  const last = useRef<Listed | undefined>(undefined)
-  const cache = useRef<{
-    notes: readonly NoteSummary[]
-    books: readonly BookRecord[]
-    entries: Map<string, Grouped>
-  }>({ notes: [], books: [], entries: new Map() })
-  return useMemo(() => {
-    const view: View = [books, bookId, by, order, locales]
-    // oxlint-disable-next-line react/refs -- Only the last list is kept; groups made from it are right for it, rendered or not.
-    const groups = groupsOf(notes, view, last.current, cache.current)
-    // oxlint-disable-next-line react/refs -- As above.
-    last.current = { notes, view, groups }
-    return groups
-  }, [notes, books, bookId, by, order, locales])
+  const [group] = useState(() => {
+    const cache: ViewCache = { notes: [], books: [], entries: new Map() }
+    return (list: NoteSummary[], view: View) => groupsOf(list, view, cache)
+  })
+  return useMemo(
+    () => group(notes, [books, bookId, by, order, locales]),
+    [notes, books, bookId, by, order, locales, group],
+  )
 }

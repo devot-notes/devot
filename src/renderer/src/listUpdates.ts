@@ -109,24 +109,49 @@ export function movedInOrder<T>(
   return next
 }
 
-// New notes often arrive at one end and an edit often changes just one
-// summary. Only the middle that differs can need lookup by ID.
-function differingRows<T extends NoteSummary>(prev: readonly T[], next: readonly T[]) {
+// A refresh after a save may place a single edited note ahead of older
+// notes. Check the shifted range before building a map of all those IDs.
+function changedSpan<T extends NoteSummary>(
+  prev: readonly T[],
+  next: readonly T[],
+  same: (was: T, now: T) => boolean,
+) {
   let from = 0
   const shortest = Math.min(prev.length, next.length)
-  while (from < shortest && sameNote(prev[from]!, next[from]!)) from++
+  while (from < shortest && same(prev[from]!, next[from]!)) from++
   let tail = 0
   while (
     tail < shortest - from &&
-    sameNote(prev[prev.length - 1 - tail]!, next[next.length - 1 - tail]!)
+    same(prev[prev.length - 1 - tail]!, next[next.length - 1 - tail]!)
   )
     tail++
-  const before = new Map<string, T>()
-  for (let i = from; i < prev.length - tail; i++) {
-    const old = prev[i]!
-    before.set(old.id, old)
+  const until = next.length - tail
+  let promoted: readonly [T, T] | undefined
+  if (prev.length === next.length && until - from > 1 && prev[until - 1]!.id === next[from]!.id) {
+    let i = from + 1
+    while (i < until && same(prev[i - 1]!, next[i]!)) i++
+    if (i === until) promoted = [prev[until - 1]!, next[from]!]
   }
-  return { from, until: next.length - tail, before }
+  return { from, until, tail, promoted }
+}
+
+/** Only treat a move as one edit if every other row kept its exact object.
+ * Ordered views can then replace that row without losing any fresh data. */
+export function promotedEdit<T extends NoteSummary>(prev: readonly T[], next: readonly T[]) {
+  if (prev.length !== next.length) return
+  return changedSpan(prev, next, Object.is).promoted
+}
+
+function differingRows<T extends NoteSummary>(prev: readonly T[], next: readonly T[]) {
+  const span = changedSpan(prev, next, sameNote)
+  const before = new Map<string, T>()
+  if (!span.promoted) {
+    for (let i = span.from; i < prev.length - span.tail; i++) {
+      const old = prev[i]!
+      before.set(old.id, old)
+    }
+  }
+  return { ...span, before }
 }
 
 /**
@@ -136,7 +161,14 @@ function differingRows<T extends NoteSummary>(prev: readonly T[], next: readonly
 export function keepUnchanged<T extends NoteSummary>(prev: T[], next: T[]): T[] {
   if (prev === next) return prev
   if (!prev.length || !next.length) return prev.length === next.length ? prev : next
-  const { from, until, before } = differingRows(prev, next)
+  const { from, until, before, promoted } = differingRows(prev, next)
+  if (promoted) {
+    const [was, now] = promoted
+    const rows = prev.slice()
+    rows.copyWithin(from + 1, from, until - 1)
+    rows[from] = sameNote(was, now) ? was : now
+    return rows
+  }
   if (from === next.length && prev.length === next.length) return prev
   return next.map((n, i) => {
     if (i < from) return prev[i]!
@@ -146,23 +178,50 @@ export function keepUnchanged<T extends NoteSummary>(prev: T[], next: T[]): T[] 
   })
 }
 
+function applySummaries<T extends NoteSummary>(
+  list: T[],
+  read: readonly T[],
+  pending?: Set<string>,
+) {
+  if (!read.length) return list
+  const byId = new Map(read.map((n) => [n.id, n]))
+  let next = list
+  for (let i = 0; i < list.length; i++) {
+    const old = list[i]!
+    const fresh = byId.get(old.id)
+    if (!fresh) continue
+    if (!sameNote(old, fresh)) {
+      if (next === list) next = list.slice()
+      next[i] = fresh
+    }
+    if (pending?.delete(old.id) && !pending.size) break
+  }
+  return next
+}
+
 /** `list` with the rows of the notes read again (`read`) in their places; notes it does not list are left out. */
 export function withSummaries<T extends NoteSummary>(list: T[], read: readonly T[]): T[] {
-  const byId = new Map(read.map((n) => [n.id, n]))
-  let changed = false
-  const next = list.map((n) => {
-    const fresh = byId.get(n.id)
-    if (!fresh || sameNote(n, fresh)) return n
-    changed = true
-    return fresh
-  })
-  return changed ? next : list
+  return applySummaries(list, read)
+}
+
+/** Patch a live library only if every requested ID was returned once and
+ * is still a listed note. Only the requested IDs need a membership set. */
+export function patchListed(
+  list: NoteSummary[],
+  ids: readonly string[],
+  read: readonly NoteSummary[],
+): NoteSummary[] | undefined {
+  const pending = new Set(ids)
+  if (read.length !== pending.size || read.some((n) => n.bookId === TEMPLATES_BOOK_ID)) return
+  const next = applySummaries(list, read, pending)
+  return pending.size ? undefined : next
 }
 
 /** The IDs of the notes listed in only one of `prev` and `next`, or listed differently. */
 export function changedNotes(prev: readonly NoteSummary[], next: readonly NoteSummary[]): string[] {
   if (prev === next) return []
-  const { from, until, before } = differingRows(prev, next)
+  const { from, until, before, promoted } = differingRows(prev, next)
+  if (promoted) return sameNote(...promoted) ? [] : [promoted[1].id]
   const changed: string[] = []
   for (let i = from; i < until; i++) {
     const n = next[i]!

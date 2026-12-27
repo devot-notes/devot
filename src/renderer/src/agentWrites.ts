@@ -2,6 +2,7 @@
 // with unseen writes, the sidebar's Agents section, and the open note's notice. The rows are
 // derived from each note's records, local and never synced; `seen` is this device's.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { sameItems } from '../../core/arrays'
 import type { WriterKind } from '../../core/authorship'
 import { errorCode } from '../../core/errors'
 import { MAX_AGENT_WRITES_LISTED, type AgentWriteSummary } from '../../core/storage'
@@ -163,8 +164,14 @@ export function markSeen(
 const EMPTY = agentWritesView([])
 
 /** Whether two reads name the same notes, whatever their order. */
-const sameNotes = (a: readonly string[], b: readonly string[]): boolean =>
-  a.length === b.length && a.every((id) => b.includes(id))
+function sameNotes(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false
+  // The authored list has no row limit. Unchanged reads in storage order
+  // need no index, and a different order still takes a single pass.
+  if (sameItems(a, b)) return true
+  const ids = new Set(b)
+  return a.every((id) => ids.has(id))
+}
 
 export const sameSummaries = (
   a: readonly AgentWriteSummary[],

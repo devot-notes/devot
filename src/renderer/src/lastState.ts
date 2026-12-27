@@ -274,10 +274,12 @@ export function currentDefaultMode(): 'write' | 'edit' {
   return defaultMode(localStore())
 }
 
+type Membership = Pick<ReadonlySet<string>, 'has'>
+
 export interface LiveLibrary {
-  books: ReadonlySet<string>
-  tags: ReadonlySet<string>
-  notes: ReadonlySet<string>
+  books: Membership
+  tags: Membership
+  notes: Membership
 }
 
 /**

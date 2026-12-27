@@ -22,6 +22,7 @@ import type { FrontMatterChange } from '../preview/frontMatterApply'
 import { previewNote, type PreviewNoteFields } from '../preview/Preview'
 import { tallyNote } from '../noteTally'
 import { useText, type TextStore } from '../textStore'
+import { useMentionEdits } from './useMentionEdits'
 import { useNoteInfoCommand } from './command'
 import { sectionOpen, type NoteInfoData } from './infoCard'
 import {
@@ -142,7 +143,13 @@ function useMentions(core: Core, noteId: string, open: boolean) {
           const names = await displayTitles((ids) => core.headlines(ids), notes)
           if (current && mine === asked) {
             setMentions(
-              notes.map((n) => ({ id: n.id, name: names.get(n.id) ?? '', excerpt: n.excerpt })),
+              notes.map((n) => ({
+                id: n.id,
+                name: names.get(n.id) ?? '',
+                excerpt: n.excerpt,
+                check: n.check,
+                highlight: n.highlight,
+              })),
             )
           }
         })
@@ -210,8 +217,11 @@ export function NoteInfoSummary(props: NoteInfoSummaryProps) {
   const { count, backlinks, reload, failed } = useBacklinks(core, info.noteId, visible)
   const [expanded, setExpanded] = useState(() => sectionOpen('mentions'))
   const mentions = useMentions(core, info.noteId, visible && expanded)
-  const [linking, setLinking] = useState<string>()
-  const [linkFailed, setLinkFailed] = useState(false)
+  const edits = useMentionEdits(core, info.noteId, mentions.mentions, (linked) => {
+    if (linked) mentions.linked(linked)
+    else mentions.reload()
+    reload()
+  })
   const now = useNow()
 
   const show = (next: boolean) => {
@@ -283,30 +293,10 @@ export function NoteInfoSummary(props: NoteInfoSummaryProps) {
       retryBacklinks={failed ? reload : undefined}
       retryMentions={mentions.failed ? mentions.reload : undefined}
       onExpandMentions={setExpanded}
-      linking={linking}
-      linkFailed={linkFailed}
-      onLinkMention={
-        props.canLinkMentions
-          ? (id) => {
-              if (linking !== undefined) return
-              setLinking(id)
-              setLinkFailed(false)
-              void core.linkMention(id, info.noteId).then(
-                () => {
-                  setLinking(undefined)
-                  mentions.linked(id)
-                  reload()
-                },
-                (e: unknown) => {
-                  console.warn('W_MENTION_LINK_FAILED', id, errorCode(e))
-                  setLinking(undefined)
-                  setLinkFailed(true)
-                  mentions.reload()
-                },
-              )
-            }
-          : undefined
-      }
+      linking={edits.linking}
+      linkFailed={edits.linkFailed}
+      mentionNotice={props.canLinkMentions ? edits.notice : null}
+      onLinkMention={props.canLinkMentions ? edits.link : undefined}
       onSetDates={props.onSetDates}
       onApplyFrontMatter={props.onApplyFrontMatter}
       readingWidth={widthOverride}

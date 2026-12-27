@@ -7,6 +7,8 @@ import { Icon } from './icons/Icon'
 import { BookIcon } from './BookIcon'
 import { isImeKey } from './ime'
 import { useModalDialog } from './modalDialog'
+import { selectionImpact } from './selectionImpact'
+import './selectionImpact.css'
 
 const optionId = (i: number) => `move-note-option-${i}`
 
@@ -19,12 +21,13 @@ export function MoveNoteDialog(props: {
    */
   value: string | null | undefined
   detail?: string | undefined
+  selection?: { count: number; books: ReadonlyMap<string | null, number> } | undefined
   onMove: (bookId: string | null) => void
   onCancel: () => void
 }) {
   const dialog = useModalDialog({ onCancel: props.onCancel })
   const [query, setQuery] = useState('')
-  const [active, setActive] = useState(0)
+  const [active, setActive] = useState<string | undefined>(NO_BOOK)
 
   const all = [
     {
@@ -41,7 +44,7 @@ export function MoveNoteDialog(props: {
   // The notebooks a name is nested in stay, so equal names can be told apart.
   const matches = needle ? filterBooks(all, query) : all
   const current = props.value === undefined ? undefined : currentBookOption(all, props.value)
-  const index = Math.min(active, matches.length - 1)
+  const index = matches.findIndex((option) => option.id === active)
 
   useEffect(() => {
     document.getElementById(optionId(index))?.scrollIntoView({ block: 'nearest' })
@@ -57,7 +60,7 @@ export function MoveNoteDialog(props: {
     const next = fieldStep(e.key, index, matches.length)
     if (next !== undefined) {
       e.preventDefault()
-      if (next >= 0) setActive(next)
+      if (next >= 0) setActive(matches[next]?.id)
     } else if (e.key === 'Enter') {
       e.preventDefault()
       const chosen = matches[index]
@@ -100,7 +103,7 @@ export function MoveNoteDialog(props: {
           // Return picks the best notebook whose own name matches, not a parent kept as context.
           const left = filterBooks(all, next)
           const first = firstBookMatch(left, next)
-          setActive(first ? Math.max(0, left.indexOf(first)) : 0)
+          setActive(first?.id ?? left[0]?.id)
         }}
         onKeyDown={onKeyDown}
       />
@@ -110,28 +113,43 @@ export function MoveNoteDialog(props: {
         role="listbox"
         aria-label={t('sidebar.notebooks')}
       >
-        {matches.map((o, i) => (
-          <li
-            key={o.id || 'none'}
-            id={optionId(i)}
-            className="pick-row"
-            role="option"
-            aria-selected={i === index}
-            aria-checked={o.id === current}
-            style={{ paddingInlineStart: `calc(var(--space-4) + ${o.depth} * var(--space-7))` }}
-            onMouseMove={() => setActive(i)}
-            onClick={() => pick(o.id)}
-          >
-            {o.id === NO_BOOK ? (
-              // An empty icon slot, so its name lines up with the notebooks'.
-              <span className="picker-icon-slot" aria-hidden="true" />
-            ) : (
-              <BookIcon icon={o.icon} color={o.iconColor} size="sm" />
-            )}
-            <span className="pick-name">{o.name}</span>
-            {o.id === current ? <Icon name="check" size="sm" /> : null}
-          </li>
-        ))}
+        {matches.map((o, i) => {
+          const impact = props.selection
+            ? selectionImpact(
+                'move',
+                props.selection.count -
+                  (props.selection.books.get(o.id === NO_BOOK ? null : o.id) ?? 0),
+              )
+            : undefined
+          return (
+            <li
+              key={o.id || 'none'}
+              id={optionId(i)}
+              className="pick-row"
+              role="option"
+              aria-selected={i === index}
+              aria-checked={o.id === current}
+              style={{ paddingInlineStart: `calc(var(--space-4) + ${o.depth} * var(--space-7))` }}
+              aria-description={impact}
+              onMouseMove={() => setActive(o.id)}
+              onClick={() => pick(o.id)}
+            >
+              {o.id === NO_BOOK ? (
+                // An empty icon slot, so its name lines up with the notebooks'.
+                <span className="picker-icon-slot" aria-hidden="true" />
+              ) : (
+                <BookIcon icon={o.icon} color={o.iconColor} size="sm" />
+              )}
+              <span className="pick-name">{o.name}</span>
+              {impact ? (
+                <span className="selection-impact" aria-hidden="true">
+                  {impact}
+                </span>
+              ) : null}
+              {o.id === current ? <Icon name="check" size="sm" /> : null}
+            </li>
+          )
+        })}
       </ul>
       {matches.length === 0 ? <p className="sheet-detail">{t('moveNote.noMatches')}</p> : null}
       <div className="confirm-actions">

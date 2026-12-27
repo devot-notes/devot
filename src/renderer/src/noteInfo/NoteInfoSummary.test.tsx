@@ -37,8 +37,17 @@ const core = {
     Promise.resolve([{ id: 'b', title: 'Plan' }]),
   ),
   mentions: vi.fn<(id: string) => Promise<{ id: string; title: string; excerpt: string }[]>>(() =>
-    Promise.resolve([{ id: 'm', title: 'Diary', excerpt: 'the plan' }]),
+    Promise.resolve([
+      {
+        id: 'm',
+        title: 'Diary',
+        excerpt: 'the plan',
+        check: { targetId: info.noteId, at: 26, title: 'Plan', bodyVersion: 13 },
+        highlight: { from: 4, to: 8 },
+      },
+    ]),
   ),
+  undoMention: vi.fn<() => Promise<Uint8Array>>(async () => new Uint8Array()),
   linkMention: vi.fn<(source: string, target: string) => Promise<Uint8Array>>(() =>
     Promise.resolve(new Uint8Array()),
   ),
@@ -300,16 +309,32 @@ describe('the note summary', () => {
     await settle()
     act(() => document.querySelector<HTMLButtonElement>('.note-summary')!.click())
     await settle()
+    expect(host.querySelector('.note-info-excerpt mark')?.textContent).toBe('plan')
     const mentions = vi.mocked(core.mentions).mock.calls.length
     const backlinks = vi.mocked(core.backlinks).mock.calls.length
     vi.mocked(core.mentions).mockReturnValueOnce(new Promise(() => {}))
     act(() => document.querySelector<HTMLButtonElement>('.note-info-mention-link')!.click())
     await settle()
-    expect(core.linkMention).toHaveBeenCalledWith('m', info.noteId)
+    expect(core.linkMention).toHaveBeenCalledWith('m', info.noteId, {
+      targetId: info.noteId,
+      at: 26,
+      title: 'Plan',
+      bodyVersion: 13,
+    })
     // A slow refresh must not leave a second Link action for the already linked note.
     expect(document.querySelector('.note-info-mention-link')).toBeNull()
     expect(vi.mocked(core.mentions).mock.calls.length).toBe(mentions + 1)
     expect(vi.mocked(core.backlinks).mock.calls.length).toBe(backlinks + 1)
+    const undo = host.querySelector<HTMLButtonElement>('.note-info-undo button')!
+    expect(undo.textContent).toBe('Undo')
+    expect(undo.parentElement?.textContent).toContain('Diary')
+    act(() => undo.focus())
+    const caption = undo.closest('.note-info-section')?.querySelector('.note-info-caption')
+    await act(async () => undo.click())
+    expect(document.activeElement).toBe(caption)
+    expect(core.undoMention).toHaveBeenCalledWith('m', info.noteId, 13)
+    expect(host.querySelector('.note-info-undo button')).toBeNull()
+    expect(host.querySelector('.note-info-mention-link')).not.toBeNull()
   })
 
   it('counts the note once a pause for itself and the counts footer', async () => {

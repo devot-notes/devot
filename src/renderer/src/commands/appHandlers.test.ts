@@ -116,11 +116,37 @@ describe('appHandlers', () => {
     expect(appHandlers({ ...open, mode: 'preview' }, act)['edit.pastePlain']).toBeUndefined()
   })
 
+  it('routes exactly the line commands implemented by the editor and leaves its own menu alone', async () => {
+    const { LINE_COMMANDS } = await import('../editor/lineCommands')
+    const { COMMANDS } = await import('./registry')
+    const runLine = vi.fn<(id: string) => void>()
+    const editor = { runLine, pastePlain: vi.fn<() => void>(), pasteUrlAs: vi.fn<() => void>() }
+    const act = actions()
+    act.editor = () => editor as unknown as ReturnType<typeof act.editor>
+    const handlers = appHandlers(state({ selected: 'n', openNote: note('n') }), act)
+    expect(handlers['edit.contextMenu']).toBeUndefined()
+    for (const { id } of COMMANDS) {
+      if (id.startsWith('edit.')) await handlers[id]?.run()
+    }
+    expect(runLine.mock.calls.map(([id]) => id).sort()).toEqual([...LINE_COMMANDS].sort())
+    expect(editor.pastePlain).toHaveBeenCalledOnce()
+    expect(editor.pasteUrlAs).toHaveBeenCalledOnce()
+    expect(act.openPalette).toHaveBeenCalledWith('line')
+  })
+
   it('opens All Notes before making a note from the Trash', async () => {
     const act = actions()
     await appHandlers(state({ inTrash: true }), act)['note.new']?.run()
     expect(act.showLibrary).toHaveBeenCalledWith({ kind: 'all' })
     expect(act.create).toHaveBeenCalled()
+  })
+
+  it('leaves the library membership index lazy outside the board', () => {
+    const ids = new Set(['a'])
+    const contains = vi.spyOn(ids, 'has')
+    const handlers = appHandlers(state({ selected: 'a', listedSet: ids }), actions())
+    expect(handlers['status.next']).toBeUndefined()
+    expect(contains).not.toHaveBeenCalled()
   })
 
   it('steps board cards for the open listed note', async () => {

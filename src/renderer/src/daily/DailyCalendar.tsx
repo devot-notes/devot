@@ -1,10 +1,20 @@
-import { useId, useMemo } from 'react'
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react'
 import type { BookRecord, DailyNotesSettings, NoteSummary } from '../../../core'
-import { dailyEntries, dailyNotebookId, dailyTitle } from '../../../core/dailyNotes'
+import { dailyCalendarIndex, dailyNotebookId, dailyTitle } from '../../../core/dailyNotes'
+import { MINUTE_MS } from '../../../core/time'
 import { useEditorSettings } from '../editorSettings'
 import { formatNumber } from '../format'
 import { currentLocale, format, t } from '../i18n'
 import { Icon } from '../icons/Icon'
+import { isImeKey } from '../ime'
 import { useModalDialog } from '../modalDialog'
 import {
   dayOf,
@@ -16,7 +26,6 @@ import {
   type Day,
 } from '../noteInfo/calendar'
 import { MonthGrid, useMonthNavigation } from '../noteInfo/MonthGrid'
-import { useNow } from '../useNow'
 import './dailyCalendar.css'
 
 export interface DailyChoice {
@@ -27,6 +36,35 @@ export interface DailyChoice {
 }
 
 const noon = (day: Day) => new Date(day.year, day.month, day.day, 12).getTime()
+
+// Refresh the marker and the Today shortcut together. A clock or zone
+// change must never replace the date someone is about to open or create.
+function useToday() {
+  const [today, setToday] = useState(() => dayOf(Date.now()))
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>
+    const schedule = (day: Day, now: number) => {
+      clearTimeout(timer)
+      const midnight = new Date(day.year, day.month, day.day + 1).getTime()
+      timer = setTimeout(refresh, Math.min(MINUTE_MS, midnight - now))
+    }
+    const refresh = () => {
+      const now = Date.now()
+      const day = dayOf(now)
+      setToday((current) => (sameDay(day, current) ? current : day))
+      schedule(day, now)
+    }
+    schedule(today, Date.now())
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [today])
+  return today
+}
 
 /** Browsing works from live summaries, including dates outside the active filter or workspace. */
 export function DailyCalendar(props: {
@@ -43,28 +81,57 @@ export function DailyCalendar(props: {
   const bookId = dailyNotebookId(dailyNotebook, books)
   const locale = currentLocale()
   const weekStart = weekStartOf(locale)
-  const today = dayOf(useNow())
+  const today = useToday()
   const navigation = useMonthNavigation(today)
   const selected = navigation.focusDay
   const { year, month } = selected
   const id = useId()
+  const focusSelected = () =>
+    dialog.ref.current?.querySelector<HTMLElement>('[role="gridcell"][tabindex="0"]')?.focus()
   const dialog = useModalDialog({
     onCancel: props.onCancel,
     followClose: true,
-    onOpen: () =>
-      dialog.ref.current?.querySelector<HTMLElement>('[role="gridcell"][tabindex="0"]')?.focus(),
+    onOpen: focusSelected,
   })
+
+  const index = useMemo(
+    () => dailyCalendarIndex(notes, bookId, dailyTitleFormat),
+    [notes, bookId, dailyTitleFormat],
+  )
+  const { previous, next } = index.around(noon(selected))
+  const jumping = useRef(false)
+  useLayoutEffect(() => {
+    if (!jumping.current) return
+    jumping.current = false
+    focusSelected()
+  })
+  const jump = (at: number | undefined) => {
+    if (at === undefined) return
+    jumping.current = true
+    navigation.move(dayOf(at))
+  }
+  const onGridKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (
+      isImeKey(event.nativeEvent) ||
+      !event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey
+    )
+      return
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+    event.preventDefault()
+    jump(event.key === 'ArrowLeft' ? previous : next)
+  }
 
   const page = useMemo(() => {
     const first = { year, month, day: 1 }
     const days = monthGrid(first, weekStart, { today: first, selected: first, bounds: {} })
-    const titles = days.map((day) => dailyTitle(dailyTitleFormat, noon(day)))
-    const entries = dailyEntries(notes, bookId, titles)
-    return days.map((day, i) => {
-      const title = titles[i]!
-      return { ...day, title, entry: entries.get(title) }
+    return days.map((day) => {
+      const title = dailyTitle(dailyTitleFormat, noon(day))
+      return { ...day, title, entry: index.entries.get(title) }
     })
-  }, [notes, bookId, year, month, weekStart, dailyTitleFormat])
+  }, [index, year, month, weekStart, dailyTitleFormat])
   const cells = page.map((day) => ({
     ...day,
     today: sameDay(today, day),
@@ -74,10 +141,13 @@ export function DailyCalendar(props: {
   const { title, entry } = cells.find((day) => day.selected)!
   const destination = entry ? entry.note.bookId : bookId
   const book = books.find((item) => item.id === destination)
-  const template = !entry && templates.find((item) => item.id === dailyTemplate)
+  const template = entry ? undefined : templates.find((item) => item.id === dailyTemplate)
   const bookName = book?.name ?? t('note.noBook')
   const templateName = template && (template.title || t('note.untitled'))
   const leaves = workspaceIds && (destination === null || !workspaceIds.has(destination))
+  // A pointer press cannot finish on a different first match or create
+  // destination if sync changes it before the click reaches the button.
+  const action = [title, entry?.note.id, destination, template?.id, leaves].join(':')
   const blocked = !entry && !editing
   const confirm = () => {
     if (blocked) return
@@ -110,7 +180,7 @@ export function DailyCalendar(props: {
         </span>
         <span className="daily-calendar-legend">{t('sidebar.dailyLegend')}</span>
       </div>
-      <div>
+      <div onKeyDown={onGridKey}>
         <MonthGrid
           locale={locale}
           weekStart={weekStart}
@@ -121,6 +191,32 @@ export function DailyCalendar(props: {
           onActivate={entry ? confirm : undefined}
         />
       </div>
+      {index.entries.size > 0 ? (
+        <div className="daily-calendar-navigation">
+          <button
+            type="button"
+            className="date-picker-button"
+            disabled={previous === undefined}
+            aria-keyshortcuts="Alt+ArrowLeft"
+            title={previous === undefined ? undefined : dailyTitle(dailyTitleFormat, previous)}
+            onClick={() => jump(previous)}
+          >
+            <Icon name="nav.back" size="xs" />
+            {t('sidebar.dailyPrevious')}
+          </button>
+          <button
+            type="button"
+            className="date-picker-button"
+            disabled={next === undefined}
+            aria-keyshortcuts="Alt+ArrowRight"
+            title={next === undefined ? undefined : dailyTitle(dailyTitleFormat, next)}
+            onClick={() => jump(next)}
+          >
+            {t('sidebar.dailyNext')}
+            <Icon name="nav.forward" size="xs" />
+          </button>
+        </div>
+      ) : null}
       <div className="daily-calendar-entry" id={id} aria-live="polite" aria-atomic="true">
         <strong>{title}</strong>
         <span className="daily-calendar-target">
@@ -152,7 +248,7 @@ export function DailyCalendar(props: {
         </button>
         <button
           type="button"
-          key={entry ? 'open' : 'create'}
+          key={action}
           className="button button-default"
           disabled={blocked}
           onClick={confirm}

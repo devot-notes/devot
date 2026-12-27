@@ -2,7 +2,9 @@ import fc from 'fast-check'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
+  bookWithDescendants,
   createBookService,
+  resolveSearch,
   createClock,
   createIdGenerator,
   createNoteService,
@@ -63,6 +65,32 @@ const queryText = fc.string({
     { weight: 1, arbitrary: fc.constantFrom('\ud800', '\udc00') },
   ),
   maxLength: 60,
+})
+
+it('expands namesakes in the same order as individual roots across nested, missing and cyclic parents', () => {
+  fc.assert(
+    fc.property(
+      fc.array(fc.tuple(fc.integer({ min: -1, max: 20 }), fc.boolean(), fc.boolean()), {
+        maxLength: 30,
+      }),
+      (rows) => {
+        const books = rows.map(([parent, named], i) => ({
+          id: String(i),
+          name: named ? 'Inbox' : 'Archive',
+          parentId: parent < 0 ? null : String(parent),
+        }))
+        const nameable = books.filter((_, i) => rows[i]![2])
+        const expected = new Set<string>()
+        for (const root of nameable) {
+          if (root.name !== 'Inbox') continue
+          for (const id of bookWithDescendants(books, root.id)) expected.add(id)
+        }
+        const resolved = resolveSearch(parseSearch('in:Inbox'), { books, tags: [], nameable })
+        expect(resolved?.sets[0]?.ids ?? []).toEqual([...expected])
+      },
+    ),
+    { numRuns: 20_000 },
+  )
 })
 
 describe('parseSearch', () => {

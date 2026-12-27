@@ -25,7 +25,8 @@ import { useFind } from '../find/useFind'
 import { t } from '../i18n'
 import { useImageMenu, type SetImageSize } from '../imageMenu'
 import { ImageActionNotice } from '../ImageNotice'
-import { ImageViewer, type ViewedImage } from '../ImageViewer'
+import { useImageViewer } from '../useImageViewer'
+import { ImageViewer } from '../ImageViewer'
 import { NoteTitle } from '../NoteTitle'
 import { invoke } from '../ipc'
 import { startLicence, useEditing } from '../licence'
@@ -146,12 +147,12 @@ export function NoteWindow() {
   const outlineRoom = useOutlineRoom(panesRef, mode, noteId)
   const outlineShown = outlineSetting && outlineRoom.fits
   const countsShown = Boolean(core && noteId && showCounts && mode !== 'preview')
-  const [viewing, setViewing] = useState<ViewedImage | null>(null)
   const [held, setHeld] = useState<'quit' | 'close' | undefined>()
   // Read-only while the note is in the Trash or once it is purged (see nextLife).
   const [life, setLife] = useState<NoteLife>('live')
   const editing = useEditing()
   const readOnly = !editing || life !== 'live'
+  const [viewing, setViewing] = useImageViewer(editorRef, noteId, !readOnly)
   useEffect(() => startLicence(), [])
   useSaveAtTrialEnd(editing, core)
   const showAlertMenu = useAlertMenu()
@@ -571,7 +572,9 @@ export function NoteWindow() {
                   onImageMenu={showImageMenu}
                   onScrollPane={setPreviewPane}
                   onToggleTask={
-                    readOnly ? undefined : (at) => void editorRef.current?.toggleTask(at)
+                    readOnly
+                      ? undefined
+                      : (at, source) => void editorRef.current?.toggleTask(at, source)
                   }
                   blocksEditable={!readOnly}
                 />

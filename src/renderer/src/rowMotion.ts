@@ -13,6 +13,7 @@ import { sameItems } from '../../core/arrays'
 import { useLayoutEffect, useState } from 'react'
 import { drawnOffset, motionTiming } from './motionTiming'
 import { motionReduced } from './motionPreference'
+import { rowIds, type ListIndex, type RowKeys } from './listIndex'
 
 export interface RowChange {
   entered: ReadonlySet<string>
@@ -23,7 +24,49 @@ export interface RowChange {
 /** At most this many rows coming and going animate; more is another list. */
 export const MAX_ROW_CHANGES = 8
 
-export function rowChange(before: readonly string[], after: readonly string[]): RowChange {
+/** The library already has both indexes. Among keys that stayed, any drop
+ * in old position means a reorder. Equal ends cannot affect this test. */
+function indexedChange(was: ListIndex, now: ListIndex): RowChange {
+  const before = was.order
+  const after = now.order
+  const entered = new Set<string>()
+  const left = new Set<string>()
+  let start = 0
+  let end = before.length
+  let until = after.length
+  while (start < end && start < until && before[start] === after[start]) start++
+  while (end > start && until > start && before[end - 1] === after[until - 1]) {
+    end--
+    until--
+  }
+  let last = -1
+  let reordered = false
+  for (let i = start; i < until; i++) {
+    const key = after[i]!
+    const old = was.indexOf.get(key)
+    if (old === undefined) entered.add(key)
+    else {
+      if (old < last) reordered = true
+      last = old
+    }
+  }
+  if (before.length + entered.size > after.length) {
+    for (let i = start; i < end; i++) if (!now.indexOf.has(before[i]!)) left.add(before[i]!)
+  }
+  return { entered, left, reordered }
+}
+
+export function rowChange(prior: RowKeys, next: RowKeys): RowChange {
+  const before = rowIds(prior)
+  const after = rowIds(next)
+  if (
+    'order' in prior &&
+    'order' in next &&
+    prior.indexOf.size === before.length &&
+    next.indexOf.size === after.length
+  )
+    return indexedChange(prior, next)
+
   const was = new Set(before)
   const is = new Set(after)
   const entered = new Set(after.filter((key) => !was.has(key)))
@@ -256,27 +299,31 @@ function play(
 export function useRowMotion(
   container: () => HTMLElement | null,
   attr: string,
-  keys: readonly string[],
+  keys: RowKeys,
   scope: string,
   motion: RowMotion,
   // A board's order can stay the same while a card changes column.
   grouping = '',
 ): void {
   const [seen, setSeen] = useState<{
-    keys: readonly string[]
+    keys: RowKeys
     scope: string
     grouping: string
     play: { el: HTMLElement; before: Snapshot; change: RowChange } | null
   }>({ keys, scope, grouping, play: null })
   // Compared by content: an equal list in a new array is no change (and no render).
-  if (seen.scope !== scope || seen.grouping !== grouping || !sameItems(seen.keys, keys)) {
+  if (
+    seen.scope !== scope ||
+    seen.grouping !== grouping ||
+    !sameItems(rowIds(seen.keys), rowIds(keys))
+  ) {
     const el = container()
     let next: { el: HTMLElement; before: Snapshot; change: RowChange } | null = null
     if (el && seen.scope === scope && !motionReduced()) {
       const keysChange = rowChange(seen.keys, keys)
       const change = seen.grouping === grouping ? keysChange : { ...keysChange, reordered: true }
       // Read while the window still shows the rows where they were.
-      if (playsChange(change, keys.length - change.entered.size)) {
+      if (playsChange(change, rowIds(keys).length - change.entered.size)) {
         next = { el, before: snapshot(el, attr, change.left), change }
       }
     }

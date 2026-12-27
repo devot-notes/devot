@@ -22,3 +22,10 @@ describe('taskToggle', () => {
     expect(apply('- [ ] a', 3, true)).toBeNull()
   })
 })
+
+it('checks the original text again at dispatch after editing permissions change', () => {
+  const doc = 'Note\n- [ ] Tea'
+  const state = EditorState.create({ doc })
+  expect(taskToggle(state, 8, 'Note\n- [ ] Jam')).toBeNull()
+  expect(taskToggle(state, 8, doc)).not.toBeNull()
+})

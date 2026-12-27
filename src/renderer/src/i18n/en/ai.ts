@@ -1,6 +1,17 @@
 export const prefixes = ['agentReview', 'aiSettings', 'aiEdit', 'aiSuggest', 'aiAccess', 'askNotes']
 
 export const messages = {
+  'agentReview.allActivity': 'All activity',
+  'agentReview.issues': 'Needs attention',
+  'agentReview.direct': 'Direct writes',
+  'agentReview.approved': 'Approvals',
+  'agentReview.undoActivity': 'Undos',
+  'agentReview.oneIssue': '{count} of {total} needs attention',
+  'agentReview.manyIssues': '{count} of {total} need attention',
+  'agentReview.showing': 'Showing {count} of {total}',
+  'agentReview.filterActivity': 'Filter by agent, note or error',
+  'agentReview.noActivityMatches': 'No matching activity.',
+  'agentReview.refresh': 'Refresh',
   'agentReview.history': 'Agent Activity',
   'agentReview.showHistory': 'Show Agent Activity',
   'agentReview.historyDetail':

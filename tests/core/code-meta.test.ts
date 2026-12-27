@@ -4,8 +4,17 @@ import {
   parseGithubBlobUrl,
   parseLineRange,
   tokenizeFenceInfo,
+  fenceLanguageWord,
   withoutHash,
 } from '../../src/core'
+
+it('keeps language as written, with metadata and titles outside the language word', () => {
+  expect(fenceLanguageWord('  Py:draft.go line=3')).toBe('Py')
+  expect(fenceLanguageWord('TypeScript filename=test.py')).toBe('TypeScript')
+  expect(fenceLanguageWord(' C++')).toBe('C++')
+  for (const info of ['', ':draft.go', ' title="index.ts"', 'line=5', 'filename=sample.rs'])
+    expect(fenceLanguageWord(info)).toBe('')
+})
 
 describe('tokenizeFenceInfo', () => {
   it('splits the head from bare, double and single quoted pairs', () => {

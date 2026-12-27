@@ -249,6 +249,9 @@ const MOVES_KEPT = 50
 export function createMoveHistory(limit = MOVES_KEPT, changed?: () => void) {
   let done: BoardMove[] = []
   let undone: BoardMove[] = []
+  // An immediate Undo can still hold the original array after the preceding
+  // write settles to a subset. Both refer to one history entry.
+  const entries = new WeakMap<BoardMove, symbol>()
   const take = (from: BoardMove[], to: BoardMove[], changesNow: (move: BoardMove) => BoardMove) => {
     for (let move = from.pop(); move; move = from.pop()) {
       const changes = changesNow(move)
@@ -265,14 +268,25 @@ export function createMoveHistory(limit = MOVES_KEPT, changed?: () => void) {
       done.length ? (undone.length ? 'both' : 'undo') : undone.length ? 'redo' : 'none',
     record(move: BoardMove) {
       if (move.length === 0) return
+      // Only a preceding move on this same board can share an Undo boundary.
+      const prior = new Map<string, StatusChange>()
+      const pending = new Set(move.map(({ id }) => id))
+      for (let i = done.length - 1; i >= 0 && pending.size; i--) {
+        for (const card of done[i]!) if (pending.delete(card.id)) prior.set(card.id, card)
+      }
+      entries.set(move, Symbol())
       done = [...done, move].slice(-limit)
       undone = []
       changed?.()
+      return prior
     },
     /** Puts what `move`'s write made (`applied`) in its place; a move that made nothing is dropped. */
     settle(move: BoardMove, applied: BoardMove) {
+      const entry = entries.get(move)
+      if (!entry) return
+      if (applied.length) entries.set(applied, entry)
       const swap = (moves: BoardMove[]) =>
-        moves.flatMap((m) => (m !== move ? [m] : applied.length > 0 ? [applied] : []))
+        moves.flatMap((m) => (entries.get(m) !== entry ? [m] : applied.length > 0 ? [applied] : []))
       done = swap(done)
       undone = swap(undone)
       changed?.()

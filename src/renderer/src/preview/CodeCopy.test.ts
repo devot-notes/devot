@@ -16,7 +16,25 @@ describe('the code blocks of the pieces shown', () => {
       piece('b', '<p>prose</p><pre><code></code></pre><pre><code>\n</code></pre>'),
       piece('c', '<div class="code-block"><pre><code>two</code></pre></div>'),
     ]
-    expect(pieceCodeBlocks(pieces).map((pre) => pre.textContent)).toEqual(['one', 'two'])
+    expect(pieceCodeBlocks(pieces).map(({ block }) => block.textContent)).toEqual(['one', 'two'])
+  })
+
+  it('retains the same tools for a patched block until its available actions change', () => {
+    const current = piece('a', '<pre><code>one\n</code></pre>')
+    const first = pieceCodeBlocks([current])[0]!
+    const patch = (text: string) => {
+      first.block.querySelector('code')!.textContent = text
+      current.nodes = [...current.nodes]
+      return pieceCodeBlocks([current])[0]!
+    }
+    expect(patch('x'.repeat(200_000))).toBe(first)
+    expect(patch('x\n'.repeat(11))).toBe(first)
+    const long = patch('x\n'.repeat(11) + 'end')
+    expect(long).not.toBe(first)
+    expect(long.foldable).toBe(true)
+    expect(patch('x\n'.repeat(5000))).toBe(long)
+    first.block.classList.add('with-line-numbers')
+    expect(patch('x\n'.repeat(5000))).not.toBe(long)
   })
 
   it('reads a piece once while it stays shown', () => {
@@ -25,7 +43,7 @@ describe('the code blocks of the pieces shown', () => {
     kept.nodes[0]!.textContent = ''
     expect(pieceCodeBlocks([kept, piece('b', '<pre><code>two</code></pre>')])).toEqual([
       first[0],
-      expect.objectContaining({ textContent: 'two' }),
+      expect.objectContaining({ block: expect.objectContaining({ textContent: 'two' }) }),
     ])
   })
 
@@ -34,6 +52,6 @@ describe('the code blocks of the pieces shown', () => {
     expect(pieceCodeBlocks([waiting])).toEqual([])
     waiting.nodes = piece('a', '<pre><code>one</code></pre>').nodes
     delete waiting.pending
-    expect(pieceCodeBlocks([waiting]).map((pre) => pre.textContent)).toEqual(['one'])
+    expect(pieceCodeBlocks([waiting]).map(({ block }) => block.textContent)).toEqual(['one'])
   })
 })

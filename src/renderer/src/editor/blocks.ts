@@ -24,6 +24,7 @@ import {
   inFrontMatter,
   LITERAL_BLOCKS,
   nodeAt,
+  noteFenceAt,
   rangeLines,
   spec,
   TOOLBAR_PARSE_MS,
@@ -1080,9 +1081,8 @@ export function alertKind(state: EditorState): AlertKind | null {
 
 function fenceOf(cx: Cx, line: Line): SyntaxNode | null {
   const at = line.from + containerEnd(cx, line)
-  for (let n: SyntaxNode | null = nodeAt(cx, at); n; n = n.parent)
-    if (n.name === 'FencedCode') return n.from <= line.to && n.to >= line.from ? n : null
-  return null
+  const block = noteFenceAt(cx.tree, at, 1)
+  return block && block.from <= line.to && block.to >= line.from ? block : null
 }
 
 /**

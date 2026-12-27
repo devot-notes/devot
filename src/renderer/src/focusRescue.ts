@@ -17,7 +17,7 @@
 import { useEffect } from 'react'
 import { sheetOpen } from './commands/dispatch'
 import { areaOf, areaTargets, type Area } from './areas'
-import { earlyKeysWaiting } from './editor/earlyKeys'
+import { earlyKeysWaiting } from './earlyInput'
 import { useStable } from './stable'
 
 interface Last {

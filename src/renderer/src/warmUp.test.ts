@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderPreviewPieces } from '../../core/preview'
-import type { WarmFeatures } from '../../core/preview/warmFeatures'
+import { MAX_HEAD_CHARS } from '../../core/storage'
+import { WARM_NOTES, type WarmFeatures } from '../../core/preview/warmFeatures'
 import type { Core } from './core-client'
+import { preparePreview } from './preview/preparation'
 import { previewLabels } from './preview/Preview'
 import { renderHook, unmountAll } from '../../../tests/support/render-hook'
 import { useWarmUp, warmSample, warmUp, type WarmSource } from './warmUp'
@@ -65,6 +67,22 @@ describe('warmUp', () => {
     expect(calls.pieces.mock.calls[0]![0]).toBe(warmSample(features))
   })
 
+  it('sends only one screen of IDs and a bounded Unicode head to the worker', () => {
+    const { core, calls } = fakeCore(NONE)
+    const listed = Array.from({ length: 50_000 }, (_, i) => String(i))
+    const prefix = '🛫'.repeat(MAX_HEAD_CHARS)
+    warmUp(
+      core,
+      () => ({ text: prefix + 'remaining', listed }),
+      (task) => task(),
+    )
+    const [text, ids] = calls.features.mock.calls[0]!
+    expect(text.length).toBe(prefix.length)
+    expect(text).toBe(prefix)
+    expect(ids.length).toBe(WARM_NOTES)
+    expect(ids).toEqual(listed.slice(0, WARM_NOTES))
+  })
+
   it('runs the path a long note takes: several pieces, patched into a page', async () => {
     const pieces = await renderPreviewPieces(
       warmSample(NONE),
@@ -80,6 +98,21 @@ describe('warmUp', () => {
       (task) => task(),
     )
     await vi.waitFor(() => expect(patched).toHaveBeenCalled())
+  })
+
+  it('skips another preview preparation after the idle preview succeeded', async () => {
+    const { core, calls } = fakeCore(NONE)
+    const prepare = vi.fn<() => Promise<void>>(async () => {})
+    Object.assign(core, { preparePreview: prepare })
+    warmUp(
+      core,
+      () => ({ text: 'Plain', listed: [] }),
+      (task) => task(),
+    )
+    await vi.waitFor(() => expect(calls.pieces).toHaveBeenCalledOnce())
+    await vi.dynamicImportSettled()
+    preparePreview(core)
+    expect(prepare).not.toHaveBeenCalled()
   })
 
   it('swallows a failed render', async () => {

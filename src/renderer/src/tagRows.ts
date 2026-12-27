@@ -21,8 +21,9 @@ export function tagRows(
   const text = trimWhitespace(draft)
   if (!text) return []
   const want = text.toLocaleLowerCase()
+  const hidden = new Set(exclude)
   const found = tags
-    .filter((tag) => !exclude.includes(tag.id) && tag.name.toLocaleLowerCase().includes(want))
+    .filter((tag) => !hidden.has(tag.id) && tag.name.toLocaleLowerCase().includes(want))
     .sort(
       (a, b) =>
         Number(!a.name.toLocaleLowerCase().startsWith(want)) -

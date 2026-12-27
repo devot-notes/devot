@@ -16,7 +16,7 @@ export function observeWrites(
     getNote: (id, options) => storage.getNote(id, options),
     openNote: (id) => storage.openNote(id),
     getBodies: (ids) => storage.getBodies(ids),
-    getHeads: (ids) => storage.getHeads(ids),
+    getHeads: (ids, mode) => storage.getHeads(ids, mode),
     getTaskRows: (ids, filter, limit, term) => storage.getTaskRows(ids, filter, limit, term),
     searchNotes: (query, limit, offset) => storage.searchNotes(query, limit, offset),
     ...(semanticSearch ? { semanticSearch: (query) => semanticSearch(query) } : {}),

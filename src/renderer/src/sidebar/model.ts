@@ -9,6 +9,7 @@ import type { ExportFailure } from '../ExportNotice'
 import type { IconName } from '../icons/symbols'
 import type { MessageKey } from '../i18n'
 import { currentLocale } from '../i18n'
+import { formatNumber } from '../format'
 import type { PinnedTagStore } from '../pinnedTags'
 import type { SectionStore } from '../sidebarSections'
 
@@ -20,6 +21,9 @@ export type Selection =
 
 /** A saved search row: its live count is null when its query has text, which only a search can count. */
 export interface SidebarSavedSearch {
+  layout?: import('../lastState').ListLayout
+  query?: string
+  duplicate?: boolean
   id: string
   name: string
   count: number | null
@@ -99,6 +103,9 @@ export interface SidebarProps {
   onTrashNotes?: (noteIds: string[]) => void
   filter: NoteFilter | null
   onFilter: (filter: NoteFilter | null) => void
+  searchTagIds?: readonly string[] | undefined
+  onToggleSearchTag?: ((id: string) => void) | undefined
+  blockedSearchTag?: string | undefined
   pinnedCount: number
   statusCounts: ReadonlyMap<NoteStatus, number>
   /** The Agents section: the writers of this device's recent agent writes, newest first. */
@@ -166,7 +173,7 @@ export const sameFilter = (a: NoteFilter | null, b: NoteFilter) =>
   (a.kind !== 'tag' || (b.kind === 'tag' && a.tagId === b.tagId)) &&
   (a.kind !== 'agent' || (b.kind === 'agent' && a.writer === b.writer))
 
-export const format = (n: number) => new Intl.NumberFormat(currentLocale()).format(n)
+export const format = (n: number, locale = currentLocale()) => formatNumber(n, locale)
 
 export function visibleRows(tree: BookNode[], collapsed: ReadonlySet<string>): BookNode[] {
   const out: BookNode[] = []

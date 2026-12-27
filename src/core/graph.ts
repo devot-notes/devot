@@ -289,6 +289,35 @@ export function localGraphDepth(depth: number | undefined) {
   return clamp(Math.round(depth ?? LOCAL_GRAPH_DEPTH), MIN_LOCAL_GRAPH_DEPTH, MAX_LOCAL_GRAPH_DEPTH)
 }
 
+// Only a tie straddling the cap needs an ID comparison. Keep complete
+// groups unsorted until the final ordering of the visible nodes.
+function cappedIds(
+  ids: string[],
+  limit: number,
+  focus: string | undefined,
+  rank: (id: string) => number,
+) {
+  const selected = focus !== undefined && limit > 0 ? [focus] : []
+  if (selected.length === limit) return selected
+  const tiers = new Map<number, string[]>()
+  for (const id of ids) {
+    if (id === focus) continue
+    const key = rank(id)
+    const group = tiers.get(key)
+    if (group) group.push(id)
+    else tiers.set(key, [id])
+  }
+  for (const key of [...tiers.keys()].sort((a, b) => a - b)) {
+    const group = tiers.get(key)!
+    const room = limit - selected.length
+    if (group.length > room) group.sort()
+    const take = Math.min(group.length, room)
+    for (let i = 0; i < take; i++) selected.push(group[i]!)
+    if (selected.length === limit) break
+  }
+  return selected
+}
+
 /**
  * Filters and builds the graph topology (notes, optional tags/unresolved nodes, explicit directed
  * links, and optional semantic edges) prior to layout.
@@ -322,29 +351,43 @@ export function graphOf(
   const bookById = new Map(liveBooks.map((b) => [b.id, b]))
   const tagById = new Map(liveTags.map((t) => [t.id, t]))
 
-  const rawById = new Map<string, LinkGraphNote>()
-  for (const n of raw.notes) rawById.set(n.id, n)
-  for (const [s, t] of raw.links) {
-    if (!rawById.has(s)) rawById.set(s, { id: s, title: '' })
-    if (!rawById.has(t)) rawById.set(t, { id: t, title: '' })
+  // Give each endpoint a compact ordinal. Links may introduce notes outside
+  // the metadata window. Even then there are at most two new IDs per pair
+  // plus one focus, so every ordered pair has a unique integer key.
+  const stride = raw.notes.length + raw.links.length * 2 + 1
+  const index = new Map<string, number>()
+  const indexed: LinkGraphNote[] = []
+  const intern = (id: string, note?: LinkGraphNote) => {
+    const previous = index.get(id)
+    if (previous !== undefined) {
+      if (note) indexed[previous] = note
+      return previous
+    }
+    const next = indexed.length
+    index.set(id, next)
+    indexed.push(note ?? { id, title: '' })
+    return next
   }
-  if (activeFocus !== undefined && options.focusTitle !== undefined && !rawById.has(activeFocus)) {
-    rawById.set(activeFocus, { id: activeFocus, title: options.focusTitle })
-  }
+  for (const note of raw.notes) intern(note.id, note)
 
-  // Deduplicate directed explicit links between live notes in rawById.
-  const directedKeys = new Set<string>()
-  const directedLinks: [string, string][] = []
-  const inCount = new Map<string, number>()
-  const outCount = new Map<string, number>()
-  for (const [s, t] of raw.links) {
-    if (s === t) continue
-    const key = `${s}\0${t}`
+  // Reuse the original tuples. Concatenating two UUIDs per edge and then
+  // copying the tuple again otherwise dominates the cost of large windows.
+  const directedKeys = new Set<number>()
+  const directedLinks: LinkGraph['links'][number][] = []
+  const linked = showOrphans ? undefined : new Set<number>()
+  for (const pair of raw.links) {
+    const source = intern(pair[0])
+    const target = intern(pair[1])
+    if (source === target) continue
+    const key = source * stride + target
     if (directedKeys.has(key)) continue
     directedKeys.add(key)
-    directedLinks.push([s, t])
-    outCount.set(s, (outCount.get(s) ?? 0) + 1)
-    inCount.set(t, (inCount.get(t) ?? 0) + 1)
+    directedLinks.push(pair)
+    linked?.add(source)
+    linked?.add(target)
+  }
+  if (activeFocus !== undefined && options.focusTitle !== undefined && !index.has(activeFocus)) {
+    intern(activeFocus, { id: activeFocus, title: options.focusTitle })
   }
 
   const queryMatches = compileQuery(
@@ -358,37 +401,37 @@ export function graphOf(
 
   // Local focus bypasses search and orphan filters, never the workspace boundary.
   const eligible = new Set<string>()
-  for (const note of rawById.values()) {
+  for (let i = 0; i < indexed.length; i++) {
+    const note = indexed[i]!
     if (workspaceSet && (note.bookId == null || !workspaceSet.has(note.bookId))) continue
     const isLocalFocus = focus !== undefined && note.id === focus
     if (!isLocalFocus) {
       if (options.searchMatchIds && !options.searchMatchIds.has(note.id)) continue
       if (!queryMatches(note)) continue
-      const degree = (inCount.get(note.id) ?? 0) + (outCount.get(note.id) ?? 0)
-      if (degree === 0 && !showOrphans) continue
+      if (linked && !linked.has(i)) continue
     }
     eligible.add(note.id)
   }
 
   // Filter directed links to eligible endpoints.
-  const activeDirected = directedLinks.filter(([s, t]) => eligible.has(s) && eligible.has(t))
+  const activeDirected =
+    eligible.size === indexed.length
+      ? directedLinks
+      : directedLinks.filter(([s, t]) => eligible.has(s) && eligible.has(t))
 
   // Optional semantic edges between eligible notes without an explicit link.
   const activeSemantic: SemanticGraphEdge[] = []
   if (showSemantic && options.semanticEdges) {
-    const semSeen = new Set<string>()
+    const semSeen = new Set<number>()
     for (const edge of options.semanticEdges) {
       if (edge.source === edge.target) continue
       if (!eligible.has(edge.source) || !eligible.has(edge.target)) continue
-      if (
-        directedKeys.has(`${edge.source}\0${edge.target}`) ||
-        directedKeys.has(`${edge.target}\0${edge.source}`)
-      )
-        continue
-      const key =
-        edge.source < edge.target
-          ? `${edge.source}\0${edge.target}`
-          : `${edge.target}\0${edge.source}`
+      const source = index.get(edge.source)!
+      const target = index.get(edge.target)!
+      const forward = source * stride + target
+      const reverse = target * stride + source
+      if (directedKeys.has(forward) || directedKeys.has(reverse)) continue
+      const key = Math.min(forward, reverse)
       if (semSeen.has(key)) continue
       semSeen.add(key)
       activeSemantic.push(edge)
@@ -466,29 +509,23 @@ export function graphOf(
     }
     for (const [source, target] of activeDirected) record(source, target)
     for (const { source, target } of activeSemantic) record(source, target)
-    const distance = (id: string) => bfsDist.get(id) ?? MAX_LOCAL_GRAPH_DEPTH + 1
     capped = true
-    const head = priorityFocus !== undefined && limit > 0 ? [priorityFocus] : []
-    const rest = keptIds
-      .filter((id) => id !== priorityFocus)
-      .sort(
-        (a, b) =>
-          distance(a) - distance(b) || (deg.get(b) ?? 0) - (deg.get(a) ?? 0) || (a < b ? -1 : 1),
-      )
-    keptIds = [...head, ...rest.slice(0, Math.max(0, limit - head.length))]
+    // Each edge contributes at most once to a note's degree. Make a
+    // single hop outweigh every possible degree difference.
+    const step = activeDirected.length + activeSemantic.length + 1
+    keptIds = cappedIds(keptIds, limit, priorityFocus, (id) => {
+      const distance = bfsDist.get(id) ?? MAX_LOCAL_GRAPH_DEPTH + 1
+      return distance * step - (deg.get(id) ?? 0)
+    })
   }
 
   keptIds.sort((a, b) => (a < b ? -1 : 1))
-  const keptSet = new Set(keptIds)
 
   // Build final node list: notes + optional unresolved target nodes + optional tag nodes within `limit`.
   const nodes: Omit<GraphNote, 'x' | 'y'>[] = []
   const idxById = new Map<string, number>()
   for (const id of keptIds) {
-    const rawNote = rawById.get(id) ?? {
-      id,
-      title: id === activeFocus ? (options.focusTitle ?? '') : '',
-    }
+    const rawNote = indexed[index.get(id)!]!
     const idx = nodes.length
     idxById.set(id, idx)
     nodes.push({
@@ -509,9 +546,11 @@ export function graphOf(
   // Explicit edges: enforce local direction & neighborLinks BEFORE collapsing reciprocal pairs.
   const edges: GraphEdge[] = []
   const undirectedLinks: [number, number][] = []
-  const edgeIndexByPair = new Map<string, number>()
+  const edgeIndexByPair = new Map<number, number>()
   for (const [s, t] of activeDirected) {
-    if (!keptSet.has(s) || !keptSet.has(t)) continue
+    const si = idxById.get(s)
+    const ti = idxById.get(t)
+    if (si === undefined || ti === undefined) continue
     if (focus !== undefined) {
       if (s === focus && !outgoing) continue
       if (t === focus && !incoming) continue
@@ -524,9 +563,7 @@ export function graphOf(
         if (!advancesOut && !advancesIn) continue
       }
     }
-    const si = idxById.get(s)!
-    const ti = idxById.get(t)!
-    const pairKey = si < ti ? `${si} ${ti}` : `${ti} ${si}`
+    const pairKey = si < ti ? si * limit + ti : ti * limit + si
     const existing = edgeIndexByPair.get(pairKey)
     if (existing === undefined && edges.length >= MAX_GRAPH_LINKS) {
       capped = true
@@ -547,9 +584,10 @@ export function graphOf(
 
   // Unresolved link targets (missing / trashed notes), budgeted within total `limit`.
   if (showUnresolved && raw.unresolved) {
-    const unresolvedSeen = new Set<string>()
+    const unresolvedSeen = new Set<number>()
     for (const [s, t] of raw.unresolved) {
-      if (!keptSet.has(s)) continue
+      const si = idxById.get(s)
+      if (si === undefined || si >= keptIds.length) continue
       if (focus !== undefined && !outgoing && s === focus) continue
       if (focus !== undefined && !neighborLinks && s !== focus) continue
       if (edges.length >= MAX_GRAPH_LINKS) {
@@ -579,8 +617,7 @@ export function graphOf(
           color: 'unresolved',
         })
       }
-      const si = idxById.get(s)!
-      const key = `${si}->${ti}`
+      const key = si * limit + ti
       if (unresolvedSeen.has(key)) continue
       unresolvedSeen.add(key)
       edges.push({ source: si, target: ti, kind: 'link', bidirectional: false })
@@ -701,10 +738,14 @@ class Cells {
   child: Int32Array
   leaf: Int32Array
   used = 0
-  // Depth-first traversal can leave at most three other quadrants per level.
-  readonly stack = new Int32Array(MAX_TREE_DEPTH * 3 + 1)
+  first: Int32Array
+  after: Int32Array
+  leafOf: Int32Array
+  order: Int32Array
 
-  constructor(capacity: number) {
+  constructor(count: number, capacity = count * 4 + 16) {
+    this.leafOf = new Int32Array(count)
+    this.order = new Int32Array(count)
     this.originX = new Float64Array(capacity)
     this.originY = new Float64Array(capacity)
     this.mass = new Float64Array(capacity)
@@ -713,12 +754,14 @@ class Cells {
     this.size = new Float64Array(capacity)
     this.child = new Int32Array(capacity * 4).fill(-1)
     this.leaf = new Int32Array(capacity)
+    this.first = new Int32Array(capacity)
+    this.after = new Int32Array(capacity)
   }
 
   // Nearly coincident points can need a long path before splitting into
   // separate quadrants. A fixed 4N capacity silently drops typed-array writes.
   private grow() {
-    const next = new Cells(this.mass.length * 2)
+    const next = new Cells(this.leafOf.length, this.mass.length * 2)
     for (const key of [
       'originX',
       'originY',
@@ -728,6 +771,8 @@ class Cells {
       'size',
       'child',
       'leaf',
+      'leafOf',
+      'order',
     ] as const) {
       next[key].set(this[key])
     }
@@ -775,6 +820,7 @@ function buildCells(cells: Cells, x: Float64Array, y: Float64Array, count: numbe
   const size = Math.max(maxX - minX, maxY - minY, 1)
   cells.child.fill(-1, 0, cells.used * 4)
   cells.used = 0
+  let visited = 0
   const root = cells.cell(size)
   cells.originX[root] = minX
   cells.originY[root] = minY
@@ -789,7 +835,13 @@ function buildCells(cells: Cells, x: Float64Array, y: Float64Array, count: numbe
         cells.leaf[at] = i
         break
       }
-      if (depth >= MAX_TREE_DEPTH) break
+      if (depth >= MAX_TREE_DEPTH) {
+        // This leaf already has a representative. Record its extra
+        // occupants here, as the traversal below will only see the first.
+        cells.leafOf[i] = at
+        cells.order[visited++] = i
+        break
+      }
       const half = cells.size[at]! / 2
       const held = cells.leaf[at]!
       if (held >= 0) {
@@ -803,17 +855,113 @@ function buildCells(cells: Cells, x: Float64Array, y: Float64Array, count: numbe
       at = cells.place(at, x[i]!, y[i]!, half)
     }
   }
+
+  // Visit nearby bodies together for cache locality. Each still sums the
+  // same forces in depth-first order (quadrants 3..0), independent of peers.
+  // Reuse the width buffer for squared widths. A negative value prevents
+  // descent into a leaf even when the body is at its exact centre.
+  const { first, after, child, leaf, size: width2, leafOf, order } = cells
+  after[0] = -1
+  for (let at = 0; at >= 0;) {
+    const held = leaf[at]!
+    if (held >= 0) {
+      leafOf[held] = at
+      order[visited++] = held
+      width2[at] = -1
+      at = after[at]!
+      continue
+    }
+    width2[at] = width2[at]! * width2[at]!
+    let next = after[at]!
+    for (let q = 0; q < 4; q++) {
+      const quadrant = child[at * 4 + q]!
+      if (quadrant < 0) continue
+      after[quadrant] = next
+      next = quadrant
+    }
+    first[at] = next
+    at = next
+  }
+}
+
+const DAMPING = 0.78
+
+/** The layout writes forces, a live drag integrates them into the existing velocities. */
+function repel(
+  cells: Cells,
+  x: Float64Array,
+  y: Float64Array,
+  dx: Float64Array,
+  dy: Float64Array,
+  k2: number,
+  gravity: number,
+  dt?: number,
+) {
+  const { first, after, cx, cy, size: width2, order, leafOf, mass } = cells
+  const minDistance2 = dt === undefined ? 0.01 : 4
+  for (let body = 0; body < x.length; body++) {
+    const i = order[body]!
+    const own = leafOf[i]!
+    const px = x[i]!
+    const py = y[i]!
+    let fx = 0
+    let fy = 0
+    for (let at = 0; at >= 0;) {
+      let ex = px - cx[at]!
+      let ey = py - cy[at]!
+      let d2 = ex * ex + ey * ey
+      if (width2[at]! >= THETA2 * d2) {
+        at = first[at]!
+        continue
+      }
+      let bodies = mass[at]!
+      if (at === own) {
+        // Do not skip the other notes sharing this leaf, or repel a note from itself.
+        bodies--
+      }
+      at = after[at]!
+      if (bodies === 0) continue
+      if (d2 < minDistance2) {
+        ex = (i % 13) - 6 || 1
+        ey = (i % 11) - 5 || 1
+        d2 = ex * ex + ey * ey + (dt === undefined ? 0 : 4)
+      }
+      const push = (k2 * bodies) / d2
+      fx += ex * push
+      fy += ey * push
+    }
+    if (dt === undefined) {
+      dx[i] = fx
+      dy[i] = fy
+    } else {
+      dx[i] = (dx[i]! + (fx - px * gravity) * dt) * DAMPING
+      dy[i] = (dy[i]! + (fy - py * gravity) * dt) * DAMPING
+    }
+  }
 }
 
 type LayoutEdge = readonly [number, number] | Pick<GraphEdge, 'source' | 'target' | 'kind'>
 
 const edgeWeight = (kind: GraphEdgeKind) => (kind === 'semantic' ? 0.32 : kind === 'tag' ? 0.65 : 1)
 
-function edgeEndpoints(edge: LayoutEdge): [number, number, number] {
-  if (Array.isArray(edge)) return [edge[0]!, edge[1]!, 1]
-  const e = edge as Pick<GraphEdge, 'source' | 'target' | 'kind'>
-  const weight = edgeWeight(e.kind)
-  return [e.source, e.target, weight]
+// Normalize once outside the solver. Keep endpoints and weights contiguous
+// even at the edge limit instead of allocating a tuple per spring.
+function springData(links: readonly LayoutEdge[]) {
+  const endpoints = new Uint32Array(links.length * 2)
+  const weights = new Float64Array(links.length)
+  for (let i = 0; i < links.length; i++) {
+    const edge = links[i]!
+    if ('source' in edge) {
+      endpoints[2 * i] = edge.source
+      endpoints[2 * i + 1] = edge.target
+      weights[i] = edgeWeight(edge.kind)
+    } else {
+      endpoints[2 * i] = edge[0]
+      endpoints[2 * i + 1] = edge[1]
+      weights[i] = 1
+    }
+  }
+  return { endpoints, weights }
 }
 
 function forceTerms(count: number, forces: GraphForceConfig) {
@@ -835,8 +983,14 @@ export function layoutGraph(
   links: readonly LayoutEdge[],
   forces: GraphForceConfig = {},
 ): { x: Float64Array; y: Float64Array } {
-  const { edgeLen, k2, linkScale, gravity } = forceTerms(count, forces)
+  return solveLayout(count, springData(links), forceTerms(count, forces))
+}
 
+function solveLayout(
+  count: number,
+  { endpoints, weights }: ReturnType<typeof springData>,
+  { edgeLen, k2, linkScale, gravity }: ReturnType<typeof forceTerms>,
+) {
   const x = new Float64Array(count)
   const y = new Float64Array(count)
   for (let i = 0; i < count; i += 1) {
@@ -848,52 +1002,18 @@ export function layoutGraph(
 
   const dx = new Float64Array(count)
   const dy = new Float64Array(count)
-  const cells = new Cells(count * 4 + 16)
-  const stack = cells.stack
+  const cells = new Cells(count)
   const steps = clamp(Math.floor(WORK / count), MIN_STEPS, MAX_STEPS)
   let heat = edgeLen * Math.sqrt(count) * 0.2
   const cool = heat / steps
 
-  // Normalize the two edge formats once instead of allocating a tuple for every spring on every pass.
-  const springs = links.map(edgeEndpoints)
   for (let step = 0; step < steps; step += 1) {
-    dx.fill(0)
-    dy.fill(0)
     buildCells(cells, x, y, count)
-    for (let i = 0; i < count; i += 1) {
-      let top = 0
-      stack[top++] = 0
-      while (top > 0) {
-        const at = stack[--top]!
-        const mass = cells.mass[at]!
-        if (mass === 0 || cells.leaf[at] === i) continue
-        let ex = x[i]! - cells.cx[at]!
-        let ey = y[i]! - cells.cy[at]!
-        let d2 = ex * ex + ey * ey
-        const s = cells.size[at]!
-        const leaf = cells.leaf[at]! >= 0
-        if (!leaf && s * s >= THETA2 * d2) {
-          for (let q = 0; q < 4; q += 1) {
-            const next = cells.child[at * 4 + q]!
-            if (next >= 0) stack[top++] = next
-          }
-          continue
-        }
-        if (d2 < 0.01) {
-          ex = (i % 13) - 6 || 1
-          ey = (i % 11) - 5 || 1
-          d2 = ex * ex + ey * ey
-        }
-        const push = (k2 * mass) / d2
-        dx[i] = dx[i]! + ex * push
-        dy[i] = dy[i]! + ey * push
-      }
-    }
-    for (let i = 0; i < springs.length; i++) {
-      const spring = springs[i]!
-      const a = spring[0]
-      const b = spring[1]
-      const weight = spring[2]
+    repel(cells, x, y, dx, dy, k2, gravity)
+    for (let i = 0; i < weights.length; i++) {
+      const a = endpoints[2 * i]!
+      const b = endpoints[2 * i + 1]!
+      const weight = weights[i]!
       const ex = x[a]! - x[b]!
       const ey = y[a]! - y[b]!
       const pull = (Math.sqrt(ex * ex + ey * ey) / edgeLen) * linkScale * weight
@@ -954,50 +1074,13 @@ export function stepGraphPhysics(
   // Integrate the same forces as the initial layout with a small damped
   // time step. Switching spring laws here made the entire graph jump on drag.
   const dt = alpha * 0.015
-  const damping = 0.78
   let cells = physicsTrees.get(x)
-  if (!cells) {
-    cells = new Cells(count * 4 + 16)
+  if (!cells || cells.order.length !== count) {
+    cells = new Cells(count)
     physicsTrees.set(x, cells)
   }
-  const stack = cells.stack
   buildCells(cells, x, y, count)
-
-  for (let i = 0; i < count; i += 1) {
-    let fx = 0
-    let fy = 0
-    let top = 0
-    stack[top++] = 0
-    while (top > 0) {
-      const at = stack[--top]!
-      const mass = cells.mass[at]!
-      if (mass === 0 || cells.leaf[at] === i) continue
-      let ex = x[i]! - cells.cx[at]!
-      let ey = y[i]! - cells.cy[at]!
-      let d2 = ex * ex + ey * ey
-      const s = cells.size[at]!
-      const leaf = cells.leaf[at]! >= 0
-      if (!leaf && s * s >= THETA2 * d2) {
-        for (let q = 0; q < 4; q += 1) {
-          const next = cells.child[at * 4 + q]!
-          if (next >= 0) stack[top++] = next
-        }
-        continue
-      }
-      if (d2 < 4) {
-        ex = (i % 13) - 6 || 1
-        ey = (i % 11) - 5 || 1
-        d2 = ex * ex + ey * ey + 4
-      }
-      const push = (k2 * mass) / d2
-      fx += ex * push
-      fy += ey * push
-    }
-    fx -= x[i]! * gravity
-    fy -= y[i]! * gravity
-    vx[i] = (vx[i]! + fx * dt) * damping
-    vy[i] = (vy[i]! + fy * dt) * damping
-  }
+  repel(cells, x, y, vx, vy, k2, gravity, dt)
 
   for (const edge of edges) {
     const { source: a, target: b } = edge
@@ -1005,7 +1088,7 @@ export function stepGraphPhysics(
     const ex = x[b]! - x[a]!
     const ey = y[b]! - y[a]!
     const d = Math.sqrt(ex * ex + ey * ey)
-    const pull = (d / edgeLen) * linkScale * weight * dt * damping
+    const pull = (d / edgeLen) * linkScale * weight * dt * DAMPING
     vx[a] = vx[a]! + ex * pull
     vy[a] = vy[a]! + ey * pull
     vx[b] = vx[b]! - ex * pull
@@ -1031,10 +1114,66 @@ export function stepGraphPhysics(
   return alpha * 0.94
 }
 
+/** One numerical solution per mounted graph. It keeps no note data, not
+ * even IDs. The four typed arrays cost 16 bytes per node and per edge. */
+export interface GraphLayoutCache {
+  current?: {
+    springs: ReturnType<typeof springData>
+    terms: ReturnType<typeof forceTerms>
+    x: Float64Array
+    y: Float64Array
+  }
+}
+
+function matchesSprings(edges: GraphEdge[], { endpoints, weights }: ReturnType<typeof springData>) {
+  if (weights.length !== edges.length) return false
+  for (let i = 0; i < edges.length; i++) {
+    const edge = edges[i]!
+    if (
+      edge.source !== endpoints[2 * i] ||
+      edge.target !== endpoints[2 * i + 1] ||
+      edgeWeight(edge.kind) !== weights[i]
+    )
+      return false
+  }
+  return true
+}
+
+function positionsFor(
+  graph: ReturnType<typeof graphOf>,
+  forces: GraphForceConfig | undefined,
+  cache: GraphLayoutCache | undefined,
+) {
+  const count = graph.notes.length
+  if (!cache) return layoutGraph(count, graph.edges, forces)
+  // The deterministic solver depends on indices in order, never on note
+  // identities or user-dragged positions. Match all inputs without hashing.
+  const last = cache.current
+  const terms = forceTerms(count, forces ?? {})
+  if (
+    last &&
+    last.x.length === count &&
+    last.terms.edgeLen === terms.edgeLen &&
+    last.terms.k2 === terms.k2 &&
+    last.terms.linkScale === terms.linkScale &&
+    last.terms.gravity === terms.gravity &&
+    matchesSprings(graph.edges, last.springs)
+  )
+    return last
+  const springs = springData(graph.edges)
+  const positions = solveLayout(count, springs, terms)
+  cache.current = { springs, terms, ...positions }
+  return positions
+}
+
 /** The graph view: `graphOf`, laid out. */
-export function linkGraphView(raw: LinkGraph, options: GraphOptions = {}): GraphView {
+export function linkGraphView(
+  raw: LinkGraph,
+  options: GraphOptions = {},
+  cache?: GraphLayoutCache,
+): GraphView {
   const graph = graphOf(raw, options)
-  const { x, y } = layoutGraph(graph.notes.length, graph.edges, options.forces)
+  const { x, y } = positionsFor(graph, options.forces, cache)
   return {
     ...graph,
     notes: graph.notes.map((note, i) => ({
@@ -1051,8 +1190,13 @@ type SnapshotData = Pick<
 >
 
 /** Keep one topology and layout. Forces move the same edges, and a palette
- * change only recolors the current positions. A new read discards all three. */
-export function createGraphSnapshot(raw: LinkGraph, data: SnapshotData = {}) {
+ * change only recolors the current positions. Fresh reads rebuild all metadata
+ * and may carry a purely numerical layout across a database change. */
+export function createGraphSnapshot(
+  raw: LinkGraph,
+  data: SnapshotData = {},
+  cache?: GraphLayoutCache,
+) {
   let previous: { key: string; forceKey: string; view: GraphView } | undefined
   return (options: Omit<GraphOptions, keyof SnapshotData> = {}): GraphView => {
     const { colorMode = 'book', forces, focus, retainFocus } = options
@@ -1073,16 +1217,14 @@ export function createGraphSnapshot(raw: LinkGraph, data: SnapshotData = {}) {
     ])
     const forceKey = JSON.stringify([forces?.center, forces?.distance, forces?.link, forces?.repel])
     if (previous?.key !== key) {
-      const view = linkGraphView(raw, { ...options, ...data })
+      const view = linkGraphView(raw, { ...options, ...data }, cache)
       previous = { key, forceKey, view }
       return view
     }
     const books = new Map(data.books?.filter((b) => b.deletedAt === null).map((b) => [b.id, b]))
     const tags = new Map(data.tags?.filter((t) => t.deletedAt === null).map((t) => [t.id, t]))
     const positions =
-      previous.forceKey === forceKey
-        ? undefined
-        : layoutGraph(previous.view.notes.length, previous.view.edges, forces)
+      previous.forceKey === forceKey ? undefined : positionsFor(previous.view, forces, cache)
     const view = {
       ...previous.view,
       notes: previous.view.notes.map((note, i) => ({

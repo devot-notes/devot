@@ -105,3 +105,74 @@ describe('usePrefills', () => {
     expect(apply).not.toHaveBeenCalled()
   })
 })
+
+function delayed() {
+  let answer!: (batch: Prefill[]) => void
+  const response = new Promise<Prefill[]>((resolve) => {
+    answer = resolve
+  })
+  return { response, answer }
+}
+
+async function pendingReads(...replies: (Prefill[] | Promise<Prefill[]>)[]) {
+  const ipc = mockTauri((cmd) => (cmd === TAKE ? (replies.shift() ?? []) : null))
+  tauri = ipc
+  const count = () => ipc.invoked.filter((c) => c === TAKE).length
+  const apply = vi.fn<(prefills: Prefill[]) => void>()
+  const hook = renderHook(({ paused }: { paused: boolean }) => usePrefills(apply, paused), {
+    props: { paused: false },
+  })
+  await vi.waitFor(() => expect(count()).toBe(1))
+  return { hook, count, apply, arrive: () => ipc.emit(EVENT) }
+}
+
+it('holds an in-flight reply until a failed save returns to the old draft', async () => {
+  const first = delayed()
+  const item = { title: 'Clip', body: 'late' }
+  const { apply, hook } = await pendingReads(first.response)
+  hook.rerender({ paused: true })
+  first.answer([item])
+  await settle()
+  expect(apply).not.toHaveBeenCalled()
+  hook.rerender({ paused: false })
+  await settle()
+  expect(apply).toHaveBeenCalledExactlyOnceWith([item])
+})
+
+it('takes pending and newly queued clips as one next draft after saving', async () => {
+  const first = delayed()
+  const second = delayed()
+  const a = { title: 'First', body: 'sent before saving' }
+  const b = { title: 'Second', body: 'sent during saving' }
+  const c = { title: 'Third', body: 'sent while draining' }
+  const { apply, hook, count, arrive } = await pendingReads(first.response, second.response, [c])
+  hook.rerender({ paused: true })
+  arrive()
+  const next = hook.current()
+  await settle()
+  expect(count()).toBe(1)
+  first.answer([a])
+  await vi.waitFor(() => expect(count()).toBe(2))
+  arrive()
+  second.answer([b])
+  expect(await next).toEqual([a, b, c])
+  hook.rerender({ paused: false })
+  await settle()
+  expect(apply).not.toHaveBeenCalled()
+  expect(count()).toBe(3)
+})
+
+it('coalesces event bursts without concurrent reads or reordered replies', async () => {
+  const first = delayed()
+  const a = { title: 'First', body: '' }
+  const b = { title: 'After', body: '' }
+  const { apply, count, arrive } = await pendingReads(first.response, [b])
+  arrive()
+  arrive()
+  await settle()
+  expect(count()).toBe(1)
+  first.answer([a])
+  await settle()
+  expect(apply.mock.calls.flat(2)).toEqual([a, b])
+  expect(count()).toBe(2)
+})

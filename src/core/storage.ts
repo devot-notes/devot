@@ -318,7 +318,7 @@ export interface NoteBody {
   bodyMd: string
 }
 
-/** The start of a note whose body opens with a front matter fence, for reading its properties. */
+/** A bounded prefix for properties or preview warm-up. Never a complete body for editing. */
 export interface NoteHead {
   id: string
   /** At most MAX_HEAD_CHARS characters of the body. */
@@ -353,6 +353,14 @@ export interface AiWriteScope {
   insert: boolean
 }
 
+export interface LinkReview {
+  missingId?: string
+  targetId: string
+  targetVersion: number
+  targetBookId: string | null
+  targetTitle: string
+}
+
 interface ScopedWrite {
   aiScope?: AiWriteScope
 }
@@ -368,8 +376,8 @@ export interface StorageAdapter {
   openNote(id: string): Promise<OpenedRecord | null>
   /** One read for many notes (at most MAX_BODY_IDS), trashed ones included; purged and unknown IDs are left out. */
   getBodies(ids: readonly string[]): Promise<NoteBody[]>
-  /** The heads of `ids` (at most MAX_BODY_IDS) whose body opens with `---`, in their order, trashed notes included; purged and unknown IDs are left out. */
-  getHeads(ids: readonly string[]): Promise<NoteHead[]>
+  /** Heads of `ids` (at most MAX_BODY_IDS) in order, including trashed notes and skipping purged and unknown IDs. Only notes opening with `---` unless warming a preview. */
+  getHeads(ids: readonly string[], mode?: 'preview'): Promise<NoteHead[]>
   getTaskRows(
     ids: readonly string[],
     filter: TaskState,
@@ -402,7 +410,7 @@ export interface StorageAdapter {
   /** As purgeNote, atomically for every ID, compacting the search index once. */
   purgeNotes(ids: readonly string[], at: number, hlc: string): Promise<void>
   /** A compare-and-set on the body: written only while the stored body is at `note.bodyVersion`, then moved to the next version. Otherwise refused with E_NOTE_BODY_STALE; the writer merges the stored body (Yjs) and writes again. Metadata merges per field (newer HLC wins). Records outside the limits are refused (checkNote in noteLimits.ts). A purged note is left alone. */
-  putNote(note: NoteRecord & ScopedWrite): Promise<void>
+  putNote(note: NoteRecord & ScopedWrite & { linkReview?: LinkReview }): Promise<void>
   /** putNote for a note whose body and Yjs state are the ones stored at `note.bodyVersion`: the fields alone are written, merged and compared as putNote does, and the version moves on (another process reads a moved version as a write to take in). The body, its state and its links stay as stored. E_NOTE_NOT_FOUND for a note storage does not have. */
   putNoteMeta(note: NoteFields & ScopedWrite): Promise<void>
   /** For a note not in the trash. Throws an error code for an unknown note, a refused format or a size out of range. */

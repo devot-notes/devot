@@ -211,3 +211,65 @@ describe('batch changes on SQLite', () => {
     )
   })
 })
+
+describe('unchanged batch fields', () => {
+  it('changes only rows that still need the chosen metadata, preserving dates and history on the rest', async () => {
+    const { services, notes, books, rows } = setup()
+    const ids = await three(notes)
+    const book = await books.create('Status', null)
+    await notes.setBook(ids[0]!, book)
+    await notes.setStatus(ids[0]!, 'active')
+    await notes.setPinned(ids[0]!, true)
+    await notes.flush()
+    const before = rows().note(ids[0]!)
+    const history = await notes.history(ids[0]!)
+    for (const change of [
+      { kind: 'book', bookId: book },
+      { kind: 'status', status: 'active' },
+      { kind: 'pinned', pinned: true },
+    ] as const) {
+      expect(await applyBatch(services, ids, change)).toEqual({ changed: ids.slice(1), failed: [] })
+      expect(await applyBatch(services, ids, change)).toEqual({ changed: [], failed: [] })
+    }
+    await notes.flush()
+    expect(rows().note(ids[0]!)).toEqual(before)
+    expect(await notes.history(ids[0]!)).toEqual(history)
+  })
+
+  it('does not create missing tag tombstones or refresh an unchanged membership clock', async () => {
+    const { services, notes, tags, rows } = setup()
+    const ids = await three(notes)
+    const tagId = await tags.addToNote(ids[0]!, 'Review')
+    const before = rows().noteTag(ids[0]!, tagId)
+    const empty = await applyBatch(services, ids.slice(1), { kind: 'removeTag', tagId })
+    expect(empty).toEqual({ changed: [], failed: [] })
+    expect(rows().noteTag(ids[1]!, tagId)).toBeUndefined()
+    expect(await applyBatch(services, ids, { kind: 'addTag', name: 'review' })).toEqual({
+      changed: ids.slice(1),
+      failed: [],
+    })
+    expect(await applyBatch(services, ids, { kind: 'putTag', tagId })).toEqual({
+      changed: [],
+      failed: [],
+    })
+    expect(rows().noteTag(ids[0]!, tagId)).toEqual(before)
+    await applyBatch(services, ids, { kind: 'removeTag', tagId })
+    const removed = rows().noteTag(ids[0]!, tagId)
+    expect(await applyBatch(services, ids, { kind: 'removeTag', tagId })).toEqual({
+      changed: [],
+      failed: [],
+    })
+    expect(rows().noteTag(ids[0]!, tagId)).toEqual(removed)
+  })
+
+  it('continues after an unchanged row, distinguishing a failed write from a skipped one', async () => {
+    const failing = new Set<string>()
+    const { services, notes } = setup(failing)
+    const ids = await three(notes)
+    await notes.writeMeta(ids[0]!, { pinned: true })
+    failing.add(ids[0]!)
+    failing.add(ids[1]!)
+    const result = await applyBatch(services, ids, { kind: 'pinned', pinned: true })
+    expect(result).toEqual({ changed: [ids[2]], failed: [{ id: ids[1], code: 'E_TEST_WRITE' }] })
+  })
+})

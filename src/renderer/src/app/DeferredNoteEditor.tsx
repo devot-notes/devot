@@ -1,12 +1,12 @@
 import { useEffect, useState, type ComponentProps } from 'react'
 import { errorCode } from '../../../core/errors'
 
-type EditorModule = typeof import('../NoteEditor')
+type EditorModule = typeof import('./MainNoteEditor')
 let editor: EditorModule | undefined
 let pending: Promise<EditorModule> | undefined
 
 function load() {
-  return (pending ??= import('../NoteEditor').then(
+  return (pending ??= import('./MainNoteEditor').then(
     (module) => {
       editor = module
       return module
@@ -23,7 +23,7 @@ export function prepareNoteEditor() {
   return editor ? undefined : load()
 }
 
-export function DeferredNoteEditor(props: ComponentProps<EditorModule['NoteEditor']>) {
+export function DeferredNoteEditor(props: ComponentProps<EditorModule['MainNoteEditor']>) {
   // A selection hands off a preopened body in this commit. Suspending here
   // after the import resolves would release it before the editor can take it.
   const [loaded, setLoaded] = useState(() => editor)
@@ -44,5 +44,5 @@ export function DeferredNoteEditor(props: ComponentProps<EditorModule['NoteEdito
       current = false
     }
   }, [loaded, noteId, onOpenFailed])
-  return loaded ? <loaded.NoteEditor {...props} /> : null
+  return loaded ? <loaded.MainNoteEditor {...props} /> : null
 }

@@ -108,7 +108,10 @@ test.describe('Back and Forward', () => {
     await expect(backButton(page)).toBeDisabled()
     await expect(forwardButton(page)).toBeDisabled()
     await threeNotes(page)
-    await expect(backButton(page)).toHaveAttribute('title', 'Back (⌘[)')
+    await expect(backButton(page)).toHaveAttribute(
+      'title',
+      'Back (⌘[)\nRight-click or press ↓ for history',
+    )
     await expect(backButton(page)).toBeEnabled()
     await expect(forwardButton(page)).toBeDisabled()
 

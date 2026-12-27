@@ -1,6 +1,7 @@
 import { useId, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { READING_WIDTHS, type ReadingWidth } from '../../../core/editorSettings'
+import type { MentionCheck } from '../../../core/notes/types'
 import type { NoteFacts } from '../../../core/noteFacts'
 import { propertyCount } from '../../../core/preview/propertyCount'
 import type { PropertyRow } from '../../../core/preview/frontMatterView'
@@ -42,6 +43,8 @@ export interface Backlink {
 /** A note that names this one in its text without linking to it, and the line it does so on. */
 export interface UnlinkedMention extends Backlink {
   excerpt: string
+  highlight?: { from: number; to: number }
+  check?: MentionCheck
 }
 
 const cardRef = closingRef('scale', 'note-info-card')
@@ -256,6 +259,7 @@ export function NoteInfoCard(props: {
   info: NoteInfoData
   propertyEditor?: ReactNode
   wordGoalEditor?: ReactNode
+  mentionNotice?: ReactNode
   inline?: boolean
   characters?: number | undefined
   facts: NoteFacts | undefined
@@ -512,6 +516,7 @@ export function NoteInfoCard(props: {
           count={mentions?.length}
           onExpand={props.onExpandMentions}
         >
+          {props.mentionNotice}
           <Connections
             kind="mentions"
             notes={mentions}

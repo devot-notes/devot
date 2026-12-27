@@ -27,6 +27,30 @@ describe('headlines', () => {
     expect(await notes.headlines([a, b])).toEqual({ [a]: 'Shopping list', [b]: 'Other text' })
   })
 
+  it('reads only bounded prefixes for stored Markdown and keeps long HTML headings', async () => {
+    const { notes, storage } = setup()
+    const id = await notes.create('')
+    const page = await notes.create('')
+    await notes.setBody(id, '# Day trip\n\n' + 'x'.repeat(200000))
+    await notes.setBody(
+      page,
+      '<!doctype html><head><style>' +
+        ' '.repeat(9500) +
+        '</style></head><body><h1>Route</h1></body>',
+    )
+    await notes.flush()
+    const cold = createNoteService({
+      storage,
+      clock: createClock('mac2'),
+      newId: createIdGenerator(),
+    })
+    const heads = vi.spyOn(storage, 'getHeads')
+    const bodies = vi.spyOn(storage, 'getBodies')
+    expect(await cold.headlines([id, page, id])).toEqual({ [id]: 'Day trip', [page]: 'Route' })
+    expect(heads).toHaveBeenCalledExactlyOnceWith([id, page], 'preview')
+    expect(bodies).toHaveBeenCalledExactlyOnceWith([page])
+  })
+
   it('includes typing that is not saved yet', async () => {
     const { notes } = setup()
     const id = await notes.create('')

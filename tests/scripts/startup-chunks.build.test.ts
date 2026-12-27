@@ -8,7 +8,7 @@ import { en } from '../../src/renderer/src/i18n/en'
 
 // What a window parses before its first paint, and the worker before `init` answers (#742).
 // The budgets hold the gain: raise one only with a reason in the pull request.
-const MAIN_EAGER_BUDGET = 2_180_000
+const MAIN_EAGER_BUDGET = 1_460_000
 const WORKER_EAGER_BUDGET = 340_000
 
 // The window never parses or converts Markdown itself: the core worker does.
@@ -153,6 +153,27 @@ it('opens the library before the first note editor and its writing surfaces are 
   expect(modulesOf([...main.values()], languages)).toHaveLength(1)
 })
 
+it('can hold early keystrokes without loading the editor view or its keymaps', () => {
+  const view =
+    /\/@codemirror\/(?:view|state|commands|language)\/|\/src\/renderer\/src\/editor\/earlyKeys\.ts$/
+  expect(modulesOf(eager(main, 'main'), view)).toEqual([])
+  expect(modulesOf([...main.values()], view)).toHaveLength(5)
+})
+
+it('registers commands and note links without loading the editor toolbars or Markdown grammar', () => {
+  const actions =
+    /\/src\/renderer\/src\/(?:linkCompletion|editor\/(?:alertMenu|lineCommands|blocks|markdown|formats))\.ts$|\/@codemirror\/lang-markdown\//
+  expect(modulesOf(eager(main, 'main'), actions)).toEqual([])
+  expect(modulesOf([...main.values()], actions)).toHaveLength(7)
+})
+
+it('keeps background preview and language warm-up code out of the main window entry', () => {
+  const warm =
+    /\/src\/renderer\/src\/preview\/dom\.ts$|\/@codemirror\/language-data\/|\/property-information\//
+  expect(modulesOf(eager(main, 'main'), warm)).toEqual([])
+  expect(modulesOf([...main.values()], warm)).toHaveLength(3)
+})
+
 it('validates note metadata without loading the document engine into the main window', () => {
   const engine = /\/node_modules\/yjs\//
   expect(modulesOf(eager(main, 'main'), engine)).toEqual([])
@@ -217,9 +238,9 @@ it('loads template handling and YAML only for a template, preview or note with f
 })
 
 it('loads graph selection and layout only on the first graph request', () => {
-  const graph = /\/src\/core\/(?:graph|notes\/graphRead)\.ts$/
+  const graph = /\/src\/(?:core\/(?:graph|notes\/graphRead)|renderer\/src\/graph\/graphWire)\.ts$/
   expect(modulesOf(eager(worker, 'core.worker'), graph)).toEqual([])
-  expect(modulesOf([...worker.values()], graph)).toHaveLength(2)
+  expect(modulesOf([...worker.values()], graph)).toHaveLength(3)
 })
 
 it('the core worker loads sync, the mirror, import, export, AI and gallery cards only when they are used', () => {
