@@ -442,11 +442,6 @@ export function graphOf(
   }
 
   // Cap notes if past limit, keeping focus (or retainFocus) and highest-degree notes.
-  const deg = new Map<string, number>()
-  for (const [s, t] of activeDirected) {
-    deg.set(s, (deg.get(s) ?? 0) + 1)
-    deg.set(t, (deg.get(t) ?? 0) + 1)
-  }
   const priorityFocus =
     activeFocus !== undefined && keptIds.includes(activeFocus) ? activeFocus : undefined
   let capped = Boolean(
@@ -455,6 +450,12 @@ export function graphOf(
     raw.links.length + (raw.unresolved?.length ?? 0) >= MAX_GRAPH_LINKS,
   )
   if (keptIds.length > limit) {
+    const deg = new Map<string, number>()
+    for (const [s, t] of activeDirected) {
+      deg.set(s, (deg.get(s) ?? 0) + 1)
+      deg.set(t, (deg.get(t) ?? 0) + 1)
+    }
+
     capped = true
     const head = priorityFocus !== undefined && limit > 0 ? [priorityFocus] : []
     const rest = keptIds
@@ -654,6 +655,8 @@ export function graphOf(
 const THETA2 = 0.81
 
 class Cells {
+  originX: Float64Array
+  originY: Float64Array
   mass: Float64Array
   cx: Float64Array
   cy: Float64Array
@@ -663,6 +666,8 @@ class Cells {
   used = 0
 
   constructor(capacity: number) {
+    this.originX = new Float64Array(capacity)
+    this.originY = new Float64Array(capacity)
     this.mass = new Float64Array(capacity)
     this.cx = new Float64Array(capacity)
     this.cy = new Float64Array(capacity)
@@ -697,8 +702,7 @@ function buildCells(cells: Cells, x: Float64Array, y: Float64Array, count: numbe
   const size = Math.max(maxX - minX, maxY - minY, 1)
   cells.used = 0
   const root = cells.cell(size)
-  const originX = new Float64Array(cells.mass.length)
-  const originY = new Float64Array(cells.mass.length)
+  const { originX, originY } = cells
   originX[root] = minX
   originY[root] = minY
   for (let i = 0; i < count; i += 1) {
@@ -743,10 +747,12 @@ function buildCells(cells: Cells, x: Float64Array, y: Float64Array, count: numbe
 
 type LayoutEdge = readonly [number, number] | Pick<GraphEdge, 'source' | 'target' | 'kind'>
 
+const edgeWeight = (kind: GraphEdgeKind) => (kind === 'semantic' ? 0.32 : kind === 'tag' ? 0.65 : 1)
+
 function edgeEndpoints(edge: LayoutEdge): [number, number, number] {
   if (Array.isArray(edge)) return [edge[0]!, edge[1]!, 1]
   const e = edge as Pick<GraphEdge, 'source' | 'target' | 'kind'>
-  const weight = e.kind === 'semantic' ? 0.32 : e.kind === 'tag' ? 0.65 : 1
+  const weight = edgeWeight(e.kind)
   return [e.source, e.target, weight]
 }
 
@@ -780,6 +786,8 @@ export function layoutGraph(
   const cool = heat / steps
   const gravity = 0.012 * centerScale
 
+  // Normalize the two edge formats once instead of allocating a tuple for every spring on every pass.
+  const springs = links.map(edgeEndpoints)
   for (let step = 0; step < steps; step += 1) {
     dx.fill(0)
     dy.fill(0)
@@ -813,8 +821,7 @@ export function layoutGraph(
         dy[i] = dy[i]! + ey * push
       }
     }
-    for (const edge of links) {
-      const [a, b, weight] = edgeEndpoints(edge)
+    for (const [a, b, weight] of springs) {
       const ex = x[a]! - x[b]!
       const ey = y[a]! - y[b]!
       const pull = (Math.sqrt(ex * ex + ey * ey) / edgeLen) * linkScale * weight
@@ -914,7 +921,8 @@ export function stepGraphPhysics(
   }
 
   for (const edge of edges) {
-    const [a, b, weight] = edgeEndpoints(edge)
+    const { source: a, target: b } = edge
+    const weight = edgeWeight(edge.kind)
     const ex = x[b]! - x[a]!
     const ey = y[b]! - y[a]!
     const d = Math.hypot(ex, ey) || 1
@@ -956,5 +964,51 @@ export function linkGraphView(raw: LinkGraph, options: GraphOptions = {}): Graph
       x: Math.round(x[i]!),
       y: Math.round(y[i]!),
     })),
+  }
+}
+
+type SnapshotData = Pick<
+  GraphOptions,
+  'books' | 'tags' | 'semanticEdges' | 'focusTitle' | 'searchMatchIds'
+>
+
+/** One read owns one layout. A new read discards both, including after a database change. */
+export function createGraphSnapshot(raw: LinkGraph, data: SnapshotData = {}) {
+  let previous: { key: string; view: GraphView } | undefined
+  return (options: Omit<GraphOptions, keyof SnapshotData> = {}): GraphView => {
+    const { colorMode = 'book', forces, focus, retainFocus } = options
+    const key = JSON.stringify([
+      focus,
+      retainFocus,
+      options.limit,
+      options.workspaceBookIds,
+      options.query,
+      options.depth,
+      options.incoming,
+      options.outgoing,
+      options.neighborLinks,
+      options.showOrphans,
+      options.showTags,
+      options.showUnresolved,
+      options.showSemantic,
+      forces?.center,
+      forces?.distance,
+      forces?.link,
+      forces?.repel,
+    ])
+    if (previous?.key !== key) {
+      const view = linkGraphView(raw, { ...options, ...data })
+      previous = { key, view }
+      return view
+    }
+    const books = new Map(data.books?.filter((b) => b.deletedAt === null).map((b) => [b.id, b]))
+    const tags = new Map(data.tags?.filter((t) => t.deletedAt === null).map((t) => [t.id, t]))
+    return {
+      ...previous.view,
+      notes: previous.view.notes.map((note) => ({
+        ...note,
+        color: resolveColor(note, colorMode, focus ?? retainFocus, books, tags),
+      })),
+    }
   }
 }

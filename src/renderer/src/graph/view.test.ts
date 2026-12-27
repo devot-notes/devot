@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fitCamera, MAX_ZOOM, neighbourhood, noteAt, toScreen, zoomAt } from './view'
+import { LabelRows, fitCamera, MAX_ZOOM, neighbourhood, noteAt, toScreen, zoomAt } from './view'
 
 const note = (x: number, y: number, links = 0) => ({ id: `${x},${y}`, title: '', x, y, links })
 
@@ -45,4 +45,21 @@ describe('what lies under the pointer', () => {
       ].sort(),
     ).toEqual([0, 1, 2])
   })
+})
+
+it('picks the nearest live position during a drag without rebuilding note objects', () => {
+  const notes = [note(0, 0), note(20, 10)]
+  const live = { x: Float64Array.of(20, 0), y: Float64Array.of(10, 0) }
+  expect(noteAt(notes, { zoom: 2, x: 12, y: 6 }, 12, 6, 5, live)).toBe(1)
+})
+
+it('bins labels without changing collisions at row boundaries or offscreen', () => {
+  const rows = new LabelRows(15)
+  rows.add(20, -2, 64)
+  expect(rows.overlaps(10, 12, 11)).toBe(true)
+  expect(rows.overlaps(20, 13, 5)).toBe(false)
+  expect(rows.overlaps(84, 0, 10)).toBe(false)
+  rows.add(0, 30, 100)
+  expect(rows.overlaps(18, 16, 5)).toBe(true)
+  expect(rows.overlaps(18, 15, 5)).toBe(false)
 })
