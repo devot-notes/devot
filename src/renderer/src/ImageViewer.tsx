@@ -11,13 +11,18 @@ interface RasterImage {
   alt: string
 }
 
-export type ViewedImage = RasterImage | { pdfId: string }
+export type ViewedImage = RasterImage | { pdfId: string; page?: number }
 
 export function ImageViewer({ image, onClose }: { image: ViewedImage; onClose: () => void }) {
   if ('pdfId' in image)
     return (
       <Suspense fallback={null}>
-        <PdfViewer key={image.pdfId} id={image.pdfId} onClose={onClose} />
+        <PdfViewer
+          key={image.pdfId + ':' + (image.page ?? 1)}
+          id={image.pdfId}
+          initialPage={image.page}
+          onClose={onClose}
+        />
       </Suspense>
     )
   return <RasterViewer image={image} onClose={onClose} />

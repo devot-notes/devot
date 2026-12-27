@@ -26,6 +26,8 @@ export interface IslandContext {
 
 export interface IslandContent {
   node: Node
+  /** Attach viewer controls to the host only once the drawing has landed. */
+  mounted?: (container: Element) => void
   /** Refreshes a previous root in place, returning whether it can be kept. */
   update?: (previous: Node) => boolean
   dispose?: () => void
@@ -223,6 +225,7 @@ export function createIslandMounter(
     const style = styleOf(el)
     if (style) style.minHeight = ''
     if (content.node !== previous) el.replaceChildren(content.node)
+    content.mounted?.(el)
     if (content.retry === true) failed(slot)
     else {
       slot.retry = false

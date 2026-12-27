@@ -987,7 +987,7 @@ describe('images', () => {
     const id = lib.newId()
     const data = readFileSync('src-tauri/tests/fixtures/report.pdf')
     await lib.sqlite.putFile({ id, noteId, name: 'Field report.pdf' }, data)
-    const body = `[File](devot://file/${id}) and [copy][ref]\n\n[ref]: devot://file/${id}\n`
+    const body = `[File](devot://file/${id}#page=2) and [copy][ref]\n\n[ref]: devot://file/${id}\n`
     expect(attachmentIds(body)).toEqual([id])
     await lib.services.notes.setBody(noteId, body)
     await lib.services.notes.release(noteId)
@@ -1001,7 +1001,7 @@ describe('images', () => {
     expect(report).toEqual({ notes: 1, attachments: 1, problems: [] })
     expect(readFileSync(join(root, 'attachments/Field report.pdf'))).toEqual(data)
     expect(readFileSync(join(root, 'Report.md'), 'utf8')).toContain(
-      '[File](attachments/Field%20report.pdf)',
+      '[File](attachments/Field%20report.pdf#page=2)',
     )
     const fresh = library()
     expect((await importFolder(fresh, root, 'Top')).problems).toEqual([])

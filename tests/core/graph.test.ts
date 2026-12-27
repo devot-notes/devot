@@ -3,6 +3,7 @@ import * as Y from 'yjs'
 import {
   BODY,
   createTemplateService,
+  createGraphSnapshot,
   graphOf,
   layoutGraph,
   linkGraphView,
@@ -469,5 +470,30 @@ describe('linkGraphView', () => {
       ]),
     )
     expect(view.notes.every((n) => Number.isInteger(n.x) && Number.isInteger(n.y))).toBe(true)
+  })
+})
+
+describe('graph snapshot layout reuse', () => {
+  it('recolors without re-laying out and invalidates for filters, layers, limits and forces', () => {
+    const data = raw([
+      ['a', 'b'],
+      ['b', 'c'],
+      ['c', 'd'],
+    ])
+    const render = createGraphSnapshot(data)
+    const first = render({ colorMode: 'book' })
+    const recolored = render({ colorMode: 'status' })
+    expect(recolored.edges).toBe(first.edges)
+    expect(recolored).toEqual(linkGraphView(data, { colorMode: 'status' }))
+    expect(first.notes[0]?.color).not.toBe(recolored.notes[0]?.color)
+    for (const options of [
+      { query: 'title:A' },
+      { limit: 2 },
+      { focus: 'b', depth: 1 },
+      { forces: { distance: 137 } },
+      { showTags: true },
+    ]) {
+      expect(render(options)).toEqual(linkGraphView(data, options))
+    }
   })
 })

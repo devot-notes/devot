@@ -26,7 +26,7 @@ import {
   mayShowImages,
   type MarkdownFacts,
 } from './import'
-import { fileIdOf } from './files'
+import { pdfLinkOf } from './files'
 import { splitImageSize, withImageSize, type ImageSize } from './images'
 import type { NoteService } from './notes'
 import type { BookRecord, NoteStatus } from './storage'
@@ -245,10 +245,12 @@ export async function planExport(options: PlanOptions): Promise<ExportPlan> {
 }
 
 /** Null for URLs that are not attachments. */
-function attachmentOf(url: string): { id: string; size: ImageSize } | null {
+function attachmentOf(url: string): { id: string; size: ImageSize; fragment: string } | null {
   const sized = splitImageSize(url)
-  const id = fileIdOf(sized.url)
-  return id === undefined ? null : { id, size: sized.size }
+  const file = pdfLinkOf(sized.url)
+  return file
+    ? { id: file.pdfId, size: sized.size, fragment: file.page ? '#page=' + file.page : '' }
+    : null
 }
 
 /** Each attachment once, in order, at any size. */
@@ -322,7 +324,9 @@ export function markdownFile(
     const path = file ? paths.get(file.id) : undefined
     if (!file || path === undefined) return []
     const dest = link.html ? attributePath(path) : linkPath(path)
-    return [{ start: link.start, end: link.end, text: withImageSize(dest, file.size) }]
+    return [
+      { start: link.start, end: link.end, text: withImageSize(dest, file.size) + file.fragment },
+    ]
   })
   const body = replaceRanges(entry.bodyMd, edits)
   const titleKept = facts.title(fileName) === entry.title

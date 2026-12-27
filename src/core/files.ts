@@ -25,6 +25,15 @@ export function fileUri(id: string): string {
   return `devot://file/${id}`
 }
 
+export const PAGE_FRAGMENT = /#page=([1-9][0-9]{0,6})$/
+
+export function pdfLinkOf(url: string) {
+  const match = PAGE_FRAGMENT.exec(url)
+  const pdfId = fileIdOf(match ? url.slice(0, match.index) : url)
+  if (!pdfId) return undefined
+  return match ? { pdfId, page: Number(match[1]) } : { pdfId }
+}
+
 export function fileIdOf(url: string): string | undefined {
   return FILE_URI.exec(url)?.[1]
 }

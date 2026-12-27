@@ -114,16 +114,21 @@ export function noteAt(
   px: number,
   py: number,
   slop = 5,
+  positions?: { x: Float64Array; y: Float64Array },
 ): number {
   const most = notes.reduce((m, n) => Math.max(m, n.links), 0)
   const zScale = clamp(camera.zoom, 0.72, 1.15)
   let found = -1
   let best = Infinity
-  for (const [i, note] of notes.entries()) {
-    const at = toScreen(camera, note)
-    const d = Math.hypot(at.x - px, at.y - py)
-    if (d <= dotRadius(note, most) * zScale + slop && d < best) {
-      best = d
+  for (let i = 0; i < notes.length; i++) {
+    const note = notes[i]!
+    const dx = camera.x + (positions?.x[i] ?? note.x) * camera.zoom - px
+    const dy = camera.y + (positions?.y[i] ?? note.y) * camera.zoom - py
+    const distance2 = dx * dx + dy * dy
+    if (distance2 >= best) continue
+    const radius = dotRadius(note, most) * zScale + slop
+    if (distance2 <= radius * radius) {
+      best = distance2
       found = i
     }
   }
@@ -142,4 +147,33 @@ export function neighbourhood(
     else if (b === at) out.add(a)
   }
   return out
+}
+
+// All label boxes have the same height. Only the three adjacent rows can intersect a candidate.
+export class LabelRows {
+  readonly height: number
+  private rows = new Map<number, { x: number; y: number; right: number }[]>()
+
+  constructor(height: number) {
+    this.height = height
+  }
+
+  add(x: number, y: number, width: number) {
+    const key = Math.floor(y / this.height)
+    let row = this.rows.get(key)
+    if (!row) this.rows.set(key, (row = []))
+    row.push({ x, y, right: x + width })
+  }
+
+  overlaps(x: number, y: number, width: number): boolean {
+    const key = Math.floor(y / this.height)
+    for (let i = key - 1; i <= key + 1; i++) {
+      const row = this.rows.get(i)
+      if (!row) continue
+      for (const box of row) {
+        if (x < box.right && x + width > box.x && Math.abs(box.y - y) < this.height) return true
+      }
+    }
+    return false
+  }
 }

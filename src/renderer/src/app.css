@@ -6358,6 +6358,7 @@ button.model-popup[aria-disabled='true'] {
 }
 
 .graph-pill-btn:focus-visible,
+.graph-capped:focus-visible,
 .graph-reset-btn:focus-visible,
 .graph-zoom-btn:focus-visible,
 .graph-zoom-pct:focus-visible,
@@ -6619,8 +6620,26 @@ button.model-popup[aria-disabled='true'] {
   color: var(--color-text-primary);
 }
 
+.graph-empty .graph-pill-btn {
+  display: flex;
+  margin: var(--space-4) auto;
+  pointer-events: auto;
+}
+
 .graph-capped {
   margin-inline-start: var(--space-3);
+  border: none;
+  border-radius: var(--radius-capsule);
+  padding: var(--space-1) var(--space-3);
+  font: inherit;
+  color: var(--color-accent-text);
+  background: var(--color-fill-hover);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.graph-capped:hover {
+  text-decoration: underline;
 }
 
 /* Inspector Local Graph */
@@ -11459,4 +11478,90 @@ dialog[open].sheet.import {
   font-family: var(--font-family-ui);
   font-size: var(--font-size-caption);
   line-height: 1.2;
+}
+
+.diagram-tools {
+  display: flex;
+  gap: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+.diagram-stage {
+  padding: 0;
+  user-select: none;
+}
+.diagram-stage[data-pan='true'] {
+  cursor: grab;
+  touch-action: none;
+}
+.diagram-stage[data-pan='true']:active {
+  cursor: grabbing;
+}
+.diagram-sheet {
+  flex: none;
+  box-sizing: border-box;
+  padding: var(--space-6);
+}
+.diagram-sheet > svg {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  pointer-events: none;
+}
+.graph-groups summary {
+  cursor: pointer;
+}
+.graph-groups .graph-toggle-row {
+  margin-block: var(--space-3);
+}
+.graph-group-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: start;
+  color: var(--color-text-primary);
+}
+.graph-group-name:hover {
+  text-decoration: underline;
+}
+.graph-groups select {
+  color: var(--tag-text, var(--color-text-secondary));
+  font: inherit;
+  background: var(--color-fill-track);
+  border: none;
+  border-radius: var(--radius-glass-menu-row);
+  padding: var(--space-2);
+}
+.graph-peek {
+  position: absolute;
+  inset-inline-start: var(--space-6);
+  bottom: calc(var(--size-toolbar-control) + var(--space-10) * 2);
+  max-width: min(50%, var(--size-outline-width));
+  pointer-events: none;
+  z-index: 2;
+  padding: var(--space-5);
+  border-radius: var(--radius-glass-popover);
+  background: var(--color-surface-editor);
+  color: var(--color-text-primary);
+  box-shadow:
+    var(--glass-rim),
+    var(--shadow-popover-key-x) var(--shadow-popover-key-y) var(--shadow-popover-key-blur)
+      var(--color-shadow-popover-key);
+  font-size: var(--font-size-footnote);
+  overflow-wrap: anywhere;
+}
+.graph-peek strong,
+.graph-peek p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.graph-peek p {
+  margin: var(--space-2) 0;
+  -webkit-line-clamp: 3;
+}
+.graph-peek span {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
 }

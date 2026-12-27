@@ -16083,6 +16083,40 @@
         }
       }
     },
+    "graph.groups" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved searches"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已保存的搜索"
+          }
+        }
+      }
+    },
+    "graph.groupsHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select a name to filter. For metadata searches, the first matching color wins."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "点名称筛选。仅用笔记属性的搜索可着色，优先使用首个匹配的颜色。"
+          }
+        }
+      }
+    },
     "graph.incoming" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16253,6 +16287,23 @@
         }
       }
     },
+    "graph.noOverride" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "默认"
+          }
+        }
+      }
+    },
     "graph.notes" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16389,6 +16440,40 @@
         }
       }
     },
+    "graph.peekStats" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{incoming} incoming · {outgoing} outgoing · {semantic} semantic"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "入链 {incoming} · 出链 {outgoing} · 语义关联 {semantic}"
+          }
+        }
+      }
+    },
+    "graph.refine" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partial graph · Filter"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅显示部分图谱 · 筛选"
+          }
+        }
+      }
+    },
     "graph.relayout" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16419,6 +16504,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "恢复默认"
+          }
+        }
+      }
+    },
+    "graph.retry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retry"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重试"
           }
         }
       }
@@ -28404,6 +28506,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "文件太大。"
+          }
+        }
+      }
+    },
+    "pdf.copyPage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Markdown link to this page"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拷贝此页的 Markdown 链接"
           }
         }
       }
@@ -46798,6 +46917,91 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "欢迎使用 Devot"
+          }
+        }
+      }
+    },
+    "widget.note.caption" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Display name"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示名称"
+          }
+        }
+      }
+    },
+    "widget.note.description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open a note using its Devot link."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过 Devot 链接打开指定笔记。"
+          }
+        }
+      }
+    },
+    "widget.note.link" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Note link (devot://note/…)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "笔记链接 (devot://note/…)"
+          }
+        }
+      }
+    },
+    "widget.note.setup" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit this widget to paste a note link."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑小组件并粘贴笔记链接。"
+          }
+        }
+      }
+    },
+    "widget.note.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Note Shortcut"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "笔记快捷方式"
           }
         }
       }

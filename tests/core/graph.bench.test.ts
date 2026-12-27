@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { linkGraphView, MAX_GRAPH_NOTES, type LinkGraph } from '../../src/core'
+import { createGraphSnapshot, linkGraphView, MAX_GRAPH_NOTES, type LinkGraph } from '../../src/core'
 import { expectWithinBudget } from '../support/budget'
 
 // A large library at the graph's limit: as many notes as it shows, ten links each.
@@ -32,4 +32,17 @@ describe(`the graph of ${NOTES} notes`, () => {
     }
     expectWithinBudget(context, times.sort((a, b) => a - b)[1]!, BUDGET_MS)
   })
+})
+
+it('changes the palette of a full graph in a single frame of core work', (context) => {
+  const render = createGraphSnapshot(library())
+  const first = render()
+  const times: number[] = []
+  for (const colorMode of ['status', 'quiet', 'tag', 'book', 'status'] as const) {
+    const start = performance.now()
+    const next = render({ colorMode })
+    times.push(performance.now() - start)
+    expect(next.edges).toBe(first.edges)
+  }
+  expectWithinBudget(context, times.sort((a, b) => a - b)[2]!, 16)
 })

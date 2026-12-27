@@ -43,6 +43,7 @@ function searchDelay(query: string): number {
 }
 
 export function useSearch(core: Core | undefined) {
+  const [ranSearch, setRanSearch] = useState<string>()
   const [query, setQuery] = useState('')
   const [searchIn, setSearchIn] = useState<'all' | 'view'>('view')
   const [results, setResults] = useState<SearchResults>()
@@ -145,6 +146,8 @@ export function useSearch(core: Core | undefined) {
   return {
     query,
     setQuery,
+    ranSearch,
+    setRanSearch,
     searchIn,
     setSearchIn,
     results,

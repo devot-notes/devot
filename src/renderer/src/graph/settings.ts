@@ -1,3 +1,5 @@
+import { UUID_V7 } from '../../../core/ids'
+import { TAG_COLORS, type TagColor } from '../../../core/storage'
 import { clamp } from '../../../core/clamp'
 import {
   LOCAL_GRAPH_DEPTH,
@@ -8,7 +10,17 @@ import {
 import { isRecord } from '../../../core/isRecord'
 import { localStore } from '../localStore'
 
+function groupColors(value: unknown): Record<string, TagColor> {
+  const colors: Record<string, TagColor> = {}
+  if (isRecord(value))
+    for (const [id, raw] of Object.entries(value)) {
+      const color = TAG_COLORS.find((item) => item === raw)
+      if (color && UUID_V7.test(id)) colors[id] = color
+    }
+  return colors
+}
 export interface GlobalGraphSettings {
+  groupColors: Record<string, TagColor>
   colorMode: GraphColorMode
   showSemantic: boolean
   showOrphans: boolean
@@ -37,6 +49,7 @@ export interface LocalGraphSettings {
 }
 
 export const DEFAULT_GLOBAL_SETTINGS: GlobalGraphSettings = {
+  groupColors: {},
   colorMode: 'book',
   showSemantic: true,
   showOrphans: true,
@@ -90,6 +103,7 @@ export function loadGlobalGraphSettings(
       return { ...DEFAULT_GLOBAL_SETTINGS, forces: { ...DEFAULT_GLOBAL_SETTINGS.forces } }
     const f = isRecord(parsed['forces']) ? parsed['forces'] : {}
     return {
+      groupColors: groupColors(parsed['groupColors']),
       colorMode: asColorMode(parsed['colorMode'], DEFAULT_GLOBAL_SETTINGS.colorMode),
       showSemantic: asBool(parsed['showSemantic'], DEFAULT_GLOBAL_SETTINGS.showSemantic),
       showOrphans: asBool(parsed['showOrphans'], DEFAULT_GLOBAL_SETTINGS.showOrphans),

@@ -7,6 +7,8 @@ import {
 } from 'pdfjs-dist/legacy/build/pdf.mjs'
 // oxlint-disable-next-line import/default -- Vite's ?url exports the asset URL, not the worker's JS exports.
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
+import { writeClipboardText } from './clipboard'
+import { fileUri } from '../../core/files'
 import { t } from './i18n'
 import { Icon } from './icons/Icon'
 import { invoke } from './ipc'
@@ -63,12 +65,32 @@ function Page({ doc, number }: { doc: PDFDocumentProxy; number: number }) {
   )
 }
 
-export default function PdfViewer({ id, onClose }: { id: string; onClose: () => void }) {
+export default function PdfViewer({
+  id,
+  initialPage = 1,
+  onClose,
+}: {
+  id: string
+  initialPage?: number | undefined
+  onClose: () => void
+}) {
   const dialog = useModalDialog({ onCancel: onClose, returnFocus: 'opener' })
   const [doc, setDoc] = useState<PDFDocumentProxy>()
   const [failed, setFailed] = useState(false)
   const [saveFailed, setSaveFailed] = useState(false)
   const [number, setNumber] = useState(1)
+  const [copy, setCopy] = useState<'idle' | 'done' | 'failed'>('idle')
+  useEffect(() => {
+    if (copy === 'idle') return
+    const timer = setTimeout(() => setCopy('idle'), 1600)
+    return () => clearTimeout(timer)
+  }, [copy])
+  const copyPage = () => {
+    void writeClipboardText('[PDF · ' + number + '](' + fileUri(id) + '#page=' + number + ')').then(
+      () => setCopy('done'),
+      () => setCopy('failed'),
+    )
+  }
   useEffect(() => {
     let cancelled = false
     let port: Worker | undefined
@@ -94,7 +116,10 @@ export default function PdfViewer({ id, onClose }: { id: string; onClose: () => 
         maxImageSize: 32_000_000,
       })
       const opened = await loading.promise
-      if (!cancelled) setDoc(opened)
+      if (!cancelled) {
+        setNumber(Math.min(initialPage, opened.numPages))
+        setDoc(opened)
+      }
     }
     void load().catch(() => {
       if (!cancelled) setFailed(true)
@@ -105,7 +130,7 @@ export default function PdfViewer({ id, onClose }: { id: string; onClose: () => 
       worker?.destroy()
       port?.terminate()
     }
-  }, [id])
+  }, [id, initialPage])
   const save = () => {
     setSaveFailed(false)
     void invoke('image_save', { id }).catch(() => setSaveFailed(true))
@@ -135,6 +160,32 @@ export default function PdfViewer({ id, onClose }: { id: string; onClose: () => 
           </button>
         </div>
         <div className="pdf-controls">
+          <button
+            type="button"
+            className="button"
+            onClick={copyPage}
+            disabled={!doc}
+            aria-live="polite"
+            title={t('pdf.copyPage')}
+            aria-label={
+              copy === 'done'
+                ? t('preview.codeCopied')
+                : copy === 'failed'
+                  ? t('preview.codeCopyFailed')
+                  : t('pdf.copyPage')
+            }
+          >
+            <Icon
+              size="sm"
+              name={
+                copy === 'done'
+                  ? 'code.copied'
+                  : copy === 'failed'
+                    ? 'code.copyFailed'
+                    : 'code.copy'
+              }
+            />
+          </button>
           <button type="button" className="button pdf-save" onClick={save}>
             {t('pdf.save')}
           </button>

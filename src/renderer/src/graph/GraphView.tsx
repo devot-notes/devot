@@ -1,10 +1,18 @@
+import { previewsFor } from '../notePreview'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { summaryMatcher } from '../../../core/savedSearches'
+import {
+  TAG_COLORS,
+  type NoteQuery,
+  type NoteSummary,
+  type SavedSearchRecord,
+} from '../../../core/storage'
 import { errorCode } from '../../../core/errors'
 import type { GraphColorMode, GraphView as GraphData } from '../../../core/graph'
 import { sheetOpen } from '../commands/dispatch'
 import type { Core } from '../core-client'
 import { DB_CHANGED, NOTES_LOADED } from '../externalChanges'
-import { countOf, formatNumber } from '../format'
+import { countOf } from '../format'
 import { currentLocale, format, t } from '../i18n'
 import { Icon } from '../icons/Icon'
 import { useSegmentSlide } from '../segmentSlide'
@@ -29,6 +37,8 @@ const ZOOM_STEP = 1.25
 const SEMANTIC_POLL_MS = 2000
 
 export function GraphView(props: {
+  searches?: readonly { search: SavedSearchRecord; resolved: NoteQuery[] }[]
+  summaries?: ReadonlyMap<string, NoteSummary>
   core: Core | undefined
   sidebarToggle?: ReactNode
   initialFocus?: string | undefined
@@ -52,6 +62,8 @@ export function GraphView(props: {
   const generationRef = useRef(0)
 
   const [settings, setSettings] = useState<GlobalGraphSettings>(() => loadGlobalGraphSettings())
+  const [layoutForces, setLayoutForces] = useState(settings.forces)
+  const retry = useRef<(() => void) | undefined>(undefined)
   const [queryDraft, setQueryDraft] = useState('')
   const [query, setQuery] = useState('')
   const [focusState, setFocusState] = useState<{
@@ -90,6 +102,13 @@ export function GraphView(props: {
     const timer = window.setTimeout(() => setQuery(queryDraft), 120)
     return () => window.clearTimeout(timer)
   }, [queryDraft])
+
+  // Give immediate numeric feedback without queueing a whole simulation for every pointer event.
+  useEffect(() => {
+    if (settings.forces === layoutForces) return
+    const timer = window.setTimeout(() => setLayoutForces(settings.forces), 120)
+    return () => window.clearTimeout(timer)
+  }, [settings.forces, layoutForces])
 
   const checkSemanticStatus = useCallback(() => {
     if (!core) return
@@ -177,7 +196,7 @@ export function GraphView(props: {
           showUnresolved: settings.showUnresolved,
           showSemantic: showSemanticActive,
           colorMode: settings.colorMode,
-          forces: settings.forces,
+          forces: layoutForces,
           reuseSnapshot,
         })
         .then(
@@ -196,6 +215,7 @@ export function GraphView(props: {
           },
         )
     }
+    retry.current = () => loadGraph(true)
     loadGraph(false)
     const onDbChanged = () => {
       // The snapshot is stale from here until this fresh read lands.
@@ -210,6 +230,7 @@ export function GraphView(props: {
     window.addEventListener(DB_CHANGED, onDbChanged)
     window.addEventListener(NOTES_LOADED, onNotesLoaded)
     return () => {
+      retry.current = undefined
       generationRef.current += 1
       window.removeEventListener(DB_CHANGED, onDbChanged)
       window.removeEventListener(NOTES_LOADED, onNotesLoaded)
@@ -227,10 +248,33 @@ export function GraphView(props: {
     settings.showUnresolved,
     showSemanticActive,
     settings.colorMode,
-    settings.forces,
+    layoutForces,
   ])
 
-  const view = load.kind === 'ready' && load.scopeKey === scopeKey ? load.view : undefined
+  const baseView = load.kind === 'ready' && load.scopeKey === scopeKey ? load.view : undefined
+  const groups = useMemo(
+    () =>
+      props.searches?.map(({ search, resolved }) => ({ search, match: summaryMatcher(resolved) })),
+    [props.searches],
+  )
+  const view = useMemo(() => {
+    const summaries = props.summaries
+    if (!baseView || !summaries || !groups) return baseView
+    const enabled = groups.flatMap(({ search, match }) => {
+      const color = settings.groupColors[search.id]
+      return color && match ? [{ color, match }] : []
+    })
+    if (!enabled.length) return baseView
+    return {
+      ...baseView,
+      notes: baseView.notes.map((node): GraphData['notes'][number] => {
+        if (node.kind !== 'note' || node.color === 'focus') return node
+        const note = summaries.get(node.id)
+        const hit = note && enabled.find((group) => group.match(note))
+        return hit ? { ...node, color: `palette:${hit.color}` } : node
+      }),
+    }
+  }, [groups, props.summaries, baseView, settings.groupColors])
 
   const handleZoomChange = useCallback((z: number) => {
     setZoomPct(Math.round(z * 100))
@@ -269,7 +313,7 @@ export function GraphView(props: {
   const updateForce = (key: keyof GlobalGraphSettings['forces'], value: number) =>
     setSettings((prev) => ({ ...prev, forces: { ...prev.forces, [key]: value } }))
 
-  const noteCount = view ? view.notes.filter((n) => n.kind === 'note').length : 0
+  const noteCount = useMemo(() => view?.notes.filter((n) => n.kind === 'note').length ?? 0, [view])
   const notesText = view ? countOf(noteCount, locale, 'graph.notesOne', 'graph.notesOther') : ''
   const linksText = view
     ? countOf(view.linkCount, locale, 'graph.linksOne', 'graph.linksOther')
@@ -285,10 +329,11 @@ export function GraphView(props: {
       <div className="graph-view-stage" data-loading={load.kind === 'loading' || undefined}>
         <GraphCanvas
           ref={canvasHandle}
+          loadPreview={core ? previewsFor(core) : undefined}
           view={view}
           focus={focusId}
           showArrows={settings.showArrows}
-          forces={settings.forces}
+          forces={layoutForces}
           fitInsets={fitInsets}
           ariaLabel={
             view
@@ -303,6 +348,17 @@ export function GraphView(props: {
         {load.kind === 'failed' ? (
           <p role="alert" className="graph-empty">
             {t('graph.failed')}
+            <button
+              type="button"
+              className="graph-pill-btn"
+              onClick={() => {
+                snapshotReadyRef.current = false
+                setLoad({ kind: 'loading', generation: generationRef.current })
+                retry.current?.()
+              }}
+            >
+              {t('graph.retry')}
+            </button>
           </p>
         ) : empty ? (
           <p className="graph-empty">{t('graph.empty')}</p>
@@ -331,6 +387,7 @@ export function GraphView(props: {
                   onClick={() => {
                     setQueryDraft('')
                     setQuery('')
+                    searchRef.current?.focus()
                   }}
                 >
                   <Icon name="tag.remove" size="xs" />
@@ -397,6 +454,48 @@ export function GraphView(props: {
               </div>
             </div>
 
+            {groups && groups.length > 0 && (
+              <details className="graph-drawer-section graph-groups">
+                <summary className="graph-drawer-heading">{t('graph.groups')}</summary>
+                {groups.map(({ search, match }) => {
+                  const color = settings.groupColors[search.id]
+                  return (
+                    <div className="graph-toggle-row" key={search.id}>
+                      <button
+                        className="graph-group-name"
+                        type="button"
+                        title={search.query}
+                        onClick={() => handleSelectTag(search.query)}
+                      >
+                        {search.name}
+                      </button>
+                      {match && (
+                        <select
+                          aria-label={search.name}
+                          className={color ? 'tag-color-' + color : undefined}
+                          value={color ?? ''}
+                          onChange={(e) => {
+                            const next = { ...settings.groupColors }
+                            const picked = TAG_COLORS.find((c) => c === e.target.value)
+                            if (picked) next[search.id] = picked
+                            else delete next[search.id]
+                            update('groupColors', next)
+                          }}
+                        >
+                          <option value="">{t('graph.noOverride')}</option>
+                          {TAG_COLORS.map((c) => (
+                            <option key={c} value={c}>
+                              {t(`tagColor.${c}`)}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+                  )
+                })}
+                <div className="graph-drawer-heading">{t('graph.groupsHint')}</div>
+              </details>
+            )}
             <div className="graph-drawer-section">
               <div className="graph-drawer-heading">{t('graph.sectionLayers')}</div>
               <label
@@ -543,9 +642,16 @@ export function GraphView(props: {
                 )
               : null}
             {view?.capped ? (
-              <span className="graph-capped">
-                {format(t('graph.capped'), { count: formatNumber(view.notes.length, locale) })}
-              </span>
+              <button
+                type="button"
+                className="graph-capped"
+                onClick={() => {
+                  searchRef.current?.focus()
+                  searchRef.current?.select()
+                }}
+              >
+                {t('graph.refine')}
+              </button>
             ) : null}
           </div>
           <div className="graph-hud-zoom">

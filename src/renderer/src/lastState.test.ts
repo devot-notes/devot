@@ -466,3 +466,14 @@ describe('lastStateOf', () => {
     )
   })
 })
+
+it('keeps a table or gallery for each saved search without storing raw queries', () => {
+  const first = 'saved:' + NOTE
+  const second = 'saved:' + BOOK
+  const layouts = withLayout(withLayout(undefined, first, 'table'), second, 'gallery')
+  expect(layoutOf(layouts, first)).toBe('table')
+  expect(layoutOf(layouts, second)).toBe('gallery')
+  expect(isBoardView(first)).toBe(false)
+  expect(isGalleryView('saved:private words')).toBe(false)
+  expect(layoutOf(withLayout(layouts, first, 'list'), first)).toBe('list')
+})

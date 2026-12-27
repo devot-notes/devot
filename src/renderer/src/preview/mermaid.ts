@@ -446,6 +446,45 @@ function diagramLabel(source: string): string {
   return name ? fill(t('mermaid.labelNamed'), { name }) : t('mermaid.label')
 }
 
+export interface DiagramPreview {
+  label: string
+  mount: (host: HTMLElement) => () => void
+}
+
+// Only drawings produced by the trusted renderer can open the viewer.
+const previews = new WeakMap<Element, DiagramPreview>()
+export function diagramAt(target: Element) {
+  const container = target.closest('.island')
+  return container ? previews.get(container) : undefined
+}
+
+export function registerDiagram(container: Element, svg: SVGSVGElement, markup: string) {
+  const label = svg.getAttribute('aria-label') || t('mermaid.label')
+  container.setAttribute('role', 'button')
+  container.setAttribute('tabindex', '0')
+  container.setAttribute('aria-haspopup', 'dialog')
+  container.setAttribute('aria-label', label + ' · ' + t('imageViewer.zoom'))
+  previews.set(container, {
+    label,
+    mount(host) {
+      const copy = cachedSvgCopy(markup)
+      labelDiagram(copy.svg, label)
+      const unadopt = adopt(copy.css)
+      host.replaceChildren(copy.svg)
+      return () => {
+        host.replaceChildren()
+        unadopt()
+        copy.releaseId()
+      }
+    },
+  })
+  return () => {
+    previews.delete(container)
+    for (const attr of ['role', 'tabindex', 'aria-haspopup', 'aria-label'])
+      container.removeAttribute(attr)
+  }
+}
+
 function contentFromAnswer(
   answer: Answer,
   source: string,
@@ -461,11 +500,16 @@ function contentFromAnswer(
     const copy = cachedSvgCopy(answer.svg)
     releaseId = copy.releaseId
     labelDiagram(copy.svg, diagramLabel(source))
+    let unregister: (() => void) | undefined
     const unadopt = adopt(copy.css, styleRoot)
     const release = holdFrame()
     return {
       node: copy.svg,
+      mounted(container) {
+        if (!styleRoot) unregister = registerDiagram(container, copy.svg, answer.svg)
+      },
       dispose: () => {
+        unregister?.()
         unadopt()
         copy.releaseId()
         release()

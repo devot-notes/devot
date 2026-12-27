@@ -2,7 +2,7 @@ import { frontMatterEnd, headline, taskProgress } from '../extract'
 import {
   GLOBAL_SEMANTIC_MIN_SCORE,
   GLOBAL_SEMANTIC_TOP_K,
-  linkGraphView,
+  createGraphSnapshot,
   LOCAL_SEMANTIC_MIN_SCORE,
   LOCAL_SEMANTIC_TOP_K,
   MAX_GRAPH_LINKS,
@@ -20,14 +20,7 @@ import {
   resolveSearch,
   SEARCH_LIMIT,
 } from '../search'
-import {
-  MAX_BODY_IDS,
-  type BookRecord,
-  type LinkGraph,
-  type NoteSummary,
-  type SemanticGraphEdge,
-  type TagRecord,
-} from '../storage'
+import { MAX_BODY_IDS, type NoteSummary } from '../storage'
 import { TEMPLATES_BOOK_ID } from '../templatesBook'
 import { BODY } from './body'
 import type { NoteContext } from './context'
@@ -72,17 +65,7 @@ export function linkMethods(
     return (await storage.getSummaries([id]))[0]?.title ?? ''
   }
 
-  let cachedSnapshot:
-    | {
-        key: string
-        raw: LinkGraph
-        books: BookRecord[]
-        tags: TagRecord[]
-        focusTitle: string | undefined
-        semanticEdges: SemanticGraphEdge[]
-        searchMatchIds: ReadonlySet<string> | undefined
-      }
-    | undefined
+  let cachedSnapshot: { key: string; render: ReturnType<typeof createGraphSnapshot> } | undefined
 
   return {
     backlinks: (id) => findBacklinks(storage, id),
@@ -96,18 +79,7 @@ export function linkMethods(
       const snapshotKey = `${focus ?? ''}\0${req.retainFocus ?? ''}\0${wsKey}\0${wantSemantic ? '1' : '0'}\0${req.query?.trim() ?? ''}`
 
       if (req.reuseSnapshot && cachedSnapshot && cachedSnapshot.key === snapshotKey) {
-        return linkGraphView(cachedSnapshot.raw, {
-          ...req,
-          ...(cachedSnapshot.focusTitle !== undefined
-            ? { focusTitle: cachedSnapshot.focusTitle }
-            : {}),
-          ...(cachedSnapshot.searchMatchIds !== undefined
-            ? { searchMatchIds: cachedSnapshot.searchMatchIds }
-            : {}),
-          books: cachedSnapshot.books,
-          tags: cachedSnapshot.tags,
-          semanticEdges: cachedSnapshot.semanticEdges,
-        })
+        return cachedSnapshot.render(req)
       }
 
       const settledSaves = await saveAll()
@@ -165,24 +137,15 @@ export function linkMethods(
         }
       }
 
-      cachedSnapshot = {
-        key: snapshotKey,
-        raw,
+      const render = createGraphSnapshot(raw, {
         books,
         tags,
         focusTitle,
         semanticEdges,
         searchMatchIds,
-      }
-
-      return linkGraphView(raw, {
-        ...req,
-        ...(focusTitle !== undefined ? { focusTitle } : {}),
-        ...(searchMatchIds !== undefined ? { searchMatchIds } : {}),
-        books,
-        tags,
-        semanticEdges,
       })
+      cachedSnapshot = { key: snapshotKey, render }
+      return render(req)
     },
 
     async mentions(id) {

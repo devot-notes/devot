@@ -17,7 +17,7 @@ import { PreviewFrameContent } from './PreviewFrame'
 import { loadedAny, NOTES_LOADED } from '../externalChanges'
 import { sameItems } from '../../../core/arrays'
 import { fragmentId } from '../../../core/preview/headingIds'
-import { fileIdOf } from '../../../core/files'
+import { pdfLinkOf } from '../../../core/files'
 import { attachmentId, parseImageMarkdown } from '../../../core/images'
 import { useContextMenu, type MenuPoint } from '../contextMenu'
 import { copyText } from '../noteMenu'
@@ -70,7 +70,8 @@ import { CodeCopyButtons, pieceCodeBlocks } from './CodeCopy'
 import { afterPaint } from './afterPaint'
 import { createOpening } from './opening'
 import { latestOnly } from './latest'
-import { warmMermaid } from './mermaid'
+import { DiagramViewer } from './DiagramViewer'
+import { diagramAt, type DiagramPreview, warmMermaid } from './mermaid'
 import {
   previewScrollPane,
   shiftScroll,
@@ -306,6 +307,8 @@ export function Preview({
     [noteAllowsRemoteImages, loadedHosts, remoteFrom, remoteLoad],
   )
   const [blockedImageHosts, setBlockedImageHosts] = useState<string[]>([])
+  const [diagram, setDiagram] = useState<{ preview: DiagramPreview; noteId: string | undefined }>()
+  if (diagram && diagram.noteId !== noteId) setDiagram(undefined)
   const [refusedLink, setRefusedLink] = useState<string>()
   const appearance = useAppearance()
   const theme = useSyncExternalStore(subscribeAppearance, shownTheme, () => '')
@@ -1026,6 +1029,12 @@ export function Preview({
 
   const onClick = (event: MouseEvent) => {
     const target = event.target as Element
+    const preview = diagramAt(target)
+    if (preview) {
+      event.preventDefault()
+      setDiagram({ preview, noteId })
+      return
+    }
     const edit = blocksEditable ? target.closest(`[${EDIT_ATTRIBUTE}]`) : null
     const drawing = edit?.closest('[data-block-from]')
     if (drawing) {
@@ -1082,8 +1091,8 @@ export function Preview({
       return
     }
     const note = NOTE_LINK.exec(href)
-    const pdfId = fileIdOf(href)
-    if (pdfId) onOpenImage?.({ pdfId })
+    const pdf = pdfLinkOf(href)
+    if (pdf) onOpenImage?.(pdf)
     else if (note?.[1]) onOpenNote(note[1])
     else if (/^https:\/\//i.test(href)) {
       invoke('open_external', { url: href }).catch(() => console.warn('W_OPEN_EXTERNAL_FAILED'))
@@ -1205,6 +1214,14 @@ export function Preview({
         onPointerDown={stopRestoring}
         onKeyDown={(event) => {
           stopRestoring()
+          if (event.key === 'Enter' || event.key === ' ') {
+            const preview = diagramAt(event.target as Element)
+            if (preview) {
+              event.preventDefault()
+              setDiagram({ preview, noteId })
+              return
+            }
+          }
           // Select all runs after this, over a preview built whole.
           if (keyMatches('Mod+A', event)) {
             event.preventDefault()
@@ -1255,6 +1272,11 @@ export function Preview({
           </div>
         ) : null}
       </PreviewFrameContent>
+      {diagram &&
+        createPortal(
+          <DiagramViewer diagram={diagram.preview} close={() => setDiagram(undefined)} />,
+          document.body,
+        )}
       <CodeCopyButtons blocks={codes} />
       {createPortal(<NoteHover pane={pane} load={previewsFor(core)} />, document.body)}
     </>
