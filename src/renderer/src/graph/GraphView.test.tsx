@@ -127,7 +127,7 @@ describe('GraphView', () => {
 
   it('preserves zoom level after clicking Zoom In and reuses snapshot for palette changes', async () => {
     const linkGraph = vi.fn<(...args: unknown[]) => Promise<GraphData>>(() =>
-      Promise.resolve(sampleView),
+      Promise.resolve(structuredClone(sampleView)),
     )
     const semanticStatus = vi.fn<() => Promise<{ state: 'ready'; notes: number }>>(() =>
       Promise.resolve({ state: 'ready', notes: 2 }),
@@ -147,6 +147,7 @@ describe('GraphView', () => {
     })
     expect(zoomReset.textContent).not.toBe(before)
 
+    const zoomed = zoomReset.textContent
     // Switching palette reuses the cached snapshot instead of forcing a full semantic rescan
     const quietBtn = [...el.querySelectorAll('.graph-palette-seg button')][0] as HTMLButtonElement
     await act(async () => {
@@ -156,6 +157,7 @@ describe('GraphView', () => {
     })
     const lastCall = linkGraph.mock.calls.at(-1)?.[0] as { reuseSnapshot?: boolean } | undefined
     expect(lastCall?.reuseSnapshot).toBe(true)
+    expect(zoomReset.textContent).toBe(zoomed)
   })
 
   it('drops stale responses when a newer request supersedes an older one', async () => {
@@ -217,6 +219,15 @@ describe('GraphView', () => {
       await Promise.resolve()
     })
     expect(el.querySelector('[role="alert"]')).not.toBeNull()
+    linkGraph.mockResolvedValueOnce({ ...sampleView, capped: true })
+    const retry = el.querySelector<HTMLButtonElement>('[role="alert"] button')
+    expect(retry).not.toBeNull()
+    await act(async () => retry!.click())
+    expect(el.querySelector('[role="alert"]')).toBeNull()
+    const narrow = el.querySelector<HTMLButtonElement>('button.graph-capped')
+    expect(narrow).not.toBeNull()
+    narrow!.click()
+    expect(document.activeElement).toBe(el.querySelector('.graph-search-input'))
     warn.mockRestore()
   })
 
@@ -305,4 +316,36 @@ describe('GraphView', () => {
     expect(el.querySelector('.graph-hud-stats')?.textContent).toContain('2 notes')
     warn.mockRestore()
   })
+})
+
+it('coalesces rapid slider changes before requesting another layout', async () => {
+  const linkGraph = vi
+    .fn<(...args: unknown[]) => Promise<GraphData>>()
+    .mockResolvedValue(sampleView)
+  const { host: el } = mount({ linkGraph, semanticStatus: async () => ({ state: 'unavailable' }) })
+  await act(async () => {
+    await Promise.resolve()
+  })
+  const slider = el.querySelector<HTMLInputElement>('.graph-slider')!
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+  vi.useFakeTimers()
+  try {
+    for (const value of ['1.1', '1.2', '1.3']) {
+      await act(async () => {
+        set.call(slider, value)
+        slider.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    }
+    expect(linkGraph).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200)
+    })
+    expect(linkGraph).toHaveBeenCalledTimes(2)
+    expect(linkGraph.mock.calls[1]?.[0]).toMatchObject({
+      forces: { center: 1.3 },
+      reuseSnapshot: true,
+    })
+  } finally {
+    vi.useRealTimers()
+  }
 })

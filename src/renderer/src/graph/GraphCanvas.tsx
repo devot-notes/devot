@@ -1,5 +1,6 @@
 import {
   forwardRef,
+  memo,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -19,6 +20,7 @@ import {
   type GraphView,
 } from '../../../core/graph'
 import { t } from '../i18n'
+import { EdgeLayer } from './edgeLayer'
 import { motionReduced } from '../motionPreference'
 import { useStable } from '../stable'
 import { shownAppearance, subscribeAppearance } from '../theme/appearance'
@@ -31,7 +33,7 @@ import {
   LABEL_ZOOM,
   neighbourhood,
   noteAt,
-  toScreen,
+  LabelRows,
   toWorld,
   zoomAt,
   type Camera,
@@ -186,7 +188,19 @@ function drawArrowhead(
   g.fill()
 }
 
+function paintBuffers(count: number) {
+  return {
+    screenX: new Float64Array(count),
+    screenY: new Float64Array(count),
+    radii: new Float64Array(count),
+    styles: new Array<string>(count),
+    layer: new EdgeLayer(),
+    widths: new Map<string, Map<string, number>>(),
+  }
+}
+
 function drawGraph(
+  buffers: ReturnType<typeof paintBuffers>,
   canvas: HTMLCanvasElement,
   view: GraphView,
   xs: Float64Array,
@@ -199,6 +213,7 @@ function drawGraph(
   ink: GraphInk,
   untitled: string,
   compact: boolean,
+  moving = false,
 ) {
   const ratio = window.devicePixelRatio || 1
   const width = canvas.clientWidth
@@ -226,15 +241,11 @@ function drawGraph(
         : undefined
   const most = notes.reduce((m, n) => Math.max(m, n.links), 0)
   const zScale = clamp(camera.zoom, 0.72, 1.15)
-  const screenX = new Float64Array(count)
-  const screenY = new Float64Array(count)
-  const radii = new Float64Array(count)
-  const styles: string[] = new Array(count)
+  const { screenX, screenY, radii, styles } = buffers
   for (let i = 0; i < count; i += 1) {
     const note = notes[i]!
-    const pt = toScreen(camera, { x: xs[i]!, y: ys[i]! })
-    screenX[i] = pt.x
-    screenY[i] = pt.y
+    screenX[i] = camera.x + xs[i]! * camera.zoom
+    screenY[i] = camera.y + ys[i]! * camera.zoom
     radii[i] = dotRadius(note, most) * zScale
     styles[i] =
       note.id === focus || i === hovered || i === keyboardSelected
@@ -242,73 +253,76 @@ function drawGraph(
         : resolveColorStyle(note.color, ink)
   }
 
-  // 1. Curved organic edges
-  const margin = 40
-  for (const edge of edges) {
-    const a = edge.source
-    const b = edge.target
-    const ax = screenX[a]!
-    const ay = screenY[a]!
-    const bx = screenX[b]!
-    const by = screenY[b]!
-    if (
-      Math.max(ax, bx) < -margin ||
-      Math.min(ax, bx) > width + margin ||
-      Math.max(ay, by) < -margin ||
-      Math.min(ay, by) > height + margin
-    ) {
-      continue
-    }
-    const isActive =
-      spotlightCenter >= 0
-        ? a === spotlightCenter || b === spotlightCenter
-        : near
-          ? near.has(a) && near.has(b)
-          : false
-    const dimmed = near !== undefined && !isActive
-    const ctrl = curveControl(
-      { x: ax, y: ay },
-      { x: bx, y: by },
-      edge.kind === 'semantic' ? 0.14 : 0.08,
-    )
-
-    g.save()
-    if (edge.kind === 'semantic') {
-      g.setLineDash([2.5, 4])
-      g.strokeStyle = isActive ? ink.edgeSemanticActive : ink.edgeSemantic
-      g.lineWidth = isActive ? 1.5 : 1.15
-    } else if (edge.kind === 'tag') {
-      g.setLineDash([2, 3])
-      g.strokeStyle = isActive ? ink.edgeActive : ink.edge
-      g.lineWidth = isActive ? 1.2 : 0.9
-    } else {
-      g.strokeStyle = isActive ? ink.edgeActive : ink.edge
-      g.lineWidth = isActive ? 1.5 : 1
-    }
-    if (dimmed) g.globalAlpha = 0.16
-    g.beginPath()
-    g.moveTo(ax, ay)
-    g.quadraticCurveTo(ctrl.x, ctrl.y, bx, by)
-    g.stroke()
-
-    if (showArrows && edge.kind === 'link' && !dimmed) {
-      const rb = radii[b]! + 3
-      const angleEnd = Math.atan2(by - ctrl.y, bx - ctrl.x)
-      const tipX = bx - Math.cos(angleEnd) * rb
-      const tipY = by - Math.sin(angleEnd) * rb
-      g.setLineDash([])
-      g.fillStyle = isActive ? ink.edgeActive : ink.edge
-      drawArrowhead(g, tipX, tipY, angleEnd, isActive ? 5.5 : 4.5)
-      if (edge.bidirectional) {
-        const ra = radii[a]! + 3
-        const angleStart = Math.atan2(ay - ctrl.y, ax - ctrl.x)
-        const startTipX = ax - Math.cos(angleStart) * ra
-        const startTipY = ay - Math.sin(angleStart) * ra
-        drawArrowhead(g, startTipX, startTipY, angleStart, isActive ? 5.5 : 4.5)
+  const paintEdges = (ctx: CanvasRenderingContext2D, margin: number) => {
+    for (const edge of edges) {
+      const a = edge.source
+      const b = edge.target
+      const ax = screenX[a]!
+      const ay = screenY[a]!
+      const bx = screenX[b]!
+      const by = screenY[b]!
+      if (
+        Math.max(ax, bx) < -margin ||
+        Math.min(ax, bx) > width + margin ||
+        Math.max(ay, by) < -margin ||
+        Math.min(ay, by) > height + margin
+      ) {
+        continue
       }
+      const isActive =
+        spotlightCenter >= 0
+          ? a === spotlightCenter || b === spotlightCenter
+          : near
+            ? near.has(a) && near.has(b)
+            : false
+      const dimmed = near !== undefined && !isActive
+      const ctrl = curveControl(
+        { x: ax, y: ay },
+        { x: bx, y: by },
+        edge.kind === 'semantic' ? 0.14 : 0.08,
+      )
+
+      ctx.save()
+      if (edge.kind === 'semantic') {
+        ctx.setLineDash([2.5, 4])
+        ctx.strokeStyle = isActive ? ink.edgeSemanticActive : ink.edgeSemantic
+        ctx.lineWidth = isActive ? 1.5 : 1.15
+      } else if (edge.kind === 'tag') {
+        ctx.setLineDash([2, 3])
+        ctx.strokeStyle = isActive ? ink.edgeActive : ink.edge
+        ctx.lineWidth = isActive ? 1.2 : 0.9
+      } else {
+        ctx.strokeStyle = isActive ? ink.edgeActive : ink.edge
+        ctx.lineWidth = isActive ? 1.5 : 1
+      }
+      if (dimmed) ctx.globalAlpha = 0.16
+      ctx.beginPath()
+      ctx.moveTo(ax, ay)
+      ctx.quadraticCurveTo(ctrl.x, ctrl.y, bx, by)
+      ctx.stroke()
+
+      if (showArrows && edge.kind === 'link' && !dimmed) {
+        const rb = radii[b]! + 3
+        const angleEnd = Math.atan2(by - ctrl.y, bx - ctrl.x)
+        const tipX = bx - Math.cos(angleEnd) * rb
+        const tipY = by - Math.sin(angleEnd) * rb
+        ctx.setLineDash([])
+        ctx.fillStyle = isActive ? ink.edgeActive : ink.edge
+        drawArrowhead(ctx, tipX, tipY, angleEnd, isActive ? 5.5 : 4.5)
+        if (edge.bidirectional) {
+          const ra = radii[a]! + 3
+          const angleStart = Math.atan2(ay - ctrl.y, ax - ctrl.x)
+          const startTipX = ax - Math.cos(angleStart) * ra
+          const startTipY = ay - Math.sin(angleStart) * ra
+          drawArrowhead(ctx, startTipX, startTipY, angleStart, isActive ? 5.5 : 4.5)
+        }
+      }
+      ctx.restore()
     }
-    g.restore()
   }
+
+  if (edges.length < 2000 || near || moving) paintEdges(g, 40)
+  else buffers.layer.draw(g, { width, height, camera, xs, ys, ink, ratio, showArrows }, paintEdges)
 
   // 2. Nodes with knock-out surface halo, hub orbits, hollow orphans, tag diamonds, unresolved rings
   for (let i = 0; i < count; i += 1) {
@@ -411,7 +425,7 @@ function drawGraph(
     return score(b) - score(a)
   })
 
-  const placed: { x1: number; y1: number; x2: number; y2: number }[] = []
+  const placed = new LabelRows(15)
   g.textAlign = 'center'
   g.textBaseline = 'top'
 
@@ -430,27 +444,34 @@ function drawGraph(
     const label = note.title || untitled
     const r = radii[i]!
     g.font = isHov || isKb || isFocus ? ink.fontSemibold : isHub ? ink.fontMedium : ink.font
-    const tw = g.measureText(label).width + 10
-    const th = 15
+    const font = g.font
+    let widths = buffers.widths.get(font)
+    if (!widths) {
+      widths = new Map()
+      buffers.widths.set(font, widths)
+    }
+    let tw = widths.get(label)
+    if (tw === undefined) {
+      tw = g.measureText(label).width + 10
+      widths.set(label, tw)
+    }
+    const th = placed.height
     const lx = sx - tw / 2
     let ly = sy + r + 5
-
-    const overlaps = (x: number, y: number) =>
-      placed.some((box) => x < box.x2 && x + tw > box.x1 && y < box.y2 && y + th > box.y1)
 
     if (isHov) {
       // Highest priority: always reserve hovered pill box
     } else if (isKb || isFocus) {
       // Never cover a higher-priority hover/keyboard pill: flip above node if below collides
-      if (overlaps(lx, ly)) {
+      if (placed.overlaps(lx, ly, tw)) {
         const aboveY = sy - r - th - 5
-        if (!overlaps(lx, aboveY)) ly = aboveY
+        if (!placed.overlaps(lx, aboveY, tw)) ly = aboveY
         else continue
       }
-    } else if (overlaps(lx, ly)) {
+    } else if (placed.overlaps(lx, ly, tw)) {
       continue
     }
-    placed.push({ x1: lx, y1: ly, x2: lx + tw, y2: ly + th })
+    placed.add(lx, ly, tw)
 
     g.save()
     g.globalAlpha = near && !isNear ? 0.18 : 1
@@ -495,7 +516,7 @@ export interface GraphCanvasProps {
   onZoomChange?: (zoom: number) => void
 }
 
-export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function GraphCanvas(
+const GraphCanvasImpl = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function GraphCanvas(
   {
     view,
     focus,
@@ -559,6 +580,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     physicsRef.current = { kind: 'settled' }
   }, [])
 
+  const buffers = useMemo(() => paintBuffers(view?.notes.length ?? 0), [view])
   const paintNow = useCallback(() => {
     const el = canvasRef.current
     if (!el) return
@@ -578,6 +600,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           ? interactionRef.current.nodeIndex
           : -1
     drawGraph(
+      buffers,
       el,
       view,
       posRef.current.x,
@@ -590,8 +613,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       inkRef.current,
       untitled,
       compact,
+      physicsRef.current.kind === 'running' || interactionRef.current.kind === 'draggingNode',
     )
-  }, [view, focus, showArrows, untitled, compact, kbNodeIndex])
+  }, [buffers, view, focus, showArrows, untitled, compact, kbNodeIndex])
 
   // Physics frames paint with the latest keyboard, hover and arrow state.
   const paintLatest = useStable(paintNow)
@@ -676,6 +700,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     if (!el) return
     const refreshInk = () => {
       if (canvasRef.current) {
+        buffers.widths.clear()
         inkRef.current = readInk(canvasRef.current)
         redraw()
       }
@@ -691,7 +716,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       obs.disconnect()
       unsubscribe()
     }
-  }, [redraw])
+  }, [buffers, redraw])
 
   const fitWithMode = useCallback(
     (preferFocusNeighborhood: boolean) => {
@@ -721,8 +746,26 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
 
   const fit = useCallback(() => fitWithMode(false), [fitWithMode])
 
+  const fitted = useRef({ focus, fitInsets })
   // Seed positions and auto-fit only when graph data, fit insets, or focus actually change — never on zoom reports.
   useLayoutEffect(() => {
+    const prev = posRef.current.view
+    const sameFrame = fitted.current.focus === focus && fitted.current.fitInsets === fitInsets
+    fitted.current = { focus, fitInsets }
+    // Worker replies are structured clones. A palette change keeps the camera and dragged positions.
+    if (
+      sameFrame &&
+      view &&
+      prev &&
+      prev.notes.length === view.notes.length &&
+      view.notes.every((n, i) => {
+        const old = prev.notes[i]!
+        return old.id === n.id && old.x === n.x && old.y === n.y
+      })
+    ) {
+      posRef.current.view = view
+      return
+    }
     if (posRef.current.view !== view) {
       const n = view?.notes.length ?? 0
       const x = new Float64Array(n)
@@ -742,7 +785,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     }
     stopPhysics()
     fitWithMode(true)
-  }, [view, fitWithMode, stopPhysics])
+  }, [view, focus, fitInsets, fitWithMode, stopPhysics])
 
   // Repaint when keyboard highlight or arrow visibility toggles without resetting the camera.
   useEffect(() => {
@@ -801,16 +844,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     return { x: event.clientX - box.left, y: event.clientY - box.top }
   }
 
-  const currentNodesForHit = (): Pick<GraphNote, 'x' | 'y' | 'links' | 'kind' | 'isOrphan'>[] => {
-    if (!view) return []
-    return view.notes.map((n, i) => ({
-      x: posRef.current.x[i]!,
-      y: posRef.current.y[i]!,
-      links: n.links,
-      kind: n.kind,
-      isOrphan: n.isOrphan,
-    }))
-  }
+  const hitAt = (point: { x: number; y: number }) =>
+    view ? noteAt(view.notes, cameraRef.current, point.x, point.y, 5, posRef.current) : -1
 
   const activateNode = (
     node: GraphNote,
@@ -892,7 +927,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           if (interactionRef.current.kind !== 'idle') return
           const at = pointAt(event)
           canvasRef.current?.setPointerCapture(event.pointerId)
-          const hit = noteAt(currentNodesForHit(), cameraRef.current, at.x, at.y)
+          const hit = hitAt(at)
           if (hit >= 0) {
             interactionRef.current = {
               kind: 'draggingNode',
@@ -950,7 +985,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
             }
             return
           }
-          const under = noteAt(currentNodesForHit(), cameraRef.current, at.x, at.y)
+          const under = hitAt(at)
           if (under === cur.hovered) return
           interactionRef.current = { kind: 'idle', hovered: under }
           canvasRef.current!.dataset['pointing'] = under >= 0 ? 'note' : ''
@@ -1015,3 +1050,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     </>
   )
 })
+
+// A zoom readout or draft filter update should not reconcile the entire accessible note list.
+export const GraphCanvas = memo(GraphCanvasImpl)

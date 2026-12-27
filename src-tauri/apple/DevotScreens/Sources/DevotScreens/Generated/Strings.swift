@@ -4966,6 +4966,14 @@ public enum L10n {
     fill(text("graph.semanticOther", "{count} semantic"), ["count": p0])
   }
 
+  public static func graphRefine() -> String {
+    text("graph.refine", "Partial graph · Filter")
+  }
+
+  public static func graphRetry() -> String {
+    text("graph.retry", "Retry")
+  }
+
   public static func graphCapped(count p0: String) -> String {
     fill(text("graph.capped", "Showing the {count} most linked notes."), ["count": p0])
   }

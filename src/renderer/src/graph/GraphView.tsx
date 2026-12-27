@@ -4,7 +4,7 @@ import type { GraphColorMode, GraphView as GraphData } from '../../../core/graph
 import { sheetOpen } from '../commands/dispatch'
 import type { Core } from '../core-client'
 import { DB_CHANGED, NOTES_LOADED } from '../externalChanges'
-import { countOf, formatNumber } from '../format'
+import { countOf } from '../format'
 import { currentLocale, format, t } from '../i18n'
 import { Icon } from '../icons/Icon'
 import { useSegmentSlide } from '../segmentSlide'
@@ -52,6 +52,8 @@ export function GraphView(props: {
   const generationRef = useRef(0)
 
   const [settings, setSettings] = useState<GlobalGraphSettings>(() => loadGlobalGraphSettings())
+  const [layoutForces, setLayoutForces] = useState(settings.forces)
+  const retry = useRef<(() => void) | undefined>(undefined)
   const [queryDraft, setQueryDraft] = useState('')
   const [query, setQuery] = useState('')
   const [focusState, setFocusState] = useState<{
@@ -90,6 +92,13 @@ export function GraphView(props: {
     const timer = window.setTimeout(() => setQuery(queryDraft), 120)
     return () => window.clearTimeout(timer)
   }, [queryDraft])
+
+  // Give immediate numeric feedback without queueing a whole simulation for every pointer event.
+  useEffect(() => {
+    if (settings.forces === layoutForces) return
+    const timer = window.setTimeout(() => setLayoutForces(settings.forces), 120)
+    return () => window.clearTimeout(timer)
+  }, [settings.forces, layoutForces])
 
   const checkSemanticStatus = useCallback(() => {
     if (!core) return
@@ -177,7 +186,7 @@ export function GraphView(props: {
           showUnresolved: settings.showUnresolved,
           showSemantic: showSemanticActive,
           colorMode: settings.colorMode,
-          forces: settings.forces,
+          forces: layoutForces,
           reuseSnapshot,
         })
         .then(
@@ -196,6 +205,7 @@ export function GraphView(props: {
           },
         )
     }
+    retry.current = () => loadGraph(true)
     loadGraph(false)
     const onDbChanged = () => {
       // The snapshot is stale from here until this fresh read lands.
@@ -210,6 +220,7 @@ export function GraphView(props: {
     window.addEventListener(DB_CHANGED, onDbChanged)
     window.addEventListener(NOTES_LOADED, onNotesLoaded)
     return () => {
+      retry.current = undefined
       generationRef.current += 1
       window.removeEventListener(DB_CHANGED, onDbChanged)
       window.removeEventListener(NOTES_LOADED, onNotesLoaded)
@@ -227,7 +238,7 @@ export function GraphView(props: {
     settings.showUnresolved,
     showSemanticActive,
     settings.colorMode,
-    settings.forces,
+    layoutForces,
   ])
 
   const view = load.kind === 'ready' && load.scopeKey === scopeKey ? load.view : undefined
@@ -269,7 +280,7 @@ export function GraphView(props: {
   const updateForce = (key: keyof GlobalGraphSettings['forces'], value: number) =>
     setSettings((prev) => ({ ...prev, forces: { ...prev.forces, [key]: value } }))
 
-  const noteCount = view ? view.notes.filter((n) => n.kind === 'note').length : 0
+  const noteCount = useMemo(() => view?.notes.filter((n) => n.kind === 'note').length ?? 0, [view])
   const notesText = view ? countOf(noteCount, locale, 'graph.notesOne', 'graph.notesOther') : ''
   const linksText = view
     ? countOf(view.linkCount, locale, 'graph.linksOne', 'graph.linksOther')
@@ -288,7 +299,7 @@ export function GraphView(props: {
           view={view}
           focus={focusId}
           showArrows={settings.showArrows}
-          forces={settings.forces}
+          forces={layoutForces}
           fitInsets={fitInsets}
           ariaLabel={
             view
@@ -303,6 +314,17 @@ export function GraphView(props: {
         {load.kind === 'failed' ? (
           <p role="alert" className="graph-empty">
             {t('graph.failed')}
+            <button
+              type="button"
+              className="graph-pill-btn"
+              onClick={() => {
+                snapshotReadyRef.current = false
+                setLoad({ kind: 'loading', generation: generationRef.current })
+                retry.current?.()
+              }}
+            >
+              {t('graph.retry')}
+            </button>
           </p>
         ) : empty ? (
           <p className="graph-empty">{t('graph.empty')}</p>
@@ -331,6 +353,7 @@ export function GraphView(props: {
                   onClick={() => {
                     setQueryDraft('')
                     setQuery('')
+                    searchRef.current?.focus()
                   }}
                 >
                   <Icon name="tag.remove" size="xs" />
@@ -543,9 +566,16 @@ export function GraphView(props: {
                 )
               : null}
             {view?.capped ? (
-              <span className="graph-capped">
-                {format(t('graph.capped'), { count: formatNumber(view.notes.length, locale) })}
-              </span>
+              <button
+                type="button"
+                className="graph-capped"
+                onClick={() => {
+                  searchRef.current?.focus()
+                  searchRef.current?.select()
+                }}
+              >
+                {t('graph.refine')}
+              </button>
             ) : null}
           </div>
           <div className="graph-hud-zoom">

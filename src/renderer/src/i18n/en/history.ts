@@ -190,6 +190,8 @@ export const messages = {
   'graph.linksOther': '{count} links',
   'graph.semanticOne': '{count} semantic',
   'graph.semanticOther': '{count} semantic',
+  'graph.refine': 'Partial graph · Filter',
+  'graph.retry': 'Retry',
   'graph.capped': 'Showing the {count} most linked notes.',
   'graph.empty': 'No notes match this graph view yet.',
   'graph.alone': 'No notes link to or from this note yet.',

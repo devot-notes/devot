@@ -177,6 +177,8 @@ export const messages: Record<keyof typeof en, string> = {
   'graph.linksOther': '{count} 个链接',
   'graph.semanticOne': '{count} 条语义',
   'graph.semanticOther': '{count} 条语义',
+  'graph.refine': '仅显示部分图谱 · 筛选',
+  'graph.retry': '重试',
   'graph.capped': '显示链接最多的 {count} 篇笔记。',
   'graph.empty': '当前筛选下没有可显示的笔记。',
   'graph.alone': '还没有笔记链接到这篇笔记，它也没有链接到其他笔记。',
