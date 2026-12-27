@@ -11460,3 +11460,56 @@ dialog[open].sheet.import {
   font-size: var(--font-size-caption);
   line-height: 1.2;
 }
+
+.diagram-tools {
+  display: flex;
+  gap: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+.diagram-stage {
+  padding: 0;
+  user-select: none;
+}
+.diagram-stage[data-pan='true'] {
+  cursor: grab;
+  touch-action: none;
+}
+.diagram-stage[data-pan='true']:active {
+  cursor: grabbing;
+}
+.diagram-sheet {
+  flex: none;
+  box-sizing: border-box;
+  padding: var(--space-6);
+}
+.diagram-sheet > svg {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  pointer-events: none;
+}
+.graph-groups summary {
+  cursor: pointer;
+}
+.graph-groups .graph-toggle-row {
+  margin-block: var(--space-3);
+}
+.graph-group-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: start;
+  color: var(--color-text-primary);
+}
+.graph-group-name:hover {
+  text-decoration: underline;
+}
+.graph-groups select {
+  color: var(--tag-text, var(--color-text-secondary));
+  font: inherit;
+  background: var(--color-fill-track);
+  border: none;
+  border-radius: var(--radius-glass-menu-row);
+  padding: var(--space-2);
+}

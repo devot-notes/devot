@@ -2,7 +2,6 @@ import { lazy, Suspense, useState } from 'react'
 import type { SavedSearchRecord, TagRecord } from '../../../core'
 import type { BookNode } from '../../../core/books'
 import { MAX_SAVED_SEARCH_NAME_CHARS, savedQueryText } from '../../../core/savedSearches'
-import type { SearchScope } from '../../../core/search'
 import { clipChars } from '../../../core/text'
 import { useContextMenu, type MenuPoint } from '../contextMenu'
 import type { Core } from '../core-client'
@@ -19,8 +18,7 @@ const SavedSearchDialog = lazy(() =>
 /** Saved searches: running one in the search field, saving the query typed, and editing them from the sidebar. */
 export function useSavedSearches({
   search: searchState,
-  searching,
-  searchScope,
+  activeSearch,
   savedSearches,
   tags,
   workspaceNode,
@@ -32,8 +30,7 @@ export function useSavedSearches({
   setConfirm,
 }: {
   search: ReturnType<typeof useSearch>
-  searching: boolean
-  searchScope: SearchScope | undefined
+  activeSearch: string | undefined
   savedSearches: SavedSearchRecord[]
   tags: TagRecord[]
   workspaceNode: BookNode | undefined
@@ -47,7 +44,7 @@ export function useSavedSearches({
   const { query, setQuery, setSearchIn } = searchState
   // Save Search (no `id`) or Edit Saved Search.
   const [searchDialog, setSearchDialog] = useState<{ id?: string; name: string; query: string }>()
-  const [ranSearch, setRanSearch] = useState<string>()
+  const { setRanSearch } = searchState
   // A saved search runs in the search field: over every note, or over the workspace open.
   const runSavedSearch = useStable((id: string) => {
     const search = savedSearches.find((s) => s.id === id)
@@ -58,20 +55,6 @@ export function useSavedSearches({
     setQuery(search.query)
     setRanSearch(id)
   })
-  // The field runs a saved search when it holds its query over what that one searches: every note, or the workspace.
-  const searchesSaved =
-    searchScope === undefined
-      ? !workspaceNode
-      : !searchScope.filter && searchScope.bookId === (workspaceNode?.id ?? null)
-  // The row clicked, while the field still holds its query; else the first row with that query.
-  const typedQuery = query.trim()
-  const activeSearch =
-    searching && searchesSaved
-      ? (
-          savedSearches.find((s) => s.id === ranSearch && s.query === typedQuery) ??
-          savedSearches.find((s) => s.query === typedQuery)
-        )?.id
-      : undefined
   const saveSearch = useStable(() => {
     const typed = query.trim()
     if (typed) {

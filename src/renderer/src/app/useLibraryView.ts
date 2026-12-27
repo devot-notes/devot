@@ -169,15 +169,37 @@ export function useLibraryView({
   ) {
     setFilter(null)
   }
+  const inView = searchIn === 'view' && !inTrash && !inTemplates
+  // A search over every note shows nothing selected in the sidebar; the view returns when the search clears, and a row pressed meanwhile shows its own view.
+  const searchingAll = searching && !inView
+  const viewBookId = libraryBook?.id ?? null
+  // The field runs a saved search when it holds its query over what that one searches: every note, or the workspace.
+  const searchesSaved = !inView
+    ? !workspaceNode
+    : (!activeFilter || activeFilter.kind === 'agent') && viewBookId === (workspaceNode?.id ?? null)
+  // The row clicked, while the field still holds its query; else the first row with that query.
+  const typedQuery = searchState.query.trim()
+  const activeSearch =
+    searching && searchesSaved
+      ? (
+          savedSearches.find((s) => s.id === searchState.ranSearch && s.query === typedQuery) ??
+          savedSearches.find((s) => s.query === typedQuery)
+        )?.id
+      : undefined
+  // Persist only the saved id. Quick searches never put query text in preferences.
+  const savedView = activeSearch ? 'saved:' + activeSearch : undefined
   const listOrder = useListOrder(
-    sortView({
-      search: searching,
-      bookId: inTemplates ? TEMPLATES_BOOK_ID : (libraryBook?.id ?? null),
-      filter: activeFilter,
-    }),
+    savedView ??
+      sortView({
+        search: searching,
+        bookId: inTemplates ? TEMPLATES_BOOK_ID : (libraryBook?.id ?? null),
+        filter: activeFilter,
+      }),
   )
   const order = listOrder.order
-  const libraryView = `${sortView({ search: false, bookId: null, filter: activeFilter })}|${libraryBook?.id ?? ''}`
+  const libraryView =
+    savedView ??
+    `${sortView({ search: false, bookId: null, filter: activeFilter })}|${libraryBook?.id ?? ''}`
   const listView = searching
     ? `search|${JSON.stringify(results.search)}`
     : inTrash
@@ -193,7 +215,7 @@ export function useLibraryView({
     !inTrash &&
     !inTemplates &&
     isGalleryView(libraryView) &&
-    (!searching || (searchIn === 'view' && libraryLayout !== 'board'))
+    (savedView !== undefined || !searching || (searchIn === 'view' && libraryLayout !== 'board'))
   const galleryShown = canGallery && libraryLayout === 'gallery'
   const tableShown = canGallery && libraryLayout === 'table'
   const shownLayout: ListLayout = boardShown
@@ -371,10 +393,6 @@ export function useLibraryView({
           book: libraryBook.name,
         })
       : (filterLabel ?? libraryBook?.name ?? t('sidebar.allNotes'))
-  const inView = searchIn === 'view' && !inTrash && !inTemplates
-  // A search over every note shows nothing selected in the sidebar; the view returns when the search clears, and a row pressed meanwhile shows its own view.
-  const searchingAll = searching && !inView
-  const viewBookId = libraryBook?.id ?? null
   const searchScope = useMemo<SearchScope | undefined>(
     () =>
       inView
@@ -446,6 +464,7 @@ export function useLibraryView({
   )
 
   return {
+    activeSearch,
     searching,
     library,
     setLibrary,
@@ -492,6 +511,8 @@ export function useLibraryView({
     tagsById,
     statuses,
     sidebarTagged,
+    liveById,
+    savedSearchQueries,
     savedSearchRows,
     sidebarTags,
     sidebarTree,

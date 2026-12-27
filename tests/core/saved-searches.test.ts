@@ -1,3 +1,4 @@
+import { summaryMatcher } from '../../src/core/savedSearches'
 import { sleep } from '../../src/core/sleep'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
@@ -247,6 +248,12 @@ describe('counting what a saved search matches', () => {
     }
     const grouped = savedSearchBranches({ query: '(tag:work OR is:active) pinned:false' }, context)
     expect(countMatches(await storage.listNotes(), grouped)).toBe(1)
+    expect((await storage.listNotes()).filter(summaryMatcher(grouped)!).map((n) => n.id)).toEqual([
+      plan,
+    ])
+    expect(
+      summaryMatcher(savedSearchBranches({ query: 'title:Plan OR tag:work' }, context)),
+    ).toBeUndefined()
     const active = savedSearchQuery({ query: 'is:active tag:work' }, context)
     expect(countMatches(await storage.listNotes(), active)).toBe(1)
     await notes.setStatus(plan, 'completed')

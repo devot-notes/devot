@@ -102,3 +102,20 @@ describe('a drawing taken from the frame', () => {
       expect(() => importSvg(markup)).toThrow('E_MERMAID_SVG')
   })
 })
+
+it('opens only registered diagrams and releases each independent viewer copy', async () => {
+  const { registerDiagram, diagramAt } = await import('./mermaid')
+  const svg = importSvg(drawing('<rect width="20" />')).svg
+  expect(diagramAt(svg)).toBeUndefined()
+  const unregister = registerDiagram(svg, drawing('<rect width="20" />'))
+  expect(svg.getAttribute('role')).toBe('button')
+  const preview = diagramAt(svg.querySelector('rect')!)!
+  const host = document.createElement('div')
+  const release = preview.mount(host)
+  expect(host.querySelector('rect')).toBeTruthy()
+  expect(host.firstChild).not.toBe(svg)
+  release()
+  expect(host.childNodes.length).toBe(0)
+  unregister()
+  expect(diagramAt(svg)).toBeUndefined()
+})

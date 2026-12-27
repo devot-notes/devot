@@ -252,6 +252,14 @@ function conditionsOf(query: NoteQuery): (note: NoteSummary) => boolean {
   }
 }
 
+// Compile once per saved group. Index-backed searches can filter the graph but
+// cannot assign reliable colours from note summaries alone.
+export function summaryMatcher(branches: NoteQuery[]) {
+  if (branches.some(needsSearchIndex)) return undefined
+  const tests = branches.map(conditionsOf)
+  return (note: NoteSummary) => tests.some((test) => test(note))
+}
+
 /**
  * How many of the listed notes a query matches, from their fields alone: null
  * when the query has text or links, which only storage can look for (the count then
@@ -263,10 +271,10 @@ export function countMatches(
 ): number | null {
   if (Array.isArray(query)) {
     if (query.length < 2) return countMatches(notes, query[0] ?? null)
-    if (query.some(needsSearchIndex)) return null
-    const matches = query.map(conditionsOf)
+    const matches = summaryMatcher(query)
+    if (!matches) return null
     let count = 0
-    for (const note of notes) if (matches.some((match) => match(note))) count += 1
+    for (const note of notes) if (matches(note)) count += 1
     return count
   }
   if (query === null) return 0

@@ -3314,6 +3314,10 @@ public enum L10n {
     text("pdf.next", "Next Page")
   }
 
+  public static func pdfCopyPage() -> String {
+    text("pdf.copyPage", "Copy Markdown link to this page")
+  }
+
   public static func pdfSave() -> String {
     text("pdf.save", "Save PDF…")
   }
@@ -4992,6 +4996,18 @@ public enum L10n {
 
   public static func graphFilterPlaceholder() -> String {
     text("graph.filterPlaceholder", "Filter: book: tag: #tag status: -exclude")
+  }
+
+  public static func graphGroups() -> String {
+    text("graph.groups", "Saved searches")
+  }
+
+  public static func graphNoOverride() -> String {
+    text("graph.noOverride", "Default")
+  }
+
+  public static func graphGroupsHint() -> String {
+    text("graph.groupsHint", "Select a name to filter. For metadata searches, the first matching colour wins.")
   }
 
   public static func graphFilterLabel() -> String {
@@ -11040,6 +11056,26 @@ public enum L10n {
 
   public static func widgetTodayTitle() -> String {
     text("widget.today.title", "Open Today's Note")
+  }
+
+  public static func widgetNoteTitle() -> String {
+    text("widget.note.title", "Note Shortcut")
+  }
+
+  public static func widgetNoteDescription() -> String {
+    text("widget.note.description", "Open a note using its Devot link.")
+  }
+
+  public static func widgetNoteLink() -> String {
+    text("widget.note.link", "Note link (devot://note/…)")
+  }
+
+  public static func widgetNoteCaption() -> String {
+    text("widget.note.caption", "Display name")
+  }
+
+  public static func widgetNoteSetup() -> String {
+    text("widget.note.setup", "Edit this widget to paste a note link.")
   }
 
   /// Set once at launch on an iPad, whose messages name the iPad, as the page's do.

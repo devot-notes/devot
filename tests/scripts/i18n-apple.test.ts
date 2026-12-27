@@ -135,6 +135,7 @@ describe('the Swift string catalog', () => {
     }
     const widgetKeys = Object.keys(en).filter((key) => key.startsWith('widget.'))
     expect(widgetKeys).toContain('widget.today.title')
+    expect(widgetKeys).toContain('widget.note.title')
     expect(Object.keys(widget.strings)).toEqual([...widgetKeys].sort())
     for (const key of widgetKeys)
       expect({ key, languages: Object.keys(widget.strings[key]!.localizations).sort() }).toEqual({

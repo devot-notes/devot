@@ -131,6 +131,7 @@ export function isBoardView(view: string): boolean {
 
 /** Whether `view` can show a gallery: a view that can show a board, or a status filter. */
 export function isGalleryView(view: string): boolean {
+  if (view.startsWith('saved:')) return isId(view.slice(6))
   if (isBoardView(view)) return true
   const status = STATUS_FILTER.exec(viewParts(view)?.filter ?? '')?.groups?.['status']
   return status !== undefined && (NOTE_STATUSES as readonly string[]).includes(status)

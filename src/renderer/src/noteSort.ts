@@ -24,6 +24,7 @@ import { localStore, type KeyValue } from './localStore'
 export type ListOrder = NoteSort | 'relevance'
 
 const SEARCH = 'search'
+const isSearch = (view: string) => view === SEARCH || view.startsWith('saved:')
 
 export function sortView(options: {
   search: boolean
@@ -66,13 +67,13 @@ export function sortStore(storage: KeyValue | undefined) {
   const defaultOrder = () => parseNoteSort(read(DEFAULT_KEY)) ?? DEFAULT_NOTE_SORT
   const own = (view: string): ListOrder | undefined => {
     const value = read(viewKey(view))
-    return view === SEARCH && value === 'relevance' ? 'relevance' : parseNoteSort(value)
+    return isSearch(view) && value === 'relevance' ? 'relevance' : parseNoteSort(value)
   }
 
   const load = (view: string): ViewOrder => {
     const order = own(view)
     if (order) return { order, followsDefault: false }
-    if (view === SEARCH) return { order: 'relevance', followsDefault: false }
+    if (isSearch(view)) return { order: 'relevance', followsDefault: false }
     return { order: defaultOrder(), followsDefault: true }
   }
 
@@ -80,7 +81,7 @@ export function sortStore(storage: KeyValue | undefined) {
     load,
     choose(view: string, order: ListOrder) {
       if (order === 'relevance') {
-        if (view === SEARCH) write(viewKey(view), null)
+        if (isSearch(view)) write(viewKey(view), null)
         return
       }
       const current = load(view)
@@ -89,7 +90,7 @@ export function sortStore(storage: KeyValue | undefined) {
     },
     makeDefault(view: string) {
       const { order } = load(view)
-      if (view === SEARCH || order === 'relevance') return
+      if (isSearch(view) || order === 'relevance') return
       write(DEFAULT_KEY, noteSortId(order))
       write(viewKey(view), null)
     },
@@ -206,7 +207,7 @@ export function useListOrder(view: string) {
     (anchor: HTMLElement) => {
       const box = anchor.getBoundingClientRect()
       return showMenu(
-        { ...store.load(view), search: view === SEARCH, view, dates: editorSettings().listDates },
+        { ...store.load(view), search: isSearch(view), view, dates: editorSettings().listDates },
         { x: box.left, y: box.bottom },
       )
     },

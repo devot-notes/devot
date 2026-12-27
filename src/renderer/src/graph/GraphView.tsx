@@ -1,4 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { summaryMatcher } from '../../../core/savedSearches'
+import {
+  TAG_COLORS,
+  type NoteQuery,
+  type NoteSummary,
+  type SavedSearchRecord,
+} from '../../../core/storage'
 import { errorCode } from '../../../core/errors'
 import type { GraphColorMode, GraphView as GraphData } from '../../../core/graph'
 import { sheetOpen } from '../commands/dispatch'
@@ -29,6 +36,8 @@ const ZOOM_STEP = 1.25
 const SEMANTIC_POLL_MS = 2000
 
 export function GraphView(props: {
+  searches?: readonly { search: SavedSearchRecord; resolved: NoteQuery[] }[]
+  summaries?: ReadonlyMap<string, NoteSummary>
   core: Core | undefined
   sidebarToggle?: ReactNode
   initialFocus?: string | undefined
@@ -230,7 +239,30 @@ export function GraphView(props: {
     settings.forces,
   ])
 
-  const view = load.kind === 'ready' && load.scopeKey === scopeKey ? load.view : undefined
+  const baseView = load.kind === 'ready' && load.scopeKey === scopeKey ? load.view : undefined
+  const groups = useMemo(
+    () =>
+      props.searches?.map(({ search, resolved }) => ({ search, match: summaryMatcher(resolved) })),
+    [props.searches],
+  )
+  const view = useMemo(() => {
+    const summaries = props.summaries
+    if (!baseView || !summaries || !groups) return baseView
+    const enabled = groups.flatMap(({ search, match }) => {
+      const color = settings.groupColors[search.id]
+      return color && match ? [{ color, match }] : []
+    })
+    if (!enabled.length) return baseView
+    return {
+      ...baseView,
+      notes: baseView.notes.map((node): GraphData['notes'][number] => {
+        if (node.kind !== 'note' || node.color === 'focus') return node
+        const note = summaries.get(node.id)
+        const hit = note && enabled.find((group) => group.match(note))
+        return hit ? { ...node, color: `palette:${hit.color}` } : node
+      }),
+    }
+  }, [groups, props.summaries, baseView, settings.groupColors])
 
   const handleZoomChange = useCallback((z: number) => {
     setZoomPct(Math.round(z * 100))
@@ -397,6 +429,48 @@ export function GraphView(props: {
               </div>
             </div>
 
+            {groups && groups.length > 0 && (
+              <details className="graph-drawer-section graph-groups">
+                <summary className="graph-drawer-heading">{t('graph.groups')}</summary>
+                {groups.map(({ search, match }) => {
+                  const color = settings.groupColors[search.id]
+                  return (
+                    <div className="graph-toggle-row" key={search.id}>
+                      <button
+                        className="graph-group-name"
+                        type="button"
+                        title={search.query}
+                        onClick={() => handleSelectTag(search.query)}
+                      >
+                        {search.name}
+                      </button>
+                      {match && (
+                        <select
+                          aria-label={search.name}
+                          className={color ? 'tag-color-' + color : undefined}
+                          value={color ?? ''}
+                          onChange={(e) => {
+                            const next = { ...settings.groupColors }
+                            const picked = TAG_COLORS.find((c) => c === e.target.value)
+                            if (picked) next[search.id] = picked
+                            else delete next[search.id]
+                            update('groupColors', next)
+                          }}
+                        >
+                          <option value="">{t('graph.noOverride')}</option>
+                          {TAG_COLORS.map((c) => (
+                            <option key={c} value={c}>
+                              {t(`tagColor.${c}`)}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+                  )
+                })}
+                <div className="graph-drawer-heading">{t('graph.groupsHint')}</div>
+              </details>
+            )}
             <div className="graph-drawer-section">
               <div className="graph-drawer-heading">{t('graph.sectionLayers')}</div>
               <label

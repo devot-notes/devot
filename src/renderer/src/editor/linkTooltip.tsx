@@ -11,7 +11,7 @@ import type { EditorState, Extension } from '@codemirror/state'
 import { EditorView, showTooltip, type Tooltip, type TooltipView } from '@codemirror/view'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
-import { fileIdOf } from '../../../core/files'
+import { pdfLinkOf } from '../../../core/files'
 import { noteIdOf } from '../../../core/links'
 import { t } from '../i18n'
 import { barsMayShow } from './barRules'
@@ -54,7 +54,7 @@ export function linkTipAt(state: EditorState): LinkTip | null {
 function LinkBar({ view, link }: { view: EditorView; link: LinkTip }) {
   const tip = useFloatTip(view)
   const label = t(
-    fileIdOf(link.href) ? 'pdf.label' : link.note ? 'linkTip.openNote' : 'linkTip.openUrl',
+    pdfLinkOf(link.href) ? 'pdf.label' : link.note ? 'linkTip.openNote' : 'linkTip.openUrl',
   )
   return (
     <>

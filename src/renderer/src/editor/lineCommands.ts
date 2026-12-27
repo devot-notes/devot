@@ -29,7 +29,7 @@ import {
 } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
-import { fileIdOf } from '../../../core/files'
+import { pdfLinkOf } from '../../../core/files'
 import { noteIdOf } from '../../../core/links'
 import { compareKeys } from '../../../core/order'
 import { editorCommandKeys, type CommandId } from '../commands/registry'
@@ -46,7 +46,7 @@ export const linkOpener = Facet.define<
 
 /** The links the app opens: a note, or a web page over https. */
 export const opensLink = (href: string) =>
-  fileIdOf(href) !== undefined || noteIdOf(href) !== undefined || /^https:\/\//i.test(href)
+  pdfLinkOf(href) !== undefined || noteIdOf(href) !== undefined || /^https:\/\//i.test(href)
 
 export interface SortOptions {
   caseSensitive: boolean

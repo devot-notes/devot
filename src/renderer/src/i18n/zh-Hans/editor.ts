@@ -236,6 +236,7 @@ export const messages: Record<keyof typeof en, string> = {
   'pdf.label': 'PDF 预览',
   'pdf.previous': '上一页',
   'pdf.next': '下一页',
+  'pdf.copyPage': '拷贝此页的 Markdown 链接',
   'pdf.save': '存储 PDF…',
   'pdf.failed': '此 PDF 不可用、已加密或无法读取。',
   'pdf.saveFailed': '无法存储 PDF。',

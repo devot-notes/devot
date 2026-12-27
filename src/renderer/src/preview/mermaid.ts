@@ -446,6 +446,41 @@ function diagramLabel(source: string): string {
   return name ? fill(t('mermaid.labelNamed'), { name }) : t('mermaid.label')
 }
 
+export interface DiagramPreview {
+  label: string
+  mount: (host: HTMLElement) => () => void
+}
+
+// Only drawings produced by the trusted renderer can open the viewer.
+const previews = new WeakMap<Element, DiagramPreview>()
+export function diagramAt(target: Element) {
+  const svg = target.closest('svg')
+  return svg ? previews.get(svg) : undefined
+}
+
+export function registerDiagram(svg: SVGSVGElement, markup: string) {
+  const label = svg.getAttribute('aria-label') || t('mermaid.label')
+  svg.setAttribute('role', 'button')
+  svg.setAttribute('tabindex', '0')
+  svg.setAttribute('aria-haspopup', 'dialog')
+  svg.setAttribute('aria-label', label + ' · ' + t('imageViewer.zoom'))
+  previews.set(svg, {
+    label,
+    mount(host) {
+      const copy = cachedSvgCopy(markup)
+      labelDiagram(copy.svg, label)
+      const unadopt = adopt(copy.css)
+      host.replaceChildren(copy.svg)
+      return () => {
+        host.replaceChildren()
+        unadopt()
+        copy.releaseId()
+      }
+    },
+  })
+  return () => previews.delete(svg)
+}
+
 function contentFromAnswer(
   answer: Answer,
   source: string,
@@ -461,11 +496,13 @@ function contentFromAnswer(
     const copy = cachedSvgCopy(answer.svg)
     releaseId = copy.releaseId
     labelDiagram(copy.svg, diagramLabel(source))
+    const unregister = styleRoot ? undefined : registerDiagram(copy.svg, answer.svg)
     const unadopt = adopt(copy.css, styleRoot)
     const release = holdFrame()
     return {
       node: copy.svg,
       dispose: () => {
+        unregister?.()
         unadopt()
         copy.releaseId()
         release()

@@ -1,3 +1,4 @@
+import { pdfLinkOf } from '../files'
 // Built-in preview renderers. They run on the sanitized tree and only build
 // structure from validated values.
 import type { Element, ElementContent, Properties, Root, RootContent } from 'hast'
@@ -378,7 +379,12 @@ const links: PreviewRenderer = {
     rewrite(tree, (node) => {
       const check = (key: string, valid: RegExp) => {
         const value = node.properties[key]
-        if (typeof value === 'string' && /^devot:/i.test(value) && !valid.test(value)) {
+        if (
+          typeof value === 'string' &&
+          /^devot:/i.test(value) &&
+          !valid.test(value) &&
+          !(key === 'href' && pdfLinkOf(value))
+        ) {
           delete node.properties[key]
         }
       }

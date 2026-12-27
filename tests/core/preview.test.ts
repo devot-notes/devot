@@ -366,6 +366,25 @@ describe('note and file links', () => {
     expect(tags(tree, 'img')[0]?.properties['src']).toBe(`devot://file/${id}`)
   })
 
+  it('accepts positive PDF page anchors on attachment links only', async () => {
+    const file = 'devot://file/' + id
+    const hrefs = [
+      file + '#page=23',
+      file + '#page=0',
+      file + '#page=-1',
+      file + '#page=2&x',
+      'devot://note/' + id + '#page=2',
+    ]
+    const tree = await render(hrefs.map((href) => '[p](' + href + ')').join(' '))
+    expect(tags(tree, 'a').map((a) => a.properties['href'])).toEqual([
+      hrefs[0],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ])
+  })
+
   it('drops malformed devot URLs', async () => {
     const tree = await render('[x](devot://note/../../etc) ![y](devot://note/abc)')
     expect(tags(tree, 'a')[0]?.properties['href']).toBeUndefined()

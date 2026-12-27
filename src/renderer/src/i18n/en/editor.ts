@@ -275,6 +275,7 @@ export const messages = {
   'pdf.label': 'PDF Preview',
   'pdf.previous': 'Previous Page',
   'pdf.next': 'Next Page',
+  'pdf.copyPage': 'Copy Markdown link to this page',
   'pdf.save': 'Save PDF…',
   'pdf.failed': 'This PDF is unavailable, locked or unreadable.',
   'pdf.saveFailed': 'The PDF could not be saved.',

@@ -454,7 +454,7 @@ describe('Markdown folder import', () => {
     ])
   })
 
-  it('imports PDF embeds and links with page fragments as ordinary attachment links', async () => {
+  it('preserves PDF page anchors while converting embeds to attachment links', async () => {
     const { sqlite, services } = await setup()
     const files = {
       'Report.md':
@@ -467,7 +467,7 @@ describe('Markdown folder import', () => {
     expect(report).toMatchObject({ attachments: 1, problems: [] })
     const uri = `devot://file/${attached[0]!.id}`
     expect((await noteByTitle(sqlite, 'Report')).record.bodyMd).toBe(
-      `[A](${uri}) [B][id] [C](${uri}) [D][id] [PDF](${uri})\n\n[id]: ${uri}\n`,
+      `[A](${uri}) [B][id] [C](${uri}#page=2) [D][id] [PDF](${uri})\n\n[id]: ${uri}\n`,
     )
   })
 

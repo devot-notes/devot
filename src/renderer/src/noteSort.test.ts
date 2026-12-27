@@ -208,3 +208,17 @@ describe('sortLocales', () => {
     expect(sortLocales([], 'en')).toEqual(['en'])
   })
 })
+
+it('keeps saved view sorts independent of quick searches and the library default', () => {
+  const store = sortStore(memoryStorage())
+  const view = 'saved:019a0000-0000-7000-8000-000000000001'
+  store.choose('search', CREATED_OLD)
+  expect(store.load(view).order).toBe('relevance')
+  store.choose(view, TITLE_AZ)
+  expect(store.load(view).order).toEqual(TITLE_AZ)
+  store.makeDefault(view)
+  expect(store.load('all').order).toEqual(DEFAULT_NOTE_SORT)
+  store.choose(view, 'relevance')
+  expect(store.load(view).order).toBe('relevance')
+  expect(store.load('search').order).toEqual(CREATED_OLD)
+})

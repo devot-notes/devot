@@ -528,8 +528,7 @@ export function App() {
   })
   const savedSearch = useSavedSearches({
     search: searchState,
-    searching: view.searching,
-    searchScope: view.searchScope,
+    activeSearch: view.activeSearch,
     savedSearches,
     tags,
     workspaceNode,
@@ -756,6 +755,8 @@ export function App() {
       {graphOpen ? (
         <Suspense fallback={null}>
           <GraphView
+            searches={view.savedSearchQueries}
+            summaries={view.liveById}
             core={core}
             sidebarToggle={sidebarOff ? listProps.sidebarToggle : undefined}
             initialFocus={graphFocus}
