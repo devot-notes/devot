@@ -232,6 +232,19 @@ describe('counting what a saved search matches', () => {
     const todo = savedSearchQuery({ query: 'task-todo:ship' }, context)
     expect(todo?.text).toEqual([{ field: 'task-todo', value: 'ship', negate: false }])
     expect(countMatches(await storage.listNotes(), todo)).toBeNull()
+    for (const query of [
+      'has:todo',
+      'has:task -has:done',
+      'property:x',
+      '-property:owner=Bo OR tag:work',
+      'link:' + plan,
+      '-link:' + plan,
+      'link:' + plan + ' OR tag:work',
+    ]) {
+      expect(
+        countMatches(await storage.listNotes(), savedSearchBranches({ query }, context)),
+      ).toBeNull()
+    }
     const grouped = savedSearchBranches({ query: '(tag:work OR is:active) pinned:false' }, context)
     expect(countMatches(await storage.listNotes(), grouped)).toBe(1)
     const active = savedSearchQuery({ query: 'is:active tag:work' }, context)

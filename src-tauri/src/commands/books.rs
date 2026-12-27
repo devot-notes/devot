@@ -80,12 +80,24 @@ pub async fn books_list(db: State<'_, Db>) -> Result<Vec<BookRecord>, String> {
         .map_err(|e| e.to_string())
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BookWrite {
+    #[serde(flatten)]
+    book: BookRecord,
+    ai_scope: Option<crate::storage::AiWriteScope>,
+}
+
 #[tauri::command]
-pub async fn book_put(db: State<'_, Db>, book: BookRecord) -> Result<(), String> {
+pub async fn book_put(db: State<'_, Db>, book: BookWrite) -> Result<(), String> {
+    let BookWrite { book, ai_scope } = book;
     validate(&book).map_err(String::from)?;
-    db.write(Write::Content, move |store| store.put_book(&book))
-        .await
-        .map_err(|e| e.to_string())
+    db.write(Write::Content, move |store| match ai_scope {
+        Some(scope) => store.put_child_book(&book, &scope),
+        None => store.put_book(&book),
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

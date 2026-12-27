@@ -71,6 +71,7 @@ fn serve(store: &mut Store, inbox: &mpsc::Receiver<Job>, idle: Duration, quiet: 
     let mut seen = store.data_version().ok();
     let mut dirty = false;
     let mut busy_at = Instant::now();
+    let mut next_slice = busy_at;
     loop {
         let checkpoint = dirty.then(|| busy_at + idle);
         let job = match catch_up.due.into_iter().chain(checkpoint).min() {
@@ -115,6 +116,16 @@ fn serve(store: &mut Store, inbox: &mpsc::Receiver<Job>, idle: Duration, quiet: 
             seen = outside;
             catch_up.wrote(Instant::now());
         }
+        // recv_timeout(0) still returns a waiting job. A continuously full inbox must
+        // give overdue indexing a turn, at most one budget per second while busy.
+        let now = Instant::now();
+        if now >= next_slice && catch_up.due.is_some_and(|due| due <= now) {
+            let before = store.conn.total_changes();
+            catch_up.run(store);
+            dirty |= store.conn.total_changes() != before;
+            busy_at = Instant::now();
+            next_slice = busy_at + Duration::from_secs(1);
+        }
     }
 }
 
@@ -143,6 +154,8 @@ pub enum Write {
     Content,
     /// What holds no user content: sync's own state, the search index.
     Bookkeeping,
+    /// Local read receipts affect other windows' lists even in a read-only library.
+    Seen,
     /// The first-launch notes this build bundles, into a library that has never held them
     /// (`commands::welcome`): written whatever the licence, so a new library is never empty.
     Welcome,
@@ -161,14 +174,52 @@ pub struct Db {
 /// How many writes were asked for, and when the last one was: background work waits for quiet.
 #[derive(Default)]
 struct Writes {
+    // Odd only during the database thread's exclusive replacement job.
+    generation: AtomicU64,
+    revision: AtomicU64,
     count: AtomicU64,
     last: Mutex<Option<Instant>>,
 }
 
+struct Replacement<'a>(&'a AtomicU64);
+
+impl Drop for Replacement<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_add(1, Ordering::Release);
+    }
+}
+
 impl Writes {
+    fn generation(&self) -> Result<u64> {
+        let current = self.generation.load(Ordering::Acquire);
+        if current.is_multiple_of(2) {
+            Ok(current)
+        } else {
+            Err(StorageError::Refused("E_STORAGE_BUSY"))
+        }
+    }
+
     fn asked(&self) {
         self.count.fetch_add(1, Ordering::Relaxed);
         *crate::locks::lock(&self.last) = Some(Instant::now());
+    }
+}
+
+/// Holds the identity of the library whose input a background task is processing.
+/// The database thread rechecks that identity when accepting each result.
+pub(crate) struct DerivedWriter<'a> {
+    db: &'a Db,
+    generation: u64,
+}
+
+impl DerivedWriter<'_> {
+    pub(crate) async fn write<T, F>(&self, work: F) -> Result<T>
+    where
+        T: Send + 'static,
+        F: FnOnce(&mut Store) -> Result<T> + Send + 'static,
+    {
+        self.db.writes.count.fetch_add(1, Ordering::Relaxed);
+        logged(self.db.run_write(self.generation, false, work).await)
     }
 }
 
@@ -231,17 +282,75 @@ impl Db {
         logged(self.run(Kind::Read, move |store| work(store)).await)
     }
 
+    /// Serialise the safety snapshot and replacement in a single licensed job. The guard
+    /// belongs to the job even if its caller goes away while SQLite is copying pages.
+    pub(crate) async fn replace_library<T, F>(&self, work: F) -> Result<T>
+    where
+        T: Send + 'static,
+        F: FnOnce(&mut Store) -> Result<T> + Send + 'static,
+    {
+        let writes = self.writes.clone();
+        self.write(Write::Content, move |store| {
+            writes.generation.fetch_add(1, Ordering::AcqRel);
+            let _held = Replacement(&writes.generation);
+            work(store)
+        })
+        .await
+    }
+
+    async fn run_write<T, F>(&self, generation: u64, visible: bool, work: F) -> Result<T>
+    where
+        T: Send + 'static,
+        F: FnOnce(&mut Store) -> Result<T> + Send + 'static,
+    {
+        let writes = self.writes.clone();
+        self.run(Kind::Write, move |store| {
+            if writes.generation()? != generation {
+                return Err(StorageError::Refused("E_STORAGE_BUSY"));
+            }
+            let before = store.conn.total_changes();
+            let result = work(store);
+            // A rolled-back transaction can move total_changes. A redundant refresh is safe.
+            if visible && before != store.conn.total_changes() {
+                writes.revision.fetch_add(1, Ordering::Relaxed);
+            }
+            result
+        })
+        .await
+    }
+
+    pub(crate) fn library_generation(&self) -> std::result::Result<u64, &'static str> {
+        self.writes.generation().map_err(|e| e.code())
+    }
+
+    /// Opaque within this connection's lifetime. The same queue observes writes and
+    /// samples their revision, even if the client dropped a write's reply.
+    pub(crate) async fn library_revision(&self) -> Result<String> {
+        let writes = self.writes.clone();
+        self.call_quietly(move |store| {
+            let revision = writes.revision.load(Ordering::Relaxed);
+            let generation = writes.generation()?;
+            let outside = store.data_version()?;
+            Ok(format!("{generation}/{revision}/{outside}"))
+        })
+        .await
+    }
+
     /// Refused with the gate's code, before it reaches the database thread.
     pub async fn write<T, F>(&self, what: Write, work: F) -> Result<T>
     where
         T: Send + 'static,
         F: FnOnce(&mut Store) -> Result<T> + Send + 'static,
     {
+        let generation = self.writes.generation()?;
         if let Some(gate) = self.gate.get() {
             gate(what).map_err(StorageError::Refused)?;
         }
         self.writes.asked();
-        logged(self.run(Kind::Write, work).await)
+        logged(
+            self.run_write(generation, !matches!(what, Write::Bookkeeping), work)
+                .await,
+        )
     }
 
     /// A write of what this device derives from the notes and nothing else holds (the text in
@@ -252,8 +361,14 @@ impl Db {
         T: Send + 'static,
         F: FnOnce(&mut Store) -> Result<T> + Send + 'static,
     {
-        self.writes.count.fetch_add(1, Ordering::Relaxed);
-        logged(self.run(Kind::Write, work).await)
+        self.derived_writer()?.write(work).await
+    }
+
+    pub(crate) fn derived_writer(&self) -> Result<DerivedWriter<'_>> {
+        Ok(DerivedWriter {
+            db: self,
+            generation: self.writes.generation()?,
+        })
     }
 
     /// For a write whose kind depends on what is stored: the gate answers for each of `kinds`
@@ -266,13 +381,14 @@ impl Db {
         J: FnOnce(&Store) -> Result<Write> + Send + 'static,
         F: FnOnce(&mut Store) -> Result<T> + Send + 'static,
     {
+        let generation = self.writes.generation()?;
         let answers: Vec<_> = kinds
             .iter()
             .map(|&what| (what, self.gate.get().map_or(Ok(()), |gate| gate(what))))
             .collect();
         self.writes.asked();
         let done = self
-            .run(Kind::Write, move |store| {
+            .run_write(generation, true, move |store| {
                 let what = judge(store)?;
                 match answers.into_iter().find(|(kind, _)| *kind == what) {
                     Some((_, Ok(()))) => work(store).map(Ok),
@@ -357,6 +473,43 @@ mod tests {
     }
 
     #[test]
+    fn library_revision_covers_local_and_outside_changes_without_maintenance_noise() {
+        use tauri::async_runtime::block_on;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("devot.sqlite");
+        let db = Db::spawn(&path).unwrap();
+        let read = || block_on(db.library_revision()).unwrap();
+        let start = read();
+        block_on(db.write(Write::Bookkeeping, |s| s.sync_set_state("since", "2"))).unwrap();
+        block_on(db.write_derived(|s| s.put_image_text(&[1], "derived"))).unwrap();
+        block_on(db.write(Write::Content, |_| Ok(()))).unwrap();
+        assert_eq!(read(), start);
+        block_on(db.write(Write::Content, |s| s.put_note(&note("one"), &[]))).unwrap();
+        let first = read();
+        assert_ne!(first, start);
+        block_on(db.write_judged(
+            &[Write::Content],
+            |_| Ok(Write::Content),
+            |s| s.put_note(&note("two"), &[]),
+        ))
+        .unwrap();
+        let second = read();
+        assert_ne!(second, first);
+        Store::open(&path)
+            .unwrap()
+            .put_note(&note("three"), &[])
+            .unwrap();
+        let third = read();
+        assert_ne!(third, second);
+        block_on(db.replace_library(|_| Ok(()))).unwrap();
+        assert_ne!(read(), third);
+        let stable = read();
+        db.guard(Arc::new(|_| Err("E_TEST_REFUSED")));
+        assert!(block_on(db.write(Write::Content, |s| s.put_note(&note("four"), &[]))).is_err());
+        assert_eq!(read(), stable);
+    }
+
+    #[test]
     fn once_the_trial_is_over_the_gate_refuses_user_content_but_never_a_read() {
         use crate::licence::{Gate, testing};
         use tauri::async_runtime::block_on;
@@ -385,6 +538,71 @@ mod tests {
         licence.set(&testing::key(testing::ID)).unwrap();
         block_on(db.write(Write::Content, |store| store.put_note(&note("after"), &[]))).unwrap();
         assert_eq!(ids(&db).len(), 2);
+    }
+
+    #[test]
+    fn replacement_fences_every_writer_and_releases_on_failure() {
+        use tauri::async_runtime::block_on;
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::spawn(&dir.path().join("devot.sqlite")).unwrap();
+        let (started, wait) = mpsc::channel();
+        let (release, held) = mpsc::channel();
+        let other = db.clone();
+        let replace = std::thread::spawn(move || {
+            block_on(other.replace_library(move |_| {
+                started.send(()).unwrap();
+                held.recv_timeout(Duration::from_secs(5)).unwrap();
+                Err::<(), _>(StorageError::Refused("E_TEST_ABORT"))
+            }))
+        });
+        wait.recv_timeout(Duration::from_secs(5)).unwrap();
+        let refused = |result: Result<()>| assert_eq!(result.unwrap_err().code(), "E_STORAGE_BUSY");
+        refused(block_on(db.write(Write::Body, |_| Ok(()))));
+        refused(block_on(db.write_derived(|_| Ok(()))));
+        refused(block_on(db.write_judged(
+            &[Write::Body],
+            |_| Ok(Write::Body),
+            |_| Ok(()),
+        )));
+        release.send(()).unwrap();
+        assert_eq!(replace.join().unwrap().unwrap_err().code(), "E_TEST_ABORT");
+        block_on(db.write(Write::Content, |store| store.put_note(&note("after"), &[]))).unwrap();
+    }
+
+    #[test]
+    fn a_writer_waiting_for_its_licence_cannot_cross_a_replacement() {
+        use tauri::async_runtime::block_on;
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::spawn(&dir.path().join("devot.sqlite")).unwrap();
+        let (started, wait) = mpsc::channel();
+        let (release, held) = mpsc::channel();
+        let held = Mutex::new(held);
+        db.guard(Arc::new(move |kind| {
+            if kind == Write::Body {
+                started.send(()).unwrap();
+                held.lock()
+                    .unwrap()
+                    .recv_timeout(Duration::from_secs(5))
+                    .unwrap();
+            }
+            Ok(())
+        }));
+        let other = db.clone();
+        let pending = std::thread::spawn(move || {
+            block_on(other.write(Write::Body, |store| store.put_note(&note("old"), &[])))
+        });
+        wait.recv_timeout(Duration::from_secs(5)).unwrap();
+        block_on(db.replace_library(|_| Ok(()))).unwrap();
+        release.send(()).unwrap();
+        assert_eq!(
+            pending.join().unwrap().unwrap_err().code(),
+            "E_STORAGE_BUSY"
+        );
+        assert!(
+            block_on(db.call(|store| store.list_notes()))
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]
@@ -683,6 +901,34 @@ mod tests {
             notes.into_iter().map(|n| n.id).collect::<Vec<_>>(),
             ["kept"]
         );
+    }
+
+    #[test]
+    fn queued_jobs_cannot_starve_overdue_search_work() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open(&dir.path().join("devot.sqlite")).unwrap();
+        let (send, inbox) = mpsc::channel();
+        let (report, result) = mpsc::channel();
+        send.send(Job {
+            kind: Kind::Write,
+            work: Box::new(|store| store.put_note(&note("queued"), &[]).unwrap()),
+        })
+        .unwrap();
+        for _ in 0..4 {
+            let report = report.clone();
+            send.send(Job {
+                kind: Kind::Read,
+                work: Box::new(move |store| {
+                    report.send(store.library_health().unwrap().search).unwrap()
+                }),
+            })
+            .unwrap();
+        }
+        drop(send);
+        serve(&mut store, &inbox, IDLE_CHECKPOINT, Duration::ZERO);
+        let depths: Vec<_> = result.try_iter().collect();
+        assert_eq!(depths.len(), 4);
+        assert_eq!(depths.last(), Some(&0));
     }
 
     #[test]

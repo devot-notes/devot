@@ -3,7 +3,7 @@ use rusqlite::params;
 use super::{BookRecord, FileRecord, NoteRecord, Result, Store};
 
 /// Matches TEMPLATES_BOOK_ID in src/core/templatesBook.ts: made on demand, it is not the user's.
-const TEMPLATES_BOOK_ID: &str = "00000000-0000-7000-8000-000000000001";
+pub(super) const TEMPLATES_BOOK_ID: &str = "00000000-0000-7000-8000-000000000001";
 
 pub struct WelcomeNote {
     pub record: NoteRecord,

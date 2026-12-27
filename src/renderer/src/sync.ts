@@ -19,7 +19,7 @@ import {
   type PushResult,
 } from '../../core/sync/transport'
 import type { Core } from './coreConnect'
-import { DB_CHANGED } from './externalChanges'
+import { DB_CHANGED, dbChanged } from './externalChanges'
 import type { MessageKey } from './i18n'
 import { invoke } from './ipc'
 import { licenceEntitlements, startLicence, subscribeLicence } from './licence'
@@ -578,7 +578,7 @@ export function runSync(core: Core): () => void {
           Comlink.proxy(tauriTransport),
           Comlink.proxy(report),
           // Another device changed notes here: merged and reloaded as another process's writes.
-          Comlink.proxy(() => window.dispatchEvent(new CustomEvent(DB_CHANGED))),
+          Comlink.proxy(() => window.dispatchEvent(dbChanged(undefined, 'sync'))),
           await appBuild(),
           next.transport,
         )

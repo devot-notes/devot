@@ -10,8 +10,8 @@ import type { AiStorage } from '../../src/core/ai'
 import type { AgentWriteRow } from '../../src/core/authorship'
 import { checkUpload } from '../../src/core/files'
 import { matchingRange, rangeExcerpt, rangeGroups } from '../../src/core/rangeSearch'
-import { matchingTask, taskExcerpt } from '../../src/core/taskSearch'
-import { noteLinks } from '../../src/core/links'
+import { matchingTask, taskMatch, taskRowsFromBodies } from '../../src/core/taskSearch'
+import { linkPosition, noteLinks } from '../../src/core/links'
 import { checkNote, checkNoteMeta } from '../../src/core/noteLimits'
 import {
   checkDrawings,
@@ -365,7 +365,9 @@ export const LIST_SQL = {
   bodies: `SELECT n.id, n.title, n.body_md AS bodyMd FROM json_each(@ids) j JOIN notes n ON n.id = j.value
      WHERE n.purged_at IS NULL ORDER BY j.key`,
   /** The start (`@chars`) of each of `@ids` that opens with a front matter fence. */
-  heads: `SELECT n.id, substr(n.body_md, 1, @chars) AS head FROM json_each(@ids) j JOIN notes n ON n.id = j.value
+  heads: `SELECT n.id, substr(n.body_md, 1, @chars) AS head,
+            substr(n.body_md, @chars + 1, 1) NOT IN ('', char(10), char(13)) AS continued
+     FROM json_each(@ids) j JOIN notes n ON n.id = j.value
      WHERE n.purged_at IS NULL AND substr(n.body_md, 1, 3) = '---' ORDER BY j.key`,
   /**
    * Backlinks (`@id`, `@excludeBook`, `@limit`): the list's index in its order, keeping the notes
@@ -474,6 +476,10 @@ export function searchStatement(
     if (set.kind === 'book') {
       where.push(
         set.negate ? `(n.book_id IS NULL OR n.book_id NOT IN ${ids})` : `n.book_id IN ${ids}`,
+      )
+    } else if (set.kind === 'link') {
+      where.push(
+        `n.id ${set.negate ? 'NOT IN' : 'IN'} (SELECT source_id FROM links WHERE target_id IN ${ids})`,
       )
     } else if (set.kind === 'status') {
       where.push(`n.status ${set.negate ? 'NOT IN' : 'IN'} ${ids}`)
@@ -892,7 +898,10 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
   )
   const summaries = db.prepare<[{ ids: string }], SummaryRow>(LIST_SQL.summaries)
   const bodyRows = db.prepare<[{ ids: string }], NoteBody>(LIST_SQL.bodies)
-  const headRows = db.prepare<[{ ids: string; chars: number }], NoteHead>(LIST_SQL.heads)
+  const headRows = db.prepare<
+    [{ ids: string; chars: number }],
+    Omit<NoteHead, 'continued'> & { continued: number }
+  >(LIST_SQL.heads)
   const get = db.prepare<[string], Row>('SELECT * FROM notes WHERE id = ? AND deleted_at IS NULL')
   const openNoteStmt = db.prepare<[string], Omit<Row, 'body_md'>>(
     `SELECT id, title, title_hlc, ydoc, body_version, book_id, book_hlc, status, status_hlc,
@@ -1247,15 +1256,19 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
       AND instr(CAST(n.body_md AS BLOB), x'00') = 0
       AND NOT EXISTS (SELECT 1 FROM note_image_text i WHERE i.rowid = n.rowid
                       AND instr(CAST(i.text AS BLOB), x'00') > 0)`)
-  const readMatches = (query: NoteQuery, limit: number, row?: number) => {
+  const readMatches = (query: NoteQuery, limit: number, row?: number, offset = 0) => {
     const { sql, params } = searchStatement(query, limit, row)
+    if (offset)
+      return db
+        .prepare<[Record<string, string | number>], SummaryRow>(sql + ' OFFSET @offset')
+        .all({ ...params, offset })
     return db.prepare<[Record<string, string | number>], SummaryRow>(sql).all(params)
   }
   const scanCandidate = db.transaction((query: NoteQuery, limit: number, value: string) => {
     const candidate = loneCandidate.get({ phrase: ftsQuery([{ field: 'any', value }]) })
     return candidate && readMatches(query, limit, candidate.rowid)
   })
-  const search = (query: NoteQuery, limit: number) => {
+  const search = (query: NoteQuery, limit: number, offset = 0) => {
     if (
       query.text.some(
         (t) =>
@@ -1274,11 +1287,11 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
         scanFolding(term.value) !== 'fold'
       ) {
         const matches = scanCandidate(query, limit, term.value)
-        if (matches) return matches
+        if (matches) return matches.slice(offset)
       }
       catchUpSearchIndex()
     }
-    return readMatches(query, limit)
+    return readMatches(query, limit, undefined, offset)
   }
   // Bodies are read for the notes returned only, never for every match.
   const bodyOf = (id: string) => bodyMd.get(id)?.body_md ?? ''
@@ -1372,7 +1385,11 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
       return row ? toOpened(row) : null
     },
     getBodies: async (ids) => bodyRows.all({ ids: JSON.stringify(ids) }),
-    getHeads: async (ids) => headRows.all({ ids: JSON.stringify(ids), chars: MAX_HEAD_CHARS }),
+    getTaskRows: (ids, filter, limit) => taskRowsFromBodies(adapter, ids, filter, limit),
+    getHeads: async (ids) =>
+      headRows
+        .all({ ids: JSON.stringify(ids), chars: MAX_HEAD_CHARS })
+        .map((row) => ({ ...row, continued: Boolean(row.continued) })),
     async putNote(note) {
       // What the app's note_put refuses, this refuses too.
       const links = noteLinks(note.bodyMd)
@@ -1414,14 +1431,17 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
         if (agentWrites) replaceAgentWrites(note.id, agentWrites)
       }).immediate()
     },
-    async searchNotes(query, limit) {
+    async searchNotes(query, limit, offset) {
       const terms = excerptTerms(query)
       const groups = rangeGroups(query)
+      const hasLink = query.sets.some((s) => !s.negate && s.kind === 'link')
       const hasTask = query.text.some((t) => !t.negate && t.field.startsWith('task'))
-      return search(query, limit).map((row) => {
-        if (!terms.length) return toSummary(row)
+      return search(query, limit, offset).map((row) => {
+        if (!terms.length && !hasLink && !hasTask) return toSummary(row)
+        let link: ReturnType<typeof linkPosition>
         let excerpt: string | undefined
-        if (!hasTask && groups.length === 0) {
+        let match: ReturnType<typeof taskMatch>
+        if (!hasLink && !hasTask && groups.length === 0) {
           const prefix = bodyHead.get(EXCERPT_HEAD_CHARS, row.id)
           if (prefix) {
             if (prefix.bytes <= EXCERPT_HEAD_CHARS) {
@@ -1432,11 +1452,17 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
           }
         } else {
           const body = bodyOf(row.id)
-          excerpt =
-            taskExcerpt(body, query) ?? rangeExcerpt(body, groups) ?? bodyExcerpt(body, terms)
+          link = linkPosition(body, query)
+          match = taskMatch(body, query)
+          excerpt = match?.excerpt ?? rangeExcerpt(body, groups) ?? bodyExcerpt(body, terms)
         }
         excerpt ??= bodyExcerpt(imageTextOf.get(row.id)?.text ?? '', terms)
-        return excerpt === undefined ? toSummary(row) : { ...toSummary(row), excerpt }
+        return {
+          ...toSummary(row),
+          ...(link ? { link } : {}),
+          ...(match ? { task: match.task } : {}),
+          ...(excerpt === undefined ? {} : { excerpt }),
+        }
       })
     },
     listBacklinks: async (id, excludeBook, limit) =>
@@ -1449,7 +1475,17 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
         : search(
             { ...query, sets: [...query.sets, { kind: 'book', ids: [...bookIds], negate: false }] },
             limit,
-          ).map((row) => ({ ...toSummary(row), bodyMd: bodyOf(row.id) })),
+          ).map((row) => {
+            const body = bodyOf(row.id)
+            const match = taskMatch(body, query)
+            const link = linkPosition(body, query)
+            return {
+              ...toSummary(row),
+              bodyMd: body,
+              ...(link ? { link } : {}),
+              ...(match ? { task: match.task } : {}),
+            }
+          }),
     countNotesInBooks: async (bookIds) =>
       new Map(countInBooks.all(JSON.stringify(bookIds)).map((r) => [r.bookId, r.notes])),
     noteTags: async (noteId) => tagsOf.all(noteId),

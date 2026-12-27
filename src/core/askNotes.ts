@@ -3,7 +3,8 @@
 // notebook with Allow AI Access on are read, and the request goes through createAiGenerator.
 
 import { escapeHtml } from './escapeHtml'
-import { allowedBookIds, type AiGenerator } from './aiProvider'
+import { allowedOf, currentSources } from './aiAccess'
+import type { AiGenerator } from './aiProvider'
 import { readableText } from './readable'
 import { MIN_SEMANTIC_TEXT } from './semantic'
 import type { NoteQuery, StorageAdapter } from './storage'
@@ -39,7 +40,7 @@ export type AnswerPart = { kind: 'text'; text: string } | { kind: 'cite'; source
 
 export type AskStorage = Pick<
   StorageAdapter,
-  'listBooks' | 'searchNotes' | 'getBodies' | 'semanticSearch'
+  'listBooks' | 'getSummaries' | 'searchNotes' | 'getBodies' | 'semanticSearch'
 >
 
 const SYSTEM = [
@@ -78,7 +79,8 @@ function around(body: string, words: readonly string[]): string {
  * longest words, from live notes filed directly in notebooks that allow AI access only.
  */
 export async function findSources(storage: AskStorage, question: string): Promise<AskSource[]> {
-  const allowed = [...allowedBookIds(await storage.listBooks())]
+  const books = allowedOf(await storage.listBooks())
+  const allowed = [...books.keys()]
   if (allowed.length === 0) throw new Error('E_AI_ACCESS_DENIED')
   const filter: NoteQuery = {
     text: [],
@@ -86,7 +88,13 @@ export async function findSources(storage: AskStorage, question: string): Promis
     pinned: null,
   }
   const asked = question.trim().slice(0, MAX_ASK_CHARS)
-  let found: { id: string; title: string; bookId: string | null; text: string }[] = []
+  let found: {
+    id: string
+    title: string
+    bookId: string | null
+    bodyVersion: number
+    text: string
+  }[] = []
   if (storage.semanticSearch) {
     try {
       const hits = await storage.semanticSearch({
@@ -102,7 +110,10 @@ export async function findSources(storage: AskStorage, question: string): Promis
   }
   if (found.length === 0) {
     const words = keywords(asked)
-    const counts = new Map<string, { hits: number; title: string; bookId: string | null }>()
+    const counts = new Map<
+      string,
+      { hits: number; title: string; bookId: string | null; bodyVersion: number }
+    >()
     for (const word of words) {
       const hits = await storage.searchNotes(
         { ...filter, text: [{ field: 'any', value: word, negate: false }] },
@@ -110,7 +121,12 @@ export async function findSources(storage: AskStorage, question: string): Promis
       )
       for (const h of hits) {
         const seen = counts.get(h.id)
-        counts.set(h.id, { hits: (seen?.hits ?? 0) + 1, title: h.title, bookId: h.bookId })
+        counts.set(h.id, {
+          hits: (seen?.hits ?? 0) + 1,
+          title: h.title,
+          bookId: h.bookId,
+          bodyVersion: h.bodyVersion,
+        })
       }
     }
     const best = [...counts.entries()].sort((a, b) => b[1].hits - a[1].hits).slice(0, ASK_SOURCES)
@@ -119,17 +135,13 @@ export async function findSources(storage: AskStorage, question: string): Promis
     )
     found = best.map(([id, n]) => ({ id, ...n, text: around(bodies.get(id) ?? '', words) }))
   }
-  return found
-    .filter(
-      (f): f is typeof f & { bookId: string } => f.bookId !== null && allowed.includes(f.bookId),
-    )
-    .map((f, i) => ({
-      n: i + 1,
-      noteId: f.id,
-      title: f.title,
-      bookId: f.bookId,
-      text: cut(f.text, ASK_SOURCE_CHARS),
-    }))
+  return (await currentSources(storage, books, found.slice(0, ASK_SOURCES))).map((f, i) => ({
+    n: i + 1,
+    noteId: f.id,
+    title: f.title,
+    bookId: f.bookId,
+    text: cut(f.text, ASK_SOURCE_CHARS),
+  }))
 }
 
 export function askPrompt(question: string, sources: readonly AskSource[]): string {

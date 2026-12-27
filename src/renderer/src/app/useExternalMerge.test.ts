@@ -106,3 +106,46 @@ describe('useExternalMerge', () => {
     expect(m.refresh).toHaveBeenCalledOnce()
   })
 })
+
+it('recovers the entire list after a missed patch, folding in new events during backoff', async () => {
+  vi.useFakeTimers()
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    const m = merging(unchanged('n1'))
+    m.patch.mockRejectedValueOnce(new Error('E_BUSY'))
+    window.dispatchEvent(dbChanged(['n2']))
+    await vi.advanceTimersByTimeAsync(10)
+    window.dispatchEvent(dbChanged(['n3']))
+    expect(m.core.mergeStored).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(250)
+    expect(m.patch).toHaveBeenCalledOnce()
+    expect(m.refresh).toHaveBeenCalledOnce()
+    expect(m.agentWrites.reload).toHaveBeenCalledOnce()
+    expect(warn).toHaveBeenCalledWith('W_EXTERNAL_RELOAD_FAILED')
+  } finally {
+    warn.mockRestore()
+    vi.useRealTimers()
+  }
+})
+
+it('bounds retries, catches up on focus and cancels pending retries on teardown', async () => {
+  vi.useFakeTimers()
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    const m = merging(unchanged('n1'))
+    m.core.mergeStored.mockRejectedValue(new Error('E_BUSY'))
+    window.dispatchEvent(dbChanged())
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(m.core.mergeStored).toHaveBeenCalledTimes(4)
+    window.dispatchEvent(new Event('focus'))
+    await vi.advanceTimersByTimeAsync(1)
+    expect(m.core.mergeStored).toHaveBeenCalledTimes(5)
+    unmountAll()
+    window.dispatchEvent(new Event('focus'))
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(m.core.mergeStored).toHaveBeenCalledTimes(5)
+  } finally {
+    warn.mockRestore()
+    vi.useRealTimers()
+  }
+})

@@ -69,6 +69,31 @@ async function note(notes: NoteService, title: string, body: string, bookId: str
 const prompt = (sent: AiGenerateInput[]) => sent[0]?.messages[0]?.content ?? ''
 
 describe('askNotes', () => {
+  it.each(['move', 'edit', 're-enable'])(
+    'does not send a stale source after a %s',
+    async (change) => {
+      const s = setup()
+      const garden = await s.books.create('Garden', null, { aiAccess: true })
+      const id = await note(s.notes, 'Tomatoes', 'Water tomatoes often.', garden)
+      const storage = {
+        ...s.storage,
+        async getBodies(ids: readonly string[]) {
+          const bodies = await s.storage.getBodies(ids)
+          if (change === 'move') await s.notes.setBook(id, null)
+          if (change === 'edit') await s.notes.setBody(id, 'New content.')
+          if (change === 're-enable') {
+            await s.books.setAiAccess(garden, false)
+            await s.books.setAiAccess(garden, true)
+          }
+          await s.notes.flush()
+          return bodies
+        },
+      }
+      await expect(askNotes(storage, s.generator, 'tomatoes?')).rejects.toThrow('E_ASK_NO_SOURCES')
+      expect(s.sent).toEqual([])
+    },
+  )
+
   it('reads only notes filed directly in notebooks that allow AI access', async () => {
     const s = setup()
     const garden = await s.books.create('Garden', null, { aiAccess: true })

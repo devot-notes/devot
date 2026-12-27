@@ -509,3 +509,56 @@ fn a_note_found_by_its_images_shows_an_excerpt_of_their_text() {
         Some("Boarding pass gate B12")
     );
 }
+
+#[test]
+fn retry_only_queues_missing_or_empty_attachment_text_and_survives_reopen() {
+    let (dir, mut library) = store();
+    for (id, data) in [
+        ("a", "readable"),
+        ("b", "empty"),
+        ("c", "empty"),
+        ("d", "missing"),
+    ] {
+        library.put_note(&note(id, id, "", 1), &[]).unwrap();
+        library
+            .put_file(&file(id, id, "image/png", data.as_bytes()))
+            .unwrap();
+        let row = rowid(&library, id);
+        read_images(&mut library, row, |bytes| {
+            if bytes == b"empty" {
+                String::new()
+            } else {
+                as_text(bytes)
+            }
+        });
+    }
+    library
+        .conn
+        .execute("DELETE FROM image_text WHERE hash = ?1", [hash(b"missing")])
+        .unwrap();
+    let before = library.sync_pending_count().unwrap();
+    assert_eq!(library.retry_attachment_text().unwrap(), 3);
+    // A worker that just saw the old cache entry cannot acknowledge the new work.
+    library.put_file_hash("b", &hash(b"empty")).unwrap();
+    assert_eq!(library.retry_attachment_text().unwrap(), 0);
+    assert_eq!(library.sync_pending_count().unwrap(), before);
+    drop(library);
+    let mut library = Store::open(&dir.path().join("devot.sqlite")).unwrap();
+    assert_eq!(library.library_health().unwrap().attachments, 3);
+    let mut read = 0;
+    for row in library.stale_image_notes(10).unwrap() {
+        assert_ne!(row, rowid(&library, "a"));
+        let image = library.unhashed_image(row).unwrap().unwrap();
+        let key = hash(&image.data);
+        if !library.has_image_text(&key).unwrap() {
+            library.put_image_text(&key, "rescanned").unwrap();
+            read += 1;
+        }
+        library.put_file_hash(&image.file_id, &key).unwrap();
+        library.refresh_image_text(row).unwrap();
+    }
+    assert_eq!(read, 2);
+    assert_eq!(library.library_health().unwrap().attachments, 0);
+    assert_eq!(search(&library, &words(&["readable"])), vec!["a"]);
+    assert_eq!(search(&library, &words(&["rescanned"])).len(), 3);
+}

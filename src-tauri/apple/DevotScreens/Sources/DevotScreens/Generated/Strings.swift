@@ -10,6 +10,154 @@ private let catalog = Bundle(for: CatalogAnchor.self)
 #endif
 
 public enum L10n {
+  public static func agentReviewHistory() -> String {
+    text("agentReview.history", "Agent Activity")
+  }
+
+  public static func agentReviewShowHistory() -> String {
+    text("agentReview.showHistory", "Show Agent Activity")
+  }
+
+  public static func agentReviewHistoryDetail() -> String {
+    text("agentReview.historyDetail", "Up to 100 recent writes and review results from this session. Note and notebook names reflect the current library.")
+  }
+
+  public static func agentReviewHistoryEmpty() -> String {
+    text("agentReview.historyEmpty", "No agent activity this session.")
+  }
+
+  public static func agentReviewHistoryError() -> String {
+    text("agentReview.historyError", "Could not load agent activity.")
+  }
+
+  public static func agentReviewLoading() -> String {
+    text("agentReview.loading", "Loading activity…")
+  }
+
+  public static func agentReviewPartial() -> String {
+    text("agentReview.partial", "Partly applied")
+  }
+
+  public static func agentReviewUnchanged() -> String {
+    text("agentReview.unchanged", "No changes")
+  }
+
+  public static func agentReviewCreate() -> String {
+    text("agentReview.create", "Create note")
+  }
+
+  public static func agentReviewUpdate() -> String {
+    text("agentReview.update", "Update note")
+  }
+
+  public static func agentReviewAppend() -> String {
+    text("agentReview.append", "Append text")
+  }
+
+  public static func agentReviewTrash() -> String {
+    text("agentReview.trash", "Move to Trash")
+  }
+
+  public static func agentReviewFile() -> String {
+    text("agentReview.file", "Add attachment")
+  }
+
+  public static func agentReviewBook() -> String {
+    text("agentReview.book", "Create notebook")
+  }
+
+  public static func agentReviewTag() -> String {
+    text("agentReview.tag", "Create tag")
+  }
+
+  public static func agentReviewPurge() -> String {
+    text("agentReview.purge", "Remove note")
+  }
+
+  public static func agentReviewAddTag() -> String {
+    text("agentReview.addTag", "Add tag")
+  }
+
+  public static func agentReviewRemoveTag() -> String {
+    text("agentReview.removeTag", "Remove tag")
+  }
+
+  public static func agentReviewTitle() -> String {
+    text("agentReview.title", "Review proposed edits")
+  }
+
+  public static func agentReviewMany(actor p0: String, count p1: String) -> String {
+    fill(text("agentReview.many", "{actor} proposed changes to {count} notes. Notes changed since the preview will be skipped. Approval expires in five minutes."), ["actor": p0, "count": p1])
+  }
+
+  public static func agentReviewOne(actor p0: String) -> String {
+    fill(text("agentReview.one", "{actor} proposed a change to one note. Approval expires in five minutes."), ["actor": p0])
+  }
+
+  public static func agentReviewHttp() -> String {
+    text("agentReview.http", "Local HTTP API")
+  }
+
+  public static func agentReviewNote() -> String {
+    text("agentReview.note", "Note")
+  }
+
+  public static func agentReviewPrevious() -> String {
+    text("agentReview.previous", "Previous lines")
+  }
+
+  public static func agentReviewNext() -> String {
+    text("agentReview.next", "Next lines")
+  }
+
+  public static func agentReviewCancel() -> String {
+    text("agentReview.cancel", "Cancel")
+  }
+
+  public static func agentReviewClose() -> String {
+    text("agentReview.close", "Close")
+  }
+
+  public static func agentReviewApprove() -> String {
+    text("agentReview.approve", "Approve edits")
+  }
+
+  public static func agentReviewUndo() -> String {
+    text("agentReview.undo", "Undo edits")
+  }
+
+  public static func agentReviewApplied() -> String {
+    text("agentReview.applied", "Applied")
+  }
+
+  public static func agentReviewUndone() -> String {
+    text("agentReview.undone", "Undone")
+  }
+
+  public static func agentReviewConflict() -> String {
+    text("agentReview.conflict", "Changed since review")
+  }
+
+  public static func agentReviewDenied() -> String {
+    text("agentReview.denied", "Access changed")
+  }
+
+  public static func agentReviewFailed() -> String {
+    text("agentReview.failed", "Could not save")
+  }
+
+  public static func agentReviewExpired() -> String {
+    text("agentReview.expired", "The review expired. Request a new proposal.")
+  }
+
+  public static func agentReviewError() -> String {
+    text("agentReview.error", "Could not save changes. Check the library and try again.")
+  }
+
+  public static func agentReviewBusy() -> String {
+    text("agentReview.busy", "Waiting for access to the library. Try again shortly.")
+  }
+
   public static func aiAccessTitle() -> String {
     text("aiAccess.title", "Allow AI Access")
   }
@@ -1080,6 +1228,58 @@ public enum L10n {
 
   public static func commandNoteInfo() -> String {
     text("command.noteInfo", "Note Info")
+  }
+
+  public static func commandTasks() -> String {
+    text("command.tasks", "Tasks")
+  }
+
+  public static func commandTaskState() -> String {
+    text("command.taskState", "Task status")
+  }
+
+  public static func commandTaskTodo() -> String {
+    text("command.taskTodo", "Open")
+  }
+
+  public static func commandTaskDone() -> String {
+    text("command.taskDone", "Completed")
+  }
+
+  public static func commandTaskAll() -> String {
+    text("command.taskAll", "All tasks")
+  }
+
+  public static func commandTaskFailed() -> String {
+    text("command.taskFailed", "Could not load tasks.")
+  }
+
+  public static func commandTaskRetry() -> String {
+    text("command.taskRetry", "Try Again")
+  }
+
+  public static func commandTaskEmpty() -> String {
+    text("command.taskEmpty", "No matching tasks.")
+  }
+
+  public static func commandTaskLoading() -> String {
+    text("command.taskLoading", "Loading tasks…")
+  }
+
+  public static func commandTaskBlank() -> String {
+    text("command.taskBlank", "Untitled task")
+  }
+
+  public static func commandTaskLimit(limit p0: String) -> String {
+    fill(text("command.taskLimit", "Showing the first {limit} tasks."), ["limit": p0])
+  }
+
+  public static func commandTaskClose() -> String {
+    text("command.taskClose", "Close")
+  }
+
+  public static func commandShowTasks() -> String {
+    text("command.showTasks", "Show Tasks")
   }
 
   public static func commandShowGraph() -> String {
@@ -3546,6 +3746,94 @@ public enum L10n {
     fill(text("mirror.keptMore", "{count} more"), ["count": p0])
   }
 
+  public static func backupsHealth() -> String {
+    text("backups.health", "Library Health")
+  }
+
+  public static func backupsNotes() -> String {
+    text("backups.notes", "Active notes")
+  }
+
+  public static func backupsSaves() -> String {
+    text("backups.saves", "Saves in this window")
+  }
+
+  public static func backupsSaveErrors(count p0: String) -> String {
+    fill(text("backups.saveErrors", "Failed saves: {count}"), ["count": p0])
+  }
+
+  public static func backupsLatestVerified() -> String {
+    text("backups.latestVerified", "Last verified backup")
+  }
+
+  public static func backupsSyncAttention() -> String {
+    text("backups.syncAttention", "Check sync settings")
+  }
+
+  public static func backupsRetryText() -> String {
+    text("backups.retryText", "Retry Image and PDF Text")
+  }
+
+  public static func backupsRetryFailed() -> String {
+    text("backups.retryFailed", "Could not queue text recognition.")
+  }
+
+  public static func backupsRetrying() -> String {
+    text("backups.retrying", "Checking attachments…")
+  }
+
+  public static func backupsQueued(count p0: String) -> String {
+    fill(text("backups.queued", "Notes added to the recognition queue: {count}"), ["count": p0])
+  }
+
+  public static func backupsSearch() -> String {
+    text("backups.search", "Full-text search")
+  }
+
+  public static func backupsOcr() -> String {
+    text("backups.ocr", "Image and PDF text")
+  }
+
+  public static func backupsSemantic() -> String {
+    text("backups.semantic", "Semantic index")
+  }
+
+  public static func backupsSync() -> String {
+    text("backups.sync", "Sync")
+  }
+
+  public static func backupsMirror() -> String {
+    text("backups.mirror", "Markdown mirror")
+  }
+
+  public static func backupsPending(count p0: String) -> String {
+    fill(text("backups.pending", "{count} pending"), ["count": p0])
+  }
+
+  public static func backupsUnavailable() -> String {
+    text("backups.unavailable", "Unavailable")
+  }
+
+  public static func backupsReady() -> String {
+    text("backups.ready", "Ready")
+  }
+
+  public static func backupsLocked() -> String {
+    text("backups.locked", "Locked")
+  }
+
+  public static func backupsStarting() -> String {
+    text("backups.starting", "Starting…")
+  }
+
+  public static func backupsKept(count p0: String) -> String {
+    fill(text("backups.kept", "Files kept separately: {count}"), ["count": p0])
+  }
+
+  public static func backupsEnabled() -> String {
+    text("backups.enabled", "On")
+  }
+
   public static func backupsTitle() -> String {
     text("backups.title", "Backups")
   }
@@ -3600,6 +3888,10 @@ public enum L10n {
 
   public static func backupsRestoreFailed() -> String {
     text("backups.restoreFailed", "The backup could not be restored.")
+  }
+
+  public static func backupsRestoreSaveFailed() -> String {
+    text("backups.restoreSaveFailed", "Restore canceled. Some edits could not be saved. Retry after saving them.")
   }
 
   public static func backupsRestoreWindows() -> String {

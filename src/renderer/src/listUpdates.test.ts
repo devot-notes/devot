@@ -65,6 +65,16 @@ describe('keepUnchanged', () => {
     expect(swapped[1]).toBe(prev[0])
   })
 
+  it('distinguishes duplicate task lines when the search changes', () => {
+    const hit = (at: number, checked: boolean) =>
+      note('a', { excerpt: 'Ship', task: { at, checked } })
+    const prev = [hit(3, false)]
+    expect(keepUnchanged(prev, [hit(3, false)])).toBe(prev)
+    expect(keepUnchanged(prev, [hit(15, false)])).not.toBe(prev)
+    expect(keepUnchanged(prev, [hit(3, true)])).not.toBe(prev)
+    expect(keepUnchanged(prev, [note('a', { excerpt: 'Ship' })])).not.toBe(prev)
+  })
+
   it('treats any field as a change', () => {
     const prev = [note('a')]
     for (const change of [
@@ -76,6 +86,8 @@ describe('keepUnchanged', () => {
       { pinned: true },
       { tagIds: ['t'] },
       { excerpt: 'e' },
+      { link: { at: 0, targetId: 'b' } },
+      { property: { key: 'priority', at: 4 } },
       { bodyVersion: 2 },
     ]) {
       expect(keepUnchanged(prev, [note('a', change)])[0]).not.toBe(prev[0])

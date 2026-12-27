@@ -4,7 +4,7 @@ use crate::storage::MAX_SEARCH_IDS;
 use crate::storage::{
     AgentWriteRow, Db, LinkGraph, MAX_BODY_BYTES, MAX_BODY_VERSION, MAX_LINKS, MAX_TITLE_CHARS,
     MAX_YDOC_BYTES, NOTE_STATUSES, NoteBody, NoteHead, NoteMeta, NoteQuery, NoteRecord,
-    NoteSummary, TrashedNote, Write, valid_hlc, valid_note_id, validate_query,
+    NoteSummary, TaskRow, TaskState, TrashedNote, Write, valid_hlc, valid_note_id, validate_query,
 };
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -67,6 +67,7 @@ impl From<NoteRecord> for NoteDto {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NoteMetaDto {
+    ai_scope: Option<crate::storage::AiWriteScope>,
     pub id: String,
     pub title: String,
     pub title_hlc: String,
@@ -172,6 +173,7 @@ fn framed_part(data: &[u8]) -> Option<(&[u8], &[u8])> {
 /// What a `note_put` frame carries: the note, the note IDs its body links to and its agent_writes rows.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct NoteFrame {
+    pub ai_scope: Option<crate::storage::AiWriteScope>,
     pub record: NoteRecord,
     pub links: Vec<String>,
     pub writes: Option<Vec<AgentWriteRow>>,
@@ -184,13 +186,15 @@ pub(crate) fn note_frame(data: &[u8]) -> Result<NoteFrame, &'static str> {
     const INVALID: &str = "E_NOTE_FRAME_INVALID";
     let (json, rest) = framed_part(data).ok_or(INVALID)?;
     let (body, ydoc) = framed_part(rest).ok_or(INVALID)?;
-    let fields: FrameFields = serde_json::from_slice(json).map_err(|_| INVALID)?;
+    let mut fields: FrameFields = serde_json::from_slice(json).map_err(|_| INVALID)?;
     if body.len() > MAX_BODY_BYTES {
         return Err("E_NOTE_BODY_TOO_LARGE");
     }
     let body_md = std::str::from_utf8(body).map_err(|_| INVALID)?.to_owned();
+    let ai_scope = fields.note.ai_scope.take();
     let meta = fields.note.into_meta()?;
     Ok(NoteFrame {
+        ai_scope,
         record: valid_record(meta, body_md, ydoc.to_vec())?,
         links: fields.links,
         writes: fields.writes,
@@ -202,6 +206,28 @@ fn validate_list_page(exclude_book_id: Option<&str>) -> Result<(), &'static str>
         return Err("E_BOOK_ID_INVALID");
     }
     Ok(())
+}
+
+#[tauri::command]
+pub async fn library_revision(db: State<'_, Db>) -> Result<String, String> {
+    let access = crate::app_lock::Access::grant()?;
+    let revision = db
+        .library_revision()
+        .await
+        .map_err(|error| error.to_string())?;
+    access.check()?;
+    Ok(revision)
+}
+
+#[tauri::command]
+pub async fn library_health(db: State<'_, Db>) -> Result<crate::storage::LibraryHealth, String> {
+    let access = crate::app_lock::Access::grant()?;
+    let snapshot = db
+        .call_quietly(|store| store.library_health())
+        .await
+        .map_err(|e| e.to_string())?;
+    access.check()?;
+    Ok(snapshot)
 }
 
 /// Every live note, or with `exclude_book_id` and `limit` a page of them (see `list_notes_page`).
@@ -335,6 +361,21 @@ pub async fn notes_bodies(db: State<'_, Db>, ids: Vec<String>) -> Result<Vec<Not
         .map_err(|e| e.to_string())
 }
 
+/// Task markers in search order. Only bounded labels cross to the window.
+#[tauri::command]
+pub async fn notes_tasks(
+    db: State<'_, Db>,
+    ids: Vec<String>,
+    filter: TaskState,
+    limit: u32,
+) -> Result<Vec<TaskRow>, String> {
+    validate_body_ids(&ids).map_err(String::from)?;
+    validate_search_limit(limit).map_err(String::from)?;
+    db.call(move |store| store.task_rows(&ids, filter, limit))
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// The front matter heads of many notes in one call (the table layout's properties).
 #[tauri::command]
 pub async fn notes_heads(db: State<'_, Db>, ids: Vec<String>) -> Result<Vec<NoteHead>, String> {
@@ -361,14 +402,15 @@ pub async fn note_put(db: State<'_, Db>, request: Request<'_>) -> Result<(), Str
 #[tauri::command]
 pub async fn note_put_meta(
     db: State<'_, Db>,
-    note: NoteMetaDto,
+    mut note: NoteMetaDto,
     writes: Option<Vec<AgentWriteRow>>,
 ) -> Result<(), String> {
+    let ai_scope = note.ai_scope.take();
     let meta = note.into_meta().map_err(String::from)?;
     if let Some(rows) = &writes {
         validate_agent_writes(rows).map_err(String::from)?;
     }
-    put_meta(&db, meta, writes).await
+    put_meta(&db, meta, writes, ai_scope).await
 }
 
 /// A save of the fields alone edits a note already stored, unless it brings the note back from
@@ -377,6 +419,7 @@ pub(crate) async fn put_meta(
     db: &Db,
     meta: NoteMeta,
     writes: Option<Vec<AgentWriteRow>>,
+    ai_scope: Option<crate::storage::AiWriteScope>,
 ) -> Result<(), String> {
     let (id, deleted_at, deleted_hlc) =
         (meta.id.clone(), meta.deleted_at, meta.deleted_hlc.clone());
@@ -391,7 +434,7 @@ pub(crate) async fn put_meta(
                 },
             )
         },
-        move |store| store.put_note_meta(&meta, writes.as_deref()),
+        move |store| store.put_scoped_meta(&meta, writes.as_deref(), ai_scope.as_ref()),
     )
     .await
     .map_err(|e| e.to_string())
@@ -403,6 +446,7 @@ pub(crate) async fn put_meta(
 pub(crate) async fn put_frame(
     db: &Db,
     NoteFrame {
+        ai_scope,
         record,
         links,
         writes,
@@ -430,7 +474,7 @@ pub(crate) async fn put_frame(
                 },
             )
         },
-        move |store| store.put_note_with_writes(&record, &links, writes.as_deref()),
+        move |store| store.put_scoped_note(&record, &links, writes.as_deref(), ai_scope.as_ref()),
     )
     .await
     .map_err(|e| e.to_string())
@@ -462,12 +506,16 @@ pub async fn notes_search(
     db: State<'_, Db>,
     query: NoteQuery,
     limit: u32,
+    offset: Option<u32>,
 ) -> Result<Vec<NoteSummary>, String> {
     validate_query(&query).map_err(String::from)?;
     validate_search_limit(limit).map_err(String::from)?;
-    db.call(move |store| store.search_notes(&query, limit))
-        .await
-        .map_err(|e| e.to_string())
+    db.call(move |store| match offset {
+        Some(start) => store.search_notes_page(&query, limit, start),
+        None => store.search_notes(&query, limit),
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 /// Matches MAX_GRAPH_NOTES in src/core/graph.ts: graph filtering may keep that many notes, more
@@ -858,6 +906,7 @@ mod tests {
         ))
         .unwrap();
         let expected = NoteFrame {
+            ai_scope: None,
             record: NoteRecord {
                 body_md: "# T\u{e9}\n".into(),
                 ydoc: vec![1, 2, 3],
@@ -867,6 +916,23 @@ mod tests {
             writes: None,
         };
         assert_eq!(read, expected);
+    }
+
+    #[test]
+    fn external_write_grants_survive_binary_and_metadata_commands() {
+        let mut fields = frame_fields();
+        let grant = serde_json::json!({"id":ID, "aiAccessHlc":"0000000000000001-0000-test", "deletedHlc":null});
+        fields["note"]["aiScope"] =
+            serde_json::json!({"source":grant,"target":grant,"insert":false});
+        let parsed = note_frame(&frame(&fields, b"body", &[1])).unwrap();
+        let meta: NoteMetaDto = serde_json::from_value(fields["note"].clone()).unwrap();
+        assert!(parsed.ai_scope.is_some());
+        assert_eq!(parsed.ai_scope, meta.ai_scope);
+        fields["note"]["aiScope"]["insert"] = serde_json::json!("yes");
+        assert_eq!(
+            note_frame(&frame(&fields, b"body", &[1])).unwrap_err(),
+            "E_NOTE_FRAME_INVALID"
+        );
     }
 
     #[test]

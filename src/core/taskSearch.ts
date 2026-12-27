@@ -1,30 +1,92 @@
 import { tasksIn } from './extract'
 import { frontMatterEnd } from './frontMatterHead'
-import { bodyExcerpt, foldText } from './search'
-import type { NoteQuery } from './storage'
+import { bodyExcerpt, EXCERPT_CHARS, foldText } from './search'
+import type { NoteQuery, TaskPosition, TaskRow, TaskState, StorageAdapter } from './storage'
+
+export interface TaskLine extends TaskPosition {
+  text: string
+}
+
+export function visitTaskLines(body: string, visit: (task: TaskLine) => boolean) {
+  const start = frontMatterEnd(body)
+  const line = /[^\r\n]*/y
+  tasksIn(body.slice(start), undefined, (from, checked) => {
+    line.lastIndex = start + from
+    const text = line.exec(body)?.[0].trim() ?? ''
+    return visit({ at: start + from - 2, checked, text })
+  })
+}
 
 /** Browser test store and SQLite test adapter counterpart to storage/search.rs. */
-export function matchingTask(body: string, term: string, field: string) {
-  const text = body.slice(frontMatterEnd(body))
-  const needle = foldText(term)
-  let found: string | undefined
-  tasksIn(text, undefined, (from, checked) => {
-    if (field !== 'task' && checked !== (field === 'task-done')) return false
-    const rest = text.slice(from)
-    const end = rest.search(/[\r\n]/)
-    const line = (end < 0 ? rest : rest.slice(0, end)).trim()
-    if (!foldText(line).includes(needle)) return false
-    found = line
+function matchingLine(body: string, term: string, field: string) {
+  const stateOnly = field === 'task-state'
+  const needle = stateOnly ? '' : foldText(term)
+  const either = stateOnly ? term === '*' : field === 'task'
+  const done = stateOnly ? term === '1' : field === 'task-done'
+  let found: TaskLine | undefined
+  visitTaskLines(body, (row) => {
+    const { checked, text } = row
+    if (!either && checked !== done) return false
+    if (needle && !foldText(text).includes(needle)) return false
+    found = row
     return true
   })
   return found
 }
 
-export function taskExcerpt(body: string, query: NoteQuery) {
-  for (const t of query.text) {
-    if (t.negate || !t.field.startsWith('task')) continue
-    const line = matchingTask(body, t.value, t.field)
-    if (line) return bodyExcerpt(line, [t.value])
+export function matchingTask(body: string, term: string, field: string) {
+  return matchingLine(body, term, field)?.text
+}
+
+export function taskMatch(body: string, query: NoteQuery) {
+  const first =
+    query.text.find((t) => !t.negate && t.field.startsWith('task') && t.field !== 'task-state') ??
+    query.text.find((t) => !t.negate && t.field === 'task-state')
+  if (!first) return undefined
+  const row = matchingLine(body, first.value, first.field)
+  if (!row) return undefined
+  const { at, checked, text } = row
+  const excerpt =
+    first.field === 'task-state'
+      ? [...text].slice(0, EXCERPT_CHARS).join('')
+      : bodyExcerpt(text, [first.value])
+  return { task: { at, checked }, excerpt }
+}
+
+/** Browser and test storage only. Native storage reads the bounded labels from its index. */
+export async function taskRowsFromBodies(
+  storage: Pick<StorageAdapter, 'getNote'>,
+  ids: readonly string[],
+  state: TaskState,
+  limit: number,
+) {
+  const rows: TaskRow[] = []
+  for (const noteId of ids) {
+    if (rows.length >= limit) break
+    const note = await storage.getNote(noteId)
+    if (!note) continue
+    visitTaskLines(note.bodyMd, ({ at, checked, text }) => {
+      if (state !== 'task' && checked !== (state === 'done')) return false
+      rows.push({ noteId, bodyVersion: note.bodyVersion, at, checked, text: taskLabel(text) })
+      return rows.length >= limit
+    })
   }
-  return undefined
+  return rows
+}
+
+const taskLabel = (text: string) =>
+  [...text.slice(0, EXCERPT_CHARS * 2)].slice(0, EXCERPT_CHARS).join('')
+
+/** Revalidate against the editor replica before navigating to a 1-based line. */
+export function taskLocation(row: TaskRow, markdown: string): number | undefined {
+  let line: number | undefined
+  visitTaskLines(markdown, (task) => {
+    if (task.at < row.at) return false
+    if (task.at === row.at && task.checked === row.checked && taskLabel(task.text) === row.text) {
+      line = 1
+      for (let i = 0; i < row.at; i++) if (markdown.charCodeAt(i) === 10) line++
+    }
+    return true
+  })
+  return line
 }

@@ -447,14 +447,14 @@ fn others_with_a_core(caller: &str, labels: impl IntoIterator<Item = String>) ->
 
 /// The other windows as a restore sees them.
 trait Others {
-    fn tell(&self, label: &str, event: &'static str);
+    fn tell(&self, label: &str, event: &'static str, round: u32);
     fn open(&self) -> HashSet<String>;
 }
 
 impl Others for AppHandle {
-    fn tell(&self, label: &str, event: &'static str) {
+    fn tell(&self, label: &str, event: &'static str, round: u32) {
         if self
-            .emit_to(EventTarget::webview_window(label), event, ())
+            .emit_to(EventTarget::webview_window(label), event, round)
             .is_err()
         {
             log::warn!("W_BACKUP_RESTORE_EMIT_FAILED {event}");
@@ -474,12 +474,15 @@ enum RestorePhase {
     Idle,
     Waiting {
         asked: HashSet<String>,
+        round: u32,
     },
+    Failed,
     Restoring,
 }
 
 #[derive(Default)]
 struct Preparing {
+    rounds: std::sync::atomic::AtomicU32,
     phase: std::sync::Mutex<RestorePhase>,
 }
 
@@ -488,33 +491,45 @@ impl Preparing {
         crate::locks::lock(&self.phase)
     }
 
-    fn begin(&self, asked: HashSet<String>) -> Result<(), &'static str> {
+    fn begin(&self, asked: HashSet<String>) -> Result<u32, &'static str> {
         let mut phase = self.phase();
         if !matches!(*phase, RestorePhase::Idle) {
             return Err("E_BACKUP_RESTORE_BUSY");
         }
-        *phase = RestorePhase::Waiting { asked };
-        Ok(())
+        let round = self
+            .rounds
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            .wrapping_add(1);
+        *phase = RestorePhase::Waiting { asked, round };
+        Ok(round)
     }
 
-    fn ready(&self, label: &str) {
-        if let RestorePhase::Waiting { asked } = &mut *self.phase() {
-            asked.remove(label);
+    fn ready(&self, label: &str, reply: u32, saved: bool) {
+        let mut phase = self.phase();
+        if let RestorePhase::Waiting { asked, round } = &mut *phase
+            && *round == reply
+            && asked.remove(label)
+            && !saved
+        {
+            *phase = RestorePhase::Failed;
         }
     }
 
     /// Whether every window asked has answered or closed (`live` are the windows open); the
     /// restore goes ahead when so.
-    fn settled(&self, live: &HashSet<String>) -> bool {
+    fn settled(&self, live: &HashSet<String>) -> Result<bool, &'static str> {
         let mut phase = self.phase();
-        if let RestorePhase::Waiting { asked } = &mut *phase {
+        if matches!(*phase, RestorePhase::Failed) {
+            return Err("E_BACKUP_SAVE_FAILED");
+        }
+        if let RestorePhase::Waiting { asked, .. } = &mut *phase {
             asked.retain(|label| live.contains(label));
             if !asked.is_empty() {
-                return false;
+                return Ok(false);
             }
             *phase = RestorePhase::Restoring;
         }
-        true
+        Ok(true)
     }
 
     fn end(&self) {
@@ -554,13 +569,13 @@ impl Backups {
         id: &str,
         now: i64,
     ) -> Result<(), &'static str> {
-        self.preparing.begin(asked.clone())?;
-        let result = match self.wait_for(others, asked).await {
+        let round = self.preparing.begin(asked.clone())?;
+        let result = match self.wait_for(others, asked, round).await {
             Ok(()) => self.restore(db, id, now).await,
             Err(code) => Err(code),
         };
         for label in asked {
-            others.tell(label, DONE_EVENT);
+            others.tell(label, DONE_EVENT, round);
         }
         self.preparing.end();
         result
@@ -570,13 +585,14 @@ impl Backups {
         &self,
         others: &impl Others,
         asked: &HashSet<String>,
+        round: u32,
     ) -> Result<(), &'static str> {
         for label in asked {
-            others.tell(label, PREPARE_EVENT);
+            others.tell(label, PREPARE_EVENT, round);
         }
         let deadline = Instant::now() + PREPARE_TIMEOUT;
         loop {
-            if self.preparing.settled(&others.open()) {
+            if self.preparing.settled(&others.open())? {
                 return Ok(());
             }
             if Instant::now() >= deadline {
@@ -616,29 +632,29 @@ impl Backups {
         let _held = self.lock.lock().await;
         let source = self.source(id)?;
         let (db_path, dir) = (self.db_path.clone(), self.dir.clone());
-        let checked = tauri::async_runtime::spawn_blocking(move || {
+        db.replace_library(move |store| {
             tidy(&dir);
-            take_checked(&db_path, &dir, now, Kind::Safety)
-        })
-        .await
-        .map_err(|_| "E_BACKUP_TASK")?;
-        match checked {
-            Ok(_) => {}
-            Err(Taken::Failed(code)) => return Err(code),
-            Err(Taken::CheckFailed) => {
-                log::warn!("W_BACKUP_SAFETY_RAW E_STORAGE_SNAPSHOT_CHECK_FAILED");
-                let (db_path, dir) = (self.db_path.clone(), self.dir.clone());
-                // On the database's thread, so no write lands between the file and its WAL.
-                db.call(move |_| Ok(take_raw(&db_path, &dir, now)))
-                    .await
-                    .map_err(|_| "E_BACKUP_SNAPSHOT_FAILED")??;
+            match take_checked(&db_path, &dir, now, Kind::Safety) {
+                Ok(_) => {}
+                Err(Taken::Failed(code)) => return Ok(Err(code)),
+                Err(Taken::CheckFailed) => {
+                    log::warn!("W_BACKUP_SAFETY_RAW E_STORAGE_SNAPSHOT_CHECK_FAILED");
+                    if let Err(code) = take_raw(&db_path, &dir, now) {
+                        return Ok(Err(code));
+                    }
+                }
             }
-        }
-        db.write(storage::Write::Content, move |store| {
-            store.restore_from(&source)?;
-            // Read by the sync engine when sync is next turned on: it asks whether this copy
-            // wins over other devices' later changes (src/core/sync/engine.ts, #515).
-            store.sync_set_state(RESTORED_AT, &now.to_string())
+            let Ok(staging) = TempDir::new_in(&dir) else {
+                return Ok(Err("E_BACKUP_DIR"));
+            };
+            let _writing = lock_folder(staging.path());
+            store.restore_marked(
+                &source,
+                &staging.path().join(PARTIAL),
+                RESTORED_AT,
+                &now.to_string(),
+            )?;
+            Ok(Ok(()))
         })
         .await
         .map_err(|e| {
@@ -648,7 +664,7 @@ impl Backups {
                 .into_iter()
                 .find(|shown| *shown == code)
                 .unwrap_or("E_BACKUP_RESTORE_FAILED")
-        })?;
+        })??;
         log::info!("I_BACKUP_RESTORED");
         Ok(())
     }
@@ -755,10 +771,12 @@ pub async fn backup_restore(
         .map_err(String::from)
 }
 
-/// A window has saved and stopped its core for the restore.
+/// A failed save vetoes the restore. Only accept answers for the current round.
 #[tauri::command]
-pub fn backup_restore_ready(app: AppHandle, window: WebviewWindow) {
-    app.state::<Backups>().preparing.ready(window.label());
+pub fn backup_restore_ready(app: AppHandle, window: WebviewWindow, round: u32, saved: bool) {
+    app.state::<Backups>()
+        .preparing
+        .ready(window.label(), round, saved);
 }
 
 #[cfg(test)]
@@ -820,14 +838,14 @@ mod tests {
         assert_eq!(asked, labels(&["main", &note]));
 
         let gate = Preparing::default();
-        gate.begin(asked.clone()).unwrap();
+        let round = gate.begin(asked.clone()).unwrap();
         assert_eq!(gate.begin(asked.clone()), Err("E_BACKUP_RESTORE_BUSY"));
         let live = labels(&["main", "main-2", &note]);
-        assert!(!gate.settled(&live));
-        gate.ready("main");
-        assert!(!gate.settled(&live));
+        assert!(!gate.settled(&live).unwrap());
+        gate.ready("main", round, true);
+        assert!(!gate.settled(&live).unwrap());
         assert!(
-            gate.settled(&labels(&["main", "main-2"])),
+            gate.settled(&labels(&["main", "main-2"])).unwrap(),
             "a window that closed has nothing left to write"
         );
         assert_eq!(
@@ -836,17 +854,33 @@ mod tests {
             "the restore itself still holds the gate"
         );
         gate.end();
-        gate.begin(asked.clone()).unwrap();
+        let round = gate.begin(asked.clone()).unwrap();
         gate.end();
-        gate.ready("main");
+        gate.ready("main", round, true);
         gate.begin(asked).unwrap();
+    }
+
+    #[test]
+    fn a_failed_save_vetoes_this_restore_and_late_answers_cannot_approve_the_next() {
+        let gate = Preparing::default();
+        let live = labels(&["main"]);
+        let first = gate.begin(live.clone()).unwrap();
+        gate.ready("main", first, false);
+        assert_eq!(gate.settled(&live), Err("E_BACKUP_SAVE_FAILED"));
+        gate.end();
+        let second = gate.begin(live.clone()).unwrap();
+        gate.ready("main", first, true);
+        gate.ready("other", second, false);
+        assert_eq!(gate.settled(&live), Ok(false));
+        gate.ready("main", second, true);
+        assert_eq!(gate.settled(&live), Ok(true));
     }
 
     #[derive(Default)]
     struct Told(std::sync::Mutex<Vec<(String, &'static str)>>);
 
     impl Others for Told {
-        fn tell(&self, label: &str, event: &'static str) {
+        fn tell(&self, label: &str, event: &'static str, _round: u32) {
             self.0.lock().unwrap().push((label.to_owned(), event));
         }
 
@@ -1102,6 +1136,42 @@ mod tests {
         let restored = tauri::async_runtime::block_on(backups.restore(&db, &id, NOW));
         assert_eq!(restored, Err("E_BACKUP_SNAPSHOT_FAILED"));
         assert!(!quit.exists());
+    }
+
+    #[test]
+    fn a_failed_restore_marker_or_migration_preserves_the_live_library() {
+        use tauri::async_runtime::block_on;
+        for damage in [
+            "CREATE TRIGGER refuse_restore BEFORE INSERT ON sync_state
+                WHEN new.key = 'restoredAt' BEGIN SELECT RAISE(ABORT, 'failed'); END;",
+            "CREATE TRIGGER ignore_restore BEFORE INSERT ON sync_state
+                WHEN new.key = 'restoredAt' BEGIN SELECT RAISE(IGNORE); END;",
+            // Reapplying a migration whose table already exists must only affect staging.
+            "PRAGMA user_version = 1;",
+        ] {
+            let (_dir, backups, db) = app_data();
+            let backup = backups.back_up(NOW).unwrap();
+            let path = backups.dir.join(&backup.id);
+            rusqlite::Connection::open(&path)
+                .unwrap()
+                .execute_batch(damage)
+                .unwrap();
+            block_on(db.write(storage::Write::Bookkeeping, |store| {
+                store.sync_set_state("since", "after-backup")
+            }))
+            .unwrap();
+            assert_eq!(
+                block_on(backups.restore(&db, &backup.id, NOW + HOUR)),
+                Err("E_BACKUP_RESTORE_FAILED")
+            );
+            let state = block_on(db.call(|store| store.sync_state())).unwrap();
+            assert_eq!(state, vec![("since".into(), "after-backup".into())]);
+            assert!(block_on(db.call(|store| store.integrity_ok())).unwrap());
+            block_on(db.write(storage::Write::Bookkeeping, |store| {
+                store.sync_set_state("since", "retry")
+            }))
+            .unwrap();
+        }
     }
 
     #[test]

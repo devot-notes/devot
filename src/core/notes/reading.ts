@@ -22,6 +22,7 @@ export function readingMethods(
   | 'taskCounts'
   | 'cardExcerpts'
   | 'frontMatterHeads'
+  | 'properties'
 > {
   const { live, holds } = ctx
   const { bodies, heads, getStored, letGo, trim, using } = k.memory
@@ -90,6 +91,14 @@ export function readingMethods(
     },
 
     frontMatterHeads: async (ids) => Object.fromEntries(await heads(ids)),
+
+    async properties(ids) {
+      const [{ propertyIndexFor }, current] = await Promise.all([
+        import('../properties'),
+        heads(ids),
+      ])
+      return propertyIndexFor(ctx.storage).read(Object.fromEntries(current))
+    },
 
     async cardExcerpts(ids) {
       const found: Record<string, string> = {}

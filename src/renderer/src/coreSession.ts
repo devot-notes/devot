@@ -1,21 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { ListedLibrary, TakenIn } from '../../core'
 import { errorCode } from '../../core/errors'
-import { onRestoreElsewhere } from './backups'
+import { onRestoreElsewhere, pauseForPeer } from './backups'
 import { startCore, stopCore, type Core } from './core-client'
 import { listenExitCancelled } from './exitCancelled'
 import { invoke } from './ipc'
 import { resumeMirrorAfterCancelledQuit } from './mirror'
 import type { RelayLink } from './noteRelay'
 import type { QuitGuard } from './saving'
-import {
-  answerAsked,
-  listenCloseAsked,
-  quitAnswers,
-  quitRound,
-  saveEdits,
-  type AskedQuit,
-} from './saveGuards'
+import { answerAsked, listenCloseAsked, quitAnswers, quitRound, type AskedQuit } from './saveGuards'
 import { listSeeded } from './welcome/seed'
 import { libraryWrote } from './plugins/libraryTurn'
 import { loadWelcome } from './welcome/load'
@@ -281,16 +274,10 @@ export function useQuitAndClose({
 
   useEffect(
     () =>
-      onRestoreElsewhere(async () => {
+      onRestoreElsewhere(async (signal) => {
         if (!core) return
-        try {
-          await core.stopImport()
-          await saveEdits(core)
-          // In `main`: no sweep deletes from the restored notes what it chose from these.
-          await core.holdCompaction()
-        } finally {
-          stopCore(core)
-        }
+        await pauseForPeer(core, signal)
+        return () => stopCore(core)
       }),
     [core],
   )

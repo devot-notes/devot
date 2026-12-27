@@ -103,7 +103,7 @@ const store = createSyncedStore<EditorSettings, Partial<EditorSettings>>({
   initial: initial
     ? { revision: initial.revision, value: initial.settings }
     : { revision: -1, value: { ...DEFAULT_EDITOR_SETTINGS } },
-  apply: (settings, patch) => ({ ...settings, ...patch }),
+  apply: (settings, patch) => parseEditorSettings({ ...settings, ...patch }),
   same: (a, b) => (Object.keys(a) as (keyof EditorSettings)[]).every((k) => a[k] === b[k]),
   confirmed: ({ revision, value }) => remember({ revision, settings: value }),
 })

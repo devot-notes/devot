@@ -4,7 +4,7 @@
 // `devot://note/<UUIDv7>` in the body, wherever it appears. Migration 0007
 // backfills with the same rule. Backlinks are read from it.
 import { UUID_SOURCE, UUID_V7_SOURCE } from './ids'
-import type { NoteSummary, StorageAdapter } from './storage'
+import type { LinkPosition, NoteQuery, NoteSummary, StorageAdapter } from './storage'
 import { TEMPLATES_BOOK_ID } from './templatesBook'
 
 export const MAX_NOTE_LINKS = 10_000
@@ -16,6 +16,17 @@ export function noteLinks(markdown: string): string[] {
   const ids = new Set<string>()
   for (const match of markdown.matchAll(NOTE_LINK)) ids.add(match[1] as string)
   return [...ids].sort()
+}
+
+export function linkPosition(markdown: string, query: NoteQuery): LinkPosition | undefined {
+  const targets = query.sets.find((s) => s.kind === 'link' && !s.negate)?.ids
+  if (!targets) return undefined
+  const wanted = new Set(targets)
+  for (const match of markdown.matchAll(NOTE_LINK)) {
+    const targetId = match[1]!
+    if (wanted.has(targetId)) return { at: match.index, targetId }
+  }
+  return undefined
 }
 
 export function noteUri(id: string): string {

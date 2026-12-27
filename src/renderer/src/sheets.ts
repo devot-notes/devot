@@ -64,12 +64,10 @@ function backupsStore() {
  * an import.
  */
 export function useSheets({
-  core,
   coreRef,
   refresh,
   showLibraryRef,
 }: {
-  core: Core | undefined
   coreRef: RefObject<Core | undefined>
   refresh: (c: Core) => Promise<unknown>
   /** Changes view through the latest rules: an import ends by showing its notebook. */
@@ -314,17 +312,7 @@ export function useSheets({
     transitionBackups('restore')
     try {
       await dropWork.current
-      await core?.stopImport()
-      if (core) await saveEdits(core)
-      await restoreBackup(
-        id,
-        core
-          ? {
-              hold: () => core.holdCompaction(),
-              resume: () => core.resumeCompaction(),
-            }
-          : undefined,
-      )
+      await restoreBackup(id, coreRef.current)
       // Folders picked meanwhile were never imported: close their sessions.
       for (const job of importJobs.current.splice(0)) {
         if (job.id !== null) {

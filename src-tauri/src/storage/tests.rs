@@ -535,6 +535,8 @@ fn reads_front_matter_heads_of_notes_that_open_with_a_fence() {
     );
     assert_eq!(heads[1].head, "---\nrating: 4\n---\nBody");
     assert_eq!(heads[0].head.chars().count(), MAX_HEAD_CHARS as usize);
+    assert!(heads[0].continued);
+    assert!(!heads[1].continued);
 }
 
 #[test]
@@ -2117,6 +2119,29 @@ fn shared_range_search_cases() {
 }
 
 #[test]
+fn task_lines_locate_every_marker_in_editor_offsets() {
+    #[derive(serde::Deserialize)]
+    struct Case {
+        body: String,
+        tasks: Vec<serde_json::Value>,
+    }
+    let cases: Vec<Case> =
+        serde_json::from_str(include_str!("../../../tests/support/task-search.json")).unwrap();
+    for case in cases {
+        let found: Vec<_> = search::task_lines(&case.body)
+            .map(|task| {
+                serde_json::json!({
+                    "at":case.body[..task.at].encode_utf16().count(),
+                    "checked":task.checked,
+                    "text":task.text(),
+                })
+            })
+            .collect();
+        assert_eq!(found, case.tasks, "{}", case.body);
+    }
+}
+
+#[test]
 fn task_search_agrees_with_shared_markdown_cases() {
     #[derive(serde::Deserialize)]
     struct Case {
@@ -3294,6 +3319,39 @@ fn filled_store() -> (tempfile::TempDir, Store) {
 }
 
 #[test]
+fn a_full_destination_rolls_back_the_entire_replacement_including_the_restore_marker() {
+    let (source_dir, source) = filled_store();
+    let backup = source_dir.path().join("snapshot.sqlite");
+    super::snapshot(&source_dir.path().join("devot.sqlite"), &backup).unwrap();
+    drop(source);
+    let (dir, mut live) = temp_store();
+    live.put_note(&note("live", "Still here", 10), &[]).unwrap();
+    live.conn
+        .execute_batch("PRAGMA max_page_count = 1;")
+        .unwrap();
+    let failure = live
+        .restore_marked(
+            &backup,
+            &dir.path().join("staging.sqlite"),
+            "restoredAt",
+            "123",
+        )
+        .unwrap_err();
+    assert_eq!(failure.code(), "E_STORAGE_FULL");
+    drop(live);
+    let reopened = Store::open(&dir.path().join("devot.sqlite")).unwrap();
+    assert!(reopened.integrity_ok().unwrap());
+    assert_eq!(reopened.list_notes().unwrap()[0].title, "Still here");
+    assert!(
+        !reopened
+            .sync_state()
+            .unwrap()
+            .iter()
+            .any(|(key, _)| key == "restoredAt")
+    );
+}
+
+#[test]
 fn restoring_a_snapshot_brings_back_every_record() {
     let (dir, mut store) = filled_store();
     let before = contents(&store);
@@ -3451,6 +3509,76 @@ fn snapshot_compaction_preserves_only_locks_and_interrupts() {
         super::open::snapshot_compaction_error(StorageError::Refused("E_TEST")),
         StorageError::SnapshotCheckFailed
     ));
+}
+
+#[test]
+#[ignore = "run by restart_during_and_after_restore"]
+fn crash_child_restore() {
+    use rusqlite::backup::{Backup, StepResult};
+    let Some(dir) = std::env::var_os("DEVOT_RESTORE_TEST_DIR") else {
+        return;
+    };
+    let dir = Path::new(&dir);
+    let mut live = Store::open(&dir.join("devot.sqlite")).unwrap();
+    let snapshot = dir.join("snapshot.sqlite");
+    let staging = dir.join("staging.sqlite");
+    if std::env::var("DEVOT_RESTORE_PHASE").unwrap() == "partial" {
+        let mut prepared = Store::open(&staging).unwrap();
+        prepared.restore_from(&snapshot).unwrap();
+        prepared.sync_set_state("restoredAt", "123").unwrap();
+        // Split SQLite's final copy into steps to stop deterministically before commit.
+        live.conn.pragma_update(None, "cache_size", 2).unwrap();
+        let backup = Backup::new(&prepared.conn, &mut live.conn).unwrap();
+        assert!(matches!(backup.step(16).unwrap(), StepResult::More));
+        std::process::exit(42);
+    }
+    live.restore_marked(&snapshot, &staging, "restoredAt", "123")
+        .unwrap();
+    // No SQLite close, checkpoint or destructor after publication.
+    std::process::exit(43);
+}
+
+#[test]
+fn restart_during_and_after_restore() {
+    let (source_dir, source) = filled_store();
+    for (phase, code) in [("partial", 42), ("published", 43)] {
+        let (dir, mut live) = temp_store();
+        live.put_note(&note("live", "Still here", 10), &[]).unwrap();
+        drop(live);
+        super::snapshot(
+            &source_dir.path().join("devot.sqlite"),
+            &dir.path().join("snapshot.sqlite"),
+        )
+        .unwrap();
+        let status = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "storage::tests::crash_child_restore",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("DEVOT_RESTORE_TEST_DIR", dir.path())
+            .env("DEVOT_RESTORE_PHASE", phase)
+            .status()
+            .unwrap();
+        assert_eq!(status.code(), Some(code));
+        let reopened = Store::open(&dir.path().join("devot.sqlite")).unwrap();
+        assert!(reopened.integrity_ok().unwrap());
+        let marker = reopened
+            .sync_state()
+            .unwrap()
+            .into_iter()
+            .find(|(k, _)| k == "restoredAt");
+        if phase == "partial" {
+            assert!(marker.is_none());
+            assert_eq!(reopened.list_notes().unwrap()[0].title, "Still here");
+            assert!(reopened.get_note("a", false).unwrap().is_none());
+        } else {
+            assert_eq!(marker.unwrap().1, "123");
+            assert!(reopened.get_note("live", false).unwrap().is_none());
+            assert_eq!(reopened.list_notes().unwrap(), source.list_notes().unwrap());
+        }
+    }
 }
 
 /// Child half of the crash-safety test: writes notes until killed and
@@ -5511,4 +5639,590 @@ fn writes_the_fields_alone_as_a_whole_write_merges_them() {
         .unwrap();
     let purged = store.put_note_meta(&meta_of(&based_on(3, note("a", "A", 60))), None);
     assert!(matches!(purged, Err(StorageError::Purged)));
+}
+
+#[test]
+fn library_health_observes_queues_without_draining_them_and_repair_preserves_content() {
+    let (_dir, mut store) = temp_store();
+    store.put_note(&note("a", "Before", 10), &[]).unwrap();
+    let before = store.library_health().unwrap();
+    assert_eq!(before.notes, 1);
+    assert_eq!(before.search, 1);
+    assert_eq!(before.attachments, 0);
+    assert_eq!(before, store.library_health().unwrap());
+    store.catch_up_search_index(None).unwrap();
+    assert_eq!(store.library_health().unwrap().search, 0);
+    store.rebuild_search_index(|| false).unwrap();
+    assert_eq!(
+        before.pending_sync,
+        store.library_health().unwrap().pending_sync
+    );
+    store.catch_up_search_index(None).unwrap();
+    assert_eq!(
+        store.list_notes_page(None, None).unwrap()[0].title,
+        "Before"
+    );
+}
+
+/// Run the compiled test binary under /usr/bin/time -l to keep build RSS out of the sample.
+#[test]
+#[ignore = "measurement; temporary 100k-note database"]
+fn measure_large_library_pipeline() {
+    let (dir, mut store) = temp_store();
+    let path = dir.path().join("devot.sqlite");
+    let start = Instant::now();
+    store.conn.execute_batch(
+        "WITH RECURSIVE numbers(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM numbers WHERE i<100000)
+         INSERT INTO notes(id,title,title_hlc,body_md,ydoc,created_at,updated_at)
+         SELECT printf('01900000-0000-7000-8000-%012d',i),printf('Report %d',i),'h',
+           printf('# Weekly review %d%s- [ ] prepare invoice %d%s%s',i,char(10),i,char(10),
+                  CASE WHEN i%1000=0 THEN 'saffron' ELSE 'garden' END),
+           zeroblob(128),i,i FROM numbers;"
+    ).unwrap();
+    let seed = start.elapsed();
+    let initial = store.library_health().unwrap();
+    assert_eq!(
+        (initial.notes, initial.pending_sync, initial.search),
+        (100000, 100000, 100000)
+    );
+    let task_scan = |store: &Store| {
+        let start = Instant::now();
+        assert!(found(store, vec![text(TextField::TaskTodo, "qx", false)], vec![]).is_empty());
+        start.elapsed()
+    };
+    let pending_scan = task_scan(&store);
+    let start = Instant::now();
+    let mut slices = 1;
+    while store
+        .catch_up_search_index(Some(Duration::from_millis(50)))
+        .unwrap()
+    {
+        slices += 1;
+    }
+    let index = start.elapsed();
+    let indexed_scan = task_scan(&store);
+    assert_eq!(
+        store
+            .conn
+            .query_row("SELECT count(*) FROM note_tasks", [], |r| r
+                .get::<_, i64>(0))
+            .unwrap(),
+        100000
+    );
+    println!("100k short task miss pending={pending_scan:?} indexed={indexed_scan:?}");
+    assert_eq!(store.library_health().unwrap().search, 0);
+    let start = Instant::now();
+    assert_eq!(store.list_notes().unwrap().len(), 100000);
+    let list = start.elapsed();
+    let mut timings = Vec::new();
+    for _ in 0..21 {
+        let start = Instant::now();
+        assert_eq!(
+            store.search_notes(&words(&["saffron"]), 200).unwrap().len(),
+            100
+        );
+        timings.push(start.elapsed());
+    }
+    timings.sort_unstable();
+    let start = Instant::now();
+    let mut cursor = String::new();
+    let mut records = 0;
+    loop {
+        let page = store.sync_pending(&cursor, 100).unwrap();
+        let Some(last) = page.last() else { break };
+        assert!(last.upload_key > cursor);
+        cursor.clone_from(&last.upload_key);
+        let ids: Vec<_> = page.into_iter().map(|record| record.id).collect();
+        let batch = store.sync_read(&ids).unwrap();
+        assert!(batch.iter().all(|r| r.note.is_some()));
+        records += batch.len();
+        assert!(records <= 100000);
+    }
+    assert_eq!(records, 100000);
+    let prepare = start.elapsed();
+    let start = Instant::now();
+    assert_eq!(store.rebuild_search_index(|| false).unwrap(), 100000);
+    let rebuild = start.elapsed();
+    store.checkpoint_passive().unwrap();
+    println!(
+        "100k seed={seed:?} catch_up={index:?} slices={slices} full_list={list:?} search_p50={:?} search_p95={:?} sync_read={prepare:?} rebuild={rebuild:?} db_bytes={} wal_bytes={}",
+        timings[10],
+        timings[19],
+        path.metadata().unwrap().len(),
+        wal_len(&path)
+    );
+}
+
+#[test]
+fn ai_scope_checks_live_grants_and_membership_in_each_write_transaction() {
+    let (dir, mut store) = temp_store();
+    let mut peer = Store::open(&dir.path().join("devot.sqlite")).unwrap();
+    let source = "00000000-0000-7000-8000-000000000002";
+    let target = "00000000-0000-7000-8000-000000000003";
+    let stamp = "0000000000000001-0000-a";
+    let later = "0000000000000002-0000-b";
+    let allowed = |id| BookRecord {
+        ai_access: true,
+        ai_access_hlc: stamp.into(),
+        ..book(id, id, stamp)
+    };
+    for id in [source, target, welcome::TEMPLATES_BOOK_ID] {
+        store.put_book(&allowed(id)).unwrap();
+    }
+    let grant = |id: &str| serde_json::json!({"id":id,"aiAccessHlc":stamp,"deletedHlc":null});
+    let scope = |from: &str, to: &str, insert: bool| -> AiWriteScope {
+        serde_json::from_value(
+            serde_json::json!({"source":grant(from),"target":grant(to),"insert":insert}),
+        )
+        .unwrap()
+    };
+    let mut row = note("a", "before", 1);
+    row.book_id = Some(source.into());
+    row.book_hlc = stamp.into();
+    let create = scope(source, source, true);
+    store
+        .put_scoped_note(&row, &[], None, Some(&create))
+        .unwrap();
+    assert!(
+        store
+            .put_scoped_note(&row, &[], None, Some(&create))
+            .is_err()
+    );
+    let original = store.get_note("a", false).unwrap().unwrap();
+    row.body_version = original.body_version;
+    row.body_md = "uncommitted".into();
+    let moving = scope(source, target, false);
+    assert!(
+        store
+            .put_scoped_note(&row, &[], None, Some(&scope(target, target, false)))
+            .is_err()
+    );
+    assert!(
+        store
+            .put_scoped_note(
+                &row,
+                &[],
+                None,
+                Some(&scope(source, welcome::TEMPLATES_BOOK_ID, false))
+            )
+            .is_err()
+    );
+    let mut changed = allowed(target);
+    changed.ai_access_hlc = later.into();
+    peer.put_book(&changed).unwrap();
+    assert!(matches!(
+        store.put_scoped_note(&row, &[], None, Some(&moving)),
+        Err(StorageError::Refused("E_BOOK_NOT_FOUND"))
+    ));
+    let mut moved = meta_of(&row);
+    moved.book_id = Some(target.into());
+    moved.book_hlc = later.into();
+    assert!(store.put_scoped_meta(&moved, None, Some(&moving)).is_err());
+    let mut revoked = allowed(source);
+    revoked.ai_access = false;
+    revoked.ai_access_hlc = later.into();
+    peer.put_book(&revoked).unwrap();
+    let old = scope(source, source, false);
+    let link = NoteTagRecord {
+        note_id: "a".into(),
+        tag_id: "b".into(),
+        present: true,
+        hlc: later.into(),
+    };
+    let file = FileRecord {
+        id: "image".into(),
+        note_id: "a".into(),
+        name: "test.png".into(),
+        mime: "image/png".into(),
+        data: vec![1, 2, 3],
+        created_at: 1,
+    };
+    assert!(store.put_scoped_file(&file, Some(&old)).is_err());
+    assert!(store.get_file("image").unwrap().is_none());
+    let child = BookRecord {
+        parent_id: Some(source.into()),
+        ..allowed("child")
+    };
+    assert!(matches!(
+        store.put_child_book(&child, &old),
+        Err(StorageError::Refused("E_BOOK_NOT_FOUND"))
+    ));
+    assert!(!store.book_is_live("child").unwrap());
+    assert!(store.put_scoped_tag_link(&link, &old).is_err());
+    assert!(store.get_note_tag("a", "b").unwrap().is_none());
+    assert!(matches!(
+        store.put_scoped_note(&row, &[], None, Some(&old)),
+        Err(StorageError::Refused("E_NOTE_NOT_FOUND"))
+    ));
+    assert_eq!(store.get_note("a", false).unwrap().unwrap(), original);
+    store.put_note_meta(&moved, None).unwrap();
+    assert_eq!(
+        store
+            .get_note("a", false)
+            .unwrap()
+            .unwrap()
+            .book_id
+            .as_deref(),
+        Some(target)
+    );
+}
+
+#[test]
+fn task_index_follows_edits_restarts_scope_and_purges() {
+    let (dir, mut store) = temp_store();
+    let mut row = note("one", "Tasks", 10);
+    row.body_md = "\u{1f600}\r\n\r\n- [ ] Release\r\n- [X] Release".into();
+    row.book_id = Some("visible".into());
+    row.book_hlc = "0000000000000001-0000-a".into();
+    store.put_note(&row, &[]).unwrap();
+    let results = |store: &Store, field, term, book| {
+        found(
+            store,
+            vec![text(field, term, false)],
+            vec![set(SetKind::Book, &[book], false)],
+        )
+    };
+    let rows = |store: &Store| {
+        let mut q = store
+            .conn
+            .prepare("SELECT at,checked,line FROM note_tasks WHERE note_id='one' ORDER BY at")
+            .unwrap();
+        q.query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, bool>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        })
+        .unwrap()
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .unwrap()
+    };
+    assert_eq!(
+        results(&store, TextField::TaskTodo, "re", "visible"),
+        ["one"]
+    );
+    let hit = |store: &Store| {
+        let query = NoteQuery {
+            text: vec![text(TextField::TaskDone, "re", false)],
+            sets: vec![],
+            pinned: None,
+        };
+        let summary = store.search_notes(&query, 1).unwrap().remove(0);
+        assert_eq!(summary.excerpt.as_deref(), Some("Release"));
+        assert_eq!(
+            summary.task,
+            Some(TaskPosition {
+                at: 24,
+                checked: true
+            })
+        );
+        assert_eq!(summary.body_version, 1);
+    };
+    hit(&store);
+    assert!(rows(&store).is_empty());
+    drop(store);
+    let mut store = Store::open(&dir.path().join("devot.sqlite")).unwrap();
+    assert!(!store.catch_up_search_index(None).unwrap());
+    let expected = vec![(9, false, "Release".into()), (24, true, "Release".into())];
+    hit(&store);
+    assert_eq!(rows(&store), expected);
+    assert_eq!(
+        results(&store, TextField::TaskDone, "RELEASE", "visible"),
+        ["one"]
+    );
+    assert!(results(&store, TextField::TaskTodo, "re", "hidden").is_empty());
+    assert!(found(&store, vec![text(TextField::TaskDone, "re", true)], vec![]).is_empty());
+    store.conn.execute("DELETE FROM note_tasks", []).unwrap();
+    store.rebuild_search_index(|| false).unwrap();
+    assert_eq!(rows(&store), expected);
+    let mut edit = store.get_note("one", false).unwrap().unwrap();
+    edit.body_md = "- [x] ship".into();
+    store.put_note(&edit, &[]).unwrap();
+    assert!(rows(&store).is_empty());
+    assert!(results(&store, TextField::Task, "re", "visible").is_empty());
+    assert_eq!(
+        results(&store, TextField::TaskDone, "sh", "visible"),
+        ["one"]
+    );
+    store.catch_up_search_index(None).unwrap();
+    assert_eq!(rows(&store), [(3, true, "ship".into())]);
+    let mut trashed = store.get_note("one", false).unwrap().unwrap();
+    trashed.deleted_at = Some(29);
+    trashed.deleted_hlc = Some("0000000000000029-0000-a".into());
+    store.put_note_meta(&meta_of(&trashed), None).unwrap();
+    assert!(rows(&store).is_empty());
+    store
+        .purge_note("one", 30, "0000000000000030-0000-a")
+        .unwrap();
+    assert!(rows(&store).is_empty());
+}
+
+#[test]
+fn task_index_bounds_batches_and_falls_back_for_dense_notes() {
+    let (_dir, mut store) = temp_store();
+    for id in ["a", "b", "c"] {
+        let mut row = note(id, "dense", 10);
+        row.body_md = "- [ ] short\n".repeat(2050) + "- [x] end";
+        store.put_note(&row, &[]).unwrap();
+    }
+    assert!(store.catch_up_search_index(Some(Duration::ZERO)).unwrap());
+    assert_eq!(
+        store
+            .conn
+            .query_row(
+                "SELECT count(*) FROM task_pending WHERE overflow=0",
+                [],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap(),
+        2
+    );
+    assert!(!store.catch_up_search_index(None).unwrap());
+    assert_eq!(
+        store
+            .conn
+            .query_row("SELECT count(*) FROM note_tasks", [], |r| r
+                .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        found(
+            &store,
+            vec![text(TextField::TaskDone, "end", false)],
+            vec![]
+        ),
+        ["a", "b", "c"]
+    );
+    assert_eq!(store.library_health().unwrap().search, 0);
+}
+
+#[test]
+fn task_index_migrates_v34_and_rolls_back_a_failed_repair() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("v34.sqlite");
+    {
+        let old = Connection::open(&path).unwrap();
+        for sql in MIGRATIONS.iter().take(34) {
+            old.execute_batch(sql).unwrap();
+        }
+        old.pragma_update(None, "user_version", 34).unwrap();
+        old.execute_batch("INSERT INTO notes(id,title,title_hlc,body_md,ydoc,created_at,updated_at) VALUES
+            ('legacy','Old','','- [x] old',x'01',1,1),
+            ('plain','Plain','','ordinary',x'02',1,1);
+            INSERT INTO notes(id,title,title_hlc,body_md,ydoc,created_at,updated_at,deleted_at) VALUES
+            ('bin','Gone','','- [x] old',x'03',1,1,2);").unwrap();
+    }
+    let mut store = Store::open(&path).unwrap();
+    assert_eq!(
+        store
+            .conn
+            .query_row("SELECT count(*) FROM task_pending", [], |r| r
+                .get::<_, i64>(0))
+            .unwrap(),
+        1
+    );
+    assert_eq!(store.library_health().unwrap().search, 3);
+    store.catch_up_search_index(None).unwrap();
+    let tasks = |store: &Store| found(store, vec![text(TextField::TaskDone, "ol", false)], vec![]);
+    assert_eq!(tasks(&store), ["legacy"]);
+    store.conn.execute_batch("CREATE TEMP TRIGGER fail_task BEFORE INSERT ON note_tasks BEGIN SELECT RAISE(ABORT, 'fixture'); END;").unwrap();
+    assert!(store.rebuild_search_index(|| false).is_err());
+    assert_eq!(tasks(&store), ["legacy"]);
+    assert_eq!(store.library_health().unwrap().search, 0);
+    store
+        .conn
+        .execute_batch("DROP TRIGGER fail_task; UPDATE notes SET deleted_at=NULL WHERE id='bin';")
+        .unwrap();
+    assert_eq!(store.library_health().unwrap().search, 1);
+    assert_eq!(tasks(&store), ["bin", "legacy"]);
+    store.catch_up_search_index(None).unwrap();
+    // A clean task search must no longer need to parse the Markdown.
+    store.conn.remove_function("devot_task", 3).unwrap();
+    store
+        .conn
+        .create_scalar_function(
+            "devot_task",
+            3,
+            rusqlite::functions::FunctionFlags::SQLITE_UTF8,
+            |_| Ok(false),
+        )
+        .unwrap();
+    assert_eq!(tasks(&store), ["bin", "legacy"]);
+}
+#[test]
+fn link_repair_recovers_scoped_graph_and_rolls_back_on_failure() {
+    let (_dir, mut store) = temp_store();
+    let examples: Vec<(String, Vec<String>)> =
+        serde_json::from_str(include_str!("../../../tests/support/link-index.json")).unwrap();
+    let target = examples[0].1[0].clone();
+    store.put_note(&note(&target, "Target", 1), &[]).unwrap();
+    let mut expected = Vec::new();
+    for (i, (body, links)) in examples.iter().enumerate() {
+        let mut source = note(&format!("src{i}"), "Source", 2);
+        source.body_md = body.clone();
+        if i == 1 {
+            source.deleted_at = Some(3);
+            source.deleted_hlc = Some("0000000000000003-0000-a".into());
+        }
+        if i == 2 {
+            source.book_id = Some("templates".into());
+        }
+        store.put_note(&source, &["stale".into()]).unwrap();
+        expected.extend(links.iter().map(|id| (source.id.clone(), id.clone())));
+    }
+    let before = link_rows(&store);
+    store
+        .conn
+        .execute_batch(
+            "CREATE TEMP TRIGGER fail_link BEFORE INSERT ON links
+        BEGIN SELECT RAISE(ABORT, 'injected failure'); END;",
+        )
+        .unwrap();
+    assert!(store.rebuild_search_index(|| false).is_err());
+    assert_eq!(link_rows(&store), before);
+    store.conn.execute_batch("DROP TRIGGER fail_link").unwrap();
+    for _ in 0..2 {
+        store.rebuild_search_index(|| false).unwrap();
+        assert_eq!(link_rows(&store), expected);
+        let graph = store.link_graph("templates", 100).unwrap();
+        assert_eq!(graph.links, [("src0".into(), target.clone())]);
+        let backlinks = store.list_backlinks(&target, "templates", 100).unwrap();
+        assert_eq!(backlinks.len(), 1);
+        assert_eq!(backlinks[0].id, "src0");
+        assert_eq!(backlinks[0].body_version, 1);
+    }
+}
+
+#[test]
+fn link_query_matches_before_limit_and_locates_only_valid_uris() {
+    let (_dir, mut store) = temp_store();
+    let target = "0192a6f0-0000-7000-8000-00000000000a";
+    let query = |id: &str| {
+        serde_json::from_value::<NoteQuery>(serde_json::json!({
+            "sets":[{"kind":"link","ids":[id],"negate":false}],"text":[],"pinned":null
+        }))
+        .unwrap()
+    };
+    assert!(validate_query(&query("bad")).is_err());
+    let q = query(target);
+    validate_query(&q).unwrap();
+    let prefix = format!("🚢 devot://note/{target}-invalid\r\n");
+    let mut source = note("source", "Source", 1);
+    source.body_md = format!("{prefix}devot://note/{target}");
+    store.put_note(&source, &[target.into()]).unwrap();
+    store.put_note(&note("other", "Other", 2), &[]).unwrap();
+    let hits = store.search_notes(&q, 1).unwrap();
+    assert_eq!(hits.len(), 1);
+    let hit = serde_json::to_value(&hits[0]).unwrap();
+    assert_eq!(
+        hit["link"],
+        serde_json::json!({"at":prefix.encode_utf16().count(),"targetId":target})
+    );
+    let mut inverse = q.clone();
+    inverse.sets[0].negate = true;
+    assert_eq!(found(&store, vec![], inverse.sets), ["other"]);
+    store
+        .put_note(&based_on(1, note("source", "Source", 3)), &[])
+        .unwrap();
+    assert!(store.search_notes(&q, 1).unwrap().is_empty());
+}
+
+#[test]
+fn property_candidate_pages_preserve_ranking_scope_and_excerpts() {
+    let (_dir, mut store) = temp_store();
+    for i in 1..=8 {
+        let mut n = note(&i.to_string(), "Plan", i);
+        n.body_md = format!("---\nscore: {i}\n---\n- [ ] ship plan {i}");
+        n.book_id = Some(if i == 6 { "outside" } else { "inside" }.into());
+        store.put_note(&n, &[]).unwrap();
+    }
+    for mut query in [words(&[]), words(&["plan"]), words(&["sh"])] {
+        query.sets.push(set(SetKind::Book, &["inside"], false));
+        let all = store.search_notes(&query, 20).unwrap();
+        assert_eq!(all.len(), 7);
+        let mut paged = Vec::new();
+        for offset in [0, 3, 6, 9] {
+            paged.extend(store.search_notes_page(&query, 3, offset).unwrap());
+        }
+        assert_eq!(paged, all);
+    }
+}
+
+#[test]
+fn task_state_search_handles_pending_indexed_and_negated_rows() {
+    let (_dir, mut store) = temp_store();
+    for (id, body) in [
+        ("a", "🚢\n- [ ] Review\n- [x] Ship"),
+        ("b", "- [X] Done"),
+        ("c", "~~~\n- [ ] code\n~~~"),
+        ("d", "0 1 *"),
+    ] {
+        let mut n = note(id, id, 1);
+        n.body_md = body.into();
+        store.put_note(&n, &[]).unwrap();
+    }
+    let query = |value: &str| {
+        serde_json::from_value::<NoteQuery>(serde_json::json!({
+            "sets":[], "pinned":null, "text":[{"field":"task-state","value":value,"negate":false}]
+        }))
+        .unwrap()
+    };
+    assert_eq!(validate_query(&query("bad")), Err("E_SEARCH_TERM_INVALID"));
+    for _ in 0..2 {
+        for (code, expected) in [
+            ("*", vec!["a", "b"]),
+            ("0", vec!["a"]),
+            ("1", vec!["a", "b"]),
+        ] {
+            let q = query(code);
+            validate_query(&q).unwrap();
+            assert_eq!(found(&store, q.text, vec![]), expected);
+        }
+        let mut q = query("0");
+        let hits = store.search_notes(&q, 1).unwrap();
+        assert_eq!(hits[0].excerpt.as_deref(), Some("Review"));
+        assert_eq!(
+            hits[0].task,
+            Some(TaskPosition {
+                at: 6,
+                checked: false
+            })
+        );
+        q.text[0].negate = true;
+        assert_eq!(found(&store, q.text, vec![]), ["b", "c", "d"]);
+        store.catch_up_search_index(None).unwrap();
+    }
+}
+
+#[test]
+fn task_rows_preserve_offsets_limits_and_order_before_and_after_indexing() {
+    let (_dir, mut store) = temp_store();
+    let mut n = note("a", "A", 1);
+    n.body_md = format!("🚢\n- [ ] {}\n- [X] Done\n- [ ] Last", "🚢".repeat(180));
+    store.put_note(&n, &[]).unwrap();
+    let mut b = note("b", "B", 2);
+    b.body_md = "- [ ] First".into();
+    store.put_note(&b, &[]).unwrap();
+    let ids = ["b".to_owned(), "a".to_owned()];
+    for _ in 0..2 {
+        let rows = store.task_rows(&ids, TaskState::Todo, 2).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].text, "First");
+        assert_eq!(rows[1].at, 6);
+        assert_eq!(rows[1].text, "🚢".repeat(160));
+        assert_eq!(rows[1].body_version, 1);
+        let done = store.task_rows(&ids, TaskState::Done, 5).unwrap();
+        assert_eq!(done.len(), 1);
+        assert_eq!(done[0].text, "Done");
+        assert!(done[0].checked);
+        assert_eq!(store.task_rows(&ids, TaskState::Task, 5).unwrap().len(), 4);
+        store.catch_up_search_index(None).unwrap();
+    }
+    let mut trashed = based_on(1, b);
+    trashed.deleted_at = Some(3);
+    trashed.deleted_hlc = Some("0000000000000003-0000-a".into());
+    store.put_note(&trashed, &[]).unwrap();
+    assert_eq!(store.task_rows(&ids, TaskState::Task, 5).unwrap().len(), 3);
 }

@@ -49,7 +49,28 @@ impl Store {
 
     /// Each as `put_book`, in order, in one transaction: all of them or none.
     pub fn put_books(&mut self, books: &[BookRecord]) -> Result<()> {
+        self.write_books(books, None)
+    }
+
+    pub fn put_child_book(
+        &mut self,
+        book: &BookRecord,
+        parent: &super::AiWriteScope,
+    ) -> Result<()> {
+        self.write_books(std::slice::from_ref(book), Some(parent))
+    }
+
+    fn write_books(
+        &mut self,
+        books: &[BookRecord],
+        parent: Option<&super::AiWriteScope>,
+    ) -> Result<()> {
         let tx = self.conn.transaction()?;
+        if let Some(scope) = parent {
+            for book in books {
+                scope.check_parent(&tx, book.parent_id.as_deref())?;
+            }
+        }
         let mut put = tx.prepare_cached(
             "INSERT INTO books (id, name, name_hlc, parent_id, parent_hlc, created_at,
                                 updated_at, deleted_at, deleted_hlc, ai_access, ai_access_hlc,

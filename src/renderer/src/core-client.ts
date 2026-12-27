@@ -1,3 +1,5 @@
+import { dbChanged } from './externalChanges'
+import { historyChanged } from './historyChanges'
 import * as Comlink from 'comlink'
 import type { SaveProblem, StorageAdapter, TakenIn } from '../../core'
 import { newNodeId } from '../../core/hlc'
@@ -71,7 +73,9 @@ export async function startCore(
     start: (c) => {
       const reported = reportingNoteWrites(wire, onNoteWrites, windowed.onAuthored)
       const noted = windowed.reporting ? windowed.reporting(reported) : reported
-      const served = windowed.onWrote ? reportingWrites(noted, windowed.onWrote) : noted
+      const served = windowed.onWrote
+        ? reportingWrites(noted, windowed.onWrote, historyChanged)
+        : noted
       return c.init(Comlink.proxy(served), newNodeId(), {
         lean: windowed.lean ?? false,
         relayAll: windowed.relayAll ?? false,
@@ -80,6 +84,7 @@ export async function startCore(
     onSaveProblems,
     ...(windowed.onRelay ? { onRelay: windowed.onRelay } : {}),
     ...(windowed.onTakenIn ? { onTakenIn: windowed.onTakenIn } : {}),
+    onPartialApiWrite: () => window.dispatchEvent(dbChanged(undefined, 'api')),
     onLog: logFromWorker,
     onFailure,
   })

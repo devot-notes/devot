@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { t } from '../i18n'
 import { SYNC_OFF } from '../sync'
+import { MIRROR_OFF } from '../mirror'
 import type { useAppCommands } from './useAppCommands'
 import type { usePalette } from './usePalette'
 import { LibraryDialogs } from './LibraryDialogs'
@@ -195,6 +196,13 @@ describe('WindowSheets', () => {
 describe('LibraryDialogs', () => {
   it('shows nothing while no library sheet is open', () => {
     const host = mount(LibraryDialogs, {
+      health: {
+        core: undefined,
+        failedSaves: 0,
+        sync: SYNC_OFF,
+        mirror: MIRROR_OFF,
+        rebuild: async () => {},
+      },
       sheets: { importJob: undefined, backupsOpen: false } as unknown as ReturnType<
         typeof useSheets
       >,

@@ -84,6 +84,171 @@ async function world(s: Setup) {
 }
 
 describe('what AI can see', () => {
+  const withheld = {
+    read: (s: Setup, id: string) => expect(s.ai.read(id)).rejects.toThrow('E_NOTE_NOT_FOUND'),
+    search: (s: Setup) => expect(s.ai.search('kiwi')).resolves.toEqual([]),
+    notebooks: (s: Setup) => expect(s.ai.notebooks()).resolves.toEqual([]),
+    tags: (s: Setup) => expect(s.ai.tags()).resolves.toEqual([]),
+  }
+
+  it.each(['read', 'notebooks', 'tags', 'search'] as const)(
+    'does not revive an old %s request after access is switched off and on',
+    async (operation) => {
+      let revoke = async () => {}
+      const s = setup((sqlite) => ({
+        ...sqlite,
+        async noteTags(id) {
+          const tags = await sqlite.noteTags(id)
+          await revoke()
+          return tags
+        },
+        async countNotesInBooks(ids) {
+          const counts = await sqlite.countNotesInBooks(ids)
+          await revoke()
+          return counts
+        },
+        async tagsInBooks(ids) {
+          const tags = await sqlite.tagsInBooks(ids)
+          await revoke()
+          return tags
+        },
+        async searchNotesInBooks(query, ids, limit) {
+          const page = await sqlite.searchNotesInBooks(query, ids, limit)
+          await revoke()
+          return page
+        },
+      }))
+      const book = await s.books.create('Shared', null, { aiAccess: true })
+      const id = await note(s, 'First', 'kiwi', book)
+      await s.tags.addToNote(id, 'fruit')
+      revoke = async () => {
+        await s.books.setAiAccess(book, false)
+        await s.books.setAiAccess(book, true)
+      }
+      await withheld[operation](s, id)
+      revoke = async () => {}
+      expect((await s.ai.read(id)).tags).toEqual(['fruit'])
+    },
+  )
+
+  it.each(['read', 'search'] as const)(
+    'drops a note moved out of scope during %s',
+    async (operation) => {
+      expect.assertions(1)
+      let move = async () => {}
+      const s = setup((sqlite) => ({
+        ...sqlite,
+        async noteTags(id) {
+          const tags = await sqlite.noteTags(id)
+          await move()
+          return tags
+        },
+        async searchNotesInBooks(query, ids, limit) {
+          const page = await sqlite.searchNotesInBooks(query, ids, limit)
+          await move()
+          return page
+        },
+      }))
+      const book = await s.books.create('Shared', null, { aiAccess: true })
+      const id = await note(s, 'First', 'kiwi', book)
+      move = async () => {
+        await s.notes.setBook(id, null)
+        await s.notes.flush()
+      }
+      await withheld[operation](s, id)
+    },
+  )
+
+  it.each(['source', 'destination'])(
+    'refuses the edit before writing when the %s grant changes during tag lookup',
+    async (which) => {
+      const s = setup()
+      const source = await s.books.create('Shared', null, { aiAccess: true })
+      const destination = await s.books.create('Destination', null, { aiAccess: true })
+      const id = await note(s, 'First', 'original', source)
+      const before = await s.storage.getNote(id)
+      const book = which === 'source' ? source : destination
+      const ai = createAiService({
+        storage: {
+          ...s.storage,
+          async noteTags(noteId) {
+            const tags = await s.storage.noteTags(noteId)
+            await s.books.setAiAccess(book, false)
+            await s.books.setAiAccess(book, true)
+            return tags
+          },
+        },
+        clock: createClock('mcptest'),
+        newId: createIdGenerator(),
+        writer: () => WRITER,
+      })
+      await expect(
+        ai.update({ id, notebook: destination, tags: [], body: { markdown: 'replacement' } }),
+      ).rejects.toThrow(which === 'source' ? 'E_NOTE_NOT_FOUND' : 'E_BOOK_NOT_FOUND')
+      expect(await s.storage.getNote(id)).toEqual(before)
+    },
+  )
+
+  it('carries notebook clocks on external writes without marking ordinary edits', async () => {
+    const seen: unknown[] = []
+    const s = setup((sqlite) => ({
+      ...sqlite,
+      async putNote(row) {
+        seen.push(row)
+        await sqlite.putNote(row)
+      },
+      async putNoteMeta(row) {
+        seen.push(row)
+        await sqlite.putNoteMeta(row)
+      },
+      async putNoteTag(row) {
+        seen.push(row)
+        await sqlite.putNoteTag(row)
+      },
+    }))
+    const first = await s.books.create('First', null, { aiAccess: true })
+    const second = await s.books.create('Second', null, { aiAccess: true })
+    const [source, target] = [first, second].map((id) => ({ id }))
+    await note(s, 'Human', 'body', first)
+    expect(seen.every((row) => !Object.hasOwn(row as object, 'aiScope'))).toBe(true)
+    seen.length = 0
+    const { id } = await s.ai.create({ title: 'Title', markdown: 'Body', notebook: first })
+    const clock = (await s.storage.listBooks()).find((b) => b.id === first)!.aiAccessHlc
+    expect(seen[0]).toMatchObject({
+      aiScope: { source: { id: first, aiAccessHlc: clock, deletedHlc: null }, insert: true },
+    })
+    expect(seen.at(-1)).toMatchObject({ aiScope: { source, insert: false } })
+    seen.length = 0
+    await s.ai.update({ id, notebook: second, title: 'Moved', tags: ['tag'], status: 'active' })
+    expect(seen[0]).toMatchObject({ aiScope: { source, target } })
+    expect(seen.at(-1)).toMatchObject({ noteId: id, aiScope: { source: target } })
+    await s.ai.append({ id, text: 'more', position: 'append' })
+    await s.ai.trash(id)
+    expect(seen.every((row) => Object.hasOwn(row as object, 'aiScope'))).toBe(true)
+    expect(seen.at(-1)).toMatchObject({ aiScope: { source: target } })
+  })
+
+  it('refuses a child when access to its parent changes while planning the insert', async () => {
+    const s = setup()
+    const parent = await s.books.create('Shared', null, { aiAccess: true })
+    let reads = 0
+    const ai = createAiService({
+      storage: {
+        ...s.storage,
+        async listBooks() {
+          const rows = await s.storage.listBooks()
+          if (++reads === 3) await s.books.setAiAccess(parent, false)
+          return rows
+        },
+      },
+      clock: createClock('agent'),
+      newId: createIdGenerator(),
+      writer: () => WRITER,
+    })
+    await expect(ai.createNotebook({ name: 'Child', parent })).rejects.toThrow('E_BOOK_NOT_FOUND')
+    expect((await s.storage.listBooks()).map((b) => b.id)).toEqual([parent])
+  })
+
   it('drops earlier hits and stops querying a notebook revoked between alternatives', async () => {
     const calls: string[][] = []
     let revoke: () => Promise<void> = async () => {}
@@ -122,6 +287,83 @@ describe('what AI can see', () => {
     const next = await note(s, 'Open', '- [ ] publish', shared)
     expect((await s.ai.search('task-todo:publish')).map((hit) => hit.id)).toEqual([next])
     expect((await s.ai.search('line:(publish -"[x]")')).map((hit) => hit.id)).toEqual([next])
+  })
+
+  it('filters properties before the AI limit, reading only granted heads and checking revocation', async () => {
+    const s = setup()
+    const shared = await s.books.create('Public', null, { aiAccess: true })
+    const hidden = await s.books.create('Private', null)
+    const body = '---\nphase: active\n---\nPlan'
+    const source = await note(s, 'Visible', body, shared)
+    await note(s, 'Newer', '---\nphase: draft\n---', shared)
+    const other = await note(s, 'Hidden', body, hidden)
+    const getHeads = s.storage.getHeads.bind(s.storage)
+    const queried: string[] = []
+    let revoke = false
+    s.storage.getHeads = async (ids) => {
+      queried.push(...ids)
+      const result = await getHeads(ids)
+      if (revoke) await s.books.setAiAccess(shared, false)
+      return result
+    }
+    expect(await s.ai.search('property:phase=active', 1)).toMatchObject([
+      {
+        id: source,
+        property: {
+          key: 'phase',
+          at: 4,
+          bodyVersion: (await s.storage.getNote(source))!.bodyVersion,
+        },
+      },
+    ])
+    expect(queried).not.toContain(other)
+    expect(queried).toContain(source)
+    revoke = true
+    expect(await s.ai.search('property:phase=active')).toEqual([])
+  })
+
+  it('searches links in granted sources without resolving hidden destinations', async () => {
+    const s = setup()
+    const shared = await s.books.create('Public', null, { aiAccess: true })
+    const hidden = await s.books.create('Private', null)
+    const target = await note(s, 'Secret destination', 'Secret body', hidden)
+    const body = '🚢 devot://note/' + target
+    const source = await note(s, 'Visible', body, shared)
+    await note(s, 'Hidden source', body, hidden)
+    const hits = await s.ai.search('link:' + target)
+    expect(hits).toMatchObject([
+      {
+        id: source,
+        link: {
+          at: 3,
+          targetId: target,
+          bodyVersion: (await s.ai.read(source)).bodyVersion,
+        },
+      },
+    ])
+    expect(JSON.stringify(hits)).not.toContain('Secret')
+    expect(await s.ai.search('link:' + target + ' title:Hidden')).toEqual([])
+  })
+
+  it('anchors an external task result to the matched checkbox and stored revision', async () => {
+    const s = setup()
+    const shared = await s.books.create('Public', null, { aiAccess: true })
+    const body = 'Ship in prose.\n- [x] ship old\n- [ ] Ship today\nUnrelated text.'
+    const id = await note(s, 'Plan', body, shared)
+    expect(await s.ai.search('has:todo')).toMatchObject([
+      { id, snippet: 'Ship today', task: { checked: false } },
+    ])
+    const [hit] = await s.ai.search('task-todo:ship')
+    expect(hit).toMatchObject({
+      id,
+      snippet: 'Ship today',
+      task: {
+        at: body.indexOf('[ ]') + 1,
+        checked: false,
+        bodyVersion: (await s.storage.getNote(id))!.bodyVersion,
+      },
+    })
+    expect((await s.ai.search('ship'))[0]).not.toHaveProperty('task')
   })
 
   it('searches only the live notes filed directly in allowed notebooks', async () => {

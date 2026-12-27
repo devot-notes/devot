@@ -21,6 +21,7 @@ import type {
   SemanticStatus,
   StorageAdapter,
   TagRecord,
+  TaskRow,
   TrashedNote,
 } from '../../../core'
 import type { NoteDrawingsRecord } from '../../../core/plugins/drawings'
@@ -40,11 +41,13 @@ export const tauriWire: WireStorage = {
     invoke<ArrayBuffer>('note_open', { id }).then((frame) => Comlink.transfer(frame, [frame])),
   getBodies: (ids) => invoke<NoteBody[]>('notes_bodies', { ids }),
   getHeads: (ids) => invoke<NoteHead[]>('notes_heads', { ids }),
+  getTaskRows: (ids, filter, limit) => invoke<TaskRow[]>('notes_tasks', { ids, filter, limit }),
   // The worker found the links and checked the note and its agent_writes rows (what note_put refuses).
   putNote: ({ frame }) => invoke('note_put', frame),
   putNoteMeta: ({ agentWrites, ...note }) =>
     invoke('note_put_meta', { note, writes: agentWrites ?? null }),
-  searchNotes: (query, limit) => invoke<NoteSummary[]>('notes_search', { query, limit }),
+  searchNotes: (query, limit, offset) =>
+    invoke<NoteSummary[]>('notes_search', { query, limit, ...(offset ? { offset } : {}) }),
   listLinkGraph: (excludeBookId, limit) =>
     invoke<LinkGraph>('note_link_graph', { excludeBookId, limit }),
   semanticSearch: (query) => invoke<SemanticHit[]>('semantic_search', { query }),
@@ -59,6 +62,7 @@ export const tauriWire: WireStorage = {
     invoke('file_put', data, {
       headers: {
         'x-devot-file-id': meta.id,
+        ...(meta.aiScope ? { 'x-devot-ai-scope': JSON.stringify(meta.aiScope) } : {}),
         'x-devot-note-id': meta.noteId,
         'x-devot-file-name': encodeURIComponent(meta.name),
       },

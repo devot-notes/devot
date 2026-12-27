@@ -4,7 +4,6 @@ import type { RootContent } from 'hast'
 import type {
   AppendOptions,
   DailyNotesSettings,
-  AiService,
   Writer,
   WriterKind,
   BatchChange,
@@ -24,6 +23,7 @@ import type {
   PreviewOptions,
   RenderPluginBlock,
   SearchScope,
+  TaskState,
   StatusUndo,
   StorageAdapter,
   TagColor,
@@ -31,6 +31,7 @@ import type {
   WelcomeContent,
 } from '../../core'
 import { newWriter } from '../../core/authorship'
+import { agentReviews } from './agentReviews'
 import { applyBatch } from '../../core/batch'
 import { createBookService } from '../../core/books'
 import { captureNote, captureShare, type SharedNote } from '../../core/capture'
@@ -41,7 +42,7 @@ import { createIdGenerator } from '../../core/ids'
 import { createNoteService } from '../../core/notes/service'
 import { observeWrites } from '../../core/observeWrites'
 import type { DrawingAppearance } from '../../core/plugins/drawings'
-import type { Properties, PropertyValue } from '../../core/propertyTypes'
+import type { PropertyValue } from '../../core/propertyTypes'
 import {
   createPieceRenderer,
   createPreviewRegistry,
@@ -62,6 +63,7 @@ import { libraryWarmFeatures } from '../../core/preview/warmFeatures'
 import type { SyncEngine, SyncStatus } from '../../core/sync/engine'
 import type { SyncEvent, TransportName } from '../../core/sync/transport'
 import { fromWireRelay, relayOut, type RelayOut, type WireRelay } from './noteRelayWire'
+import { restorePause } from './restorePause'
 import { importRuns } from './importRuns'
 import { lazyEngine, lazyOnce } from './lazyStart'
 import type { SaveProblemsMessage } from './saving'
@@ -84,7 +86,12 @@ const logInfo = (code: string, ...ids: string[]) =>
 const loadImport = () => import('./importWorker')
 const loadExport = () => import('../../core/export')
 const loadMirror = () => import('../../core/mirror')
-const loadHttpApi = () => Promise.all([import('../../core/ai'), import('../../core/httpApi')])
+const loadHttpApi = () =>
+  Promise.all([
+    import('../../core/ai'),
+    import('../../core/httpApi'),
+    import('../../core/directWrites'),
+  ])
 const loadSync = () => Promise.all([import('../../core/sync/engine'), import('./storage/syncWire')])
 
 let service: NoteService | undefined
@@ -98,9 +105,12 @@ let welcome: ((content: WelcomeContent) => Promise<string | null>) | undefined
 const imports = importRuns()
 const mirror = lazyOnce<Awaited<ReturnType<typeof loadMirror>>, MirrorRunner>(loadMirror)
 let mirrorStorage: StorageAdapter | undefined
-let httpApi: AiService | undefined
+let reviews: ReturnType<typeof agentReviews> | undefined
+function mainReviews() {
+  if (!reviews) throw new Error('E_CORE_NOT_READY')
+  return reviews
+}
 let httpWriter: Writer | null = null
-let callWriter: Writer | null = null
 const sync = lazyEngine<Awaited<ReturnType<typeof loadSync>>, SyncEngine>(loadSync)
 let coreParts:
   | {
@@ -146,6 +156,8 @@ const required = () => {
   if (!service) throw new Error('E_CORE_NOT_READY')
   return service
 }
+
+const restoring = restorePause(imports, () => mirror.current, required)
 
 const livePreview = createLivePreviewRenderer({
   renderHead: (markdown, options, known, characters) =>
@@ -244,7 +256,7 @@ const coreApi = {
     // (the page merges them, see httpApiHost).
     // One writer for each start of the core, which answers the HTTP API for as long as the app runs.
     httpWriter = newWriter('http', '', node)
-    httpApi = undefined
+    reviews = options.lean ? undefined : agentReviews(() => required().flush())
     if (options.lean) return
     // Notebooks from before sort keys get theirs, in the order they show.
     // On failure they keep showing in that order and the next start retries.
@@ -271,6 +283,11 @@ const coreApi = {
     if (!parts) throw new Error('E_CORE_NOT_READY')
     return captureShare(required(), parts.storage, parts.newId, share)
   },
+  pendingAgentBatch: (id: string) => mainReviews().preview(id),
+  cancelAgentBatch: (id: string) => mainReviews().cancel(id),
+  approveAgentBatch: (id: string) => mainReviews().approve(id),
+  undoAgentBatch: (id: string) => mainReviews().undo(id),
+  agentOperationHistory: () => mainReviews().history(),
   /** A local HTTP API call (see httpApiHost), after pending edits are saved, so it reads and changes what the editor shows. */
   httpApi: async (call: HttpApiCall) => {
     const notes = required()
@@ -280,20 +297,37 @@ const coreApi = {
       const { runClipperCall } = await import('../../core/clipper')
       return runClipperCall(call, notes, requiredBooks(), parts)
     }
-    const [{ createAiService }, { runHttpApiCall, writerOfCall }] = await loadHttpApi()
-    httpApi ??= createAiService({
-      ...parts,
-      writer: () => callWriter ?? httpWriter!,
-      log: logInfo,
-    })
-    await notes.flush().catch(() => {})
-    // The window runs calls one at a time (httpApiHost), so this names the one running.
-    callWriter = httpWriter ? writerOfCall(call, httpWriter) : null
-    try {
-      return await runHttpApiCall(httpApi, call, parts)
-    } finally {
-      callWriter = null
+    const [
+      { createAiService },
+      { runHttpApiCall, writerOfCall, HTTP_API_WRITES },
+      { directWrite },
+    ] = await loadHttpApi()
+    if (!httpWriter) throw new Error('E_CORE_NOT_READY')
+    const actor = writerOfCall(call, httpWriter)
+    const run = (storage: StorageAdapter) => {
+      const ai = createAiService({ ...parts, storage, writer: () => actor, log: logInfo })
+      return runHttpApiCall(ai, call, { ...parts, storage }, (prepare) =>
+        mainReviews().stage(prepare),
+      )
     }
+    if (call.op === 'notes.propose') return run(parts.storage)
+    if (!HTTP_API_WRITES.includes(call.op)) {
+      await notes.flush().catch(() => {})
+      return run(parts.storage)
+    }
+    const history = mainReviews()
+    return directWrite(
+      parts.storage,
+      { id: parts.newId(), actor, operation: call.op },
+      async (storage) => {
+        await notes.flush()
+        return run(storage)
+      },
+      (receipt) => {
+        history.direct(receipt)
+        if (receipt.outcome === 'partial') self.postMessage({ partialApiWrite: true })
+      },
+    )
   },
   open: (id: string, known?: Uint8Array) => required().open(id, known),
   title: (id: string) => required().title(id),
@@ -320,15 +354,7 @@ const coreApi = {
     return found
   },
   /** The table layout's properties of `ids` that have front matter, by note ID. */
-  properties: async (ids: string[]) => {
-    const [{ readProperties }, heads] = await Promise.all([
-      import('../../core/properties'),
-      required().frontMatterHeads(ids),
-    ])
-    const found: Record<string, Properties> = {}
-    for (const id in heads) found[id] = readProperties(heads[id]!)
-    return found
-  },
+  properties: (ids: string[]) => required().properties(ids),
   /** A table cell's write; the Yjs update is for the editor's replica of the note. */
   setProperty: async (id: string, key: string, value: PropertyValue) => {
     const { withProperty } = await import('../../core/properties')
@@ -366,14 +392,16 @@ const coreApi = {
    * With `versions` (quitting), typing not kept as a version yet becomes one.
    * Rejects with E_NOTE_SAVE_FAILED when a note could not be saved.
    */
+  pendingSaves: () => required().pendingSaves(),
   flush: (options?: { versions?: boolean }) => required().flush(options),
-  holdCompaction: () => required().holdCompaction(),
-  resumeCompaction: () => required().resumeCompaction(),
+  holdForRestore: restoring.hold,
+  resumeAfterRestore: restoring.resume,
   search: (
     query: string,
     scope?: SearchScope,
     options?: { flush?: boolean; shortInTitles?: boolean },
   ) => required().search(query, scope, options),
+  taskRows: (state: TaskState, scope?: SearchScope) => required().taskRows(state, scope),
   searchByMeaning: (query: string, scope?: SearchScope) => required().searchByMeaning(query, scope),
   semanticStatus: () =>
     coreParts?.storage.semanticStatus
@@ -612,7 +640,7 @@ const coreApi = {
     )
   },
   /** A full pass soon, unless one for Rust's `generation` ran already. */
-  mirrorReconcile: (generation?: number) => mirror.current?.reconcile(generation),
+  mirrorReconcile: restoring.reconcile,
   /** A pass soon: for the named notes only when nothing else changed, or for every note. */
   mirrorTouch: (noteIds?: readonly string[]) => mirror.current?.touch(noteIds),
   mirrorWake: () => mirror.current?.wake(),

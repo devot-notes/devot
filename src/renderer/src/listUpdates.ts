@@ -37,6 +37,12 @@ function sameNote(a: NoteSummary, b: NoteSummary): boolean {
     a.status === b.status &&
     a.pinned === b.pinned &&
     a.excerpt === b.excerpt &&
+    a.property?.at === b.property?.at &&
+    a.property?.key === b.property?.key &&
+    a.link?.at === b.link?.at &&
+    a.link?.targetId === b.link?.targetId &&
+    a.task?.at === b.task?.at &&
+    a.task?.checked === b.task?.checked &&
     sameItems(a.tagIds, b.tagIds)
   )
 }

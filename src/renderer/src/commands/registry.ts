@@ -729,6 +729,20 @@ export const COMMANDS = [
     keys: [],
   },
   {
+    id: 'view.agentHistory',
+    label: 'agentReview.showHistory',
+    group: 'view',
+    scope: 'window',
+    keys: [],
+  },
+  {
+    id: 'view.tasks',
+    label: 'command.showTasks',
+    group: 'view',
+    scope: 'window',
+    keys: [],
+  },
+  {
     id: 'view.graph',
     label: 'command.showGraph',
     group: 'view',

@@ -11,6 +11,7 @@ import {
   type SearchClause,
   type SearchScope,
 } from '../search'
+import { queryNotes } from '../propertySearch'
 import { semanticQuery } from '../semantic'
 import type { NoteQuery, NoteSummary } from '../storage'
 import type { NoteContext } from './context'
@@ -23,7 +24,7 @@ const RELATED_LIMIT = 20
 export function searchMethods(
   ctx: NoteContext,
   k: Kernel,
-): Pick<NoteService, 'search' | 'searchByMeaning'> {
+): Pick<NoteService, 'search' | 'searchByMeaning' | 'taskRows'> {
   const { storage } = ctx
   const { saveAll } = k.saving
   async function resolved(
@@ -46,6 +47,33 @@ export function searchMethods(
   // Where the system has no sentence model, it never will in this run.
   let unavailable = false
   return {
+    async taskRows(state, scope) {
+      await saveAll()
+      const [query] = await resolved([[{ field: 'has', value: state, negate: false }]], scope)
+      if (!query) return { rows: [], capped: false }
+      // Each source has at least one matching task. One extra source suffices
+      // to detect overflow even when every source has exactly one task.
+      const sources = await storage.searchNotes(excludeTemplates(query), SEARCH_LIMIT + 1)
+      if (!sources.length) return { rows: [], capped: false }
+      const ids = sources.map((n) => n.id)
+      const tasks = await storage.getTaskRows(ids, state, SEARCH_LIMIT + 1)
+      const before = new Map(sources.map((n) => [n.id, n]))
+      const after = new Map((await storage.getSummaries(ids)).map((n) => [n.id, n]))
+      const rows = tasks.flatMap((task) => {
+        const was = before.get(task.noteId)
+        const now = after.get(task.noteId)
+        if (
+          !was ||
+          !now ||
+          was.bodyVersion !== task.bodyVersion ||
+          now.bodyVersion !== task.bodyVersion ||
+          now.bookId !== was.bookId
+        )
+          return []
+        return [{ ...task, title: now.title, bookId: now.bookId }]
+      })
+      return { rows: rows.slice(0, SEARCH_LIMIT), capped: rows.length > SEARCH_LIMIT }
+    },
     async search(query, scope, lookup) {
       const { branches } = searchPlan(query)
       if (!branches.length) return { found: [], capped: false }
@@ -54,7 +82,7 @@ export function searchMethods(
       const pages: NoteSummary[][] = []
       for (const branch of queries) {
         const asked = lookup?.shortInTitles ? shortInTitles(branch) : branch
-        pages.push(await storage.searchNotes(excludeTemplates(asked), SEARCH_LIMIT + 1))
+        pages.push(await queryNotes(storage, excludeTemplates(asked), SEARCH_LIMIT + 1))
       }
       const hits = mergeSearchHits(pages, SEARCH_LIMIT + 1)
       const found = hits.slice(0, SEARCH_LIMIT).map(({ excerpt, ...note }) => {

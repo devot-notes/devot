@@ -1,19 +1,24 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { bookWithDescendants } from '../../core/books'
 import { useActivityMenu } from './Activity'
+import { AgentHistoryDialog } from './AgentHistoryDialog'
+import { AgentReviewDialog } from './AgentReviewDialog'
+import { TasksDialog } from './TasksDialog'
+import type { LibraryTask } from '../../core/storage'
+import { useTaskJump } from './app/useTaskJump'
 import { useGraphCommand } from './graph/command'
 
 const GraphView = lazy(() => import('./graph/GraphView').then((m) => ({ default: m.GraphView })))
 import { areaOf, areaTargets, nextArea, usePaneTab } from './areas'
 import { useKeymap } from './commands/shortcutSettings'
-import { listLibrary } from './core-client'
+import { listLibrary, storage } from './core-client'
 import { useCoreSession, useCoreStart, useQuitAndClose } from './coreSession'
 import { countsStore } from './CountsFooter'
 import { refuseTextDrops } from './dragData'
 import { useAlertMenu } from './editor/alertMenu'
 import type { EditorHandle } from './editor/handle'
 import { changeEditorSettings, editorSettings, useEditorSetting } from './editorSettings'
-import { DB_CHANGED } from './externalChanges'
+import { dbChanged } from './externalChanges'
 import type { FindTarget } from './find/target'
 import { useFind } from './find/useFind'
 import { currentWindowLabel, isSecondaryLabel } from './focus'
@@ -177,7 +182,7 @@ export function App() {
   const showLibraryRef =
     useRef<(next: Selection, options?: { clearFilter?: boolean }) => void>(undefined)
 
-  const sheets = useSheets({ core, coreRef, refresh, showLibraryRef })
+  const sheets = useSheets({ coreRef, refresh, showLibraryRef })
   const { backupsOpen, backupNotice, setBackupNotice, nextSheet, startImport, showBackups } = sheets
 
   const view = useLibraryView({ lastState, core, lists, search: searchState, selected })
@@ -228,7 +233,7 @@ export function App() {
   })
 
   useQuickCapture(core, refresh)
-  useHttpApi(core, applyToOpenNote)
+  const review = useHttpApi(core, applyToOpenNote)
 
   const shown = useShownWrites(core, agentWrites)
 
@@ -237,7 +242,7 @@ export function App() {
   // The other main windows wrote to the library: this one loads its lists and the notes it holds again, as for a change from another process.
   useEffect(() => {
     const reload = coalesced(
-      () => window.dispatchEvent(new CustomEvent(DB_CHANGED)),
+      () => window.dispatchEvent(dbChanged(undefined, 'peer')),
       LISTS_RELOAD_MS,
     )
     const listening = windowLists.link.listen(reload)
@@ -304,6 +309,30 @@ export function App() {
     setGraphOpen(false)
   })
   useGraphCommand(openGraph)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [tasksOpen, setTasksOpen] = useState(false)
+  const [target, setTarget] = useState<LibraryTask>()
+  const openTask = async (row: LibraryTask) => {
+    const source = notes.find((n) => n.id === row.noteId)
+    if (!source || source.bookId !== row.bookId) return
+    setTasksOpen(false)
+    if (graphOpen) closeGraph()
+    if (inTrash || inTemplates || !view.listedSet.has(row.noteId)) {
+      viewChanges.showLibrary(row.bookId ? { kind: 'book', id: row.bookId } : { kind: 'all' }, {
+        clearFilter: true,
+      })
+    }
+    if (mode === 'preview') setMode(modes.editorMode.current)
+    if (await select(row.noteId, { keyboard: true })) setTarget(row)
+  }
+  useTaskJump(
+    target,
+    selected,
+    opening.editorLoading || opening.switching,
+    editorRef,
+    storage.getSummaries,
+  )
+
   useSaveAtTrialEnd(editing, core, saveNow)
   useQuitAndClose({
     core,
@@ -588,6 +617,8 @@ export function App() {
     changeLayout: listProps.changeLayout,
     startSearch: viewChanges.startSearch,
     saveSearch: savedSearch.saveSearch,
+    showAgentHistory: primary ? () => setHistoryOpen(true) : undefined,
+    showTasks: () => setTasksOpen(true),
     askNotes: ai.askNotes,
     showBackups,
     exportAll: exports.exportAll,
@@ -696,6 +727,31 @@ export function App() {
       data-graph={graphOpen || undefined}
     >
       <ToolTips />
+      {review && core && (
+        <AgentReviewDialog
+          key={review.preview.id}
+          preview={review.preview}
+          core={core}
+          editing={editing}
+          onClose={review.close}
+        />
+      )}
+      {historyOpen && core && (
+        <AgentHistoryDialog
+          core={core}
+          notes={notes}
+          books={books}
+          onClose={() => setHistoryOpen(false)}
+        />
+      )}
+      {tasksOpen && core && (
+        <TasksDialog
+          core={core}
+          workspace={workspaceNode ?? undefined}
+          onClose={() => setTasksOpen(false)}
+          onOpen={(row) => void openTask(row)}
+        />
+      )}
       {librarySidebar.sidebar}
       {graphOpen ? (
         <Suspense fallback={null}>
@@ -792,6 +848,13 @@ export function App() {
         </>
       )}
       <LibraryDialogs
+        health={{
+          core,
+          failedSaves: saves.failedSaves,
+          mirror: mirror.status,
+          sync: syncSnapshot,
+          rebuild: searchIndex.rebuildIndex,
+        }}
         sheets={sheets}
         tree={tree}
         library={library}

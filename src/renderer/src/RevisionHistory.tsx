@@ -1,10 +1,12 @@
+import { useHistoryRefresh } from './historyChanges'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { BookRecord, DiffBlock, HistoryEntry } from '../../core'
 import { NOTE_STATUSES, type NoteStatus } from '../../core/storage'
 import { errorCode } from '../../core/errors'
 import { describeChange } from './historyChange'
 import type { Core } from './core-client'
-import { countOf, fullDate } from './format'
+import { DiffLines } from './DiffLines'
+import { fullDate } from './format'
 import { displayTitle, displayTitles } from './headlines'
 import { currentLocale, format, t } from './i18n'
 import { failureText, logFailure } from './failure'
@@ -62,7 +64,7 @@ export function RevisionHistory(props: {
   const shown = props.shown ?? true
   const prefix = useId()
   const entryId = (i: number) => `${prefix}-entry-${i}`
-  const [revision, refresh] = useState(0)
+  const [revision, refresh] = useHistoryRefresh(shown ? noteId : undefined)
   const restoreRequest = useRef({ sequence: 0 })
   const listRequest = useRef({ sequence: 0 })
   const diffRequest = useRef({ sequence: 0 })
@@ -261,28 +263,7 @@ export function RevisionHistory(props: {
           ) : blocks ? (
             <>
               <p className="sheet-detail">{t('history.since')}</p>
-              <div className="diff">
-                {blocks.map((block, i) =>
-                  block.kind === 'skipped' ? (
-                    <div key={i} className="diff-skipped">
-                      {countOf(block.count, locale, 'history.skippedOne', 'history.skippedOther')}
-                    </div>
-                  ) : (
-                    <div key={i} className={`diff-line diff-${block.kind}`}>
-                      <span className="diff-mark" aria-hidden="true">
-                        {block.kind === 'added' ? '+' : block.kind === 'removed' ? '−' : ''}
-                      </span>
-                      {block.kind === 'added' ? (
-                        <ins>{block.text}</ins>
-                      ) : block.kind === 'removed' ? (
-                        <del>{block.text}</del>
-                      ) : (
-                        <span>{block.text}</span>
-                      )}
-                    </div>
-                  ),
-                )}
-              </div>
+              <DiffLines blocks={blocks} />
             </>
           ) : null}
         </section>

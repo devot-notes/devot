@@ -109,6 +109,7 @@ export function useNoteOpening({
     stopOpening,
     handOver,
     takePreopened,
+    editorLoading,
     setEditorLoading,
     setShownNote,
     takeIn,

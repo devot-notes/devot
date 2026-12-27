@@ -6,12 +6,15 @@
 //   line:(x y)             x and y occur on one line of Markdown
 //   block:(x y)            within one Markdown block
 //   section:(x y)          between consecutive headings, including the opening heading
+//   has:task  has:todo  has:done   any checkbox, unchecked or checked
 //   task:word              an unchecked or checked Markdown task line contains it
 //   task-todo:  task-done: only unchecked or only checked task lines
 //   book:Name  in:Name     the note is in that notebook or one of its sub-notebooks
 //   tag:Name               the note has that tag
 //   #Name                  the note has that tag, or if no tag has that name, contains the text #Name
 //   status:Name  is:Name   the note has that status (an ID such as on_hold, or a name such as "On Hold")
+//   property:key or property:key=value   front matter presence, scalar or list membership
+//   link:ID or link:devot://note/ID   sources linking to this ID, even if unresolved
 //   bookId:ID  tagId:ID    like book: and tag:, by ID (a malformed ID is searched as text)
 //   pinned:true|false      the note is pinned (or not); yes, no, 1 and 0 also work
 //   -anything              excludes what the clause matches
@@ -34,6 +37,7 @@ import {
   type NoteQuery,
   type NoteStatus,
   type SetCondition,
+  type PropertyCondition,
   type TagRecord,
   type TextCondition,
 } from './storage'
@@ -48,13 +52,16 @@ export const MAX_TERM_CHARS = 100
 export const SEARCH_LIMIT = 200
 
 export type SearchField =
-  | TextCondition['field']
+  | Exclude<TextCondition['field'], 'task-state'>
+  | 'has'
   | 'book'
   | 'tag'
   | 'hashtag'
   | 'status'
   | 'bookId'
   | 'tagId'
+  | 'link'
+  | 'property'
   | 'pinned'
 
 export interface SearchClause {
@@ -86,6 +93,9 @@ const NAMED_FIELDS = [
   'pinned',
   'bookId',
   'tagId',
+  'link',
+  'property',
+  'has',
 ] as const
 const QUALIFIERS = new Map<string, SearchField>([
   ...NAMED_FIELDS.map((field) => [field.toLowerCase(), field] as const),
@@ -293,9 +303,16 @@ function tokenize(
     if (field === 'status') {
       const status = statusFromName(clean)
       clean = status ?? ''
-    } else if (field === 'bookId' || field === 'tagId') {
+    } else if (field === 'bookId' || field === 'tagId' || field === 'link') {
       clean = clean.toLowerCase()
+      if (field === 'link' && clean.startsWith('devot://note/'))
+        clean = clean.slice('devot://note/'.length)
       if (!UUID_V7.test(clean)) clean = ''
+    } else if (field === 'has') {
+      const state = clean.toLowerCase()
+      clean = ['task', 'todo', 'done'].includes(state) ? state : ''
+    } else if (field === 'property') {
+      if (clean.startsWith('=')) clean = ''
     } else if (field === 'pinned') {
       clean = pinnedFromValue(clean) ?? ''
     }
@@ -700,7 +717,9 @@ export function bodyExcerpt(
 }
 
 export const excerptTerms = (query: NoteQuery) =>
-  query.text.filter((t) => !t.negate && t.field !== 'title').map((t) => t.value)
+  query.text
+    .filter((t) => !t.negate && t.field !== 'title' && t.field !== 'task-state')
+    .map((t) => t.value)
 
 export interface ResolveContext {
   books: readonly Pick<BookRecord, 'id' | 'name' | 'parentId'>[]
@@ -718,6 +737,7 @@ export function resolveSearch(
   const nameable = context.nameable ?? books
   const text: TextCondition[] = []
   const sets: SetCondition[] = []
+  const properties: PropertyCondition[] = []
   let pinned: boolean | null = null
 
   if (scope?.bookId)
@@ -745,6 +765,25 @@ export function resolveSearch(
       text.push({ ...c, field: c.field })
       continue
     }
+    if (c.field === 'has') {
+      // A single character avoids sending a state name to the trigram ranker.
+      const value = c.value === 'todo' ? '0' : c.value === 'done' ? '1' : '*'
+      text.push({ field: 'task-state', value, negate: c.negate })
+      continue
+    }
+    if (c.field === 'property') {
+      const split = c.value.indexOf('=')
+      properties.push(
+        split < 0
+          ? { key: c.value, negate: c.negate }
+          : {
+              key: c.value.slice(0, split),
+              value: c.value.slice(split + 1),
+              negate: c.negate,
+            },
+      )
+      continue
+    }
     if (c.field === 'pinned') {
       // `-pinned:true` is `pinned:false`. Two clauses that disagree (or one
       // that disagrees with the view's Pinned filter) match nothing.
@@ -754,7 +793,7 @@ export function resolveSearch(
       continue
     }
     let ids: string[]
-    if (c.field === 'status') ids = [c.value]
+    if (c.field === 'status' || c.field === 'link') ids = [c.value]
     else if (c.field === 'tag') ids = tags.filter((t) => sameName(t.name, c.value)).map((t) => t.id)
     else if (c.field === 'tagId') ids = tags.some((t) => t.id === c.value) ? [c.value] : []
     else if (c.field === 'bookId') {
@@ -772,7 +811,16 @@ export function resolveSearch(
     if (ids.length > 0) sets.push({ kind, ids, negate: c.negate })
     else if (!c.negate) return null
   }
-  return { text, sets, pinned }
+  return { text, sets, pinned, ...(properties.length ? { properties } : {}) }
+}
+
+// These conditions cannot be evaluated from the list's summaries alone.
+export function needsSearchIndex(query: NoteQuery) {
+  return (
+    Boolean(query.properties?.length) ||
+    query.text.length > 0 ||
+    query.sets.some((set) => set.kind === 'link')
+  )
 }
 
 /** Search never finds Templates. A query a notebook narrows already excludes them; any other gets one more condition, so the longest query stays within the conditions storage accepts. */

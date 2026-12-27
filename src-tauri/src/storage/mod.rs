@@ -2,11 +2,15 @@
 //! wins); this layer stores and returns whole records.
 
 mod activity;
+mod ai_scope;
+pub use ai_scope::AiWriteScope;
 mod agent_writes;
 mod books;
 mod db;
 mod drawings;
 mod files;
+mod health;
+pub use health::LibraryHealth;
 mod image_text;
 mod notes;
 mod open;

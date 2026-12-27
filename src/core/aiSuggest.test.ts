@@ -254,7 +254,7 @@ describe('the provider', () => {
 })
 
 const book = (id: string, aiAccess: boolean): BookRecord =>
-  ({ id, aiAccess }) as unknown as BookRecord
+  ({ id, aiAccess, deletedAt: null }) as unknown as BookRecord
 
 const GENERATED: AiGenerated = {
   provider: 'anthropic',

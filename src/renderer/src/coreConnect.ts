@@ -23,6 +23,7 @@ export interface CoreWorker extends EventTarget {
 
 export interface CoreConnection {
   start: (core: Core) => Promise<unknown>
+  onPartialApiWrite?: () => void
   onSaveProblems: (problems: SaveProblem[]) => void
   onLog: (entry: LogEntry) => void
   onFailure: (code: string) => void
@@ -58,6 +59,13 @@ export function connectCore(worker: CoreWorker, connection: CoreConnection): Pro
     }
     worker.addEventListener('message', (event) => {
       const data = (event as MessageEvent<unknown>).data
+      if (
+        typeof data === 'object' &&
+        data !== null &&
+        'partialApiWrite' in data &&
+        data.partialApiWrite === true
+      )
+        connection.onPartialApiWrite?.()
       const problems = saveProblemsIn(data)
       if (problems) connection.onSaveProblems(problems)
       const entry = workerLogIn(data)

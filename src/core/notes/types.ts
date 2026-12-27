@@ -1,11 +1,14 @@
 import type { ActivityHeatmap, OffsetAt, StripDay, Writing } from '../activity'
 import type { AgentEdit, Log, Reversal, WriterKind } from '../authorship'
+import type { Properties } from '../propertyTypes'
 import type { DiffBlock } from '../diff'
 import type { Clock } from '../hlc'
 import type { HistoryEntry } from '../revisions'
 import type { SearchScope } from '../search'
 import type {
   AgentWriteSummary,
+  LibraryTask,
+  TaskState,
   NoteStatus,
   NoteSummary,
   StorageAdapter,
@@ -126,6 +129,7 @@ export interface NoteService {
   cardExcerpts(ids: readonly string[]): Promise<Record<string, string>>
   /** The front matter of each note that opens with one (`frontMatterHead`), pending edits included, for the table layout's properties; a fence that closes past MAX_HEAD_CHARS counts as none. */
   frontMatterHeads(ids: readonly string[]): Promise<Record<string, string>>
+  properties(ids: readonly string[]): Promise<Record<string, Properties>>
   /** Never pinned; a deleted notebook counts as none. `suffix` is kept by cutting the title to fit. Images become the copy's own (see extract); tags are the caller's (see duplicateNote). */
   duplicate(id: string, options?: { suffix?: string }): Promise<string>
   /** Images become the note's own copies so purging the source keeps them; if they cannot be copied no note is left and the copy's error is thrown. A given `title` (New Note from Link) names the note instead. */
@@ -165,11 +169,14 @@ export interface NoteService {
   writeMeta(id: string, change: MetaChange, options?: { bookChecked?: boolean }): Promise<void>
   /** Throws E_BOOK_NOT_FOUND unless notes can go in `bookId`: a live notebook or Templates (which count as one); null always passes. */
   checkBook(bookId: string | null): Promise<void>
+  /** Number of open notes with changes still to be written, without triggering a save. */
+  pendingSaves(): number
   /** With `versions` (quitting), unversioned typing also becomes a version. Rejects with E_NOTE_SAVE_FAILED and the IDs once the rest are saved. */
   flush(options?: { versions?: boolean }): Promise<void>
   /** Called before the database is replaced (backup restore), so no sweep deletes what it chose from the old data. */
   holdCompaction(): Promise<void>
   resumeCompaction(): void
+  taskRows(state: TaskState, scope?: SearchScope): Promise<{ rows: LibraryTask[]; capped: boolean }>
   /**
    * Templates are never found. `flush: false` (the `[[` popup runs on every key) searches as stored and writes nothing.
    * `shortInTitles` looks for text too short for the search index in titles only, which reads no body.

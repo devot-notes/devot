@@ -193,6 +193,28 @@ describe('the worker’s side', () => {
 })
 
 describe('the page’s side', () => {
+  it('keeps external write preconditions across binary and JSON commands', async () => {
+    const id = '0192a6f0-0000-7000-8000-000000000002'
+    const hlc = '0000000000000001-0000-test'
+    const grant = { id, aiAccessHlc: hlc, deletedHlc: null }
+    const aiScope = { source: grant, target: grant, insert: false }
+    const record = { ...note({ bookId: id, bookHlc: hlc, titleHlc: hlc }), aiScope }
+    await tauriStorage.putNote(record)
+    const frame = vi.mocked(invoke).mock.calls[0]![1] as ArrayBuffer
+    expect(framedNote(frame).note).toMatchObject({ aiScope })
+    const { bodyMd: _, ydoc: __, ...meta } = record
+    await tauriStorage.putNoteMeta(meta)
+    expect(invoke).toHaveBeenLastCalledWith('note_put_meta', { note: meta, writes: null })
+    const link = { noteId: record.id, tagId: id, hlc, present: true, aiScope }
+    await tauriStorage.putNoteTag(link)
+    expect(invoke).toHaveBeenLastCalledWith('note_tag_put', { link })
+    const data = new Uint8Array([1, 2, 3])
+    await tauriStorage.putFile({ id, noteId: record.id, name: 'a.png', aiScope }, data)
+    expect(invoke).toHaveBeenLastCalledWith('file_put', data, {
+      headers: expect.objectContaining({ 'x-devot-ai-scope': JSON.stringify(aiScope) }),
+    })
+  })
+
   it('hands notes and states to the commands as they came, without reading them', async () => {
     const frame = noteFrame(note({ ydoc: bytes(MIB) }), ['x'])
     await tauriWire.putNote({ id: note().id, updatedAt: 1, withRows: false, frame })
@@ -239,8 +261,16 @@ describe('the page’s side', () => {
   it('sends the asked search limit to the Rust command', async () => {
     const query = { text: [], sets: [], pinned: false }
     vi.mocked(invoke).mockResolvedValueOnce([])
+    await tauriStorage.getTaskRows(['a'], 'todo', 201)
+    expect(invoke).toHaveBeenLastCalledWith('notes_tasks', {
+      ids: ['a'],
+      filter: 'todo',
+      limit: 201,
+    })
     await tauriStorage.searchNotes(query, 201)
     expect(invoke).toHaveBeenLastCalledWith('notes_search', { query, limit: 201 })
+    await tauriStorage.searchNotes(query, 201, 201)
+    expect(invoke).toHaveBeenLastCalledWith('notes_search', { query, limit: 201, offset: 201 })
   })
 
   it('costs the UI thread no work for each byte of a 4 MiB state', async (context) => {

@@ -49,6 +49,9 @@ const queryText = fc.string({
         'pinned:',
         'bookId:',
         'tagId:',
+        'link:',
+        'property:',
+        'has:',
         '0192a6f0-0000-7000-8000-0000000000b1',
         '\t',
         '\n',
@@ -81,7 +84,10 @@ describe('parseSearch', () => {
           expect(() => encodeURIComponent(c.value)).not.toThrow()
           expect(c.field !== 'status' || NOTE_STATUSES.some((st) => st === c.value)).toBe(true)
           expect(c.field !== 'pinned' || c.value === 'true' || c.value === 'false').toBe(true)
-          expect((c.field !== 'bookId' && c.field !== 'tagId') || UUID_V7.test(c.value)).toBe(true)
+          expect(
+            (c.field !== 'bookId' && c.field !== 'tagId' && c.field !== 'link') ||
+              UUID_V7.test(c.value),
+          ).toBe(true)
         }
       }),
       { numRuns: 2000 },
@@ -267,6 +273,9 @@ function matches(n: ModelNote, c: SearchClause): boolean {
       return n.pinned === (c.value === 'true')
     case 'bookId':
     case 'tagId':
+    case 'link':
+    case 'property':
+    case 'has':
     case 'line':
     case 'block':
     case 'section':

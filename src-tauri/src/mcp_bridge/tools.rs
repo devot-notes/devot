@@ -8,7 +8,7 @@ use crate::http_api::routes::MAX_MARKDOWN_BYTES;
 use crate::storage::{MAX_BODY_BYTES, MAX_TITLE_CHARS};
 
 pub const SERVER_NAME: &str = "devot";
-pub const SERVER_INSTRUCTIONS: &str = "Devot is a Markdown note app. These tools see only notebooks whose owner turned on Allow AI Access, and only the notes filed directly in them. Notes are Markdown. Edits apply directly; Devot keeps the text from before each edit in the note history, and trashed notes stay in the Trash until the owner empties it.";
+pub const SERVER_INSTRUCTIONS: &str = "Devot is a Markdown note app. These tools see only notebooks whose owner turned on Allow AI Access, and only the notes filed directly in them. Notes are Markdown. propose_edits requests local review and makes no immediate changes. Other edits apply directly; Devot keeps the text from before each edit in the note history, and trashed notes stay in the Trash until the owner empties it.";
 /// The tool list. `tests/core/mcp-tools.test.ts` holds its limits to the core's.
 const TOOLS: &str = include_str!("../../mcp/tools.json");
 
@@ -24,6 +24,12 @@ const MAX_TAGS: usize = 50;
 
 fn hint(code: &str) -> String {
     let text: &str = match code {
+        "E_AI_BATCH_BUSY" => {
+            "A proposal is already waiting for review. Wait for the owner to finish it."
+        }
+        "E_AI_BATCH_INVALID" => {
+            "Use 1 to 50 distinct notes with changes. Keep the original and proposed texts within 1 MiB combined."
+        }
         "E_NOTE_NOT_FOUND" => "No note with this ID is available to AI.",
         "E_BOOK_NOT_FOUND" => {
             "No notebook with this ID or exact name allows AI access. Call list_notebooks to see them."
@@ -85,6 +91,9 @@ fn hint(code: &str) -> String {
         }
         "E_LICENCE_UNREADABLE" => {
             "Devot could not read its licence from the keychain, so it is read-only for now. Notes can still be read; the owner can check Settings > License in Devot."
+        }
+        "E_HTTP_ACCESS_CHANGED" => {
+            "Access changed during this request. A write may have completed. Check the note before trying again."
         }
         "E_HTTP_READ_ONLY" => {
             "Devot allows AI tools to read only. The owner can choose Read and Write in Settings > Integrations."
@@ -184,6 +193,7 @@ fn request_of(tool: &str, args: &Map<String, Value>) -> Result<ApiRequest, &'sta
         }
         "read_note" => request("GET", &note_target(args), None),
         "create_note" => request("POST", "/v1/notes", Some(Value::Object(args.clone()))),
+        "propose_edits" => request("POST", "/v1/proposals", Some(Value::Object(args.clone()))),
         "update_note" => request("PATCH", &note_target(args), Some(without_id(args))),
         "append_to_note" => request(
             "POST",
@@ -489,6 +499,7 @@ mod tests {
                 "list_tags",
                 "create_note",
                 "update_note",
+                "propose_edits",
                 "append_to_note",
                 "trash_note",
                 "create_notebook"
@@ -543,6 +554,13 @@ mod tests {
                 "POST",
                 "/v1/notes".to_string(),
                 Some(json!({ "title": "T", "markdown": "M", "notebook": "N" })),
+            ),
+            (
+                "propose_edits",
+                json!({"edits":[{"id":id,"patches":[{"find":"a","replace":"b"}]}]}),
+                "POST",
+                "/v1/proposals".to_string(),
+                Some(json!({"edits":[{"id":id,"patches":[{"find":"a","replace":"b"}]}]})),
             ),
             (
                 "update_note",
@@ -751,6 +769,7 @@ mod tests {
             "E_LICENCE_REQUIRED",
             "E_LICENCE_UNREADABLE",
             "E_HTTP_READ_ONLY",
+            "E_HTTP_ACCESS_CHANGED",
             "E_MCP_ACCESS_OFF",
             "E_MCP_BACKGROUND_START_OFF",
             "E_MCP_START_FAILED",
@@ -779,6 +798,45 @@ mod tests {
             json!({ "title": "T", "markdown": "M", "notebook": "N" }),
         );
         assert!(message(&result).starts_with("E_NOTE_BODY_TOO_LARGE: "));
+    }
+
+    #[test]
+    fn search_preserves_versioned_property_positions() {
+        let reply =
+            json!({"results": [{"id":"n","property":{"at":4,"key":"phase","bodyVersion":3}}]});
+        let script = Script::answering(vec![Ok(reply.clone())]);
+        let answer = ok(&call(
+            &script,
+            "search_notes",
+            json!({"query":"property:phase=active"}),
+        ));
+        assert_eq!(answer, reply);
+    }
+
+    #[test]
+    fn search_preserves_versioned_link_positions() {
+        let id = "0192a6f0-0000-7000-8000-00000000000a";
+        let reply = json!({"results": [{"id":"n","link":{"at":8,"targetId":id,"bodyVersion":3}}]});
+        let script = Script::answering(vec![Ok(reply.clone())]);
+        let answer = ok(&call(
+            &script,
+            "search_notes",
+            json!({"query":format!("link:{id}")}),
+        ));
+        assert_eq!(answer, reply);
+    }
+
+    #[test]
+    fn search_preserves_versioned_task_positions() {
+        let reply = json!({"results": [{"id":"n","snippet":"Ship today",
+            "task":{"at":23,"checked":false,"bodyVersion":7}}]});
+        let script = Script::answering(vec![Ok(reply.clone())]);
+        let answer = ok(&call(
+            &script,
+            "search_notes",
+            json!({"query":"task-todo:ship"}),
+        ));
+        assert_eq!(answer, reply);
     }
 
     #[test]

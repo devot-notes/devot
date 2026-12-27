@@ -9,12 +9,14 @@ use std::path::Path;
 use std::sync::Arc;
 
 pub(crate) const FILE: &str = "semantic-index.sqlite";
-const VERSION: i64 = 1;
+const VERSION: i64 = 2;
 
 const SCHEMA: &str = "
+CREATE TABLE source (cookie INTEGER NOT NULL) STRICT;
 CREATE TABLE notes (
   id           TEXT PRIMARY KEY,
   body_version INTEGER NOT NULL,
+  image_version INTEGER NOT NULL,
   digest       BLOB NOT NULL
 ) STRICT, WITHOUT ROWID;
 CREATE TABLE passages (
@@ -31,6 +33,7 @@ CREATE TABLE passages (
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Indexed {
     pub body_version: i64,
+    pub image_version: i64,
     pub digest: [u8; 32],
 }
 
@@ -44,6 +47,8 @@ pub(crate) struct Embedded {
 pub(crate) struct Nearest {
     pub note_id: String,
     pub seq: usize,
+    pub body_version: i64,
+    pub image_version: i64,
     pub score: f32,
     pub excerpt: String,
 }
@@ -147,7 +152,7 @@ impl Index {
         let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
         if version != VERSION {
             conn.execute_batch(
-                "DROP TABLE IF EXISTS notes; DROP TABLE IF EXISTS passages; VACUUM;",
+                "DROP TABLE IF EXISTS source; DROP TABLE IF EXISTS notes; DROP TABLE IF EXISTS passages; VACUUM;",
             )?;
             conn.execute_batch(SCHEMA)?;
             conn.pragma_update(None, "user_version", VERSION)?;
@@ -160,16 +165,36 @@ impl Index {
         })
     }
 
+    /// SQLite increments the destination schema cookie on backup publication. Keep the
+    /// cookie with the passages so even a crash before the worker wakes invalidates them.
+    pub(crate) fn bind_source(&mut self, cookie: i64) -> rusqlite::Result<()> {
+        let current = self
+            .conn
+            .query_row("SELECT cookie FROM source", [], |row| row.get::<_, i64>(0))
+            .optional()?;
+        if current == Some(cookie) {
+            return Ok(());
+        }
+        let tx = self.conn.transaction()?;
+        tx.execute_batch("DELETE FROM passages; DELETE FROM notes; DELETE FROM source;")?;
+        tx.execute("INSERT INTO source VALUES (?1)", [cookie])?;
+        tx.commit()?;
+        self.graph_cache = None;
+        self.revision += 1;
+        Ok(())
+    }
+
     pub(crate) fn known(&self) -> rusqlite::Result<HashMap<String, Indexed>> {
         let mut statement = self
             .conn
-            .prepare("SELECT id, body_version, digest FROM notes")?;
+            .prepare("SELECT id, body_version, digest, image_version FROM notes")?;
         let rows = statement.query_map([], |row| {
             let digest: Vec<u8> = row.get(2)?;
             Ok((
                 row.get::<_, String>(0)?,
                 Indexed {
                     body_version: row.get(1)?,
+                    image_version: row.get(3)?,
                     digest: digest.try_into().unwrap_or([0; 32]),
                 },
             ))
@@ -195,9 +220,9 @@ impl Index {
             }
         }
         tx.execute(
-            "INSERT INTO notes (id, body_version, digest) VALUES (?1, ?2, ?3)
-             ON CONFLICT (id) DO UPDATE SET body_version = excluded.body_version, digest = excluded.digest",
-            params![id, indexed.body_version, indexed.digest.as_slice()],
+            "INSERT INTO notes (id, body_version, digest, image_version) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (id) DO UPDATE SET body_version = excluded.body_version, digest = excluded.digest, image_version = excluded.image_version",
+            params![id, indexed.body_version, indexed.digest.as_slice(), indexed.image_version],
         )?;
         tx.commit()?;
         self.revision += 1;
@@ -205,10 +230,15 @@ impl Index {
     }
 
     /// The note's text is the one indexed: only its version moved (a pin, a move, a tag).
-    pub(crate) fn touch(&self, id: &str, body_version: i64) -> rusqlite::Result<()> {
+    pub(crate) fn touch(
+        &self,
+        id: &str,
+        body_version: i64,
+        image_version: i64,
+    ) -> rusqlite::Result<()> {
         self.conn.execute(
-            "UPDATE notes SET body_version = ?2 WHERE id = ?1",
-            params![id, body_version],
+            "UPDATE notes SET body_version = ?2, image_version = ?3 WHERE id = ?1",
+            params![id, body_version, image_version],
         )?;
         Ok(())
     }
@@ -293,18 +323,21 @@ impl Index {
         ranked.truncate(limit);
         let mut excerpt = self
             .conn
-            .prepare_cached("SELECT excerpt FROM passages WHERE note_id = ?1 AND seq = ?2")?;
+            .prepare_cached("SELECT p.excerpt,n.body_version,n.image_version FROM passages p JOIN notes n ON p.note_id=n.id WHERE p.note_id = ?1 AND p.seq = ?2")?;
         ranked
             .into_iter()
             .map(|(note_id, seq, score)| {
-                let text: Option<String> = excerpt
-                    .query_row(params![note_id, seq as i64], |row| row.get(0))
-                    .optional()?;
+                let (text, body_version, image_version) = excerpt
+                    .query_row(params![note_id, seq as i64], |row| {
+                        Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+                    })?;
                 Ok(Nearest {
+                    body_version,
+                    image_version,
                     note_id,
                     seq,
                     score,
-                    excerpt: text.unwrap_or_default(),
+                    excerpt: text,
                 })
             })
             .collect()
@@ -475,6 +508,7 @@ mod tests {
     fn indexed(version: i64) -> Indexed {
         Indexed {
             body_version: version,
+            image_version: 0,
             digest: [version as u8; 32],
         }
     }
@@ -545,8 +579,9 @@ mod tests {
             .unwrap();
         assert_eq!(index.passage_count().unwrap(), 2);
         assert_eq!(index.known().unwrap()["a"], indexed(2));
-        index.touch("a", 5).unwrap();
+        index.touch("a", 5, 8).unwrap();
         assert_eq!(index.known().unwrap()["a"].body_version, 5);
+        assert_eq!(index.known().unwrap()["a"].image_version, 8);
         let mut tags = index.tags().unwrap();
         tags.sort();
         assert_eq!(tags, vec!["en@1", "en@2"]);

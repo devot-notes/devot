@@ -19,7 +19,7 @@ import { onRestoreElsewhere } from '../backups'
 import { startCore, stopCore, type Core } from '../core-client'
 import { displayTitle, useHeadlines } from '../headlines'
 import { useAlertMenu } from '../editor/alertMenu'
-import { DB_CHANGED, notesLoaded, useExternalChanges } from '../externalChanges'
+import { dbChanged, notesLoaded, useExternalChanges } from '../externalChanges'
 import type { FindTarget } from '../find/target'
 import { useFind } from '../find/useFind'
 import { t } from '../i18n'
@@ -201,7 +201,7 @@ export function NoteWindow() {
       const lists = listsLink(noteWindowLabel(id))
       const wrote = coalesced(() => lists.send(), LISTS_WROTE_MS)
       const reload = coalesced(
-        () => window.dispatchEvent(new CustomEvent(DB_CHANGED)),
+        () => window.dispatchEvent(dbChanged(undefined, 'peer')),
         LISTS_RELOAD_MS,
       )
       listsWrote = wrote
@@ -302,11 +302,8 @@ export function NoteWindow() {
       onRestoreElsewhere(async () => {
         const ready = coreRef.current
         if (!ready) return
-        try {
-          await saveEdits(ready)
-        } finally {
-          stopCore(ready)
-        }
+        await ready.flush()
+        return () => stopCore(ready)
       }),
     [],
   )

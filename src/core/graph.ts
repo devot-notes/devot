@@ -230,13 +230,18 @@ function compileBranch(
     negate: t.negate,
   }))
   const pinned = resolved.pinned
-  const useSearchIds = searchMatchIds !== undefined && text.length > 0
+  // The graph may omit edges (caps, unresolved or hidden targets). Only the
+  // scoped source query can decide link and property conditions, including exclusions.
+  const needsIndex = Boolean(resolved.properties?.length) || sets.some((s) => s.kind === 'link')
+  if (needsIndex && !searchMatchIds) return () => false
+  const useSearchIds = searchMatchIds !== undefined && (text.length > 0 || needsIndex)
 
   return (note: LinkGraphNote): boolean => {
     if (pinned !== null && Boolean(note.pinned) !== pinned) return false
     const tagIds = note.tagIds ?? []
     for (const cond of sets) {
       let hit = false
+      if (cond.kind === 'link') continue
       if (cond.kind === 'book') {
         hit = note.bookId != null && cond.ids.has(note.bookId)
       } else if (cond.kind === 'status') {

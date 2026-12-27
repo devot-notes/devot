@@ -73,7 +73,9 @@ pub(super) const NOTE_BODIES_SQL: &str = "SELECT n.id, n.title, n.body_md AS bod
      WHERE n.purged_at IS NULL ORDER BY j.key";
 /// MAX_HEAD_CHARS in src/core/storage.ts (a policy test checks they match).
 pub const MAX_HEAD_CHARS: i64 = 8_192;
-pub(super) const NOTE_HEADS_SQL: &str = "SELECT n.id, substr(n.body_md, 1, @chars) AS head FROM json_each(@ids) j JOIN notes n ON n.id = j.value
+pub(super) const NOTE_HEADS_SQL: &str = "SELECT n.id, substr(n.body_md, 1, @chars) AS head,
+            substr(n.body_md, @chars + 1, 1) NOT IN ('', char(10), char(13)) AS continued
+     FROM json_each(@ids) j JOIN notes n ON n.id = j.value
      WHERE n.purged_at IS NULL AND substr(n.body_md, 1, 3) = '---' ORDER BY j.key";
 
 pub(super) fn summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<NoteSummary> {
@@ -91,6 +93,8 @@ pub(super) fn summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<NoteSummary> 
             .unwrap_or_default(),
         body_version: row.get(8)?,
         excerpt: None,
+        task: None,
+        link: None,
     })
 }
 
@@ -190,6 +194,7 @@ impl Store {
                 Ok(NoteHead {
                     id: row.get(0)?,
                     head: row.get(1)?,
+                    continued: row.get(2)?,
                 })
             },
         )?;
@@ -260,13 +265,22 @@ impl Store {
     /// refused with `StorageError::Purged` so its writer hears it is gone rather than a false success.
     /// With `writes`, the note's agent_writes rows are replaced in the same transaction, each
     /// keeping whether it was seen; `None` leaves them as they are.
-    pub fn put_note_with_writes(
+    pub fn put_scoped_note(
         &mut self,
         note: &NoteRecord,
         links: &[String],
         writes: Option<&[AgentWriteRow]>,
+        scope: Option<&super::AiWriteScope>,
     ) -> Result<()> {
         let tx = self.conn.transaction()?;
+        if let Some(scope) = scope {
+            scope.check(
+                &tx,
+                &note.id,
+                note.book_id.as_deref(),
+                note.body_version == 0,
+            )?;
+        }
         let written = tx.execute(
             "INSERT INTO notes (id, title, title_hlc, body_md, ydoc, book_id, book_hlc,
                                 status, status_hlc, pinned, pinned_hlc,
@@ -336,12 +350,16 @@ impl Store {
     /// as any write does (another process reads a moved version as a write to take in), while the
     /// body, its Yjs state and the link index stay as stored. A note with no row is refused with
     /// `E_NOTE_NOT_FOUND`, so its writer writes it whole.
-    pub fn put_note_meta(
+    pub fn put_scoped_meta(
         &mut self,
         note: &NoteMeta,
         writes: Option<&[AgentWriteRow]>,
+        scope: Option<&super::AiWriteScope>,
     ) -> Result<()> {
         let tx = self.conn.transaction()?;
+        if let Some(scope) = scope {
+            scope.check(&tx, &note.id, note.book_id.as_deref(), false)?;
+        }
         let written = tx.execute(
             "UPDATE notes SET
                title = CASE WHEN ?3 > title_hlc THEN ?2 ELSE title END,
@@ -403,6 +421,25 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    #[cfg(test)]
+    pub fn put_note_with_writes(
+        &mut self,
+        note: &NoteRecord,
+        links: &[String],
+        writes: Option<&[AgentWriteRow]>,
+    ) -> Result<()> {
+        self.put_scoped_note(note, links, writes, None)
+    }
+
+    #[cfg(test)]
+    pub fn put_note_meta(
+        &mut self,
+        note: &NoteMeta,
+        writes: Option<&[AgentWriteRow]>,
+    ) -> Result<()> {
+        self.put_scoped_meta(note, writes, None)
+    }
+
     /// `put_note_with_writes` leaving the agent_writes rows alone.
     #[cfg(test)]
     pub fn put_note(&mut self, note: &NoteRecord, links: &[String]) -> Result<()> {
@@ -428,10 +465,17 @@ impl Store {
     /// Track local writes, other connections' commits, and database restores (SQLite's
     /// backup API increments the schema version on the destination connection).
     pub(crate) fn graph_storage_version(&self) -> Result<(u64, u32, i64)> {
-        let schema = self
+        Ok((
+            self.conn.total_changes(),
+            self.data_version()?,
+            self.schema_cookie()?,
+        ))
+    }
+
+    pub(crate) fn schema_cookie(&self) -> Result<i64> {
+        Ok(self
             .conn
-            .pragma_query_value(None, "schema_version", |row| row.get(0))?;
-        Ok((self.conn.total_changes(), self.data_version()?, schema))
+            .pragma_query_value(None, "schema_version", |row| row.get(0))?)
     }
 
     pub(crate) fn graph_eligibility(

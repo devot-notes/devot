@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { errorCode } from '../../core/errors'
 import { backupNow, listBackups, type BackupInfo } from './backups'
+import { LibraryHealth, type HealthContext } from './LibraryHealthPanel'
 import { ConfirmDialog } from './ConfirmDialog'
 import { exactDate, fileSize } from './format'
 import { currentLocale, format, t, type MessageKey } from './i18n'
@@ -14,16 +15,19 @@ interface Failure {
 
 const restoreFailure = (code: string): Failure => ({
   message:
-    code === 'E_BACKUP_RESTORE_WINDOWS'
-      ? 'backups.restoreWindows'
-      : code === 'E_BACKUP_SYNC_ON'
-        ? 'backups.restoreSyncOn'
-        : 'backups.restoreFailed',
+    code === 'E_BACKUP_SAVE_FAILED'
+      ? 'backups.restoreSaveFailed'
+      : code === 'E_BACKUP_RESTORE_WINDOWS'
+        ? 'backups.restoreWindows'
+        : code === 'E_BACKUP_SYNC_ON'
+          ? 'backups.restoreSyncOn'
+          : 'backups.restoreFailed',
   code,
 })
 
 /** The local backups, newest first: back up now, or restore one after confirming. */
 export function BackupsDialog(props: {
+  health: HealthContext
   onRestore: (id: string) => Promise<void>
   onClose: () => void
   /** Backing up still works; a restore would change the notes, after the trial without a licence. */
@@ -116,6 +120,7 @@ export function BackupsDialog(props: {
           })}
         </ul>
       )}
+      <LibraryHealth backups={backups} context={props.health} busy={busy} close={props.onClose} />
       <div className="confirm-actions">
         <button
           type="button"
