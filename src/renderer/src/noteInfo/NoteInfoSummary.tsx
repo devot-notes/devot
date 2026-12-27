@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { isHtmlDocument } from '../../../core/htmlDocument'
 import type { EditorHandle } from '../editor/handle'
+import { WordGoalEditor } from './WordGoalEditor'
 import { PropertyEditor } from './PropertyEditor'
 import { createPortal } from 'react-dom'
 import type { ReadingWidth } from '../../../core/editorSettings'
@@ -22,7 +23,7 @@ import { previewNote, type PreviewNoteFields } from '../preview/Preview'
 import { tallyNote } from '../noteTally'
 import { useText, type TextStore } from '../textStore'
 import { useNoteInfoCommand } from './command'
-import type { NoteInfoData } from './infoCard'
+import { sectionOpen, type NoteInfoData } from './infoCard'
 import {
   NoteInfoCard,
   type Backlink,
@@ -30,7 +31,7 @@ import {
   type SetNoteDates,
   type UnlinkedMention,
 } from './NoteInfoCard'
-import { summaryText } from './summary'
+import { summaryParts } from './summary'
 
 /** Typing waits this long before the summary counts again. */
 const FACTS_WAIT_MS = 300
@@ -75,33 +76,48 @@ function useNoteFacts(core: Core, markdown: string, fields: PreviewNoteFields | 
 }
 
 /** The notes that link to `noteId`, asked again when the library changes and through the `reload` it returns. */
-function useBacklinks(core: Core, noteId: string) {
+function useBacklinks(core: Core, noteId: string, visible: boolean) {
+  const [count, setCount] = useState(0)
+  const loadedFor = useRef<string | null>(null)
   const [backlinks, setBacklinks] = useState<Backlink[]>()
+  const [failed, setFailed] = useState(false)
   const reload = useRef(() => {})
   useEffect(() => {
     let current = true
     let asked = 0
     const load = () => {
+      setFailed(false)
+      loadedFor.current = null
       const mine = ++asked
       core
         .backlinks(noteId)
         .then(async (notes) => {
+          if (!current || mine !== asked) return
+          loadedFor.current = noteId
+          setCount(notes.length)
+          // The pill only needs the count. Fetching headlines can read many entire notes.
+          if (!visible) return
           const names = await displayTitles((ids) => core.headlines(ids), notes)
           if (current && mine === asked) {
             setBacklinks(notes.map((n) => ({ id: n.id, name: names.get(n.id) ?? '' })))
           }
         })
-        .catch((e: unknown) => console.warn('W_BACKLINKS_FAILED', noteId, errorCode(e)))
+        .catch((e: unknown) => {
+          if (!current || mine !== asked) return
+          console.warn('W_BACKLINKS_FAILED', noteId, errorCode(e))
+          setFailed(true)
+        })
     }
     reload.current = load
-    load()
+    if (visible || loadedFor.current !== noteId) load()
     window.addEventListener(NOTES_LOADED, load)
     return () => {
       current = false
+      reload.current = () => {}
       window.removeEventListener(NOTES_LOADED, load)
     }
-  }, [core, noteId])
-  return { backlinks, reload: () => reload.current() }
+  }, [core, noteId, visible])
+  return { count, backlinks, failed, reload: () => reload.current() }
 }
 
 /**
@@ -110,16 +126,19 @@ function useBacklinks(core: Core, noteId: string) {
  */
 function useMentions(core: Core, noteId: string, open: boolean) {
   const [mentions, setMentions] = useState<UnlinkedMention[]>()
+  const [failed, setFailed] = useState(false)
   const reload = useRef(() => {})
   useEffect(() => {
     if (!open) return
     let current = true
     let asked = 0
     const load = () => {
+      setFailed(false)
       const mine = ++asked
       core
         .mentions(noteId)
         .then(async (notes) => {
+          if (!current || mine !== asked) return
           const names = await displayTitles((ids) => core.headlines(ids), notes)
           if (current && mine === asked) {
             setMentions(
@@ -127,7 +146,11 @@ function useMentions(core: Core, noteId: string, open: boolean) {
             )
           }
         })
-        .catch((e: unknown) => console.warn('W_MENTIONS_FAILED', noteId, errorCode(e)))
+        .catch((e: unknown) => {
+          if (!current || mine !== asked) return
+          console.warn('W_MENTIONS_FAILED', noteId, errorCode(e))
+          setFailed(true)
+        })
     }
     reload.current = load
     load()
@@ -139,7 +162,15 @@ function useMentions(core: Core, noteId: string, open: boolean) {
       window.removeEventListener(NOTES_LOADED, load)
     }
   }, [core, noteId, open])
-  return { mentions, reload: () => reload.current() }
+  return {
+    mentions,
+    failed,
+    reload: () => reload.current(),
+    linked: (id: string) => {
+      setMentions((before) => before?.filter((note) => note.id !== id))
+      reload.current()
+    },
+  }
 }
 
 export interface NoteInfoSummaryProps {
@@ -147,6 +178,8 @@ export interface NoteInfoSummaryProps {
   onShowInspectorInfo?: (() => void) | undefined
   inline?: boolean
   inspectorPanel?: HTMLElement | null
+  /** Visited inspector tabs stay mounted when hidden. */
+  inspectorInfoVisible?: boolean
   core: Core
   info: NoteInfoData
   markdown: string
@@ -172,13 +205,17 @@ export function NoteInfoSummary(props: NoteInfoSummaryProps) {
   const button = useRef<HTMLButtonElement>(null)
   const anchor = useRef<HTMLSpanElement>(null)
   const facts = useNoteFacts(core, markdown, note)
-  const { backlinks, reload } = useBacklinks(core, info.noteId)
-  const mentions = useMentions(core, info.noteId, open || !!props.inspectorPanel || !!props.inline)
+  const visible =
+    open || (props.inspectorInfoVisible !== false && !!(props.inspectorPanel || props.inline))
+  const { count, backlinks, reload, failed } = useBacklinks(core, info.noteId, visible)
+  const [expanded, setExpanded] = useState(() => sectionOpen('mentions'))
+  const mentions = useMentions(core, info.noteId, visible && expanded)
+  const [linking, setLinking] = useState<string>()
+  const [linkFailed, setLinkFailed] = useState(false)
   const now = useNow()
 
   const show = (next: boolean) => {
-    if (next) reload()
-    else if (anchor.current?.contains(document.activeElement)) button.current?.focus()
+    if (!next && anchor.current?.contains(document.activeElement)) button.current?.focus()
     setOpen(next)
   }
   const close = () => show(false)
@@ -208,12 +245,12 @@ export function NoteInfoSummary(props: NoteInfoSummaryProps) {
   }, [open])
 
   const locale = currentLocale()
-  const text = facts
-    ? summaryText(
+  const summary = facts
+    ? summaryParts(
         {
           tasks: facts.tasks,
           properties: propertyCount(facts.frontMatter),
-          backlinks: backlinks?.length ?? 0,
+          backlinks: count,
           words: facts.words,
           updatedAt: info.updatedAt,
           html: isHtmlDocument(markdown),
@@ -221,7 +258,7 @@ export function NoteInfoSummary(props: NoteInfoSummaryProps) {
         locale,
         now,
       )
-    : ''
+    : null
   const head =
     props.editor && (props.inline || props.inspectorPanel) ? frontMatterHead(markdown) : null
   const widthOverride = noteReadingWidth(markdown)
@@ -264,19 +301,31 @@ export function NoteInfoSummary(props: NoteInfoSummaryProps) {
       backlinks={backlinks}
       mentions={mentions.mentions}
       onOpenNote={props.onOpenNote}
+      retryBacklinks={failed ? reload : undefined}
+      retryMentions={mentions.failed ? mentions.reload : undefined}
+      onExpandMentions={setExpanded}
+      linking={linking}
+      linkFailed={linkFailed}
       onLinkMention={
         props.canLinkMentions
-          ? (id) =>
+          ? (id) => {
+              if (linking !== undefined) return
+              setLinking(id)
+              setLinkFailed(false)
               void core.linkMention(id, info.noteId).then(
                 () => {
-                  mentions.reload()
+                  setLinking(undefined)
+                  mentions.linked(id)
                   reload()
                 },
                 (e: unknown) => {
                   console.warn('W_MENTION_LINK_FAILED', id, errorCode(e))
+                  setLinking(undefined)
+                  setLinkFailed(true)
                   mentions.reload()
                 },
               )
+            }
           : undefined
       }
       onSetDates={props.onSetDates}
@@ -285,6 +334,17 @@ export function NoteInfoSummary(props: NoteInfoSummaryProps) {
       onSetReadingWidth={setReadingWidth}
       aiAccess={props.aiAccess}
       inline={props.inline || !!props.inspectorPanel}
+      wordGoalEditor={
+        props.editor && !isHtmlDocument(markdown) ? (
+          <WordGoalEditor
+            key={info.noteId}
+            editor={props.editor}
+            noteId={info.noteId}
+            markdown={markdown}
+            words={facts?.words}
+          />
+        ) : null
+      }
       propertyEditor={
         head && props.editor ? (
           <PropertyEditor key={head} head={head} editor={props.editor} noteId={info.noteId} />
@@ -303,13 +363,15 @@ export function NoteInfoSummary(props: NoteInfoSummaryProps) {
         type="button"
         className="note-summary"
         title={titleWithKey('command.noteInfo', 'view.noteInfo')}
-        aria-label={format(t('noteInfo.open'), { summary: text })}
+        aria-label={format(t('noteInfo.open'), { summary: summary?.text ?? '' })}
         aria-haspopup={props.onShowInspectorInfo ? undefined : 'dialog'}
         aria-expanded={props.onShowInspectorInfo ? undefined : open}
         data-pending={facts ? undefined : ''}
         onClick={toggle}
       >
-        {text}
+        {summary?.details}
+        <span className="note-summary-words">{summary?.words}</span>
+        {summary?.suffix}
       </button>
       {props.inspectorPanel ? createPortal(card, props.inspectorPanel) : open ? card : null}
     </span>

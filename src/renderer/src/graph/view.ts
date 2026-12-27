@@ -149,20 +149,74 @@ export function neighbourhood(
   return out
 }
 
-// All label boxes have the same height. Only the three adjacent rows can intersect a candidate.
+/** Camera movement changes coordinates but not label priority. Sort by degree
+ * only once, then move selected notes and their neighbors to the front. */
+export class LabelOrder {
+  private readonly ranked: number[]
+  private last?: {
+    hovered: number
+    keyboard: number
+    focus: number
+    near: ReadonlySet<number> | undefined
+    order: number[]
+  }
+
+  constructor(notes: readonly Pick<GraphNote, 'links'>[]) {
+    this.ranked = notes.map((_, i) => i).sort((a, b) => notes[b]!.links - notes[a]!.links)
+  }
+
+  order(hovered: number, keyboard: number, focus: number, near: ReadonlySet<number> | undefined) {
+    if (!near && hovered < 0 && keyboard < 0 && focus < 0) return this.ranked
+    const last = this.last
+    if (
+      last &&
+      last.hovered === hovered &&
+      last.keyboard === keyboard &&
+      last.focus === focus &&
+      last.near === near
+    )
+      return last.order
+    const front: number[] = []
+    const rest: number[] = []
+    for (const index of [hovered, keyboard, focus]) {
+      if (index >= 0 && index < this.ranked.length && !front.includes(index)) front.push(index)
+    }
+    for (const index of this.ranked) {
+      if (index === hovered || index === keyboard || index === focus) continue
+      if (near?.has(index)) front.push(index)
+      else rest.push(index)
+    }
+    const order = front.concat(rest)
+    this.last = { hovered, keyboard, focus, near, order }
+    return order
+  }
+}
+
+// Boxes are at most one label high. Only the three adjacent rows can intersect a candidate.
 export class LabelRows {
   readonly height: number
-  private rows = new Map<number, { x: number; y: number; right: number }[]>()
+  // Four coordinates per visible box. Keep the screen rows between frames
+  // so panning does not allocate a box object per node per frame.
+  private rows = new Map<number, number[]>()
 
   constructor(height: number) {
     this.height = height
   }
 
-  add(x: number, y: number, width: number) {
+  clear() {
+    for (const row of this.rows.values()) row.length = 0
+  }
+
+  addDot(x: number, y: number, radius: number) {
+    const r = Math.min(this.height / 2, radius)
+    this.add(x - r, y - r, r * 2, r * 2)
+  }
+
+  add(x: number, y: number, width: number, height = this.height) {
     const key = Math.floor(y / this.height)
     let row = this.rows.get(key)
     if (!row) this.rows.set(key, (row = []))
-    row.push({ x, y, right: x + width })
+    row.push(x, y, x + width, y + height)
   }
 
   overlaps(x: number, y: number, width: number): boolean {
@@ -170,8 +224,14 @@ export class LabelRows {
     for (let i = key - 1; i <= key + 1; i++) {
       const row = this.rows.get(i)
       if (!row) continue
-      for (const box of row) {
-        if (x < box.right && x + width > box.x && Math.abs(box.y - y) < this.height) return true
+      for (let j = 0; j < row.length; j += 4) {
+        if (
+          x < row[j + 2]! &&
+          x + width > row[j]! &&
+          row[j + 1]! < y + this.height &&
+          y < row[j + 3]!
+        )
+          return true
       }
     }
     return false

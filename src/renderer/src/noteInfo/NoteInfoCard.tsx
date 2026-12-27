@@ -11,6 +11,7 @@ import { Icon } from '../icons/Icon'
 import type { IconName } from '../icons/symbols'
 import { frontMatterChange, type FrontMatterChange } from '../preview/frontMatterApply'
 import { tagColorClass, tagColorStyle } from '../tagColorStyle'
+import { Connections } from './Connections'
 import { DatePicker, type DateOutcome } from './DatePicker'
 import type { DateField } from './calendar'
 import {
@@ -113,7 +114,8 @@ function AiAccessRow({ access }: { access: NoteAiAccess }) {
 function Section(props: {
   section: InfoSection
   title: string
-  count: number
+  count: number | undefined
+  onExpand?: ((open: boolean) => void) | undefined
   children: ReactNode
 }) {
   const [open, setOpen] = useState(() => sectionOpen(props.section))
@@ -128,10 +130,13 @@ function Section(props: {
         onClick={() => {
           setOpen(!open)
           setSectionOpen(props.section, !open)
+          props.onExpand?.(!open)
         }}
       >
         <span>{props.title}</span>
-        <span className="note-info-count">{formatNumber(props.count, currentLocale())}</span>
+        {props.count !== undefined ? (
+          <span className="note-info-count">{formatNumber(props.count, currentLocale())}</span>
+        ) : null}
         <Icon name="disclosure.open" size="xs" className="note-info-chevron" />
       </button>
       {open ? (
@@ -201,6 +206,7 @@ function PropertyValue(props: {
 export function NoteInfoCard(props: {
   info: NoteInfoData
   propertyEditor?: ReactNode
+  wordGoalEditor?: ReactNode
   inline?: boolean
   characters?: number | undefined
   facts: NoteFacts | undefined
@@ -209,6 +215,11 @@ export function NoteInfoCard(props: {
   onOpenNote: (id: string) => void
   /** Makes a note's mention of this one a link; without it (read-only) mentions are only listed. */
   onLinkMention?: ((id: string) => void) | undefined
+  onExpandMentions?: ((open: boolean) => void) | undefined
+  retryBacklinks?: (() => void) | undefined
+  retryMentions?: (() => void) | undefined
+  linking?: string | undefined
+  linkFailed?: boolean | undefined
   onSetDates?: SetNoteDates | undefined
   onApplyFrontMatter?: ((change: FrontMatterChange) => void) | undefined
   readingWidth?: ReadingWidth | undefined
@@ -380,6 +391,10 @@ export function NoteInfoCard(props: {
     )
   }
 
+  const openNote = (id: string) => {
+    onClose()
+    onOpenNote(id)
+  }
   const front = facts?.frontMatter ?? null
   const tasks = facts?.tasks
   return (
@@ -421,6 +436,7 @@ export function NoteInfoCard(props: {
               </select>
             </Row>
           ) : null}
+          {props.wordGoalEditor}
         </div>
         {front ? (
           <Section
@@ -450,73 +466,29 @@ export function NoteInfoCard(props: {
             {props.propertyEditor}
           </Section>
         ) : null}
-        <Section section="backlinks" title={t('noteInfo.backlinks')} count={backlinks?.length ?? 0}>
-          {backlinks && backlinks.length > 0 ? (
-            <ul className="note-info-links">
-              {backlinks.map((note) => (
-                <li key={note.id}>
-                  <button
-                    type="button"
-                    className="note-info-row note-info-link"
-                    onClick={() => {
-                      onClose()
-                      onOpenNote(note.id)
-                    }}
-                  >
-                    <span className="note-info-icon">
-                      <Icon name="backlink" size="sm" />
-                    </span>
-                    <span className="note-info-value">{note.name || t('note.untitled')}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="note-info-empty">{t('noteInfo.noBacklinks')}</p>
-          )}
+        <Section section="backlinks" title={t('noteInfo.backlinks')} count={backlinks?.length}>
+          <Connections
+            kind="backlinks"
+            notes={backlinks}
+            retry={props.retryBacklinks}
+            onOpen={openNote}
+          />
         </Section>
-        <Section section="mentions" title={t('noteInfo.mentions')} count={mentions?.length ?? 0}>
-          {mentions && mentions.length > 0 ? (
-            <ul className="note-info-links">
-              {mentions.map((note) => {
-                const name = note.name || t('note.untitled')
-                return (
-                  <li key={note.id} className="note-info-mention">
-                    <button
-                      type="button"
-                      className="note-info-row note-info-link"
-                      onClick={() => {
-                        onClose()
-                        onOpenNote(note.id)
-                      }}
-                    >
-                      <span className="note-info-icon">
-                        <Icon name="backlink" size="sm" />
-                      </span>
-                      <span className="note-info-value">
-                        {name}
-                        <span className="note-info-excerpt">{note.excerpt}</span>
-                      </span>
-                    </button>
-                    {onLinkMention ? (
-                      <button
-                        type="button"
-                        className="frontmatter-apply note-info-mention-link"
-                        aria-label={format(t('noteInfo.linkMentionIn'), { note: name })}
-                        onClick={() => onLinkMention(note.id)}
-                      >
-                        {t('noteInfo.linkMention')}
-                      </button>
-                    ) : null}
-                  </li>
-                )
-              })}
-            </ul>
-          ) : (
-            <p className={`note-info-empty${mentions ? '' : ' pending-text'}`}>
-              {mentions ? t('noteInfo.noMentions') : t('noteInfo.findingMentions')}
-            </p>
-          )}
+        <Section
+          section="mentions"
+          title={t('noteInfo.mentions')}
+          count={mentions?.length}
+          onExpand={props.onExpandMentions}
+        >
+          <Connections
+            kind="mentions"
+            notes={mentions}
+            retry={props.retryMentions}
+            onOpen={openNote}
+            onLink={onLinkMention}
+            linking={props.linking}
+            linkFailed={props.linkFailed}
+          />
         </Section>
       </div>
       <div className="note-info-foot">

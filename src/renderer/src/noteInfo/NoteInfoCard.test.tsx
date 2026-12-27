@@ -162,6 +162,59 @@ describe('the Note Info card', () => {
     expect(button('Link the mention in Diary')).toBeUndefined()
   })
 
+  it('initially mounts a page of backlinks and searches every result with the keyboard', () => {
+    const links = Array.from({ length: 140 }, (_, i) => ({ id: String(i), name: 'Topic ' + i }))
+    links[139]!.name = 'Café \u4f1a\u8bae'
+    const calls = show({ backlinks: links })
+    const count = () => document.querySelectorAll('.note-info-link').length
+    expect(count()).toBeGreaterThan(0)
+    expect(count()).toBeLessThan(140)
+    const before = count()
+    click(button('Show more'))
+    expect(count()).toBeGreaterThan(before)
+    const input = document.querySelector<HTMLInputElement>('[aria-label="Filter backlinks"]')!
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+        input,
+        '\u4f1a\u8bae cafe',
+      )
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(count()).toBe(1)
+    press('Enter', input, { isComposing: true })
+    expect(calls.open).not.toHaveBeenCalled()
+    press('Enter', input)
+    expect(calls.open).toHaveBeenCalledWith('139')
+    press('Escape', input)
+    expect(count()).toBe(before)
+    expect(calls.close).toHaveBeenCalledTimes(1)
+  })
+
+  it('can match mentions by excerpt and handles a missing result', () => {
+    const mentions = Array.from({ length: 24 }, (_, i) => ({
+      id: String(i),
+      name: 'Topic ' + i,
+      excerpt: i === 22 ? 'rare phrase' : 'something',
+    }))
+    show({ mentions })
+    const input = document.querySelector<HTMLInputElement>('[aria-label="Filter mentions"]')!
+    const type = (query: string) =>
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+          input,
+          query,
+        )
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    type('rare')
+    expect(document.querySelectorAll('.note-info-mention')).toHaveLength(1)
+    expect(document.querySelector('.note-info-excerpt')?.textContent).toBe('rare phrase')
+    type('unknown')
+    expect(
+      input.closest('.note-info-fold')?.querySelector('[role="status"]')?.textContent,
+    ).toContain('No results')
+  })
+
   it('shows the tasks and the words in its foot', () => {
     show()
     const foot = document.querySelector('.note-info-foot')

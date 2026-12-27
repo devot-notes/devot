@@ -25,6 +25,7 @@ const source = {
   ]),
   book: entries('book', ['Work', 'Weekly Notes', 'Recipes']),
   tag: entries('tag', ['urgent', 'reading', 'work-log']),
+  saved: [] as PaletteEntry[],
   note: entries(
     'note',
     Array.from({ length: 30 }, (_, i) => `Meeting ${i + 1}`),
@@ -215,4 +216,38 @@ describe('body matches', () => {
     })
     expect(mergeBodyMatches(syncGroups, bodyHits.slice(0, 1)).map((g) => g.kind)).toEqual(['note'])
   })
+})
+
+it('browses a fixed number of titles, reuses the index and discards it on a new snapshot', () => {
+  let reads = 0
+  const note = Array.from({ length: 5000 }, (_, i): PaletteEntry => ({
+    id: String(i),
+    kind: 'note',
+    get label() {
+      reads++
+      return 'Heading ' + i
+    },
+  }))
+  const snapshot = { ...source, note }
+  const list = (query: string) => paletteResults({ scope: 'note', query }, snapshot)[0]!.results
+  expect(list('')).toHaveLength(30)
+  expect(reads).toBeLessThan(100)
+  expect(list('hea')).toHaveLength(20)
+  reads = 0
+  expect(list('heading 4999')[0]?.id).toBe('4999')
+  expect(reads).toBeLessThan(100)
+  const replacement = entries('note', ['Heading 9999'])
+  expect(
+    paletteResults({ scope: 'note', query: 'heading 4999' }, { ...snapshot, note: replacement }),
+  ).toEqual([])
+})
+it('finds saved views from the root or the saved search prefix without looking at note bodies', () => {
+  const saved = entries('saved', ['Pending', 'Travel receipts'])
+  const library = { ...source, saved }
+  const state = typeInto(ROOT, '? trav')
+  expect(state).toEqual({ scope: 'saved', query: 'trav' })
+  expect(canSearchPaletteBody(state)).toBe(false)
+  expect(paletteResults(state, library)[0]?.results.map((x) => x.id)).toEqual(['saved-1'])
+  expect(paletteResults({ ...ROOT, query: 'pending' }, library)[0]?.kind).toBe('saved')
+  expect(typeInto(ROOT, '?')).toEqual({ ...ROOT, query: '?' })
 })

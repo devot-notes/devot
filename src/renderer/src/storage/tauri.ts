@@ -41,15 +41,16 @@ export const tauriWire: WireStorage = {
     invoke<ArrayBuffer>('note_open', { id }).then((frame) => Comlink.transfer(frame, [frame])),
   getBodies: (ids) => invoke<NoteBody[]>('notes_bodies', { ids }),
   getHeads: (ids) => invoke<NoteHead[]>('notes_heads', { ids }),
-  getTaskRows: (ids, filter, limit) => invoke<TaskRow[]>('notes_tasks', { ids, filter, limit }),
+  getTaskRows: (ids, filter, limit, term) =>
+    invoke<TaskRow[]>('notes_tasks', { ids, filter, limit, ...(term ? { term } : {}) }),
   // The worker found the links and checked the note and its agent_writes rows (what note_put refuses).
   putNote: ({ frame }) => invoke('note_put', frame),
   putNoteMeta: ({ agentWrites, ...note }) =>
     invoke('note_put_meta', { note, writes: agentWrites ?? null }),
   searchNotes: (query, limit, offset) =>
     invoke<NoteSummary[]>('notes_search', { query, limit, ...(offset ? { offset } : {}) }),
-  listLinkGraph: (excludeBookId, limit) =>
-    invoke<LinkGraph>('note_link_graph', { excludeBookId, limit }),
+  listLinkGraph: (excludeBookId, limit, selection) =>
+    invoke<LinkGraph>('note_link_graph', { excludeBookId, limit, ...(selection && { selection }) }),
   semanticSearch: (query) => invoke<SemanticHit[]>('semantic_search', { query }),
   semanticStatus: () => invoke<SemanticStatus>('semantic_status'),
   semanticGraphEdges: (query) => invoke<SemanticGraphEdge[]>('semantic_graph_edges', { query }),

@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { LabelRows, fitCamera, MAX_ZOOM, neighbourhood, noteAt, toScreen, zoomAt } from './view'
+import {
+  LabelOrder,
+  LabelRows,
+  fitCamera,
+  MAX_ZOOM,
+  neighbourhood,
+  noteAt,
+  toScreen,
+  zoomAt,
+} from './view'
 
 const note = (x: number, y: number, links = 0) => ({ id: `${x},${y}`, title: '', x, y, links })
 
@@ -62,4 +71,25 @@ it('bins labels without changing collisions at row boundaries or offscreen', () 
   rows.add(0, 30, 100)
   expect(rows.overlaps(18, 16, 5)).toBe(true)
   expect(rows.overlaps(18, 15, 5)).toBe(false)
+})
+
+it('reserves only the current dot footprint in reused label rows', () => {
+  const rows = new LabelRows(15)
+  rows.addDot(20, 15, 3)
+  expect(rows.overlaps(0, 17, 19)).toBe(true)
+  expect(rows.overlaps(0, 18, 19)).toBe(false)
+  expect(rows.overlaps(0, -3, 19)).toBe(false)
+  rows.clear()
+  expect(rows.overlaps(0, 17, 19)).toBe(false)
+})
+
+it('ranks labels once per graph and preserves stable ties, spotlight and keyboard priorities', () => {
+  const labels = new LabelOrder([4, 5, 5, 8, 3, 0].map((links, i) => note(i, 0, links)))
+  expect(labels.order(-1, -1, -1, undefined)).toEqual([3, 1, 2, 0, 4, 5])
+  const near = new Set([0, 1, 4])
+  const focused = labels.order(4, 5, 2, near)
+  expect(focused).toEqual([4, 5, 2, 1, 0, 3])
+  expect(labels.order(4, 5, 2, near)).toBe(focused)
+  expect(labels.order(4, 4, 4, near)).toEqual([4, 1, 0, 3, 2, 5])
+  expect(labels.order(1, 2, 2, near)).toEqual([1, 2, 0, 4, 3, 5])
 })

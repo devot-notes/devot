@@ -1,9 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { bookWithDescendants } from '../../core/books'
 import { useActivityMenu } from './Activity'
-import { AgentHistoryDialog } from './AgentHistoryDialog'
-import { AgentReviewDialog } from './AgentReviewDialog'
-import { TasksDialog } from './TasksDialog'
 import type { LibraryTask } from '../../core/storage'
 import { useTaskJump } from './app/useTaskJump'
 import { useGraphCommand } from './graph/command'
@@ -94,6 +91,13 @@ import { useViewChanges } from './app/useViewChanges'
 import { WindowNotices } from './app/WindowNotices'
 import { WindowSheets } from './app/WindowSheets'
 
+const TasksDialog = lazy(() => import('./TasksDialog').then((m) => ({ default: m.TasksDialog })))
+const AgentReviewDialog = lazy(() =>
+  import('./AgentReviewDialog').then((m) => ({ default: m.AgentReviewDialog })),
+)
+const AgentHistoryDialog = lazy(() =>
+  import('./AgentHistoryDialog').then((m) => ({ default: m.AgentHistoryDialog })),
+)
 const ShareWebSheet = lazy(() =>
   import('./ShareWebSheet').then((m) => ({ default: m.ShareWebSheet })),
 )
@@ -616,6 +620,8 @@ export function App() {
     changeLayout: listProps.changeLayout,
     startSearch: viewChanges.startSearch,
     saveSearch: savedSearch.saveSearch,
+    runSavedSearch: savedSearch.runSavedSearch,
+    editSavedSearch: savedSearch.sidebarEditSavedSearch,
     showAgentHistory: primary ? () => setHistoryOpen(true) : undefined,
     showTasks: () => setTasksOpen(true),
     askNotes: ai.askNotes,
@@ -632,6 +638,7 @@ export function App() {
   })
   const { commands } = appCommands
   const paletteLibrary = usePaletteLibrary({
+    savedSearches,
     paletteOpen: palette.paletteOpen,
     notes,
     tree,
@@ -727,29 +734,35 @@ export function App() {
     >
       <ToolTips />
       {review && core && (
-        <AgentReviewDialog
-          key={review.preview.id}
-          preview={review.preview}
-          core={core}
-          editing={editing}
-          onClose={review.close}
-        />
+        <Suspense fallback={null}>
+          <AgentReviewDialog
+            key={review.preview.id}
+            preview={review.preview}
+            core={core}
+            editing={editing}
+            onClose={review.close}
+          />
+        </Suspense>
       )}
       {historyOpen && core && (
-        <AgentHistoryDialog
-          core={core}
-          notes={notes}
-          books={books}
-          onClose={() => setHistoryOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <AgentHistoryDialog
+            core={core}
+            notes={notes}
+            books={books}
+            onClose={() => setHistoryOpen(false)}
+          />
+        </Suspense>
       )}
       {tasksOpen && core && (
-        <TasksDialog
-          core={core}
-          workspace={workspaceNode ?? undefined}
-          onClose={() => setTasksOpen(false)}
-          onOpen={(row) => void openTask(row)}
-        />
+        <Suspense fallback={null}>
+          <TasksDialog
+            core={core}
+            workspace={workspaceNode ?? undefined}
+            onClose={() => setTasksOpen(false)}
+            onOpen={(row) => void openTask(row)}
+          />
+        </Suspense>
       )}
       {librarySidebar.sidebar}
       {graphOpen ? (

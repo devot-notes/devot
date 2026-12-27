@@ -16,7 +16,7 @@ import { previewLabels } from './labels'
 import { PreviewFrameContent } from './PreviewFrame'
 import { loadedAny, NOTES_LOADED } from '../externalChanges'
 import { sameItems } from '../../../core/arrays'
-import { fragmentId } from '../../../core/preview/headingIds'
+import { useFragmentTrail } from './FragmentTrail'
 import { pdfLinkOf } from '../../../core/files'
 import { attachmentId, parseImageMarkdown } from '../../../core/images'
 import { useContextMenu, type MenuPoint } from '../contextMenu'
@@ -309,7 +309,10 @@ export function Preview({
   const [blockedImageHosts, setBlockedImageHosts] = useState<string[]>([])
   const [diagram, setDiagram] = useState<{ preview: DiagramPreview; noteId: string | undefined }>()
   if (diagram && diagram.noteId !== noteId) setDiagram(undefined)
-  const [refusedLink, setRefusedLink] = useState<string>()
+  const trail = useFragmentTrail(noteId, pane)
+  const [notice, setNotice] = useState<{ noteId: string | undefined; href: string }>()
+  if (notice && notice.noteId !== noteId) setNotice(undefined)
+  const refusedLink = notice?.href
   const appearance = useAppearance()
   const theme = useSyncExternalStore(subscribeAppearance, shownTheme, () => '')
   const islandContext = useRef<{
@@ -1071,17 +1074,19 @@ export function Preview({
     event.preventDefault()
     const href = link.getAttribute('href') ?? ''
     if (href.startsWith('#')) {
+      // Nearby jumps can use the mounted part of a long preview immediately.
+      if (
+        (opening.waiting || pendingChunks.current.length || hasPending(pieces.current)) &&
+        trail.follow(link, href, true)
+      ) {
+        setNotice(undefined)
+        return
+      }
       const note = noteNow.current
       const complete = buildAll()
       const jump = () => {
         if (note !== noteNow.current) return
-        const find = (id: string) => pane.current?.querySelector(`[id="${CSS.escape(id)}"]`)
-        const footnote = link.matches('[data-footnote-ref], [data-footnote-backref]')
-        const id = fragmentId(
-          decodeURIComponent(href.slice(1)),
-          footnote ? undefined : (candidate) => !!find(candidate),
-        )
-        find(id)?.scrollIntoView({ block: 'start' })
+        setNotice(trail.follow(link, href) ? undefined : { noteId, href })
       }
       if (complete)
         void complete.then((ready) => {
@@ -1099,7 +1104,7 @@ export function Preview({
     } else if (href !== '') {
       // Only https links leave Devot; an http: or mailto: link says so
       // rather than doing nothing at all.
-      setRefusedLink(href)
+      setNotice({ noteId, href })
     }
   }
 
@@ -1214,6 +1219,17 @@ export function Preview({
         onPointerDown={stopRestoring}
         onKeyDown={(event) => {
           stopRestoring()
+          if (
+            event.key === 'Escape' &&
+            !refusedLink &&
+            !event.nativeEvent.isComposing &&
+            (event.target === event.currentTarget || event.target instanceof HTMLAnchorElement) &&
+            trail.back()
+          ) {
+            event.preventDefault()
+            event.stopPropagation()
+            return
+          }
           if (event.key === 'Enter' || event.key === ' ') {
             const preview = diagramAt(event.target as Element)
             if (preview) {
@@ -1255,7 +1271,10 @@ export function Preview({
         {refusedLink ? (
           <div className="notice preview-notice" data-devot-part="notice">
             <span className="notice-text" role="status">
-              {format(t('preview.linkRefused'), { href: refusedLink })}
+              {format(
+                t(refusedLink.startsWith('#') ? 'preview.sectionMissing' : 'preview.linkRefused'),
+                { href: refusedLink },
+              )}
             </span>
             <button
               type="button"
@@ -1266,12 +1285,13 @@ export function Preview({
             >
               {t('preview.copyLink')}
             </button>
-            <button type="button" className="button" onClick={() => setRefusedLink(undefined)}>
+            <button type="button" className="button" onClick={() => setNotice(undefined)}>
               {t('notice.dismiss')}
             </button>
           </div>
         ) : null}
       </PreviewFrameContent>
+      {refusedLink ? null : trail.control}
       {diagram &&
         createPortal(
           <DiagramViewer diagram={diagram.preview} close={() => setDiagram(undefined)} />,

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import type { NoteSummary, TagRecord } from '../../../core'
+import type { NoteSummary, SavedSearchRecord, TagRecord } from '../../../core'
 import type { BookNode } from '../../../core/books'
 import { highlightTerms, parseSearch } from '../../../core/search'
 import { visible } from '../areas'
@@ -126,12 +126,14 @@ export function usePaletteKeyboard({
 /** Notebooks, tags and notes for the palette, gathered only while it is open and again only when they change. */
 export function usePaletteLibrary({
   paletteOpen,
+  savedSearches,
   notes,
   tree,
   tags,
   loadHeadlines,
 }: {
   paletteOpen: boolean
+  savedSearches: SavedSearchRecord[]
   notes: NoteSummary[]
   tree: BookNode[]
   tags: TagRecord[]
@@ -144,8 +146,10 @@ export function usePaletteLibrary({
   const paletteHeadlines = useHeadlines(loadHeadlines, paletteUntitled)
   const paletteLibrary = useMemo(
     () =>
-      paletteOpen ? libraryEntries({ tree, tags, notes, headlines: paletteHeadlines }) : undefined,
-    [paletteOpen, tree, tags, notes, paletteHeadlines],
+      paletteOpen
+        ? libraryEntries({ tree, tags, notes, savedSearches, headlines: paletteHeadlines })
+        : undefined,
+    [paletteOpen, tree, tags, notes, savedSearches, paletteHeadlines],
   )
   return paletteLibrary
 }

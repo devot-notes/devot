@@ -24,6 +24,8 @@ export interface PaletteContext {
   query: string
   runPlugin: (action: PluginAction) => Run
   showLibrary: (next: Selection) => Run
+  runSavedSearch: (id: string) => Run
+  editSavedSearch: (id: string) => Run
   openWorkspace: (id: string) => Run
   moveNote: (noteId: string, bookId: string) => Run
   showFilter: (next: NoteFilter) => Run
@@ -70,6 +72,11 @@ export function paletteActions(entry: PaletteEntry, at: PaletteContext): Palette
                 run: () => at.moveNote(openNote.id, entry.id),
               }
             : undefined,
+      }
+    case 'saved':
+      return {
+        primary: { label: t('palette.runSaved'), run: () => at.runSavedSearch(entry.id) },
+        shift: { label: t('savedSearch.editTitle'), run: () => at.editSavedSearch(entry.id) },
       }
     case 'tag':
       return {

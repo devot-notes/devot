@@ -1,0 +1,296 @@
+import { useId, useMemo, useState } from 'react'
+import { clamp } from '../../../core/clamp'
+import type { GraphView } from '../../../core/graph'
+import { Chevron } from '../Chevron'
+import { countOf } from '../format'
+import { currentLocale, t } from '../i18n'
+import type { LinkPath } from './linkPath'
+import './graphPath.css'
+
+export interface PathSelection {
+  source: string | undefined
+  target: string | undefined
+  directed: boolean
+}
+
+const PAGE = 6
+interface Choice {
+  id: string
+  title: string
+  search: string
+}
+
+function Endpoint({
+  label,
+  choices,
+  selected,
+  exclude,
+  choose,
+}: {
+  label: string
+  choices: readonly Choice[]
+  selected: string | undefined
+  exclude: string | undefined
+  choose: (id: string) => void
+}) {
+  const list = useId()
+  const [query, setQuery] = useState<string>()
+  const [cursor, setCursor] = useState(0)
+  const open = query !== undefined
+  const term = query?.trim().normalize('NFKC').toLowerCase() ?? ''
+  const choicesHere = open ? choices.filter((n) => n.id !== exclude && n.search.includes(term)) : []
+  const current = clamp(choicesHere.length - 1, 0, cursor)
+  const first = Math.floor(current / PAGE) * PAGE
+  const begin = () => {
+    setCursor(0)
+    setQuery('')
+  }
+  const finish = (id: string) => {
+    choose(id)
+    setQuery(undefined)
+  }
+  const chosen = choices.find((n) => n.id === selected)
+  return (
+    <div className="graph-endpoint">
+      <label>
+        <span className="graph-drawer-heading">{label}</span>
+        <input
+          type="search"
+          role="combobox"
+          aria-label={label}
+          aria-expanded={open}
+          aria-autocomplete="list"
+          aria-controls={list}
+          aria-activedescendant={choicesHere.length ? list + '-' + current : undefined}
+          value={query ?? chosen?.title ?? ''}
+          placeholder={chosen?.title || t('graph.findNote')}
+          onFocus={begin}
+          onClick={() => {
+            if (!open) begin()
+          }}
+          onChange={(event) => {
+            setQuery(event.target.value)
+            setCursor(0)
+          }}
+          onBlur={() => setQuery(undefined)}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return
+            if (event.key === 'Escape' && open) {
+              event.preventDefault()
+              event.stopPropagation()
+              setQuery(undefined)
+            } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              event.preventDefault()
+              if (!open) begin()
+              else if (choicesHere.length)
+                setCursor(
+                  (current + (event.key === 'ArrowDown' ? 1 : -1) + choicesHere.length) %
+                    choicesHere.length,
+                )
+            } else if (event.key === 'Enter' && choicesHere[current]) {
+              event.preventDefault()
+              finish(choicesHere[current].id)
+            }
+          }}
+        />
+      </label>
+      {open && (
+        <>
+          <ul role="listbox" aria-label={label} id={list}>
+            {choicesHere.slice(first, first + PAGE).map((note, i) => (
+              <li
+                key={note.id}
+                id={list + '-' + (first + i)}
+                role="option"
+                aria-setsize={choicesHere.length}
+                aria-posinset={first + i + 1}
+                aria-selected={first + i === current}
+                title={note.title}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => finish(note.id)}
+              >
+                {note.title}
+              </li>
+            ))}
+          </ul>
+          {!choicesHere.length && <p role="status">{t('graph.pathNoNotes')}</p>}
+          {choicesHere.length > PAGE && (
+            <div className="graph-path-row">
+              <button
+                type="button"
+                tabIndex={-1}
+                disabled={!first}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setCursor(first - PAGE)}
+              >
+                {t('command.back')}
+              </button>
+              <span>
+                {first + 1}–{Math.min(first + PAGE, choicesHere.length)} / {choicesHere.length}
+              </span>
+              <button
+                type="button"
+                tabIndex={-1}
+                disabled={first + PAGE >= choicesHere.length}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setCursor(first + PAGE)}
+              >
+                {t('command.forward')}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+export function GraphPathPanel({
+  view,
+  focus,
+  selection,
+  path,
+  onChange,
+  onFit,
+  onOpen,
+}: {
+  view: GraphView
+  focus: string | undefined
+  selection: PathSelection | undefined
+  path: LinkPath | null | undefined
+  onChange: (selection: PathSelection | undefined) => void
+  onFit: () => void
+  onOpen: (id: string, options?: { newWindow?: boolean }) => void
+}) {
+  const open = selection !== undefined
+  const steps = path ? [...path.edges] : []
+  const [limit, setLimit] = useState(24)
+  const choices = useMemo<Choice[]>(() => {
+    if (!open) return []
+    const notes = view.notes.filter((n) => n.kind === 'note')
+    const counts = new Map<string, number>()
+    for (const n of notes) counts.set(n.title, (counts.get(n.title) ?? 0) + 1)
+    return notes
+      .map(({ id, title }) => {
+        const display = title || t('note.untitled')
+        return {
+          id,
+          title: counts.get(title)! > 1 ? display + ' · ' + id.slice(-6) : display,
+          search: display.normalize('NFKC').toLowerCase() + ' ' + id,
+        }
+      })
+      .sort((a, b) => a.title.localeCompare(b.title))
+  }, [open, view.notes])
+  const update = (next: PathSelection | undefined) => {
+    setLimit(24)
+    onChange(next)
+  }
+  return (
+    <section className="graph-drawer-section graph-path">
+      <button
+        type="button"
+        className="graph-path-toggle graph-drawer-heading"
+        aria-expanded={open}
+        onClick={() =>
+          update(open ? undefined : { source: focus, target: undefined, directed: false })
+        }
+      >
+        {t('graph.pathTitle')}
+        <Chevron open={open} closed="right" />
+      </button>
+      {selection && (
+        <>
+          <p>{t('graph.pathScope')}</p>
+          <Endpoint
+            label={t('graph.pathStart')}
+            choices={choices}
+            selected={selection.source}
+            exclude={selection.target}
+            choose={(source) => update({ ...selection, source })}
+          />
+          <Endpoint
+            label={t('graph.pathEnd')}
+            choices={choices}
+            selected={selection.target}
+            exclude={selection.source}
+            choose={(target) => update({ ...selection, target })}
+          />
+          <label className="graph-toggle-row">
+            <span>{t('graph.pathDirected')}</span>
+            <input
+              type="checkbox"
+              className="graph-switch-input"
+              checked={selection.directed}
+              onChange={(e) => update({ ...selection, directed: e.target.checked })}
+            />
+            <span className="graph-switch" aria-hidden />
+          </label>
+          {selection.source && selection.target && (
+            <div className="graph-path-results">
+              <div className="graph-path-row">
+                <button
+                  type="button"
+                  onClick={() =>
+                    update({ ...selection, source: selection.target, target: selection.source })
+                  }
+                >
+                  {t('graph.pathSwap')}
+                </button>
+                {path && (
+                  <button type="button" onClick={onFit}>
+                    {t('graph.pathFit')}
+                  </button>
+                )}
+              </div>
+              <p role="status">
+                {path
+                  ? countOf(path.edges.size, currentLocale(), 'graph.linksOne', 'graph.linksOther')
+                  : path === null
+                    ? t('graph.pathMissing')
+                    : t('graph.pathOutside')}
+              </p>
+              {path && (
+                <ol>
+                  {[...path.nodes].slice(0, limit).map((i, hop) => {
+                    const n = view.notes[i]!
+                    const edge = steps[hop - 1]
+                    return (
+                      <li key={n.id}>
+                        <div className="graph-path-step">
+                          <button
+                            type="button"
+                            title={n.title || t('note.untitled')}
+                            onClick={(event) => onOpen(n.id, { newWindow: event.shiftKey })}
+                          >
+                            {n.title || t('note.untitled')}
+                          </button>
+                          {edge && (
+                            <span className="graph-path-direction">
+                              {t(
+                                edge.bidirectional
+                                  ? 'graph.dirBoth'
+                                  : edge.target === i
+                                    ? 'graph.dirOutgoing'
+                                    : 'graph.dirIncoming',
+                              )}
+                            </span>
+                          )}
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ol>
+              )}
+              {path && limit < path.nodes.size && (
+                <button type="button" onClick={() => setLimit((n) => n + 24)}>
+                  {t('note.more')}
+                </button>
+              )}
+            </div>
+          )}
+          {view.capped && <p>{t('graph.pathPartial')}</p>}
+        </>
+      )}
+    </section>
+  )
+}

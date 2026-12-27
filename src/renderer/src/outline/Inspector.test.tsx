@@ -8,7 +8,20 @@ import { Inspector, useInspectorTab } from './Inspector'
 import type { OutlinePanelProps } from './OutlinePanel'
 import type { useOutlineRoom } from './useOutlineRoom'
 
-vi.mock('./OutlinePanel', () => ({ OutlinePanel: () => <nav>outline tree</nav> }))
+const { subscribed, paused } = vi.hoisted(() => ({
+  subscribed: vi.fn<() => void>(),
+  paused: vi.fn<() => void>(),
+}))
+
+vi.mock('./OutlinePanel', () => ({
+  OutlinePanel: () => {
+    useEffect(() => {
+      subscribed()
+      return paused
+    }, [])
+    return <nav>outline tree</nav>
+  },
+}))
 
 beforeEach(useMemoryLocalStorage)
 afterEach(unmountAll)
@@ -99,6 +112,17 @@ describe('the inspector tabs', () => {
     await mount()
     key(tab('outline'), 'ArrowLeft')
     expect(tab('info').getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('disconnects outline subscriptions while another tab shows and keeps the tree', async () => {
+    await mount()
+    const tree = host.querySelector('nav')
+    expect(subscribed).toHaveBeenCalledTimes(1)
+    act(() => tab('info').click())
+    expect(paused).toHaveBeenCalledTimes(1)
+    act(() => tab('outline').click())
+    expect(subscribed).toHaveBeenCalledTimes(2)
+    expect(host.querySelector('nav')).toBe(tree)
   })
 
   it('mount a panel the first time its tab shows and keep it after', async () => {

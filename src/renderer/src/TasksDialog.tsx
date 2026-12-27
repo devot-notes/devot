@@ -1,6 +1,9 @@
 import { useSheetRows } from './sheetRows'
 import { useEffect, useState } from 'react'
-import { SEARCH_LIMIT } from '../../core/search'
+import { Marked } from './Marked'
+import { Icon } from './icons/Icon'
+import { isImeKey } from './ime'
+import { MAX_TERM_CHARS, SEARCH_LIMIT, searchPattern } from '../../core/search'
 import type { LibraryTask, TaskState } from '../../core/storage'
 import type { Core } from './core-client'
 import { NOTES_LOADED } from './externalChanges'
@@ -22,8 +25,12 @@ export function TasksDialog({
 }) {
   const dialog = useModalDialog({ onCancel: onClose, followClose: true })
   const [state, setState] = useState<TaskState>('todo')
+  const [value, setValue] = useState('')
+  const term = value.trim()
+  const [composing, setComposing] = useState(false)
   const [generation, reload] = useState(0)
   const [result, setResult] = useState<{
+    term: string
     generation: number
     state: TaskState
     bookId: string | undefined
@@ -38,23 +45,30 @@ export function TasksDialog({
     }
     window.addEventListener(NOTES_LOADED, refresh)
     const receive = (page: Page | null) => {
-      if (current) setResult({ generation, state, bookId, page })
+      if (current) setResult({ term, generation, state, bookId, page })
     }
-    void core
-      .taskRows(state, bookId ? { bookId, filter: null } : undefined)
-      .then(receive, () => receive(null))
+    const read = () => {
+      const scope = bookId ? { bookId, filter: null } : undefined
+      const load = term ? core.taskRows(state, scope, term) : core.taskRows(state, scope)
+      void load.then(receive, () => receive(null))
+    }
+    const timer = !composing && term ? window.setTimeout(read, 180) : undefined
+    if (!composing && !term) read()
     return () => {
+      if (timer !== undefined) window.clearTimeout(timer)
       current = false
       window.removeEventListener(NOTES_LOADED, refresh)
     }
-  }, [core, state, bookId, generation])
+  }, [core, state, bookId, generation, term, composing])
   const page =
     result?.state === state &&
+    result.term === term &&
     result.bookId === bookId &&
     (result.page || result.generation === generation)
       ? result.page
       : undefined
-  const refreshing = result?.generation !== generation
+  const refreshing = composing || result?.generation !== generation
+  const pattern = searchPattern(term ? [term] : [])
   const keyOf = (row: LibraryTask) => row.noteId + ':' + row.at
   const rowProps = useSheetRows(page?.rows.map(keyOf) ?? [])
   return (
@@ -63,7 +77,34 @@ export function TasksDialog({
         {t('command.tasks')}
         {workspace && <> · {workspace.name}</>}
       </h2>
-      <div className="sheet-detail">
+      <div className="sheet-detail find-row">
+        <input
+          type="search"
+          className="find-field"
+          value={value}
+          spellCheck={false}
+          autoComplete="off"
+          aria-label={t('command.taskFind')}
+          placeholder={t('command.taskFind')}
+          maxLength={MAX_TERM_CHARS}
+          onChange={(e) => setValue(e.currentTarget.value)}
+          onCompositionStart={() => setComposing(true)}
+          onCompositionEnd={() => setComposing(false)}
+          onKeyDown={(e) => {
+            if (isImeKey(e.nativeEvent)) return
+            if (e.key === 'Escape' && value) {
+              e.preventDefault()
+              e.stopPropagation()
+              setValue('')
+            } else if (!refreshing && page?.rows[0] && e.key === 'Enter') {
+              e.preventDefault()
+              onOpen(page.rows[0])
+            } else if (e.key === 'ArrowDown' && page?.rows.length) {
+              e.preventDefault()
+              dialog.ref.current?.querySelector<HTMLElement>('[data-sheet-row]')?.focus()
+            }
+          }}
+        />
         <Select
           aria-label={t('command.taskState')}
           value={state}
@@ -98,7 +139,7 @@ export function TasksDialog({
                 {...rowProps(keyOf(row))}
                 aria-disabled={refreshing}
                 className="pick-row task-source"
-                title={row.text + ' · ' + (row.title || t('note.untitled'))}
+                title={(row.excerpt ?? row.text) + ' · ' + (row.title || t('note.untitled'))}
                 onClick={() => {
                   if (!refreshing) onOpen(row)
                 }}
@@ -107,9 +148,15 @@ export function TasksDialog({
                   aria-label={row.checked ? t('command.taskDone') : t('command.taskTodo')}
                   role="img"
                 >
-                  {row.checked ? '☑' : '☐'}
+                  <Icon name={row.checked ? 'status.completed' : 'status.none'} size="sm" />
                 </span>
-                <span className="pick-name">{row.text || t('command.taskBlank')}</span>
+                <span className="pick-name">
+                  {row.text ? (
+                    <Marked text={row.excerpt ?? row.text} pattern={pattern} />
+                  ) : (
+                    t('command.taskBlank')
+                  )}
+                </span>
                 <span className="pick-name">{row.title || t('note.untitled')}</span>
               </button>
             </li>

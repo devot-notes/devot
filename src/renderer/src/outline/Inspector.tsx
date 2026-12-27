@@ -1,4 +1,13 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  Activity,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { current } from '../focus'
 import { t } from '../i18n'
 import { useSegmentSlide } from '../segmentSlide'
@@ -130,9 +139,11 @@ export function Inspector(props: {
         >
           {visited.includes(tab) ? (
             tab === 'outline' ? (
-              <Suspense fallback={null}>
-                <OutlinePanel {...props.outline} />
-              </Suspense>
+              <Activity mode={active === 'outline' ? 'visible' : 'hidden'}>
+                <Suspense fallback={null}>
+                  <OutlinePanel {...props.outline} />
+                </Suspense>
+              </Activity>
             ) : (
               props[tab]
             )

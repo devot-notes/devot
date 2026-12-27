@@ -349,3 +349,268 @@ it('coalesces rapid slider changes before requesting another layout', async () =
     vi.useRealTimers()
   }
 })
+
+it('changes graph visibility from a settled snapshot without a fresh read', async () => {
+  const linkGraph = vi.fn<(...args: unknown[]) => Promise<GraphData>>(async () => sampleView)
+  const { host: el } = mount({ linkGraph, semanticStatus: async () => ({ state: 'unavailable' }) })
+  await act(async () => {
+    await Promise.resolve()
+  })
+  for (const title of ['Tag nodes', 'Unresolved links', 'Orphan notes']) {
+    const row = [...el.querySelectorAll('label')].find((label) => label.textContent === title)!
+    await act(async () => row.querySelector('input')!.click())
+    expect(linkGraph).toHaveBeenLastCalledWith(expect.objectContaining({ reuseSnapshot: true }))
+  }
+  expect(linkGraph).toHaveBeenCalledTimes(4)
+})
+
+async function closeMounted() {
+  await act(async () => root!.unmount())
+  root = null
+  host!.remove()
+  host = null
+}
+
+async function enterFilter(el: HTMLElement, query: string) {
+  const input = el.querySelector<HTMLInputElement>('.graph-search-input')!
+  vi.useFakeTimers()
+  try {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, query)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(180)
+    })
+  } finally {
+    vi.useRealTimers()
+  }
+}
+
+it('restores a pinned keyboard focus, query, zoom and roving position after opening a note', async () => {
+  const linkGraph = vi.fn<(...args: unknown[]) => Promise<GraphData>>(async () => sampleView)
+  const core = { linkGraph, semanticStatus: async () => ({ state: 'unavailable' }) }
+  const { host: el, onOpenNote } = mount(core)
+  await act(async () => {
+    await Promise.resolve()
+  })
+  await enterFilter(el, 'body:private-filter')
+  const [first, second] = el.querySelectorAll<HTMLButtonElement>('.graph-a11y-list button')
+  await act(async () => {
+    first!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'f', bubbles: true, cancelable: true }),
+    )
+  })
+  expect(linkGraph).toHaveBeenLastCalledWith(expect.objectContaining({ retainFocus: 'a' }))
+  expect(onOpenNote).not.toHaveBeenCalled()
+  expect(first!.getAttribute('aria-current')).toBe('true')
+  const before = el.querySelector('.graph-zoom-pct')!.textContent
+  await act(async () => el.querySelector<HTMLButtonElement>('[aria-label="Zoom In"]')!.click())
+  const zoom = el.querySelector('.graph-zoom-pct')!.textContent
+  expect(zoom).not.toBe(before)
+  await act(async () => second!.click())
+  await closeMounted()
+  expect(JSON.stringify(localStorage)).not.toContain('private-filter')
+  const { host: returned } = mount(core)
+  await act(async () => {
+    await Promise.resolve()
+  })
+  expect(linkGraph).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      query: 'body:private-filter',
+      retainFocus: 'a',
+      reuseSnapshot: false,
+    }),
+  )
+  expect(returned.querySelector<HTMLInputElement>('.graph-search-input')?.value).toBe(
+    'body:private-filter',
+  )
+  expect(returned.querySelector('.graph-zoom-pct')?.textContent).toBe(zoom)
+  expect(returned.querySelector('.graph-a11y-list button[tabindex="0"]')?.textContent).toBe('Beta')
+  await closeMounted()
+  const { host: clean } = mount(core)
+  await act(async () => {
+    await Promise.resolve()
+  })
+  expect(clean.querySelector<HTMLInputElement>('.graph-search-input')?.value).toBe('')
+})
+
+it('does not restore searches into another workspace or over an explicit focus', async () => {
+  const linkGraph = vi.fn<(...args: unknown[]) => Promise<GraphData>>(async () => sampleView)
+  const core = { linkGraph, semanticStatus: async () => ({ state: 'unavailable' }) }
+  for (const extra of [
+    { workspaceBookIds: ['other'] },
+    { workspaceBookIds: ['book'], initialFocus: 'b' },
+  ]) {
+    const { host: el } = mount(core, { workspaceBookIds: ['book'] })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    await enterFilter(el, 'body:archived')
+    await act(async () => el.querySelector<HTMLButtonElement>('.graph-a11y-list button')!.click())
+    await closeMounted()
+    const { host: returned } = mount(core, extra)
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(returned.querySelector<HTMLInputElement>('.graph-search-input')?.value).toBe('')
+    await closeMounted()
+  }
+})
+
+it('pins visible keyboard evidence, distinguishes link direction and similarity and releases the focus', async () => {
+  const linked = {
+    ...sampleView,
+    notes: [
+      ...sampleView.notes,
+      { ...sampleView.notes[1]!, id: 'c', title: 'Gamma' },
+      { ...sampleView.notes[1]!, id: 'd', title: 'Delta' },
+      { ...sampleView.notes[1]!, id: 'e', title: 'Epsilon' },
+    ],
+    edges: [
+      sampleView.edges[0]!,
+      { source: 2, target: 0, kind: 'link' as const, bidirectional: false },
+      { source: 0, target: 3, kind: 'link' as const, bidirectional: true },
+      { source: 0, target: 4, kind: 'semantic' as const, bidirectional: true, score: 0.83 },
+    ],
+    capped: true,
+  }
+  const linkGraph = vi.fn<(...args: unknown[]) => Promise<GraphData>>(async () => linked)
+  const { host: el, onOpenNote } = mount({
+    linkGraph,
+    semanticStatus: async () => ({ state: 'ready' }),
+  })
+  await act(async () => {
+    await Promise.resolve()
+  })
+  await act(async () => el.querySelector<HTMLButtonElement>('button[aria-expanded=true]')!.click())
+  const first = el.querySelector<HTMLButtonElement>('.graph-a11y-list button')!
+  await act(async () => {
+    first.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        metaKey: true,
+        cancelable: true,
+        bubbles: true,
+      }),
+    )
+  })
+  const panel = el.querySelector<HTMLElement>('.graph-focus-panel')!
+  expect(panel.textContent).toContain('Alpha')
+  const evidence = [...panel.querySelectorAll('.local-graph-item')].map((row) => row.textContent)
+  expect(evidence).toEqual(['BetaLink', 'GammaBacklink', 'DeltaMutual', 'EpsilonRelated 0.83'])
+  expect(panel.textContent).toContain('Visible connections')
+  expect(onOpenNote).not.toHaveBeenCalled()
+  await act(async () =>
+    panel.querySelector<HTMLButtonElement>('button[aria-label="Clear focus"]')!.click(),
+  )
+  expect(el.querySelector('.graph-focus-panel')).toBeNull()
+})
+
+it('finds visible paths locally, warns about partial results, and never claims global disconnection', async () => {
+  const linkGraph = vi.fn<(...args: unknown[]) => Promise<GraphData>>(async () => ({
+    ...sampleView,
+    capped: true,
+  }))
+  const { host: el, onOpenNote } = mount(
+    { linkGraph, semanticStatus: async () => ({ state: 'unavailable' }) },
+    { initialFocus: 'b', workspaceBookIds: ['b1'] },
+  )
+  await act(async () => {
+    await Promise.resolve()
+  })
+  const section = el.querySelector<HTMLElement>('.graph-path')!
+  expect(section.querySelector('.graph-path-results')).toBeNull()
+  const toggle = section.querySelector<HTMLButtonElement>('button[aria-expanded]')!
+  await act(async () => toggle.click())
+  expect(section.querySelector<HTMLInputElement>('input[aria-label="Start note"]')?.value).toBe(
+    'Beta',
+  )
+  const input = section.querySelector<HTMLInputElement>('input[aria-label="End note"]')!
+  await act(async () => input.focus())
+  await act(async () =>
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+    ),
+  )
+  const path = section.querySelector<HTMLElement>('.graph-path-results')!
+  expect(path.textContent).toContain('1 link')
+  expect(path.querySelector('.graph-path-direction')?.textContent).toBe('Backlink')
+  expect([...path.querySelectorAll('li button')].map((b) => b.textContent)).toEqual([
+    'Beta',
+    'Alpha',
+  ])
+  await act(async () => section.querySelector<HTMLInputElement>('input[type=checkbox]')!.click())
+  expect(section.textContent).toContain('No path among the visible notes')
+  expect(section.textContent).toContain('partial')
+  expect(section.textContent).toContain('workspace')
+  expect(onOpenNote).not.toHaveBeenCalled()
+  expect(linkGraph).toHaveBeenCalledTimes(1)
+  await act(async () => toggle.click())
+  expect(section.querySelector('.graph-path-results')).toBeNull()
+})
+
+it('searches beyond the first page of eligible endpoints and keeps the graph filter on Escape', async () => {
+  const data = {
+    ...sampleView,
+    notes: Array.from({ length: 100 }, (_, i) => ({
+      ...sampleView.notes[0]!,
+      id: 'id' + i,
+      title: 'Page ' + (100 + i),
+    })),
+  }
+  const linkGraph = vi.fn<(...args: unknown[]) => Promise<GraphData>>(async () => data)
+  const { host: el } = mount({ linkGraph, semanticStatus: async () => ({ state: 'unavailable' }) })
+  await act(async () => {
+    await Promise.resolve()
+  })
+  await enterFilter(el, 'title:Page')
+  const panel = el.querySelector<HTMLElement>('.graph-path')!
+  await act(async () => panel.querySelector<HTMLButtonElement>('.graph-path-toggle')!.click())
+  const start = panel.querySelector<HTMLInputElement>('input[aria-label="Start note"]')!
+  await act(async () => start.focus())
+  expect(panel.querySelectorAll('[role=option]')).toHaveLength(6)
+  const press = async (key: string) =>
+    act(async () => {
+      start.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+    })
+  await press('ArrowUp')
+  await press('Enter')
+  expect(start.value).toBe('Page 199')
+  await press('ArrowDown')
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+      start,
+      'page 145',
+    )
+    start.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  expect(panel.querySelectorAll('[role=option]')).toHaveLength(1)
+  await press('Escape')
+  expect(start.value).toBe('Page 199')
+  await press('Escape')
+  expect(panel.querySelector('.graph-path-toggle')?.getAttribute('aria-expanded')).toBe('false')
+  expect(el.querySelector<HTMLInputElement>('.graph-search-input')?.value).toBe('title:Page')
+})
+
+it('preserves manual zoom when the controls drawer opens and closes', async () => {
+  const linkGraph = vi.fn<(...args: unknown[]) => Promise<GraphData>>(async () => sampleView)
+  const { host: el } = mount({ linkGraph, semanticStatus: async () => ({ state: 'unavailable' }) })
+  await act(async () => {
+    await Promise.resolve()
+  })
+  const zoom = () => el.querySelector('.graph-zoom-pct')!.textContent
+  const original = zoom()
+  await act(async () => el.querySelector<HTMLButtonElement>('[aria-label="Zoom In"]')!.click())
+  const magnified = zoom()
+  expect(magnified).not.toBe(original)
+  for (let i = 0; i < 2; i++) {
+    await act(async () =>
+      el.querySelector<HTMLButtonElement>('.graph-topbar button[aria-expanded]')!.click(),
+    )
+    expect(zoom()).toBe(magnified)
+  }
+  await act(async () => el.querySelector<HTMLButtonElement>('.graph-zoom-pct')!.click())
+  expect(zoom()).toBe(original)
+  expect(linkGraph).toHaveBeenCalledTimes(1)
+})

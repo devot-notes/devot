@@ -97,7 +97,9 @@ impl Store {
         ids: &[String],
         filter: TaskState,
         limit: u32,
+        term: &str,
     ) -> super::Result<Vec<TaskRow>> {
+        let needle = super::fold_text(term);
         let state = match filter {
             TaskState::Task => -1,
             TaskState::Todo => 0,
@@ -115,8 +117,11 @@ impl Store {
             .conn
             .prepare_cached("SELECT body_md FROM notes WHERE id=?1")?;
         let mut indexed = self.conn.prepare_cached(
-            "SELECT at,checked,substr(line,1,?3) FROM note_tasks
-             WHERE note_id=?1 AND (?2=-1 OR checked=?2) ORDER BY at LIMIT ?4",
+            "SELECT at,checked,substr(line,1,?3),
+                    CASE WHEN pos>11 THEN '…' || substr(line,pos-10,?3-1) END
+             FROM (SELECT at,checked,line,CASE WHEN ?5='' THEN 1 ELSE instr(devot_fold(line),?5) END pos
+                   FROM note_tasks WHERE note_id=?1 AND (?2=-1 OR checked=?2))
+             WHERE pos>0 ORDER BY at LIMIT ?4",
         )?;
         let mut rows = notes.query([serde_json::to_string(ids).expect("string IDs")])?;
         while let Some(row) = rows.next()? {
@@ -126,7 +131,8 @@ impl Store {
             }
             let note_id: String = row.get(0)?;
             let body_version = row.get(1)?;
-            let make = |at, checked, text| TaskRow {
+            let make = |at, checked, text, excerpt| TaskRow {
+                excerpt,
                 note_id: note_id.clone(),
                 body_version,
                 at,
@@ -136,8 +142,24 @@ impl Store {
             if row.get::<_, bool>(2)? {
                 let body = fallback.query_row([&note_id], |r| r.get::<_, String>(0))?;
                 let (mut byte, mut at) = (0, 0);
-                for task in super::task_lines(&body)
+                for (task, excerpt) in super::task_lines(&body)
                     .filter(|t| state == -1 || i32::from(t.checked) == state)
+                    .filter_map(|task| {
+                        let text = task.text();
+                        let pos = if needle.is_empty() {
+                            0
+                        } else {
+                            let folded = super::fold_text(text);
+                            folded[..folded.find(&needle)?].chars().count()
+                        };
+                        let excerpt = (pos > 10).then(|| {
+                            std::iter::once('…')
+                                .chain(text.chars().skip(pos - 10))
+                                .take(super::EXCERPT_CHARS)
+                                .collect()
+                        });
+                        Some((task, excerpt))
+                    })
                     .take(remaining)
                 {
                     at += body[byte..task.at].encode_utf16().count();
@@ -146,6 +168,7 @@ impl Store {
                         at as i64,
                         task.checked,
                         task.text().chars().take(super::EXCERPT_CHARS).collect(),
+                        excerpt,
                     ));
                 }
             } else {
@@ -153,10 +176,11 @@ impl Store {
                     note_id,
                     state,
                     super::EXCERPT_CHARS as i64,
-                    remaining as i64
+                    remaining as i64,
+                    needle
                 ])?;
                 while let Some(t) = tasks.next()? {
-                    result.push(make(t.get(0)?, t.get(1)?, t.get(2)?));
+                    result.push(make(t.get(0)?, t.get(1)?, t.get(2)?, t.get(3)?));
                 }
             }
         }

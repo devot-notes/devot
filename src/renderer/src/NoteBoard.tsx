@@ -62,6 +62,7 @@ import { useRowMotion } from './rowMotion'
 import { usePendingFocus } from './pendingFocus'
 import { useStable } from './stable'
 import { useLocale } from './liveLocale'
+import './boardHistory.css'
 
 interface Props {
   view: string
@@ -96,10 +97,14 @@ interface Props {
   onMove?: ((ids: readonly string[], status: NoteStatus) => void) | undefined
   /** Moves each note one column on (Control+Command+Right and Left). */
   onStep?: ((ids: readonly string[], by: 1 | -1) => void) | undefined
+  canUndo?: boolean
+  canRedo?: boolean
   onUndo?: (() => void) | undefined
   onRedo?: (() => void) | undefined
   /** What the board says when the view has no notes. */
   empty?: ListEmptyKind | undefined
+  capped?: boolean | undefined
+  onSearchAll?: (() => void) | undefined
   /** Whether notes can be made and changed; an empty board says it is read-only when they cannot. */
   editing?: boolean
 }
@@ -618,7 +623,7 @@ export const NoteBoard = memo(function NoteBoard(props: Props) {
   }
   const emptyText =
     props.empty && notes.length === 0
-      ? listEmpty(props.empty, props.editing)
+      ? listEmpty(props.empty, props.editing, !!props.onSearchAll)
       : notes.length > 0 && order.length === 0
         ? DROPPED_HIDDEN
         : undefined
@@ -635,6 +640,7 @@ export const NoteBoard = memo(function NoteBoard(props: Props) {
         title={props.title}
         scope={props.scope}
         count={order.length}
+        capped={props.capped}
         icon={props.icon}
         onTitleMenu={props.onTitleMenu}
         leading={props.leading}
@@ -642,14 +648,42 @@ export const NoteBoard = memo(function NoteBoard(props: Props) {
         filter={props.filter}
         sort={props.sort}
         sortButtonRef={props.sortButtonRef}
-        layout={props.layout}
+        layout={
+          <>
+            {props.canUndo || props.canRedo ? (
+              <div className="board-history" onKeyDown={undoKey}>
+                <button
+                  type="button"
+                  className="sort-chip"
+                  aria-disabled={!props.canUndo}
+                  title={t('board.undoMove')}
+                  aria-label={t('board.undoMove')}
+                  onClick={props.canUndo ? props.onUndo : undefined}
+                >
+                  {t('notice.undo')}
+                </button>
+                <button
+                  type="button"
+                  className="sort-chip"
+                  aria-disabled={!props.canRedo}
+                  title={t('board.redoMove')}
+                  aria-label={t('board.redoMove')}
+                  onClick={props.canRedo ? props.onRedo : undefined}
+                >
+                  {t('board.redo')}
+                </button>
+              </div>
+            ) : null}
+            {props.layout}
+          </>
+        }
         onFilterDone={() => {
           if (tabStop !== undefined) focusCard(tabStop)
           else focusFirstColumn()
         }}
       />
       {emptyText ? (
-        <ListEmptyContent text={emptyText} />
+        <ListEmptyContent text={emptyText} onSearchAll={props.onSearchAll} />
       ) : (
         <div className="board-columns">
           {columns.map((column) => {

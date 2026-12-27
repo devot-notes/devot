@@ -45,6 +45,7 @@ import type {
   AgentWriteSummary,
   BookRecord,
   CompactableVersion,
+  GraphWindow,
   NoteBody,
   NoteHead,
   NoteTagRecord,
@@ -394,6 +395,25 @@ export const LIST_SQL = {
        AND (t.id IS NULL OR t.deleted_at IS NOT NULL OR t.purged_at IS NOT NULL
             OR t.book_id IS NULL OR t.book_id <> @excludeBook)
      ORDER BY l.source_id, l.target_id LIMIT @limit`,
+  graphWindow: `WITH selected(id) AS MATERIALIZED (SELECT value FROM json_each(@ids))
+     SELECT l.source_id, l.target_id,
+            (t.id IS NOT NULL AND t.deleted_at IS NULL AND t.purged_at IS NULL) AS targetLive
+     FROM (
+       SELECT source_id, target_id, 0 AS inbound FROM links
+       WHERE @outgoing AND source_id IN selected
+       UNION ALL
+       SELECT source_id, target_id, 1 FROM links
+       WHERE @incoming AND target_id IN selected AND (NOT @outgoing OR source_id NOT IN selected)
+     ) l
+     JOIN notes s ON s.id = l.source_id
+     LEFT JOIN notes t ON t.id = l.target_id
+     WHERE l.source_id <> l.target_id
+       AND s.deleted_at IS NULL AND s.purged_at IS NULL AND (s.book_id IS NULL OR s.book_id <> @excludeBook)
+       AND (t.id IS NULL OR t.deleted_at IS NOT NULL OR t.purged_at IS NOT NULL
+            OR t.book_id IS NULL OR t.book_id <> @excludeBook)
+       AND (NOT l.inbound OR targetLive)
+       AND (NOT @inside OR NOT targetLive OR l.target_id IN selected)
+     LIMIT @limit`,
   graphNotes: `SELECT id, title, book_id AS bookId, status, pinned, updated_at AS updatedAt,
             (SELECT group_concat(nt.tag_id) FROM note_tags nt
                JOIN tags t ON t.id = nt.tag_id AND t.deleted_at IS NULL
@@ -925,47 +945,80 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
     [{ excludeBook: string; limit: number }],
     { source_id: string; target_id: string; targetLive: number }
   >(LIST_SQL.linkGraph)
+  const graphWindow = db.prepare<
+    [
+      {
+        excludeBook: string
+        limit: number
+        ids: string
+        incoming: number
+        outgoing: number
+        inside: number
+      },
+    ],
+    { source_id: string; target_id: string; targetLive: number }
+  >(LIST_SQL.graphWindow)
   const graphNotes = db.prepare<
     [{ excludeBook: string; noteLimit: number }],
     Omit<SummaryRow, 'bodyVersion' | 'createdAt'>
   >(LIST_SQL.graphNotes)
-  const readLinkGraph = db.transaction((excludeBook: string, limit: number) => {
-    const noteLimit = 10_000
-    const rows = linkGraph.all({ excludeBook, limit: limit + 1 })
-    const linksCapped = rows.length > limit
-    if (linksCapped) rows.pop()
-    const links: [string, string][] = []
-    const unresolved: [string, string][] = []
-    for (const row of rows) {
-      if (row.targetLive) links.push([row.source_id, row.target_id])
-      else unresolved.push([row.source_id, row.target_id])
-    }
+  const readLinkGraph = db.transaction(
+    (excludeBook: string, limit: number, selection?: GraphWindow) => {
+      const noteLimit = 10_000
+      const rows = selection
+        ? graphWindow.all({
+            excludeBook,
+            limit: limit + 1,
+            ids: JSON.stringify(selection.ids),
+            incoming: Number(selection.direction === 'both' || selection.direction === 'incoming'),
+            outgoing: Number(selection.direction !== 'incoming'),
+            inside: Number(selection.direction === 'inside'),
+          })
+        : linkGraph.all({ excludeBook, limit: limit + 1 })
+      const linksCapped = rows.length > limit
+      if (linksCapped) rows.pop()
+      const links: [string, string][] = []
+      const unresolved: [string, string][] = []
+      for (const row of rows) {
+        if (row.targetLive) links.push([row.source_id, row.target_id])
+        else unresolved.push([row.source_id, row.target_id])
+      }
 
-    const noteRows = graphNotes.all({ excludeBook, noteLimit: noteLimit + 1 })
-    const notesCapped = noteRows.length > noteLimit
-    if (notesCapped) {
-      noteRows.pop()
-      const known = new Set(noteRows.map((row) => row.id))
-      // Both endpoints of live links, and the live source of each unresolved link (its target is
-      // missing or trashed, so it has no summary to hydrate).
-      const missing = new Set(
-        [...links.flat(), ...unresolved.map(([source]) => source)].filter((id) => !known.has(id)),
-      )
-      if (missing.size) noteRows.push(...summaries.all({ ids: JSON.stringify([...missing]) }))
-    }
-    const notes = noteRows
-      .sort((a, b) => (a.id < b.id ? -1 : 1))
-      .map((row) => ({
-        id: row.id,
-        title: row.title,
-        bookId: row.bookId,
-        status: row.status,
-        pinned: row.pinned !== 0,
-        updatedAt: row.updatedAt,
-        tagIds: row.tagIds ? row.tagIds.split(',') : [],
-      }))
-    return { notes, links, unresolved, notesCapped, linksCapped }
-  })
+      const noteRows = selection ? [] : graphNotes.all({ excludeBook, noteLimit: noteLimit + 1 })
+      const notesCapped = noteRows.length > noteLimit
+      if (selection || notesCapped) {
+        if (notesCapped) noteRows.pop()
+        const known = new Set(noteRows.map((row) => row.id))
+        // Both endpoints of live links, and the live source of each unresolved link (its target is
+        // missing or trashed, so it has no summary to hydrate).
+        const missing = new Set(
+          [
+            ...(selection?.ids ?? []),
+            ...links.flat(),
+            ...unresolved.map(([source]) => source),
+          ].filter((id) => !known.has(id)),
+        )
+        if (missing.size)
+          noteRows.push(
+            ...summaries
+              .all({ ids: JSON.stringify([...missing]) })
+              .filter((n) => n.bookId !== excludeBook),
+          )
+      }
+      const notes = noteRows
+        .sort((a, b) => (a.id < b.id ? -1 : 1))
+        .map((row) => ({
+          id: row.id,
+          title: row.title,
+          bookId: row.bookId,
+          status: row.status,
+          pinned: row.pinned !== 0,
+          updatedAt: row.updatedAt,
+          tagIds: row.tagIds ? row.tagIds.split(',') : [],
+        }))
+      return { notes, links, unresolved, notesCapped, linksCapped }
+    },
+  )
   // Wipes the content and keeps the tombstone; a purge is final.
   const purge = db.prepare(
     `UPDATE notes SET title = '', title_hlc = MAX(title_hlc, @hlc), body_md = '', ydoc = x'',
@@ -1385,7 +1438,8 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
       return row ? toOpened(row) : null
     },
     getBodies: async (ids) => bodyRows.all({ ids: JSON.stringify(ids) }),
-    getTaskRows: (ids, filter, limit) => taskRowsFromBodies(adapter, ids, filter, limit),
+    getTaskRows: (ids, filter, limit, term) =>
+      taskRowsFromBodies(adapter, ids, filter, limit, term),
     getHeads: async (ids) =>
       headRows
         .all({ ids: JSON.stringify(ids), chars: MAX_HEAD_CHARS })
@@ -1467,7 +1521,8 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
     },
     listBacklinks: async (id, excludeBook, limit) =>
       backlinks.all({ id, excludeBook, limit }).map(toSummary),
-    listLinkGraph: async (excludeBook, limit) => readLinkGraph(excludeBook, limit),
+    listLinkGraph: async (excludeBook, limit, selection) =>
+      readLinkGraph(excludeBook, limit, selection),
     searchGraphNoteIds: async (query, limit) => search(query, limit).map((n) => n.id),
     searchNotesInBooks: async (query, bookIds, limit) =>
       bookIds.length === 0

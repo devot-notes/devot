@@ -267,6 +267,13 @@ describe('the page’s side', () => {
       filter: 'todo',
       limit: 201,
     })
+    await tauriStorage.getTaskRows(['a'], 'done', 201, 'ship')
+    expect(invoke).toHaveBeenLastCalledWith('notes_tasks', {
+      ids: ['a'],
+      filter: 'done',
+      limit: 201,
+      term: 'ship',
+    })
     await tauriStorage.searchNotes(query, 201)
     expect(invoke).toHaveBeenLastCalledWith('notes_search', { query, limit: 201 })
     await tauriStorage.searchNotes(query, 201, 201)

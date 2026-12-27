@@ -4,6 +4,7 @@
 // its moves so each one undoes as one step.
 import { NOTE_STATUSES, type NoteStatus } from '../../core/storage'
 import { entryOffsets, windowRuns } from './listWindow'
+import { createStore } from './store'
 
 interface Card {
   id: string
@@ -218,7 +219,7 @@ const MOVES_KEPT = 50
  * undone. Undo and Redo take what a move changes now (`changesNow`) and pass
  * over a move that changes nothing any more, so a key press is never spent on one.
  */
-export function createMoveHistory(limit = MOVES_KEPT) {
+export function createMoveHistory(limit = MOVES_KEPT, changed?: () => void) {
   let done: BoardMove[] = []
   let undone: BoardMove[] = []
   const take = (from: BoardMove[], to: BoardMove[], changesNow: (move: BoardMove) => BoardMove) => {
@@ -226,15 +227,20 @@ export function createMoveHistory(limit = MOVES_KEPT) {
       const changes = changesNow(move)
       if (changes.length === 0) continue
       to.push(move)
+      changed?.()
       return changes
     }
+    changed?.()
     return undefined
   }
   return {
+    available: () =>
+      done.length ? (undone.length ? 'both' : 'undo') : undone.length ? 'redo' : 'none',
     record(move: BoardMove) {
       if (move.length === 0) return
       done = [...done, move].slice(-limit)
       undone = []
+      changed?.()
     },
     /** Puts what `move`'s write made (`applied`) in its place; a move that made nothing is dropped. */
     settle(move: BoardMove, applied: BoardMove) {
@@ -242,6 +248,7 @@ export function createMoveHistory(limit = MOVES_KEPT) {
         moves.flatMap((m) => (m !== move ? [m] : applied.length > 0 ? [applied] : []))
       done = swap(done)
       undone = swap(undone)
+      changed?.()
     },
     undo: (changesNow: (move: BoardMove) => BoardMove) => take(done, undone, changesNow),
     redo: (changesNow: (move: BoardMove) => BoardMove) => take(undone, done, changesNow),
@@ -255,9 +262,15 @@ const BOARDS_KEPT = 20
 /** A move history per board (by view key), in memory; the boards used longest ago are forgotten past `limit`. */
 export function createBoardHistories(limit = BOARDS_KEPT) {
   const byView = new Map<string, MoveHistory>()
+  const changes = createStore(0)
+  const changed = () => changes.set(changes.get() + 1)
   return {
+    subscribe: changes.subscribe,
+    available(view: string) {
+      return byView.get(view)?.available() ?? 'none'
+    },
     forView(view: string): MoveHistory {
-      const history = byView.get(view) ?? createMoveHistory()
+      const history = byView.get(view) ?? createMoveHistory(MOVES_KEPT, changed)
       byView.delete(view)
       byView.set(view, history)
       for (const old of byView.keys()) {

@@ -2,15 +2,16 @@
 // root lists the sources; a key and a space (`b `) scope the palette to one
 // source (`:` takes a digit as well: `:12` goes to line 12); any other text at the root matches commands, notebooks, tags and
 // notes together (fuzzy, see core/fuzzy.ts), grouped by kind.
-import { fuzzyRank } from '../../../core/fuzzy'
+import { createFuzzyPicker } from '../../../core/fuzzy'
 import type { TagColor, TagColorValue } from '../../../core/storage'
 
-export type PaletteSource = 'command' | 'book' | 'tag' | 'outline' | 'line' | 'note'
+export type PaletteSource = 'command' | 'book' | 'tag' | 'saved' | 'outline' | 'line' | 'note'
 
 export const PALETTE_SOURCES: readonly PaletteSource[] = [
   'command',
   'book',
   'tag',
+  'saved',
   'outline',
   'line',
   'note',
@@ -20,6 +21,7 @@ export const SOURCE_KEYS: Readonly<Record<PaletteSource, string | undefined>> = 
   command: '>',
   book: 'b',
   tag: 't',
+  saved: '?',
   outline: '#',
   line: ':',
   note: undefined,
@@ -27,7 +29,7 @@ export const SOURCE_KEYS: Readonly<Record<PaletteSource, string | undefined>> = 
 
 export type PaletteKind = PaletteSource | 'source' | 'content'
 
-const PALETTE_KINDS: readonly PaletteKind[] = ['command', 'book', 'tag', 'note']
+const PALETTE_KINDS: readonly PaletteKind[] = ['command', 'book', 'tag', 'saved', 'note']
 
 export const BODY_MATCH_LIMIT = 12
 
@@ -39,7 +41,7 @@ export interface PaletteState {
 export const ROOT: PaletteState = { scope: null, query: '' }
 
 // `:` scopes with a space or a digit after it, so `:todo:` stays a search.
-const SCOPE_PREFIX = /^(?:(>|b|t|#) |(:)(?: |(?=\d)))(.*)$/s
+const SCOPE_PREFIX = /^(?:(>|b|t|\?|#) |(:)(?: |(?=\d)))(.*)$/s
 
 /**
  * The state after the field's text becomes `text`. At the root a source's
@@ -109,6 +111,7 @@ const QUERY_LIMIT: Readonly<Record<PaletteKind, number>> = {
   command: 50,
   book: 20,
   tag: 20,
+  saved: 20,
   note: 20,
   content: BODY_MATCH_LIMIT,
   outline: 200,
@@ -120,6 +123,7 @@ const BROWSE_LIMIT: Readonly<Record<PaletteKind, number>> = {
   command: Infinity,
   book: 5,
   tag: 5,
+  saved: 5,
   note: 5,
   content: 0,
   outline: Infinity,
@@ -131,7 +135,23 @@ const SCOPED_BROWSE_LIMIT: Readonly<Record<PaletteKind, number>> = {
   ...BROWSE_LIMIT,
   book: 100,
   tag: 100,
+  saved: 100,
   note: 30,
+}
+
+// Entries are immutable for the lifetime of a library snapshot. Closing the
+// palette or replacing a group releases its index along with the array.
+const pickers = new WeakMap<
+  readonly PaletteEntry[],
+  ReturnType<typeof createFuzzyPicker<PaletteEntry>>
+>()
+function rank(entries: readonly PaletteEntry[], query: string, limit: number) {
+  let pick = pickers.get(entries)
+  if (!pick) {
+    pick = createFuzzyPicker(entries, (e) => e.label)
+    pickers.set(entries, pick)
+  }
+  return pick(query, limit)
 }
 
 /**
@@ -148,10 +168,7 @@ export function paletteGroups(
   const browsing = query.trim() === ''
   const groups = kinds
     .map((kind) => {
-      const ranked = fuzzyRank(query, entries[kind], (e) => e.label).slice(
-        0,
-        (browsing ? browseLimit : QUERY_LIMIT)[kind],
-      )
+      const ranked = rank(entries[kind], query, (browsing ? browseLimit : QUERY_LIMIT)[kind])
       return {
         kind,
         best: ranked[0]?.score ?? -Infinity,

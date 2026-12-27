@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fuzzyMatch, fuzzyRank } from '../../src/core/fuzzy'
+import { fuzzyMatch, fuzzyRank, createFuzzyPicker } from '../../src/core/fuzzy'
 
 const marked = (text: string, query: string) =>
   fuzzyMatch(query, text)?.ranges.map(([from, to]) => text.slice(from, to))
@@ -53,5 +53,69 @@ describe('fuzzyRank', () => {
 
   it('keeps the given order for an empty query', () => {
     expect(fuzzyRank('', items, (s) => s).map((r) => r.item)).toEqual(items)
+  })
+})
+
+describe('a reusable fuzzy picker', () => {
+  it('keeps tie order and exact highlight ranges across different query lengths', () => {
+    const bases = [
+      'Café & Blue',
+      'Cafe\u0301',
+      'nb',
+      'NewBook',
+      'New Book',
+      'Unbox',
+      '🔎\u8bbe\u8ba1',
+      '\u03a3\u03a3',
+      '\u1112\u1161',
+      '\ud55c',
+      '1️⃣',
+      'z'.repeat(300),
+      '',
+    ]
+    const items = Array.from({ length: 541 }, (_, i) => ({
+      label: bases[i % bases.length]! + (i % 19),
+      id: i,
+    }))
+    const label = (item: (typeof items)[number]) => item.label
+    const pick = createFuzzyPicker(items, label)
+    for (const q of [
+      ' ',
+      'new',
+      'n',
+      'n b',
+      'cafE',
+      '\u0301',
+      '🔎\u8bbe',
+      '\u03c3',
+      '\ud55c',
+      '11',
+      'z'.repeat(80),
+      '1',
+      'unknown',
+      'b',
+      'new',
+    ]) {
+      const expected = fuzzyRank(q, items, label)
+      for (const k of [0, 1, 5, 20, 100, Infinity]) {
+        expect(pick(q, k)).toEqual(expected.slice(0, k))
+      }
+    }
+  })
+  it('skips unopened labels when browsing and avoids retaining data outside the picker', () => {
+    let reads = 0
+    const picker = createFuzzyPicker(
+      Array.from({ length: 500 }, (_, i) => i),
+      (i) => {
+        reads++
+        return String(i)
+      },
+    )
+    expect(picker(' ', 3).map((x) => x.item)).toEqual([0, 1, 2])
+    expect(reads).toBe(0)
+    picker('4', 20)
+    expect(reads).toBe(500)
+    picker('41', 20)
+    expect(reads).toBe(500)
   })
 })

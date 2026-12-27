@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import {
   getDocument,
   PDFWorker,
@@ -8,7 +8,12 @@ import {
 // oxlint-disable-next-line import/default -- Vite's ?url exports the asset URL, not the worker's JS exports.
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import { writeClipboardText } from './clipboard'
-import { fileUri } from '../../core/files'
+import { keyMatches } from './commands/keys'
+import { isImeKey } from './ime'
+import { Reader } from './pdf/Reader'
+import { PageControl } from './pdf/PageControl'
+import { pageBox, zoomStep } from './pdf/controls'
+import { pageCache, quotePage, readPage } from './pdf/text'
 import { t } from './i18n'
 import { Icon } from './icons/Icon'
 import { invoke } from './ipc'
@@ -21,7 +26,33 @@ async function original(id: string) {
   return new Uint8Array(await invoke<ArrayBuffer>('file_pdf', { id }))
 }
 
-function Page({ doc, number }: { doc: PDFDocumentProxy; number: number }) {
+function fitPage(stage: HTMLElement, el: HTMLCanvasElement, zoom: number) {
+  function place(container: HTMLElement, paper: HTMLCanvasElement) {
+    const width = container.clientWidth
+    const height = container.clientHeight
+    const box = pageBox(width, height, paper.width, paper.height, zoom)
+    if (!box) return
+    const first = !paper.style.width
+    const oldWidth = paper.clientWidth
+    const oldHeight = paper.clientHeight
+    const x =
+      paper.style.width && oldWidth > width ? (container.scrollLeft + width / 2) / oldWidth : 0.5
+    const y =
+      paper.style.height && oldHeight > height
+        ? (container.scrollTop + height / 2) / oldHeight
+        : 0.5
+    paper.style.width = box.width + 'px'
+    paper.style.height = box.height + 'px'
+    container.scrollLeft = x * box.width - width / 2
+    container.scrollTop = first ? 0 : y * box.height - height / 2
+  }
+  place(stage, el)
+  const observer = new ResizeObserver(() => place(stage, el))
+  observer.observe(stage)
+  return () => observer.disconnect()
+}
+
+function Page({ doc, number, zoom }: { doc: PDFDocumentProxy; number: number; zoom: number }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
   useEffect(() => {
@@ -30,7 +61,10 @@ function Page({ doc, number }: { doc: PDFDocumentProxy; number: number }) {
     let task: RenderTask | undefined
     async function paint() {
       const page = await doc.getPage(number)
-      if (cancelled) return
+      if (cancelled) {
+        page.cleanup()
+        return
+      }
       // One bounded canvas, no interactive layer or document actions.
       function atScale(scale = 1) {
         return page.getViewport({ scale })
@@ -56,6 +90,12 @@ function Page({ doc, number }: { doc: PDFDocumentProxy; number: number }) {
       task?.cancel()
     }
   }, [doc, number])
+  useLayoutEffect(() => {
+    const el = canvas.current
+    const stage = el?.parentElement
+    if (status !== 'ready' || !stage || !el) return
+    return fitPage(stage, el, zoom)
+  }, [status, zoom])
   return (
     <>
       {status === 'failed' && <p role="alert">{t('pdf.failed')}</p>}
@@ -74,20 +114,35 @@ export default function PdfViewer({
   initialPage?: number | undefined
   onClose: () => void
 }) {
-  const dialog = useModalDialog({ onCancel: onClose, returnFocus: 'opener' })
+  const [reader, setReader] = useState(false)
+  const readerButton = useRef<HTMLButtonElement>(null)
+  const [zoom, setZoom] = useState(1)
+  const closeReader = () => {
+    setReader(false)
+    readerButton.current?.focus()
+  }
+  const dialog = useModalDialog({
+    onCancel: reader ? closeReader : onClose,
+    returnFocus: 'opener',
+    followClose: true,
+  })
   const [doc, setDoc] = useState<PDFDocumentProxy>()
   const [failed, setFailed] = useState(false)
   const [saveFailed, setSaveFailed] = useState(false)
   const [number, setNumber] = useState(1)
-  const [copy, setCopy] = useState<'idle' | 'done' | 'failed'>('idle')
+  const read = useMemo(
+    () => (doc ? pageCache(async (n) => readPage(await doc.getPage(n))) : undefined),
+    [doc],
+  )
+  const [copy, setCopy] = useState<'idle' | 'page' | 'quote' | 'failed'>('idle')
   useEffect(() => {
     if (copy === 'idle') return
     const timer = setTimeout(() => setCopy('idle'), 1600)
     return () => clearTimeout(timer)
   }, [copy])
-  const copyPage = () => {
-    void writeClipboardText('[PDF · ' + number + '](' + fileUri(id) + '#page=' + number + ')').then(
-      () => setCopy('done'),
+  const copyPage = (selection = '') => {
+    void writeClipboardText(quotePage(id, number, selection)).then(
+      () => setCopy(selection ? 'quote' : 'page'),
       () => setCopy('failed'),
     )
   }
@@ -131,12 +186,39 @@ export default function PdfViewer({
       port?.terminate()
     }
   }, [id, initialPage])
+  const onKeyDown = (event: KeyboardEvent<HTMLDialogElement>) => {
+    if (!doc || isImeKey(event.nativeEvent)) return
+    if (keyMatches('Mod+F', event)) {
+      event.preventDefault()
+      if (reader) dialog.ref.current?.querySelector<HTMLInputElement>('.pdf-reader input')?.select()
+      else setReader(true)
+      return
+    }
+    if (event.target instanceof HTMLInputElement || event.metaKey || event.altKey || event.ctrlKey)
+      return
+    if (event.key === '+' || event.key === '=') setZoom((z) => zoomStep(z, 1))
+    else if (event.key === '-') setZoom((z) => zoomStep(z, -1))
+    else if (event.key === '0') setZoom(1)
+    else if (event.key === 'ArrowLeft' || event.key === 'PageUp')
+      setNumber((n) => Math.max(1, n - 1))
+    else if (event.key === 'ArrowRight' || event.key === 'PageDown')
+      setNumber((n) => Math.min(doc.numPages, n + 1))
+    else if (event.key === 'Home') setNumber(1)
+    else if (event.key === 'End') setNumber(doc.numPages)
+    else return
+    event.preventDefault()
+  }
   const save = () => {
     setSaveFailed(false)
     void invoke('image_save', { id }).catch(() => setSaveFailed(true))
   }
   return (
-    <dialog {...dialog} className="image-viewer pdf-viewer" aria-label={t('pdf.label')}>
+    <dialog
+      {...dialog}
+      onKeyDown={onKeyDown}
+      className="image-viewer pdf-viewer"
+      aria-label={t('pdf.label')}
+    >
       <div className="image-viewer-bar">
         <div className="pdf-controls">
           <button
@@ -148,7 +230,9 @@ export default function PdfViewer({
           >
             <Icon size="sm" name="nav.back" />
           </button>
-          <span aria-live="polite">{doc ? `${number} / ${doc.numPages}` : 'PDF'}</span>
+          <span aria-live="polite">
+            {doc ? <PageControl page={number} total={doc.numPages} go={setNumber} /> : 'PDF'}
+          </span>
           <button
             type="button"
             className="button"
@@ -159,16 +243,57 @@ export default function PdfViewer({
             <Icon size="sm" name="nav.forward" />
           </button>
         </div>
+        <div className="pdf-controls pdf-zoom">
+          <button
+            type="button"
+            className="button"
+            aria-label={t('pdf.zoomOut')}
+            disabled={!doc || zoom === 1}
+            onClick={() => setZoom(zoomStep(zoom, -1))}
+          >
+            −
+          </button>
+          <button
+            type="button"
+            className="pdf-page-number"
+            title={t('imageViewer.fit')}
+            disabled={!doc}
+            onClick={() => setZoom(1)}
+          >
+            {Math.round(zoom * 100)}%
+          </button>
+          <button
+            type="button"
+            className="button"
+            aria-label={t('pdf.zoomIn')}
+            disabled={!doc || zoom === 4}
+            onClick={() => setZoom(zoomStep(zoom, 1))}
+          >
+            +
+          </button>
+        </div>
         <div className="pdf-controls">
           <button
             type="button"
             className="button"
-            onClick={copyPage}
+            ref={readerButton}
+            disabled={!doc}
+            aria-pressed={reader}
+            title={t('pdf.read')}
+            aria-label={t('pdf.read')}
+            onClick={() => (reader ? closeReader() : setReader(true))}
+          >
+            <Icon size="sm" name="search" />
+          </button>
+          <button
+            type="button"
+            className="button"
+            onClick={() => copyPage()}
             disabled={!doc}
             aria-live="polite"
             title={t('pdf.copyPage')}
             aria-label={
-              copy === 'done'
+              copy === 'page' || copy === 'quote'
                 ? t('preview.codeCopied')
                 : copy === 'failed'
                   ? t('preview.codeCopyFailed')
@@ -178,7 +303,7 @@ export default function PdfViewer({
             <Icon
               size="sm"
               name={
-                copy === 'done'
+                copy === 'page' || copy === 'quote'
                   ? 'code.copied'
                   : copy === 'failed'
                     ? 'code.copyFailed'
@@ -195,13 +320,27 @@ export default function PdfViewer({
         </div>
       </div>
       {saveFailed && <p role="alert">{t('pdf.saveFailed')}</p>}
-      <div className="image-viewer-stage">
-        {failed ? (
-          <p role="alert">{t('pdf.failed')}</p>
-        ) : doc ? (
-          <Page key={number} doc={doc} number={number} />
-        ) : (
-          <p role="status">{t('pasteFormat.loading')}</p>
+      {copy !== 'idle' && (
+        <span className="pdf-feedback" role="status">
+          {copy === 'failed'
+            ? t('preview.codeCopyFailed')
+            : copy === 'quote'
+              ? t('pdf.quoteCopied')
+              : t('pdf.pageLinkCopied')}
+        </span>
+      )}
+      <div className="pdf-workspace">
+        <div className="image-viewer-stage" tabIndex={0}>
+          {failed ? (
+            <p role="alert">{t('pdf.failed')}</p>
+          ) : doc ? (
+            <Page key={number} doc={doc} number={number} zoom={zoom} />
+          ) : (
+            <p role="status">{t('pasteFormat.loading')}</p>
+          )}
+        </div>
+        {reader && doc && read && (
+          <Reader page={number} total={doc.numPages} go={setNumber} read={read} copy={copyPage} />
         )}
       </div>
     </dialog>

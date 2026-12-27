@@ -15,6 +15,8 @@ const context = (extra: Partial<PaletteContext> = {}): PaletteContext => ({
   inTrash: false,
   query: '',
   runPlugin: vi.fn<PaletteContext['runPlugin']>(),
+  runSavedSearch: vi.fn<PaletteContext['runSavedSearch']>(),
+  editSavedSearch: vi.fn<PaletteContext['editSavedSearch']>(),
   showLibrary: vi.fn<PaletteContext['showLibrary']>(),
   openWorkspace: vi.fn<PaletteContext['openWorkspace']>(),
   moveNote: vi.fn<PaletteContext['moveNote']>(),
@@ -97,4 +99,13 @@ describe('paletteActions', () => {
       expect(at.openNoteWindow).toHaveBeenCalledWith('n1')
     }
   })
+})
+it('opens or edits a saved search by stable identity', () => {
+  const at = context({})
+  const actions = paletteActions(entry('saved', 's-7', 'Reports'), at)
+  actions.primary.run()
+  expect(at.runSavedSearch).toHaveBeenCalledExactlyOnceWith('s-7')
+  actions.shift?.run()
+  expect(at.editSavedSearch).toHaveBeenCalledExactlyOnceWith('s-7')
+  expect(at.changeQuery).not.toHaveBeenCalled()
 })

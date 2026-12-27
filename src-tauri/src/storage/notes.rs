@@ -3,8 +3,8 @@ use std::collections::HashSet;
 
 use super::agent_writes::{AGENT_WRITES_KEEP_SQL, AGENT_WRITES_PUT_SQL};
 use super::{
-    AgentWriteRow, GraphEligibility, GraphNote, LinkGraph, NoteBody, NoteHead, NoteMeta,
-    NoteRecord, NoteSummary, Result, StorageError, Store, TrashedNote,
+    AgentWriteRow, GraphDirection, GraphEligibility, GraphNote, GraphWindow, LinkGraph, NoteBody,
+    NoteHead, NoteMeta, NoteRecord, NoteSummary, Result, StorageError, Store, TrashedNote,
 };
 
 /// The same statements as the TypeScript adapter's (tests/support/sqlite-adapter.ts, LIST_SQL; a test compares
@@ -43,6 +43,27 @@ pub(super) const LINK_GRAPH_SQL: &str = "SELECT l.source_id, l.target_id,
        AND (t.id IS NULL OR t.deleted_at IS NOT NULL OR t.purged_at IS NOT NULL
             OR t.book_id IS NULL OR t.book_id <> @excludeBook)
      ORDER BY l.source_id, l.target_id LIMIT @limit";
+/// Seek both link indexes for a bounded selection. The incoming arm skips internal edges already
+/// visited by the outgoing arm. No global ordering or full-library scan before the cap.
+pub(super) const GRAPH_WINDOW_SQL: &str = "WITH selected(id) AS MATERIALIZED (SELECT value FROM json_each(@ids))
+     SELECT l.source_id, l.target_id,
+            (t.id IS NOT NULL AND t.deleted_at IS NULL AND t.purged_at IS NULL) AS targetLive
+     FROM (
+       SELECT source_id, target_id, 0 AS inbound FROM links
+       WHERE @outgoing AND source_id IN selected
+       UNION ALL
+       SELECT source_id, target_id, 1 FROM links
+       WHERE @incoming AND target_id IN selected AND (NOT @outgoing OR source_id NOT IN selected)
+     ) l
+     JOIN notes s ON s.id = l.source_id
+     LEFT JOIN notes t ON t.id = l.target_id
+     WHERE l.source_id <> l.target_id
+       AND s.deleted_at IS NULL AND s.purged_at IS NULL AND (s.book_id IS NULL OR s.book_id <> @excludeBook)
+       AND (t.id IS NULL OR t.deleted_at IS NOT NULL OR t.purged_at IS NOT NULL
+            OR t.book_id IS NULL OR t.book_id <> @excludeBook)
+       AND (NOT l.inbound OR targetLive)
+       AND (NOT @inside OR NOT targetLive OR l.target_id IN selected)
+     LIMIT @limit";
 /// Live notes outside `@excludeBook` (including orphans), read from `notes_list` without touching
 /// body blobs.
 pub(super) const GRAPH_NOTES_SQL: &str =
@@ -511,23 +532,45 @@ impl Store {
         Ok(GraphEligibility::new(eligible_notes, excluded_pairs))
     }
 
-    /// Recent live notes, plus both endpoints of each displayed live link.
-    pub fn link_graph(&self, exclude_book: &str, limit: u32) -> Result<LinkGraph> {
+    /// Recent or explicitly selected live notes, plus both endpoints of each displayed live link.
+    pub fn link_graph(
+        &self,
+        exclude_book: &str,
+        limit: u32,
+        selection: Option<&GraphWindow>,
+    ) -> Result<LinkGraph> {
         // Deferred: a read-only snapshot that neither takes nor waits on the write lock.
         let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Deferred)?;
-        let mut statement = tx.prepare_cached(LINK_GRAPH_SQL)?;
-        let rows = statement
-            .query_map(
-                rusqlite::named_params! { "@excludeBook": exclude_book, "@limit": i64::from(limit) + 1 },
-                |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, i64>(2)? != 0,
-                    ))
-                },
-            )?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let read_link = |row: &rusqlite::Row<'_>| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, i64>(2)? != 0,
+            ))
+        };
+        let probe = i64::from(limit) + 1;
+        let rows = if let Some(window) = selection {
+            use GraphDirection::*;
+            let ids = serde_json::to_string(&window.ids).unwrap_or_else(|_| "[]".into());
+            tx.prepare_cached(GRAPH_WINDOW_SQL)?
+                .query_map(
+                    rusqlite::named_params! {
+                        "@excludeBook": exclude_book, "@limit": probe, "@ids": ids,
+                        "@incoming": matches!(window.direction, Incoming | Both),
+                        "@outgoing": window.direction != Incoming,
+                        "@inside": window.direction == Inside,
+                    },
+                    read_link,
+                )?
+                .collect::<rusqlite::Result<Vec<_>>>()?
+        } else {
+            tx.prepare_cached(LINK_GRAPH_SQL)?
+                .query_map(
+                    rusqlite::named_params! { "@excludeBook": exclude_book, "@limit": probe },
+                    read_link,
+                )?
+                .collect::<rusqlite::Result<Vec<_>>>()?
+        };
         let links_capped = rows.len() > limit as usize;
         let mut links = Vec::with_capacity(rows.len());
         let mut unresolved = Vec::new();
@@ -538,9 +581,10 @@ impl Store {
                 unresolved.push((source, target));
             }
         }
-        drop(statement);
-        let mut statement = tx.prepare_cached(GRAPH_NOTES_SQL)?;
-        let mut notes = statement
+        let mut notes = if selection.is_some() {
+            Vec::new()
+        } else {
+            tx.prepare_cached(GRAPH_NOTES_SQL)?
             .query_map(
                 rusqlite::named_params! { "@excludeBook": exclude_book, "@noteLimit": MAX_GRAPH_NOTES_RAW + 1 },
                 |row| {
@@ -558,11 +602,13 @@ impl Store {
                     })
                 },
             )?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        drop(statement);
+            .collect::<rusqlite::Result<Vec<_>>>()?
+        };
         let notes_capped = notes.len() > MAX_GRAPH_NOTES_RAW as usize;
         if notes_capped {
             notes.pop();
+        }
+        if notes_capped || selection.is_some() {
             let known: HashSet<&str> = notes.iter().map(|note| note.id.as_str()).collect();
             // Both endpoints of live links, and the live source of each unresolved link (its
             // target is missing or trashed, so it has no summary to hydrate).
@@ -570,19 +616,25 @@ impl Store {
                 .iter()
                 .flat_map(|(a, b)| [a, b])
                 .chain(unresolved.iter().map(|(source, _)| source))
+                .chain(selection.into_iter().flat_map(|window| window.ids.iter()))
                 .filter(|id| !known.contains(id.as_str()))
                 .collect();
             if !missing.is_empty() {
                 let ids = missing.into_iter().cloned().collect::<Vec<_>>();
-                notes.extend(self.get_summaries(&ids)?.into_iter().map(|n| GraphNote {
-                    id: n.id,
-                    title: n.title,
-                    book_id: n.book_id,
-                    status: n.status,
-                    pinned: n.pinned,
-                    updated_at: n.updated_at,
-                    tag_ids: n.tag_ids,
-                }));
+                notes.extend(
+                    self.get_summaries(&ids)?
+                        .into_iter()
+                        .filter(|n| n.book_id.as_deref() != Some(exclude_book))
+                        .map(|n| GraphNote {
+                            id: n.id,
+                            title: n.title,
+                            book_id: n.book_id,
+                            status: n.status,
+                            pinned: n.pinned,
+                            updated_at: n.updated_at,
+                            tag_ids: n.tag_ids,
+                        }),
+                );
             }
         }
         tx.commit()?;

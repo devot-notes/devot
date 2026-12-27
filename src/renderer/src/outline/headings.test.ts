@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { currentHeading, outlineHeadings, shownAncestor, shownHeadings } from './headings'
+import {
+  matchingHeadings,
+  currentHeading,
+  outlineHeadings,
+  shownAncestor,
+  shownHeadings,
+} from './headings'
 
 const NOTE = [
   '# One', //1
@@ -78,9 +84,34 @@ describe('folding', () => {
     expect(shownHeadings(headings, new Set([headings[1]!.key]))).toEqual([0, 1, 3, 4, 5])
   })
 
+  it('finds the current row without walking all visible rows on each move', () => {
+    const many = outlineHeadings('# Topic\n'.repeat(4096))
+    const rows = shownHeadings(many, new Set())
+    let reads = 0
+    const counted = new Proxy(rows, {
+      get(target, key) {
+        if (typeof key === 'string' && /^\d+$/.test(key)) reads++
+        return Reflect.get(target, key)
+      },
+    })
+    expect(shownAncestor(many, counted, 3020)).toBe(3020)
+    expect(reads).toBeLessThan(32)
+  })
+
   it('stands in the nearest shown ancestor for a heading folded away', () => {
     const shown = shownHeadings(headings, new Set([headings[0]!.key]))
     expect(shownAncestor(headings, shown, 2)).toBe(0)
     expect(shownAncestor(headings, shown, 5)).toBe(5)
+  })
+})
+
+describe('matching headings', () => {
+  it('matches the entire heading, in different scripts and with diacritics', () => {
+    const headings = outlineHeadings(
+      '# \u957f\u7bc7\u7b14\u8bb0\n## Crème brûlée\n# \uff26\uff4f\uff43\uff55\uff53',
+    )
+    expect(matchingHeadings(headings, '\u7b14\u8bb0')).toEqual([0])
+    expect(matchingHeadings(headings, 'brulee creme')).toEqual([1])
+    expect(matchingHeadings(headings, 'focus')).toEqual([2])
   })
 })

@@ -1,0 +1,17 @@
+.board .list-filter-tools:has(.board-history) {
+  flex-wrap: wrap;
+}
+
+.board-history {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.board-history .sort-chip {
+  padding-inline: var(--space-3);
+}
+
+.board-history .sort-chip[aria-disabled='true'] {
+  background: transparent;
+  color: var(--color-text-tertiary);
+}

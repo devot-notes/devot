@@ -506,6 +506,7 @@ export function NoteWindow() {
                 </div>
                 {noteSummary ? (
                   <LiveNoteInfoSummary
+                    inspectorInfoVisible={tab.active === 'info'}
                     key={noteId}
                     core={core}
                     text={openText}
@@ -585,6 +586,7 @@ export function NoteWindow() {
                     isTemplate &&
                     noteSummary && (
                       <LiveNoteInfoSummary
+                        inspectorInfoVisible={tab.active === 'info'}
                         inline
                         core={core}
                         text={openText}

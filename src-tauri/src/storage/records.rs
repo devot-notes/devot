@@ -383,6 +383,23 @@ pub struct AgentWriteSummary {
     pub seen: bool,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GraphWindow {
+    pub ids: Vec<String>,
+    pub direction: GraphDirection,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum GraphDirection {
+    /// Only links within the selection and unresolved links from its members.
+    Inside,
+    Incoming,
+    Outgoing,
+    Both,
+}
+
 /// The link index and live notes outside Templates, for the graph view.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -475,6 +492,8 @@ pub enum TaskState {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskRow {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub excerpt: Option<String>,
     pub note_id: String,
     pub body_version: i64,
     pub at: i64,
@@ -560,7 +579,7 @@ pub enum SetKind {
 
 /// The core sends at most 10 clauses of a query (MAX_SEARCH_TERMS in src/core/search.ts) plus two for the current view.
 pub const MAX_SEARCH_CONDITIONS: usize = 12;
-const MAX_TERM_CHARS: usize = 100;
+pub(crate) const MAX_TERM_CHARS: usize = 100;
 pub const MAX_SEARCH_IDS: usize = 10_000;
 
 pub fn validate_query(query: &NoteQuery) -> std::result::Result<(), &'static str> {

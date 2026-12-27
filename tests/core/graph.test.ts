@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished } from 'vitest'
 import * as Y from 'yjs'
 import {
   BODY,
@@ -8,11 +8,13 @@ import {
   layoutGraph,
   linkGraphView,
   MAX_GRAPH_LINKS,
+  MAX_GRAPH_NOTES,
   noteLink,
   stepGraphPhysics,
   type LinkGraph,
 } from '../../src/core'
 import { TEMPLATES_BOOK_ID } from '../../src/core/templatesBook'
+import { restoreLocalStorage, useMemoryLocalStorage } from '../support/local-storage'
 import { coreServices } from '../support/core-services'
 import { tempSqliteAdapter } from '../support/sqlite-adapter'
 
@@ -168,6 +170,34 @@ describe('layoutGraph', () => {
     expect(Math.abs(mean)).toBeLessThan(1e-6)
   })
 
+  it('keeps disconnected components at the scale of the main graph through a drag', () => {
+    const n = 360
+    const edges = Array.from({ length: n }, (_, source) =>
+      [1, 7, 63, 137].map((step) => ({
+        source,
+        target: (source + step) % n,
+        kind: 'link' as const,
+        bidirectional: false,
+      })),
+    ).flat()
+    edges.push({ source: n, target: n + 1, kind: 'link', bidirectional: false })
+    const { x, y } = layoutGraph(n + 3, edges)
+    const radius = (i: number) => Math.hypot(x[i]!, y[i]!)
+    const mainRadius = Math.max(...Array.from({ length: n }, (_, i) => radius(i)))
+    const outlyingRadius = () => Math.max(radius(n), radius(n + 1), radius(n + 2))
+    expect(outlyingRadius()).toBeLessThan(mainRadius * 2.5)
+
+    const vx = new Float64Array(x.length)
+    const vy = new Float64Array(y.length)
+    let alpha = 0.5
+    for (let i = 0; i < 45; i++) alpha = stepGraphPhysics(x, y, vx, vy, edges, 0, alpha)
+    // Starting the drag simulation should not blow up the settled layout.
+    expect(outlyingRadius()).toBeLessThan(mainRadius * 2.5)
+    expect(Math.max(...Array.from({ length: n }, (_, i) => radius(i)))).toBeLessThan(
+      mainRadius * 1.3,
+    )
+  })
+
   it('puts linked notes nearer each other than notes linked to nothing', () => {
     const { x, y } = layoutGraph(12, [[0, 1]])
     const d = (a: number, b: number) => Math.hypot(x[a]! - x[b]!, y[a]! - y[b]!)
@@ -179,36 +209,72 @@ describe('layoutGraph', () => {
 })
 
 describe('the link graph of a library', () => {
-  it('links the live notes outside Templates, named by their titles', async () => {
-    const storage = tempSqliteAdapter('devot-graph-')
-    const { clock, newId, notes, books, tags } = coreServices(storage)
-    const templates = createTemplateService({ storage, notes, books, tags, clock, newId })
-    const write = async (id: string, text: string) => {
-      const opened = await notes.open(id)
-      const doc = new Y.Doc()
-      Y.applyUpdate(doc, opened.state)
-      const before = Y.encodeStateVector(doc)
-      doc.getText(BODY).insert(0, text)
-      await notes.applyUpdate(id, Y.encodeStateAsUpdate(doc, before))
-      await notes.flush()
-    }
-    const a = await notes.create('Alpha')
-    const b = await notes.create('Beta')
-    const gone = await notes.create('Gone')
-    const lone = await notes.create('Lone')
-    const template = await templates.create('Template')
-    await write(a, `${noteLink('Beta', b)} ${noteLink('Gone', gone)}`)
-    await write(template, noteLink('Alpha', a))
-    await notes.trash(gone)
+  it.each(['sqlite', 'memory'])(
+    'links live notes outside Templates, respecting indexed selections in %s',
+    async (kind) => {
+      useMemoryLocalStorage()
+      onTestFinished(restoreLocalStorage)
+      const storage =
+        kind === 'sqlite'
+          ? tempSqliteAdapter('devot-graph-')
+          : (await import('../../src/renderer/src/storage/memory')).memoryStorage
+      const { clock, newId, notes, books, tags } = coreServices(storage)
+      const templates = createTemplateService({ storage, notes, books, tags, clock, newId })
+      const write = async (id: string, text: string) => {
+        const opened = await notes.open(id)
+        const doc = new Y.Doc()
+        Y.applyUpdate(doc, opened.state)
+        const before = Y.encodeStateVector(doc)
+        doc.getText(BODY).insert(0, text)
+        await notes.applyUpdate(id, Y.encodeStateAsUpdate(doc, before))
+        await notes.flush()
+      }
+      const a = await notes.create('Alpha')
+      const b = await notes.create('Beta')
+      const gone = await notes.create('Gone')
+      const lone = await notes.create('Lone')
+      const template = await templates.create('Template')
+      await write(a, `${noteLink('Beta', b)} ${noteLink('Gone', gone)}`)
+      await write(template, noteLink('Alpha', a))
+      await notes.trash(gone)
 
-    const graph = await notes.linkGraph({ showOrphans: false })
-    expect(graph.notes.map((n) => n.title).sort()).toEqual(['Alpha', 'Beta'])
-    expect(graph.links).toHaveLength(1)
-    const withOrphans = await notes.linkGraph({ showOrphans: true })
-    expect(withOrphans.notes.map((n) => n.title).sort()).toEqual(['Alpha', 'Beta', 'Lone'])
-    const local = await notes.linkGraph(lone)
-    expect(local.notes.map((n) => n.title)).toEqual(['Lone'])
-  })
+      const graph = await notes.linkGraph({ showOrphans: false })
+      expect(graph.notes.map((n) => n.title).sort()).toEqual(['Alpha', 'Beta'])
+      expect(graph.links).toHaveLength(1)
+      const withOrphans = await notes.linkGraph({ showOrphans: true })
+      expect(withOrphans.notes.map((n) => n.title).sort()).toEqual(['Alpha', 'Beta', 'Lone'])
+      const window = await storage.listLinkGraph(TEMPLATES_BOOK_ID, 1, {
+        ids: [a, lone, template, gone],
+        direction: 'inside',
+      })
+      expect(window.notes.map((n) => n.title).sort()).toEqual(['Alpha', 'Lone'])
+      expect(window.links).toEqual([])
+      expect(window.unresolved).toEqual([[a, gone]])
+      expect(window.linksCapped).toBe(false)
+      const inbound = await storage.listLinkGraph(TEMPLATES_BOOK_ID, 1, {
+        ids: [b],
+        direction: 'incoming',
+      })
+      expect(inbound.links).toEqual([[a, b]])
+      expect(inbound.linksCapped).toBe(false)
+      expect(inbound.notes.map((n) => n.title).sort()).toEqual(['Alpha', 'Beta'])
+      const noLiveTargets = await storage.listLinkGraph(TEMPLATES_BOOK_ID, 1, {
+        ids: [gone, template],
+        direction: 'both',
+      })
+      expect(noLiveTargets.notes).toEqual([])
+      expect(noLiveTargets.links).toEqual([])
+      expect(noLiveTargets.unresolved).toEqual([])
+      const outbound = await storage.listLinkGraph(TEMPLATES_BOOK_ID, 1, {
+        ids: [a],
+        direction: 'outgoing',
+      })
+      expect(outbound.linksCapped).toBe(true)
+      expect(outbound.links.length + outbound.unresolved!.length).toBe(1)
+      const local = await notes.linkGraph(lone)
+      expect(local.notes.map((n) => n.title)).toEqual(['Lone'])
+    },
+  )
 
   it('rejects linkGraph when a pending dirty note save fails instead of returning stale topology', async () => {
     const base = tempSqliteAdapter('devot-graph-fail-')
@@ -336,6 +402,58 @@ describe('the link graph of a library', () => {
 })
 
 describe('graphOf audit regressions', () => {
+  it('respects the shared edge limit for dense tag groups without displaying half a group', () => {
+    const tags = Array.from({ length: 75 }, (_, i) => ({
+      id: 't' + i,
+      name: 'Topic ' + i,
+      color: null,
+      deletedAt: null,
+    }))
+    const tagIds = tags.map((t) => t.id)
+    const notes = Array.from({ length: 501 }, (_, i) => ({
+      id: 'n' + i,
+      title: 'Note ' + i,
+      tagIds,
+    }))
+    const graph = graphOf({ notes, links: [] }, { tags, showTags: true })
+    expect(graph.capped).toBe(true)
+    expect(graph.edges.length).toBe(Math.floor(MAX_GRAPH_LINKS / notes.length) * notes.length)
+    for (const tag of graph.notes.filter((n) => n.kind === 'tag'))
+      expect(tag.links).toBe(notes.length)
+  })
+
+  it('does not flag an exact edge window unless an added layer exceeds it', () => {
+    const notes = Array.from({ length: 201 }, (_, i) => ({
+      id: 'n' + i,
+      title: 'N',
+      tagIds: ['t'],
+    }))
+    const links = Array.from({ length: MAX_GRAPH_LINKS }, (_, i) => {
+      const source = Math.floor(i / 100)
+      const target = (source + 1 + (i % 100)) % notes.length
+      return [notes[source]!.id, notes[target]!.id] as [string, string]
+    })
+    const data = { notes, links, linksCapped: false }
+    expect(graphOf(data).capped).toBe(false)
+    const tagged = graphOf(data, {
+      showTags: true,
+      tags: [{ id: 't', name: 'Topic', color: null, deletedAt: null }],
+    })
+    expect(tagged.capped).toBe(true)
+    expect(tagged.edges).toHaveLength(MAX_GRAPH_LINKS)
+    expect(tagged.notes).toHaveLength(notes.length)
+  })
+
+  it('cannot raise the display budget with a caller-supplied limit', () => {
+    const notes = Array.from({ length: MAX_GRAPH_NOTES + 2 }, (_, i) => ({
+      id: 'n' + i,
+      title: 'Note ' + i,
+    }))
+    const graph = graphOf({ notes, links: [] }, { limit: MAX_GRAPH_NOTES + 100 })
+    expect(graph.capped).toBe(true)
+    expect(graph.notes).toHaveLength(MAX_GRAPH_NOTES)
+  })
+
   it('enforces total node limit across notes, unresolved targets and tag nodes and flags capped', () => {
     const view = graphOf(
       {
@@ -445,6 +563,18 @@ describe('graphOf audit regressions', () => {
 })
 
 describe('stepGraphPhysics', () => {
+  it('keeps tightly clustered pairs finite even when the tree needs more than four cells per point', () => {
+    const count = 256
+    const x = Float64Array.from({ length: count }, (_, i) => Math.floor(i / 2) + (i % 2) * 0.00001)
+    const y = new Float64Array(count)
+    const vx = new Float64Array(count)
+    const vy = new Float64Array(count)
+    for (let i = 0; i < 3; i++) {
+      stepGraphPhysics(x, y, vx, vy, [], -1, 0.5)
+      expect([x, y, vx, vy].every((values) => values.every(Number.isFinite))).toBe(true)
+    }
+  })
+
   it('keeps the pinned node fixed while moving neighbors and cooling alpha', () => {
     const x = new Float64Array([0, 200])
     const y = new Float64Array([0, 0])
@@ -486,6 +616,13 @@ describe('graph snapshot layout reuse', () => {
     expect(recolored.edges).toBe(first.edges)
     expect(recolored).toEqual(linkGraphView(data, { colorMode: 'status' }))
     expect(first.notes[0]?.color).not.toBe(recolored.notes[0]?.color)
+    const adjusted = { colorMode: 'quiet' as const, forces: { distance: 137 } }
+    const moved = render(adjusted)
+    expect(moved.edges).toBe(first.edges)
+    expect(moved).toEqual(linkGraphView(data, adjusted))
+    expect(render({ ...adjusted, colorMode: 'tag' })).toEqual(
+      linkGraphView(data, { ...adjusted, colorMode: 'tag' }),
+    )
     for (const options of [
       { query: 'title:A' },
       { limit: 2 },
@@ -496,4 +633,36 @@ describe('graph snapshot layout reuse', () => {
       expect(render(options)).toEqual(linkGraphView(data, options))
     }
   })
+})
+
+it('keeps visible connections to global focus ahead of unrelated hubs at the display cap', () => {
+  const links: [string, string][] = [['focus', 'leaf']]
+  for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) links.push(['hub' + i, 'hub' + j])
+  const data = raw(links)
+  data.notes.push({ id: 'peer', title: 'Peer' })
+  const graph = graphOf(data, {
+    retainFocus: 'focus',
+    showSemantic: true,
+    semanticEdges: [{ source: 'focus', target: 'peer', score: 0.9 }],
+    limit: 3,
+  })
+  expect(graph.notes.map((n) => n.id)).toEqual(['focus', 'leaf', 'peer'])
+  expect(graph.edges).toHaveLength(2)
+  expect(graph.capped).toBe(true)
+})
+
+it('keeps complete inner rings before highly connected outer nodes in a capped local graph', () => {
+  const graph = graphOf(
+    raw([
+      ['a', 'b'],
+      ['b', 'c'],
+      ['c', 'd'],
+      ['d', 'e'],
+      ['d', 'f'],
+      ['d', 'g'],
+    ]),
+    { focus: 'a', depth: 4, limit: 3 },
+  )
+  expect(graph.notes.map((n) => n.id)).toEqual(['a', 'b', 'c'])
+  expect(graph.linkCount).toBe(2)
 })

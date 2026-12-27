@@ -1,0 +1,98 @@
+.graph-path {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+}
+.graph-path p {
+  margin: 0;
+  text-wrap: pretty;
+}
+.graph-path button {
+  border: none;
+  background: transparent;
+  font: inherit;
+  color: var(--color-accent-text);
+  padding: var(--space-1) 0;
+  text-align: start;
+  cursor: pointer;
+}
+.graph-path button:disabled {
+  color: var(--color-text-tertiary);
+  cursor: default;
+}
+.graph-path .graph-path-toggle,
+.graph-path-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.graph-path .graph-path-toggle {
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+.graph-endpoint label,
+.graph-path-results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.graph-endpoint input {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: var(--size-border) solid var(--color-line-separator);
+  border-radius: var(--radius-card);
+  background: var(--color-fill-card);
+  color: var(--color-text-primary);
+  font: inherit;
+}
+.graph-endpoint ul,
+.graph-path-results ol {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.graph-path-results ol {
+  list-style: decimal;
+  padding-inline-start: max(5ch, var(--space-7));
+  max-height: calc(var(--size-toolbar-control) * 6);
+  overflow: auto;
+}
+.graph-path-step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.graph-path-step button {
+  min-width: 0;
+  flex: 1;
+}
+.graph-path-direction {
+  flex-shrink: 0;
+  color: var(--color-text-secondary);
+}
+.graph-endpoint li,
+.graph-path-results li button {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  border-radius: var(--radius-card);
+  padding: var(--space-2) var(--space-3);
+}
+.graph-endpoint li:hover,
+.graph-path-results li button:hover {
+  background: var(--color-fill-tool-hover);
+}
+.graph-endpoint li[aria-selected='true'] {
+  background: var(--color-fill-track);
+  color: var(--color-text-primary);
+}
+.graph-path button:focus-visible,
+.graph-path input:focus-visible {
+  outline: var(--size-focus-ring) solid var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--size-focus-ring));
+}

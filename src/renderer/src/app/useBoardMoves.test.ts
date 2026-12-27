@@ -77,7 +77,15 @@ function fakeLibrary(initial: Record<string, NoteStatus>, refused: readonly stri
 
 type Library = ReturnType<typeof fakeLibrary>
 
-function useBoard({ library }: { library: Library }) {
+function useBoard({
+  library,
+  saved,
+  outside,
+}: {
+  library: Library
+  saved?: string
+  outside?: boolean
+}) {
   const notes = useSyncExternalStore(library.subscribe, library.listed)
   const [movedTo, setMovedTo] = useState<ReadonlyMap<string, NoteStatus>>(() => new Map())
   const boardNotes = useMemo(
@@ -85,15 +93,21 @@ function useBoard({ library }: { library: Library }) {
     [notes, movedTo],
   )
   const view = {
-    listView: 'all',
+    listView: saved ?? 'all',
+    activeSearch: saved,
     canBoard: true,
-    boardNotes,
+    boardShown: true,
+    movedTo,
+    workspaceNode: outside ? { id: 'inside' } : undefined,
+    workspaceIds: outside ? new Set(['inside']) : undefined,
+    liveById: new Map(notes.map((note) => [note.id, { ...note, bookId: 'book' }])),
+    boardNotes: saved ? boardNotes.filter((n) => n.status === 'active') : boardNotes,
     boardStatusList: ['none', 'active', 'on_hold', 'completed'],
     setMovedTo,
   } as unknown as ViewState
   return {
     moves: useBoardMoves({ view, editing: true, libraryChanges: library.changes }),
-    boardNotes,
+    boardNotes: view.boardNotes,
   }
 }
 
@@ -140,4 +154,36 @@ describe('useBoardMoves', () => {
       expect(library.writes).toEqual(['bravo active', 'alpha none'])
     },
   )
+})
+
+it('undoes and redoes a move that removed the only matching card, only on that saved board', async () => {
+  const library = fakeLibrary({ alpha: 'active', bravo: 'completed' })
+  const hook = renderHook(useBoard, { props: { library, saved: 'active' } })
+  act(() => hook.current.moves.moveCards(['alpha'], 'completed'))
+  await settle()
+  expect(hook.current.boardNotes).toEqual([])
+  expect(hook.current.moves.canUndo).toBe(true)
+  hook.rerender({ library, saved: 'another' })
+  expect(hook.current.moves.canUndo).toBe(false)
+  hook.rerender({ library, saved: 'active' })
+  act(() => hook.current.moves.undoMove())
+  await settle()
+  expect(library.stored.get('alpha')).toBe('active')
+  expect(hook.current.moves.canRedo).toBe(true)
+  act(() => hook.current.moves.redoMove())
+  await settle()
+  expect(library.stored.get('alpha')).toBe('completed')
+  expect(library.writes).toEqual(['alpha completed', 'alpha active', 'alpha completed'])
+})
+
+it('leaves a moved card alone when it has since left the workspace', async () => {
+  const library = fakeLibrary({ alpha: 'active' })
+  const hook = renderHook(useBoard, { props: { library, saved: 'active', outside: false } })
+  act(() => hook.current.moves.moveCards(['alpha'], 'completed'))
+  await settle()
+  hook.rerender({ library, saved: 'active', outside: true })
+  act(() => hook.current.moves.undoMove())
+  await settle()
+  expect(library.writes).toEqual(['alpha completed'])
+  expect(hook.current.moves.canRedo).toBe(false)
 })

@@ -401,7 +401,8 @@ const coreApi = {
     scope?: SearchScope,
     options?: { flush?: boolean; shortInTitles?: boolean },
   ) => required().search(query, scope, options),
-  taskRows: (state: TaskState, scope?: SearchScope) => required().taskRows(state, scope),
+  taskRows: (state: TaskState, scope?: SearchScope, term?: string) =>
+    required().taskRows(state, scope, term),
   searchByMeaning: (query: string, scope?: SearchScope) => required().searchByMeaning(query, scope),
   semanticStatus: () =>
     coreParts?.storage.semanticStatus

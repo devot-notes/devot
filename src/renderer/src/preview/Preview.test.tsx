@@ -163,6 +163,73 @@ const firstRender = async (renders: Promise<unknown>[]) => {
 }
 
 describe('Preview', () => {
+  it('returns through nested local links without adding controls to the copied note', async () => {
+    const { core, renders } = fakeCore()
+    const { body } = show(core, '[Next](#middle)\n\n# Middle\n\n[Last](#end)\n\n# End', 'a')
+    await firstRender(renders)
+    const pane = body().closest('article')!
+    pane.parentElement!.className = 'panes'
+    const [a, b] = [...body().querySelectorAll('a')]
+    const [middle, end] = [...body().querySelectorAll('h1')]
+    vi.spyOn(middle!, 'scrollIntoView').mockImplementation(() => {
+      pane.scrollTop = 400
+    })
+    vi.spyOn(end!, 'scrollIntoView').mockImplementation(() => {
+      pane.scrollTop = 900
+    })
+    let shift = 0
+    vi.spyOn(a!, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(0, 94 + shift - pane.scrollTop, 40, 16),
+    )
+    pane.scrollTop = 32
+    act(() => a!.click())
+    expect(pane.scrollTop).toBe(400)
+    expect(pane.textContent).not.toContain('Back to link')
+    act(() => b!.click())
+    expect(pane.scrollTop).toBe(900)
+    const back = () => document.querySelector<HTMLButtonElement>('.preview-return button')
+    expect(back()?.textContent).toContain('Back to link')
+    act(() => back()!.click())
+    expect(pane.scrollTop).toBe(400)
+    shift = 54
+    act(
+      () => void pane.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+    )
+    expect(pane.scrollTop).toBe(32 + shift)
+    expect(back()).toBeNull()
+    expect(document.activeElement).toBe(a)
+  })
+
+  it('refuses missing and malformed fragments gracefully and clears feedback on note change', async () => {
+    const { core, renders } = fakeCore()
+    const { body, render } = show(core, '[Lost](#missing)', 'a')
+    await firstRender(renders)
+    const link = body().querySelector('a')!
+    act(() => link.click())
+    const notice = () => document.querySelector('.preview-notice')
+    expect(notice()?.textContent).toContain('Section not found')
+    link.setAttribute('href', '#%ZZ')
+    act(() => link.click())
+    expect(notice()?.textContent).toContain('#%ZZ')
+    render('# Fresh', 'b')
+    expect(notice()).toBeNull()
+  })
+
+  it('does not restore a reading position from a previous note', async () => {
+    const { core, renders } = fakeCore()
+    const { body, render } = show(core, '[Jump](#end)\n\n# End', 'a')
+    await firstRender(renders)
+    const pane = body().closest('article')!
+    pane.parentElement!.className = 'panes'
+    vi.spyOn(body().querySelector('h1')!, 'scrollIntoView').mockImplementation(() => {
+      pane.scrollTop = 650
+    })
+    act(() => body().querySelector('a')!.click())
+    expect(document.querySelector('.preview-return')).not.toBeNull()
+    render('# Other', 'b')
+    expect(document.querySelector('.preview-return')).toBeNull()
+  })
+
   it('selects and natively copies the note without a hovered note card', async () => {
     const id = '0192a6f0-0000-7000-8000-000000000001'
     const { core, renders } = fakeCore()
@@ -744,6 +811,21 @@ describe('Preview', () => {
       )
     })
     expect(body().querySelectorAll('h2')).toHaveLength(sections)
+  }, 60_000)
+
+  it('jumps to a mounted section without forcing the rest of a long note into the DOM', async () => {
+    const { core, renders } = fakeCore()
+    const markdown =
+      '[Jump](#early)\n\n# Early\n\n' + 'Some paragraph text.\n\n'.repeat(3800) + 'Final words'
+    const { body } = show(core, markdown, 'early')
+    await firstRender(renders)
+    expect(body().textContent).not.toContain('Final words')
+    const target = vi.spyOn(body().querySelector('h1')!, 'scrollIntoView')
+    const pane = body().closest('article')!
+    Object.defineProperties(pane, { scrollHeight: { value: 2000 }, clientHeight: { value: 500 } })
+    act(() => body().querySelector('a')!.click())
+    expect(target).toHaveBeenCalledOnce()
+    expect(body().textContent).not.toContain('Final words')
   }, 60_000)
 
   it('builds nothing more to read the offset of a line already built', async () => {

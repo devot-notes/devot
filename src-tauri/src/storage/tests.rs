@@ -3013,7 +3013,7 @@ fn gives_the_links_between_live_notes_outside_a_notebook_with_their_titles() {
     trashed.deleted_hlc = Some("0000000000006-0000-test".into());
     store.put_note(&trashed, &to(&["a"])).unwrap();
 
-    let graph = store.link_graph(templates, 20_000).unwrap();
+    let graph = store.link_graph(templates, 20_000, None).unwrap();
     let pair = |s: &str, t: &str| (s.to_string(), t.to_string());
     assert_eq!(
         graph.links,
@@ -3031,9 +3031,73 @@ fn gives_the_links_between_live_notes_outside_a_notebook_with_their_titles() {
         [("a", "A"), ("b", "B"), ("c", "C"), ("orphan", "Orphan")]
     );
     assert_eq!(
-        store.link_graph(templates, 1).unwrap().links,
+        store.link_graph(templates, 1, None).unwrap().links,
         [pair("a", "b")]
     );
+}
+
+#[test]
+fn graph_window_reads_only_requested_neighbors_before_the_limit() {
+    use super::{GraphDirection::*, GraphWindow};
+    let (_dir, mut store) = temp_store();
+    for (id, targets) in [
+        ("a", vec!["b", "gone", "x"]),
+        ("b", vec!["a"]),
+        ("x", vec!["x", "y", "gone", "template"]),
+        ("y", vec!["x"]),
+        ("old", vec![]),
+        ("template", vec!["x"]),
+        ("trash", vec!["x"]),
+    ] {
+        let mut n = note(id, id, 1);
+        if id == "template" {
+            n.book_id = Some("templates".into());
+        }
+        if id == "trash" {
+            n.deleted_at = Some(2);
+            n.deleted_hlc = Some("0000000000002-0000-test".into());
+        }
+        store
+            .put_note(
+                &n,
+                &targets.into_iter().map(String::from).collect::<Vec<_>>(),
+            )
+            .unwrap();
+    }
+    let window = |ids: &[&str], direction, limit| {
+        store
+            .link_graph(
+                "templates",
+                limit,
+                Some(&GraphWindow {
+                    ids: ids.iter().map(|id| id.to_string()).collect(),
+                    direction,
+                }),
+            )
+            .unwrap()
+    };
+    let pair = |s: &str, t: &str| (s.to_string(), t.to_string());
+    let graph = window(&["old", "x", "y", "x", "trash"], Inside, 3);
+    assert!(!graph.notes_capped && !graph.links_capped);
+    assert_eq!(
+        graph.notes.iter().map(|n| &*n.id).collect::<Vec<_>>(),
+        ["old", "x", "y"]
+    );
+    assert_eq!(graph.links, [pair("x", "y"), pair("y", "x")]);
+    assert_eq!(graph.unresolved, [pair("x", "gone")]);
+    let graph = window(&["x", "y"], Both, 4);
+    assert!(!graph.links_capped);
+    assert_eq!(graph.links.len(), 3);
+    assert!(graph.links.contains(&pair("a", "x")));
+    assert!(window(&["x"], Both, 3).links_capped);
+    let incoming = window(&["x"], Incoming, 2);
+    assert!(!incoming.links_capped);
+    assert_eq!(incoming.links, [pair("a", "x"), pair("y", "x")]);
+    let outgoing = window(&["x"], Outgoing, 2);
+    assert!(!outgoing.links_capped);
+    assert_eq!(outgoing.links, [pair("x", "y")]);
+    assert_eq!(outgoing.unresolved, [pair("x", "gone")]);
+    assert!(window(&["trash", "template"], Both, 5).notes.is_empty());
 }
 
 #[test]
@@ -3064,17 +3128,17 @@ fn graph_caps_count_unresolved_and_hydrate_old_link_endpoints() {
         )
         .unwrap();
 
-    let exact = store.link_graph("templates", 2).unwrap();
+    let exact = store.link_graph("templates", 2, None).unwrap();
     assert!(!exact.notes_capped && !exact.links_capped);
     let expected = exact.notes.iter().find(|n| n.id == "a").unwrap();
     assert_eq!(expected.tag_ids, ["t"]);
     store.put_note(&note("new", "New", 4), &[]).unwrap();
 
-    let mixed = store.link_graph("templates", 1).unwrap();
+    let mixed = store.link_graph("templates", 1, None).unwrap();
     assert!(mixed.notes_capped && mixed.links_capped);
     assert!(mixed.links.is_empty());
     assert_eq!(mixed.unresolved, [("a".into(), "missing".into())]);
-    let hydrated = store.link_graph("templates", 2).unwrap();
+    let hydrated = store.link_graph("templates", 2, None).unwrap();
     assert!(hydrated.notes_capped && !hydrated.links_capped);
     assert_eq!(hydrated.notes.iter().find(|n| n.id == "a"), Some(expected));
     assert_eq!(
@@ -3109,7 +3173,7 @@ fn graph_hydrates_the_live_source_of_a_retained_unresolved_link() {
         )
         .unwrap();
 
-    let graph = store.link_graph("templates", 1).unwrap();
+    let graph = store.link_graph("templates", 1, None).unwrap();
     assert!(graph.notes_capped && !graph.links_capped);
     assert!(graph.links.is_empty());
     assert_eq!(graph.unresolved, [("a-old".into(), "missing".into())]);
@@ -3139,7 +3203,7 @@ fn graph_reads_do_not_wait_on_another_connections_uncommitted_write() {
 
     let started = Instant::now();
     let graph = store
-        .link_graph("templates", 100)
+        .link_graph("templates", 100, None)
         .expect("a graph read does not need the write lock");
     let eligibility = store
         .graph_eligibility("templates", None)
@@ -6086,7 +6150,7 @@ fn link_repair_recovers_scoped_graph_and_rolls_back_on_failure() {
     for _ in 0..2 {
         store.rebuild_search_index(|| false).unwrap();
         assert_eq!(link_rows(&store), expected);
-        let graph = store.link_graph("templates", 100).unwrap();
+        let graph = store.link_graph("templates", 100, None).unwrap();
         assert_eq!(graph.links, [("src0".into(), target.clone())]);
         let backlinks = store.list_backlinks(&target, "templates", 100).unwrap();
         assert_eq!(backlinks.len(), 1);
@@ -6203,26 +6267,52 @@ fn task_rows_preserve_offsets_limits_and_order_before_and_after_indexing() {
     n.body_md = format!("🚢\n- [ ] {}\n- [X] Done\n- [ ] Last", "🚢".repeat(180));
     store.put_note(&n, &[]).unwrap();
     let mut b = note("b", "B", 2);
-    b.body_md = "- [ ] First".into();
+    b.body_md = format!("- [ ] First{}NEEDLE", "🚢".repeat(180));
     store.put_note(&b, &[]).unwrap();
     let ids = ["b".to_owned(), "a".to_owned()];
     for _ in 0..2 {
-        let rows = store.task_rows(&ids, TaskState::Todo, 2).unwrap();
+        let matching = store.task_rows(&ids, TaskState::Todo, 1, "LaSt").unwrap();
+        assert_eq!(matching.len(), 1);
+        assert_eq!(matching[0].text, "Last");
+        assert_eq!(
+            matching[0].at,
+            n.body_md[..n.body_md.find("[ ] Last").unwrap()]
+                .encode_utf16()
+                .count() as i64
+                + 1
+        );
+        assert!(
+            store
+                .task_rows(&ids, TaskState::Todo, 1, "Done")
+                .unwrap()
+                .is_empty()
+        );
+        let rows = store.task_rows(&ids, TaskState::Todo, 2, "").unwrap();
         assert_eq!(rows.len(), 2);
-        assert_eq!(rows[0].text, "First");
+        let long = store.task_rows(&ids, TaskState::Todo, 1, "needle").unwrap();
+        assert_eq!(long[0].text, format!("First{}", "🚢".repeat(155)));
+        assert_eq!(long[0].excerpt, Some(format!("…{}NEEDLE", "🚢".repeat(10))));
+        assert!(rows[0].excerpt.is_none());
+        assert_eq!(rows[0].text, format!("First{}", "🚢".repeat(155)));
         assert_eq!(rows[1].at, 6);
         assert_eq!(rows[1].text, "🚢".repeat(160));
         assert_eq!(rows[1].body_version, 1);
-        let done = store.task_rows(&ids, TaskState::Done, 5).unwrap();
+        let done = store.task_rows(&ids, TaskState::Done, 5, "").unwrap();
         assert_eq!(done.len(), 1);
         assert_eq!(done[0].text, "Done");
         assert!(done[0].checked);
-        assert_eq!(store.task_rows(&ids, TaskState::Task, 5).unwrap().len(), 4);
+        assert_eq!(
+            store.task_rows(&ids, TaskState::Task, 5, "").unwrap().len(),
+            4
+        );
         store.catch_up_search_index(None).unwrap();
     }
     let mut trashed = based_on(1, b);
     trashed.deleted_at = Some(3);
     trashed.deleted_hlc = Some("0000000000000003-0000-a".into());
     store.put_note(&trashed, &[]).unwrap();
-    assert_eq!(store.task_rows(&ids, TaskState::Task, 5).unwrap().len(), 3);
+    assert_eq!(
+        store.task_rows(&ids, TaskState::Task, 5, "").unwrap().len(),
+        3
+    );
 }

@@ -176,11 +176,17 @@ export function useLibraryView({
   // The field runs a saved search when it holds its query over what that one searches: every note, or the workspace.
   const searchesSaved = !inView
     ? !workspaceNode
-    : (!activeFilter || activeFilter.kind === 'agent') && viewBookId === (workspaceNode?.id ?? null)
+    : !activeFilter && viewBookId === (workspaceNode?.id ?? null)
   // The row clicked, while the field still holds its query; else the first row with that query.
   const typedQuery = searchState.query.trim()
+  // During debounce, results may still belong to another query or workspace.
+  const answered = results?.search
   const activeSearch =
-    searching && searchesSaved
+    searching &&
+    searchesSaved &&
+    answered?.query.trim() === typedQuery &&
+    !answered.scope?.filter &&
+    (answered.scope?.bookId ?? null) === (workspaceNode?.id ?? null)
       ? (
           savedSearches.find((s) => s.id === searchState.ranSearch && s.query === typedQuery) ??
           savedSearches.find((s) => s.query === typedQuery)
@@ -201,13 +207,14 @@ export function useLibraryView({
     savedView ??
     `${sortView({ search: false, bookId: null, filter: activeFilter })}|${libraryBook?.id ?? ''}`
   const listView = searching
-    ? `search|${JSON.stringify(results.search)}`
+    ? `search|${activeSearch ?? ''}|${JSON.stringify(results.search)}`
     : inTrash
       ? 'trash'
       : inTemplates
         ? 'templates'
         : libraryView
-  const canBoard = !searching && !inTrash && !inTemplates && isBoardView(listView)
+  const canBoard =
+    (!searching || savedView !== undefined) && !inTrash && !inTemplates && isBoardView(libraryView)
   const libraryLayout = layoutOf(layouts, libraryView)
   const boardShown = canBoard && libraryLayout === 'board'
   // A search within a view shown as a gallery shows its results as one.
@@ -244,20 +251,6 @@ export function useLibraryView({
   const groups = useNoteGroups(notes, books, libraryBook?.id ?? null, activeFilter, order, locales)
   // A card moved shows in its new column at once, until the lists have the change.
   const [movedTo, setMovedTo] = useState<ReadonlyMap<string, NoteStatus>>(() => new Map())
-  const boardNotes = useMemo(() => {
-    if (!canBoard) return NO_NOTES
-    const listed =
-      activeFilter?.kind === 'pinned'
-        ? groups.pinned
-        : groups.pinned.length === 0
-          ? groups.others
-          : [...groups.pinned, ...groups.others]
-    if (movedTo.size === 0) return listed
-    return listed.map((n) => {
-      const status = movedTo.get(n.id)
-      return status === undefined || status === n.status ? n : { ...n, status }
-    })
-  }, [canBoard, groups, activeFilter, movedTo])
   const templateRows = useMemo(
     () => noteGroups(applyOrder(templates, order, locales)),
     [templates, order, locales],
@@ -273,10 +266,16 @@ export function useLibraryView({
       locales,
     )
   }, [results, order, locales, activeFilter])
-  // In score order, under the search's own results and never again among them; a gallery shows none.
+  // Related notes supplement the list only. Other layouts show exact matches.
   const related = searchState.related
   const shownRelated = useMemo(() => {
-    if (!results || galleryShown || tableShown || related?.search !== results.search) {
+    if (
+      !results ||
+      boardShown ||
+      galleryShown ||
+      tableShown ||
+      related?.search !== results.search
+    ) {
       return NO_RELATED
     }
     const listed = new Set(shownResults.map((n) => n.id))
@@ -286,9 +285,9 @@ export function useLibraryView({
       (n) => !listed.has(n.id) && (!agentNotes || agentNotes.has(n.id)),
     )
     return kept.length > 0 ? kept : NO_RELATED
-  }, [results, related, shownResults, galleryShown, tableShown, activeFilter])
-  const galleryNotes = useMemo(() => {
-    if (!galleryShown && !tableShown) return NO_NOTES
+  }, [results, related, shownResults, boardShown, galleryShown, tableShown, activeFilter])
+  const layoutNotes = useMemo(() => {
+    if (!canBoard && !galleryShown && !tableShown) return NO_NOTES
     return searching
       ? shownResults
       : activeFilter?.kind === 'pinned'
@@ -296,7 +295,16 @@ export function useLibraryView({
         : groups.pinned.length === 0
           ? groups.others
           : [...groups.pinned, ...groups.others]
-  }, [galleryShown, tableShown, searching, shownResults, activeFilter, groups])
+  }, [canBoard, galleryShown, tableShown, searching, shownResults, activeFilter, groups])
+  const galleryNotes = galleryShown || tableShown ? layoutNotes : NO_NOTES
+  const boardNotes = useMemo(() => {
+    if (!canBoard) return NO_NOTES
+    if (movedTo.size === 0) return layoutNotes
+    return layoutNotes.map((n) => {
+      const status = movedTo.get(n.id)
+      return status === undefined || status === n.status ? n : { ...n, status }
+    })
+  }, [canBoard, layoutNotes, movedTo])
   const tagsById = useMemo(() => new Map(tags.map((tag) => [tag.id, tag])), [tags])
   const sidebarNotes = useMemo(
     () =>
@@ -410,6 +418,7 @@ export function useLibraryView({
   }, [resultsQuery, tags])
 
   const listedIds = useMemo(() => {
+    if (boardShown) return boardOrder(boardColumns(boardNotes, boardStatusList))
     if (searching) {
       const out: string[] = []
       for (const n of shownResults) out.push(n.id)
@@ -423,7 +432,6 @@ export function useLibraryView({
       for (const n of templateRows.others) out.push(n.id)
       return out
     }
-    if (boardShown) return boardOrder(boardColumns(boardNotes, boardStatusList))
     if (activeFilter?.kind === 'pinned') return groups.pinned.map((n) => n.id)
     const out: string[] = []
     for (const n of groups.pinned) out.push(n.id)
@@ -477,6 +485,7 @@ export function useLibraryView({
     setMultiIn,
     setMulti,
     setMovedTo,
+    movedTo,
     tree,
     counts,
     libraryBook,

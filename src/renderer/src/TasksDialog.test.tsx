@@ -136,3 +136,49 @@ it('keeps one tab stop, focus and scroll container through a refresh without ope
   buttons[1]!.click()
   expect(open).toHaveBeenCalledWith(rows[1])
 })
+
+it('debounces task text, prevents stale picks, handles composition and resets the field with Escape', async () => {
+  vi.useFakeTimers()
+  try {
+    const taskRows = vi.fn<Core['taskRows']>().mockResolvedValue({ rows: [row], capped: false })
+    const open = vi.fn<() => void>()
+    await act(async () =>
+      root.render(
+        <TasksDialog core={{ taskRows }} workspace={undefined} onOpen={open} onClose={() => {}} />,
+      ),
+    )
+    const input = host.querySelector<HTMLInputElement>('input[type=search]')!
+    expect(input).toBeTruthy()
+    const type = async (text: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text)
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    const press = async (key: string, isComposing = false) =>
+      act(async () => {
+        input.dispatchEvent(
+          new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, isComposing }),
+        )
+      })
+    await type('s')
+    await type(' Ship ')
+    await press('Enter')
+    expect(open).not.toHaveBeenCalled()
+    expect(taskRows).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    expect(taskRows).toHaveBeenCalledTimes(2)
+    expect(taskRows).toHaveBeenLastCalledWith('todo', undefined, 'Ship')
+    expect(host.querySelector('mark')?.textContent).toBe('Ship')
+    await press('Enter', true)
+    expect(open).not.toHaveBeenCalled()
+    await press('Enter')
+    expect(open).toHaveBeenCalledExactlyOnceWith(row)
+    await press('Escape')
+    expect(input.value).toBe('')
+    expect(taskRows).toHaveBeenLastCalledWith('todo', undefined)
+  } finally {
+    vi.useRealTimers()
+  }
+})

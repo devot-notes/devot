@@ -169,3 +169,9 @@ it('the core worker loads sync, the mirror, import, export, AI and gallery cards
   // The lazy parts are still built, so the check above has something to check.
   expect(modulesOf([...worker.values()], WORKER_LAZY).length).toBeGreaterThan(0)
 })
+
+it('keeps task browsing and agent history and review outside the initial window load', () => {
+  const tools = /\/src\/renderer\/src\/(?:TasksDialog|AgentHistoryDialog|AgentReviewDialog)\.tsx$/
+  expect(modulesOf(eager(main, 'main'), tools)).toEqual([])
+  expect(modulesOf([...main.values()], tools)).toHaveLength(3)
+})

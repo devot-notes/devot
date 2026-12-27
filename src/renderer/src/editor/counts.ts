@@ -5,7 +5,7 @@
 import { StateEffect, type EditorState, type Extension } from '@codemirror/state'
 import { ViewPlugin } from '@codemirror/view'
 import { noteCounts, type NoteCounts } from '../../../core/noteCounts'
-import { wordGoal } from '../../../core/wordGoal'
+import { GOAL_HEAD_CHARS, wordGoal } from '../../../core/wordGoal'
 
 export const COUNTS_DEBOUNCE_MS = 300
 
@@ -15,9 +15,6 @@ export interface EditorCounts extends NoteCounts {
   /** The note's `word-goal` front matter, when it has one. */
   readonly goal?: number
 }
-
-/** Front matter longer than this has no goal, so a pause never copies a long note to look for one. */
-const GOAL_HEAD_CHARS = 16_384
 
 /** Counts `markdown` as `noteCounts` does, perhaps elsewhere. */
 export type Counter = (markdown: string) => NoteCounts | Promise<NoteCounts>
@@ -42,6 +39,8 @@ export class CountsPacer {
   }
 
   changed(text: boolean) {
+    // Invalidate the previous worker result immediately, even before the next pause.
+    this.measured++
     if (text) this.whole = undefined
     this.schedule(COUNTS_DEBOUNCE_MS)
   }
@@ -60,7 +59,7 @@ export class CountsPacer {
   private measure() {
     if (!this.wanted()) return
     const state = this.current()
-    const run = ++this.measured
+    const run = this.measured
     const whole = (this.whole ??= this.countNote(state.doc.toString()))
     const picked = state.selection.ranges
       .filter((r) => !r.empty)

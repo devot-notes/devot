@@ -159,6 +159,19 @@ describe('a count pacer counting off the page', () => {
     return { asked, reports, dispatch }
   }
 
+  it('ignores a stale count during the debounce after an edit', async () => {
+    const { asked, reports, dispatch } = offPage('one')
+    vi.advanceTimersByTime(0)
+    dispatch({ changes: { from: 3, insert: ' two' } })
+    asked[0]!.answer({ words: 1, characters: 3 })
+    await Promise.resolve()
+    expect(reports).toEqual([])
+    vi.advanceTimersByTime(COUNTS_DEBOUNCE_MS)
+    asked[1]!.answer({ words: 2, characters: 6 })
+    await Promise.resolve()
+    expect(reports).toEqual([{ words: 2, characters: 6, selection: null }])
+  })
+
   it('reports once the counter answers, and never counts on the page', async () => {
     const count = vi.spyOn(counting, 'noteCounts')
     const { asked, reports } = offPage('one two')

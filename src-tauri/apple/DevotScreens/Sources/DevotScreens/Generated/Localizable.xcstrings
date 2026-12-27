@@ -6988,6 +6988,40 @@
         }
       }
     },
+    "board.redo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redo"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重做"
+          }
+        }
+      }
+    },
+    "board.redoMove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redo Move"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重做移动"
+          }
+        }
+      }
+    },
     "board.resize" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7001,6 +7035,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "调整看板大小"
+          }
+        }
+      }
+    },
+    "board.undoMove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undo Move"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "撤销移动"
           }
         }
       }
@@ -10911,6 +10962,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法加载任务。"
+          }
+        }
+      }
+    },
+    "command.taskFind" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search task text"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜索任务内容"
           }
         }
       }
@@ -15709,6 +15777,23 @@
         }
       }
     },
+    "graph.clearFocus" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear focus"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消聚焦"
+          }
+        }
+      }
+    },
     "graph.close" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15964,6 +16049,23 @@
         }
       }
     },
+    "graph.filterConnections" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter connections"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "筛选关联节点"
+          }
+        }
+      }
+    },
     "graph.filterLabel" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15998,6 +16100,23 @@
         }
       }
     },
+    "graph.findNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find a note"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查找笔记"
+          }
+        }
+      }
+    },
     "graph.fit" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16011,6 +16130,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "适配画布"
+          }
+        }
+      }
+    },
+    "graph.focusHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘-click a note or press F in the note list to inspect its connections."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按住 ⌘ 点按笔记，或在图谱笔记列表中按 F，查看它的关联。"
+          }
+        }
+      }
+    },
+    "graph.focusOutside" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Focus outside this view"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "焦点笔记不在当前视图中"
+          }
+        }
+      }
+    },
+    "graph.focused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Focused note"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "焦点笔记"
           }
         }
       }
@@ -16113,6 +16283,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "点名称筛选。仅用笔记属性的搜索可着色，优先使用首个匹配的颜色。"
+          }
+        }
+      }
+    },
+    "graph.hopOne" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 hop"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 层"
           }
         }
       }
@@ -16270,6 +16457,40 @@
         }
       }
     },
+    "graph.moreConnections" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show more connections"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示更多关联节点"
+          }
+        }
+      }
+    },
+    "graph.narrowLocal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try one link direction."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "试试只显示一个链接方向。"
+          }
+        }
+      }
+    },
     "graph.neighborLinks" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16287,6 +16508,23 @@
         }
       }
     },
+    "graph.noConnections" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No matching connections."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有匹配的关联节点。"
+          }
+        }
+      }
+    },
     "graph.noOverride" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16300,6 +16538,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "默认"
+          }
+        }
+      }
+    },
+    "graph.noVisibleConnections" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No visible connections."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前视图中没有可见关联。"
+          }
+        }
+      }
+    },
+    "graph.noVisibleLinks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No links match the current directions."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前方向下没有可见的链接。"
           }
         }
       }
@@ -16351,6 +16623,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "{count} 篇笔记"
+          }
+        }
+      }
+    },
+    "graph.oneHop" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show one hop"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只看一层"
           }
         }
       }
@@ -16436,6 +16725,210 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "标签"
+          }
+        }
+      }
+    },
+    "graph.partialLocal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partial graph"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅显示部分图谱"
+          }
+        }
+      }
+    },
+    "graph.pathDirected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Follow arrows"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按箭头方向查找"
+          }
+        }
+      }
+    },
+    "graph.pathEnd" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End note"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "终点笔记"
+          }
+        }
+      }
+    },
+    "graph.pathFit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fit path"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "适配路径"
+          }
+        }
+      }
+    },
+    "graph.pathMissing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No path among the visible notes."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在可见笔记中没有找到路径。"
+          }
+        }
+      }
+    },
+    "graph.pathNoNotes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No matching notes."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有匹配的笔记。"
+          }
+        }
+      }
+    },
+    "graph.pathOutside" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One of the notes is outside this view."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其中一篇笔记不在当前视图中。"
+          }
+        }
+      }
+    },
+    "graph.pathPartial" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This graph is partial. A path may exist beyond the displayed notes or links."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前仅显示部分图谱。未显示的笔记或链接中可能存在路径。"
+          }
+        }
+      }
+    },
+    "graph.pathScope" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only visible links between notes count. Filters and workspace boundaries can hide paths."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅沿可见笔记之间的显式链接查找。筛选条件和工作区范围可能隐藏其他路径。"
+          }
+        }
+      }
+    },
+    "graph.pathStart" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start note"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "起点笔记"
+          }
+        }
+      }
+    },
+    "graph.pathSwap" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swap ends"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "交换起点和终点"
+          }
+        }
+      }
+    },
+    "graph.pathTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shortest link path"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最短链接路径"
           }
         }
       }
@@ -16644,6 +17137,23 @@
         }
       }
     },
+    "graph.similarity" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Related {score}"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "相关度 {score}"
+          }
+        }
+      }
+    },
     "graph.thisNote" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16674,6 +17184,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "关系图谱"
+          }
+        }
+      }
+    },
+    "graph.visibleConnections" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visible connections"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可见关联"
           }
         }
       }
@@ -24872,6 +25399,23 @@
         }
       }
     },
+    "noteInfo.backlinksFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not load backlinks."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法加载反向链接。"
+          }
+        }
+      }
+    },
     "noteInfo.backlinksOne" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -25059,6 +25603,57 @@
         }
       }
     },
+    "noteInfo.filterBacklinks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter backlinks"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "筛选反向链接"
+          }
+        }
+      }
+    },
+    "noteInfo.filterMentions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter mentions"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "筛选提及"
+          }
+        }
+      }
+    },
+    "noteInfo.findingBacklinks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking for backlinks…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在查找反向链接…"
+          }
+        }
+      }
+    },
     "noteInfo.findingMentions" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -25072,6 +25667,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在查找提及…"
+          }
+        }
+      }
+    },
+    "noteInfo.goalFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not update the goal. Check the note properties and try again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未能更新字数目标。请检查笔记属性后重试。"
+          }
+        }
+      }
+    },
+    "noteInfo.goalRange" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter a whole number from 1 to {max}."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请输入 1 至 {max} 之间的整数。"
           }
         }
       }
@@ -25110,6 +25739,23 @@
         }
       }
     },
+    "noteInfo.linkFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not link this mention. Check the source note and try again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法为此处提及添加链接。请检查原笔记后重试。"
+          }
+        }
+      }
+    },
     "noteInfo.linkMention" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -25144,6 +25790,23 @@
         }
       }
     },
+    "noteInfo.linking" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linking…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在链接…"
+          }
+        }
+      }
+    },
     "noteInfo.mentions" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -25157,6 +25820,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未链接的提及"
+          }
+        }
+      }
+    },
+    "noteInfo.mentionsFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not load mentions."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法加载提及。"
           }
         }
       }
@@ -25225,6 +25905,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "没有其他笔记提到这一篇"
+          }
+        }
+      }
+    },
+    "noteInfo.noResults" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No results"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有匹配结果"
           }
         }
       }
@@ -25365,6 +26062,40 @@
         }
       }
     },
+    "noteInfo.removeGoal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove word goal"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除字数目标"
+          }
+        }
+      }
+    },
+    "noteInfo.retry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try Again"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重试"
+          }
+        }
+      }
+    },
     "noteInfo.set" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -25378,6 +26109,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "设定"
+          }
+        }
+      }
+    },
+    "noteInfo.setGoal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set goal…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置目标…"
+          }
+        }
+      }
+    },
+    "noteInfo.showMore" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show more"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示更多"
           }
         }
       }
@@ -25599,6 +26364,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更新时间不能早于创建时间。"
+          }
+        }
+      }
+    },
+    "noteInfo.wordGoal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Word goal"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字数目标"
           }
         }
       }
@@ -26861,6 +27643,23 @@
         }
       }
     },
+    "outline.filter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find a heading"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查找标题"
+          }
+        }
+      }
+    },
     "outline.graph" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -26942,6 +27741,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "大纲"
+          }
+        }
+      }
+    },
+    "outline.noMatches" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No matching headings"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有匹配的标题"
           }
         }
       }
@@ -28000,6 +28816,23 @@
         }
       }
     },
+    "palette.placeholder.saved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find a saved search..."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查找已存搜索…"
+          }
+        }
+      }
+    },
     "palette.placeholder.tag" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -28047,6 +28880,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "运行"
+          }
+        }
+      }
+    },
+    "palette.runSaved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Saved Search"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开已存搜索"
           }
         }
       }
@@ -28527,6 +29377,23 @@
         }
       }
     },
+    "pdf.copyQuote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Quote with Page Link"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拷贝摘录和页码链接"
+          }
+        }
+      }
+    },
     "pdf.failed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -28540,6 +29407,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此 PDF 不可用、已加密或无法读取。"
+          }
+        }
+      }
+    },
+    "pdf.find" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find in PDF"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 PDF 中查找"
+          }
+        }
+      }
+    },
+    "pdf.goTo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to Page"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前往页面"
+          }
+        }
+      }
+    },
+    "pdf.incomplete" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No match in the text we could read."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在可读取的文字中未找到结果。"
           }
         }
       }
@@ -28578,6 +29496,57 @@
         }
       }
     },
+    "pdf.noText" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This page has no selectable text."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此页没有可选取的文字。"
+          }
+        }
+      }
+    },
+    "pdf.pageLinkCopied" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Page link copied"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已拷贝页码链接"
+          }
+        }
+      }
+    },
+    "pdf.position" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{current} of {total} on this page"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本页第 {current} 个，共 {total} 个"
+          }
+        }
+      }
+    },
     "pdf.previous" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -28591,6 +29560,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "上一页"
+          }
+        }
+      }
+    },
+    "pdf.quoteCopied" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quote and page link copied"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已拷贝摘录和页码链接"
+          }
+        }
+      }
+    },
+    "pdf.read" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find and Quote"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查找与摘录"
           }
         }
       }
@@ -28625,6 +29628,125 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法存储 PDF。"
+          }
+        }
+      }
+    },
+    "pdf.searchNext" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press Return to search other pages."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按回车键查找其他页面。"
+          }
+        }
+      }
+    },
+    "pdf.searching" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Searching pages…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在查找…"
+          }
+        }
+      }
+    },
+    "pdf.selectHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select text to copy it with a page link."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选取文字，连同页码链接一起拷贝。"
+          }
+        }
+      }
+    },
+    "pdf.textFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not read text from this page."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取此页文字。"
+          }
+        }
+      }
+    },
+    "pdf.truncated" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only part of this page is shown."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此页仅显示部分文字。"
+          }
+        }
+      }
+    },
+    "pdf.zoomIn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoom In"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "放大"
+          }
+        }
+      }
+    },
+    "pdf.zoomOut" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoom Out"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缩小"
           }
         }
       }
@@ -33831,6 +34953,23 @@
         }
       }
     },
+    "preview.backToLink" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to link"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返回链接处"
+          }
+        }
+      }
+    },
     "preview.codeCopied" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -34065,6 +35204,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "找不到笔记"
+          }
+        }
+      }
+    },
+    "preview.sectionMissing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Section not found: {href}"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有找到对应的章节：{href}"
           }
         }
       }
@@ -43895,6 +45051,40 @@
         }
       }
     },
+    "table.clearColumnFilter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear filter for {column}"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除{column}筛选"
+          }
+        }
+      }
+    },
+    "table.clearColumnSort" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear sort for {column}"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除{column}排序"
+          }
+        }
+      }
+    },
     "table.clearFilter" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -43959,6 +45149,91 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "{column}，{type}"
+          }
+        }
+      }
+    },
+    "table.columnHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose the columns for this view. The title stays first."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择在此视图中显示的列。标题始终在首列。"
+          }
+        }
+      }
+    },
+    "table.columns" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Columns"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "列设置"
+          }
+        }
+      }
+    },
+    "table.condition" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{column} · {condition}"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{column} · {condition}"
+          }
+        }
+      }
+    },
+    "table.conditions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Table sort and filters"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "表格排序与筛选"
+          }
+        }
+      }
+    },
+    "table.earlier" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move {column} up"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上移{column}"
           }
         }
       }
@@ -44065,6 +45340,40 @@
         }
       }
     },
+    "table.findColumn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find a column"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查找列"
+          }
+        }
+      }
+    },
+    "table.first" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move Next to Title"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移到标题右侧"
+          }
+        }
+      }
+    },
     "table.frontMatterInvalid" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -44095,6 +45404,91 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "隐藏此列"
+          }
+        }
+      }
+    },
+    "table.later" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move {column} down"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下移{column}"
+          }
+        }
+      }
+    },
+    "table.loadFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some properties could not be loaded."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "部分属性加载失败。"
+          }
+        }
+      }
+    },
+    "table.loading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading properties"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在加载属性"
+          }
+        }
+      }
+    },
+    "table.manageColumns" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manage Columns"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "管理列"
+          }
+        }
+      }
+    },
+    "table.noColumns" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No matching columns"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有匹配的列"
           }
         }
       }
@@ -44150,6 +45544,23 @@
         }
       }
     },
+    "table.resetOrder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset Order"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重置顺序"
+          }
+        }
+      }
+    },
     "table.resize" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -44163,6 +45574,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "调整表格大小"
+          }
+        }
+      }
+    },
+    "table.retry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try Again"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重试"
           }
         }
       }

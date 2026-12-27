@@ -15,8 +15,11 @@ import { DB_CHANGED, NOTES_LOADED } from '../externalChanges'
 import { countOf } from '../format'
 import { currentLocale, format, t } from '../i18n'
 import { Icon } from '../icons/Icon'
+import { GraphPathPanel, type PathSelection } from './GraphPathPanel'
+import { shortestLinkPath } from './linkPath'
+import { GraphConnections } from './GraphConnections'
 import { useSegmentSlide } from '../segmentSlide'
-import { GraphCanvas, type GraphCanvasHandle } from './GraphCanvas'
+import { GraphCanvas, type GraphCanvasHandle, type GraphViewport } from './GraphCanvas'
 import {
   DEFAULT_GLOBAL_SETTINGS,
   loadGlobalGraphSettings,
@@ -35,6 +38,19 @@ type SemanticAvail = 'unknown' | 'unavailable' | 'locked' | 'starting' | 'indexi
 const COLOR_MODES: readonly GraphColorMode[] = ['quiet', 'book', 'status', 'tag']
 const ZOOM_STEP = 1.25
 const SEMANTIC_POLL_MS = 2000
+
+// One return trip from a note, isolated by library and workspace. Filter text
+// and note IDs stay in memory and never enter persisted graph preferences.
+const visits = new WeakMap<
+  Core,
+  {
+    workspace: string
+    query: string
+    focus: string | undefined
+    viewport: GraphViewport | undefined
+    route: PathSelection | undefined
+  }
+>()
 
 export function GraphView(props: {
   searches?: readonly { search: SavedSearchRecord; resolved: NoteQuery[] }[]
@@ -64,12 +80,20 @@ export function GraphView(props: {
   const [settings, setSettings] = useState<GlobalGraphSettings>(() => loadGlobalGraphSettings())
   const [layoutForces, setLayoutForces] = useState(settings.forces)
   const retry = useRef<(() => void) | undefined>(undefined)
-  const [queryDraft, setQueryDraft] = useState('')
-  const [query, setQuery] = useState('')
+  const workspace = JSON.stringify(workspaceBookIds?.toSorted() ?? null)
+  const [visit] = useState(() => {
+    const previous = core && visits.get(core)
+    return !initialFocus && previous?.workspace === workspace ? previous : undefined
+  })
+  useEffect(() => {
+    if (core) visits.delete(core)
+  }, [core])
+  const [queryDraft, setQueryDraft] = useState(visit?.query ?? '')
+  const [query, setQuery] = useState(visit?.query ?? '')
   const [focusState, setFocusState] = useState<{
     base: string | undefined
     id: string | undefined
-  }>({ base: initialFocus, id: initialFocus })
+  }>({ base: initialFocus, id: initialFocus ?? visit?.focus })
   const focusId = focusState.base === initialFocus ? focusState.id : initialFocus
   const setFocusId = useCallback(
     (next: string | undefined | ((cur: string | undefined) => string | undefined)) => {
@@ -81,11 +105,12 @@ export function GraphView(props: {
     },
     [initialFocus],
   )
+  const [route, setRoute] = useState<PathSelection | undefined>(visit?.route)
   const [zoomPct, setZoomPct] = useState(100)
   const [semanticState, setSemanticState] = useState<SemanticAvail>('unknown')
   const [load, setLoad] = useState<LoadState>({ kind: 'loading', generation: 0 })
-  const lastTopologyKeyRef = useRef<string | null>(null)
-  // Whether the core's snapshot holds a fresh read of the current topology.
+  const lastReadKeyRef = useRef<string | null>(null)
+  // Visibility-only layers can use a settled read without a storage round trip.
   const snapshotReadyRef = useRef(false)
   const failedRef = useRef(false)
 
@@ -147,7 +172,12 @@ export function GraphView(props: {
         searchRef.current?.select()
         return
       }
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !event.isComposing) {
+        if (route && settings.controlsOpen && (!inField || target.closest('.graph-path'))) {
+          event.preventDefault()
+          setRoute(undefined)
+          return
+        }
         if (queryDraft) {
           event.preventDefault()
           setQueryDraft('')
@@ -167,24 +197,27 @@ export function GraphView(props: {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [queryDraft, focusId, setFocusId, settings.controlsOpen])
+  }, [queryDraft, focusId, setFocusId, settings.controlsOpen, route])
 
-  const activeWorkspaceIds =
-    workspaceBookIds && workspaceBookIds.length > 0 && settings.workspaceOnly
-      ? workspaceBookIds
-      : undefined
-  const scopeKey = activeWorkspaceIds ? [...activeWorkspaceIds].sort().join(',') : ''
+  const activeWorkspaceIds = settings.workspaceOnly ? workspaceBookIds : undefined
+  const scopeKey = JSON.stringify(activeWorkspaceIds?.toSorted() ?? null)
   const showSemanticActive = settings.showSemantic && semanticAvailable
-  const topologyKey = `${scopeKey}\0${query.trim()}\0${settings.showOrphans ? 1 : 0}\0${settings.showTags ? 1 : 0}\0${settings.showUnresolved ? 1 : 0}\0${showSemanticActive ? semanticState : 'off'}\0${focusId ?? ''}`
+  const readKey = JSON.stringify([
+    scopeKey,
+    query.trim(),
+    query.trim() || activeWorkspaceIds ? settings.showOrphans : undefined,
+    showSemanticActive ? semanticState : 'off',
+    focusId,
+  ])
 
   useEffect(() => {
     if (!core || semanticState === 'unknown') return
     const loadGraph = (forceFresh: boolean) => {
       const generation = ++generationRef.current
       const reuseSnapshot =
-        !forceFresh && snapshotReadyRef.current && lastTopologyKeyRef.current === topologyKey
+        !forceFresh && snapshotReadyRef.current && lastReadKeyRef.current === readKey
       if (!reuseSnapshot) snapshotReadyRef.current = false
-      lastTopologyKeyRef.current = topologyKey
+      lastReadKeyRef.current = readKey
       failedRef.current = false
       void core
         .linkGraph({
@@ -219,7 +252,7 @@ export function GraphView(props: {
     loadGraph(false)
     const onDbChanged = () => {
       // The snapshot is stale from here until this fresh read lands.
-      lastTopologyKeyRef.current = null
+      lastReadKeyRef.current = null
       snapshotReadyRef.current = false
       loadGraph(true)
     }
@@ -240,7 +273,7 @@ export function GraphView(props: {
     semanticState,
     activeWorkspaceIds,
     scopeKey,
-    topologyKey,
+    readKey,
     query,
     focusId,
     settings.showOrphans,
@@ -276,6 +309,14 @@ export function GraphView(props: {
     }
   }, [groups, props.summaries, baseView, settings.groupColors])
 
+  const path = useMemo(
+    () =>
+      view && settings.controlsOpen && route?.source && route.target
+        ? shortestLinkPath(view, route.source, route.target, route.directed)
+        : undefined,
+    [view, settings.controlsOpen, route],
+  )
+
   const handleZoomChange = useCallback((z: number) => {
     setZoomPct(Math.round(z * 100))
   }, [])
@@ -293,13 +334,24 @@ export function GraphView(props: {
   const handleOpenNode = useCallback(
     (id: string, options?: { newWindow?: boolean; focusOnly?: boolean }) => {
       if (options?.focusOnly) {
+        setSettings((prev) => (prev.controlsOpen ? prev : { ...prev, controlsOpen: true }))
         setFocusId((cur) => (cur === id ? undefined : id))
         return
       }
-      if (!options?.newWindow) onClose()
+      if (!options?.newWindow) {
+        if (core)
+          visits.set(core, {
+            workspace,
+            query,
+            focus: focusId,
+            viewport: canvasHandle.current?.capture(id),
+            route,
+          })
+        onClose()
+      }
       onOpenNote(id, options)
     },
-    [onOpenNote, onClose, setFocusId],
+    [core, workspace, query, focusId, route, onOpenNote, onClose, setFocusId],
   )
 
   const handleSelectTag = useCallback((tagTitle: string) => {
@@ -323,12 +375,17 @@ export function GraphView(props: {
       ? countOf(view.semanticCount, locale, 'graph.semanticOne', 'graph.semanticOther')
       : ''
   const empty = view !== undefined && noteCount === 0
+  const pinned = focusId
+    ? view?.notes.find((note) => note.id === focusId && note.kind === 'note')
+    : undefined
 
   return (
     <section className="graph-view" aria-label={t('graph.title')} data-devot-part="graph-view">
       <div className="graph-view-stage" data-loading={load.kind === 'loading' || undefined}>
         <GraphCanvas
           ref={canvasHandle}
+          initialViewport={visit?.viewport}
+          path={path ?? undefined}
           loadPreview={core ? previewsFor(core) : undefined}
           view={view}
           focus={focusId}
@@ -429,6 +486,37 @@ export function GraphView(props: {
         {/* Floating Liquid Glass Controls Drawer */}
         {settings.controlsOpen ? (
           <aside className="graph-drawer" aria-label={t('graph.controls')}>
+            {focusId && view ? (
+              <section
+                className="graph-drawer-section graph-focus-panel"
+                aria-label={t('graph.focused')}
+              >
+                <div className="graph-focus-heading">
+                  <span className="graph-drawer-heading">{t('graph.focused')}</span>
+                  <button
+                    type="button"
+                    className="graph-search-clear"
+                    aria-label={t('graph.clearFocus')}
+                    title={t('graph.clearFocus')}
+                    onClick={() => setFocusId(undefined)}
+                  >
+                    <Icon name="tag.remove" size="xs" />
+                  </button>
+                </div>
+                <strong aria-live="polite">
+                  {pinned ? pinned.title || t('note.untitled') : t('graph.focusOutside')}
+                </strong>
+                {pinned && (
+                  <GraphConnections
+                    key={pinned.id}
+                    compact
+                    view={view}
+                    noteId={pinned.id}
+                    onOpenNote={handleOpenNode}
+                  />
+                )}
+              </section>
+            ) : null}
             <div className="graph-drawer-section">
               <div className="graph-drawer-heading">{t('graph.sectionPalette')}</div>
               <div ref={paletteRef} className="segmented graph-palette-seg" role="group">
@@ -454,6 +542,20 @@ export function GraphView(props: {
               </div>
             </div>
 
+            {!focusId && <p className="graph-focus-hint">{t('graph.focusHint')}</p>}
+            {view && (
+              <GraphPathPanel
+                view={view}
+                focus={pinned?.id}
+                selection={route}
+                path={path}
+                onChange={setRoute}
+                onFit={() => {
+                  if (path) canvasHandle.current?.fitPath(path.nodes)
+                }}
+                onOpen={handleOpenNode}
+              />
+            )}
             {groups && groups.length > 0 && (
               <details className="graph-drawer-section graph-groups">
                 <summary className="graph-drawer-heading">{t('graph.groups')}</summary>
