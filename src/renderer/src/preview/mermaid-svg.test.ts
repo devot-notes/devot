@@ -107,8 +107,14 @@ it('opens only registered diagrams and releases each independent viewer copy', a
   const { registerDiagram, diagramAt } = await import('./mermaid')
   const svg = importSvg(drawing('<rect width="20" />')).svg
   expect(diagramAt(svg)).toBeUndefined()
-  const unregister = registerDiagram(svg, drawing('<rect width="20" />'))
-  expect(svg.getAttribute('role')).toBe('button')
+  const container = document.createElement('div')
+  container.className = 'island'
+  container.append(svg)
+  const original = svg.outerHTML
+  const unregister = registerDiagram(container, svg, drawing('<rect width="20" />'))
+  expect(svg.outerHTML).toBe(original)
+  expect(container.getAttribute('role')).toBe('button')
+  expect(diagramAt(container)).toBeDefined()
   const preview = diagramAt(svg.querySelector('rect')!)!
   const host = document.createElement('div')
   const release = preview.mount(host)
@@ -117,5 +123,6 @@ it('opens only registered diagrams and releases each independent viewer copy', a
   release()
   expect(host.childNodes.length).toBe(0)
   unregister()
+  expect(container.hasAttribute('tabindex')).toBe(false)
   expect(diagramAt(svg)).toBeUndefined()
 })

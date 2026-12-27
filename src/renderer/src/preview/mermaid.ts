@@ -454,17 +454,17 @@ export interface DiagramPreview {
 // Only drawings produced by the trusted renderer can open the viewer.
 const previews = new WeakMap<Element, DiagramPreview>()
 export function diagramAt(target: Element) {
-  const svg = target.closest('svg')
-  return svg ? previews.get(svg) : undefined
+  const container = target.closest('.island')
+  return container ? previews.get(container) : undefined
 }
 
-export function registerDiagram(svg: SVGSVGElement, markup: string) {
+export function registerDiagram(container: Element, svg: SVGSVGElement, markup: string) {
   const label = svg.getAttribute('aria-label') || t('mermaid.label')
-  svg.setAttribute('role', 'button')
-  svg.setAttribute('tabindex', '0')
-  svg.setAttribute('aria-haspopup', 'dialog')
-  svg.setAttribute('aria-label', label + ' · ' + t('imageViewer.zoom'))
-  previews.set(svg, {
+  container.setAttribute('role', 'button')
+  container.setAttribute('tabindex', '0')
+  container.setAttribute('aria-haspopup', 'dialog')
+  container.setAttribute('aria-label', label + ' · ' + t('imageViewer.zoom'))
+  previews.set(container, {
     label,
     mount(host) {
       const copy = cachedSvgCopy(markup)
@@ -478,7 +478,11 @@ export function registerDiagram(svg: SVGSVGElement, markup: string) {
       }
     },
   })
-  return () => previews.delete(svg)
+  return () => {
+    previews.delete(container)
+    for (const attr of ['role', 'tabindex', 'aria-haspopup', 'aria-label'])
+      container.removeAttribute(attr)
+  }
 }
 
 function contentFromAnswer(
@@ -496,11 +500,14 @@ function contentFromAnswer(
     const copy = cachedSvgCopy(answer.svg)
     releaseId = copy.releaseId
     labelDiagram(copy.svg, diagramLabel(source))
-    const unregister = styleRoot ? undefined : registerDiagram(copy.svg, answer.svg)
+    let unregister: (() => void) | undefined
     const unadopt = adopt(copy.css, styleRoot)
     const release = holdFrame()
     return {
       node: copy.svg,
+      mounted(container) {
+        if (!styleRoot) unregister = registerDiagram(container, copy.svg, answer.svg)
+      },
       dispose: () => {
         unregister?.()
         unadopt()

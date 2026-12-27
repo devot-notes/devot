@@ -1222,10 +1222,10 @@
   }
 }
 
-.island svg[aria-haspopup='dialog'] {
+.island[aria-haspopup='dialog'] {
   cursor: zoom-in;
 }
-.island svg[aria-haspopup='dialog']:focus-visible {
+.island[aria-haspopup='dialog']:focus-visible {
   outline: var(--size-focus-ring) solid var(--color-focus-ring);
   outline-offset: calc(-1 * var(--size-focus-ring));
 }
