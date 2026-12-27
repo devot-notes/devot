@@ -234,12 +234,21 @@ test('the preview keeps up while typing above what it shows', async ({ page }) =
   await expect
     .poll(async () => {
       const inEditor = await editorOffset(page, 'Inserted paragraph')
+      if (inEditor === null || Math.abs(inEditor) >= 50) return false
+      // WebKit can anchor the caret to the original heading and move the
+      // inserted paragraph above both viewports. In that case compare the
+      // visible anchor, not the different margins of two offscreen blocks.
+      if (inEditor < -3) {
+        const heading = await editorOffset(page, '## Section 60')
+        const rendered = await previewOffset(page, 'Section 60')
+        return heading !== null && near(heading) && near(rendered - heading)
+      }
       const inPreview = await inserted.evaluate((block) => {
         const pane = block.closest('.preview')!
         const top = block.getBoundingClientRect().top
         return top - pane.getBoundingClientRect().top - pane.clientTop
       })
-      return inEditor !== null && Math.abs(inEditor) < 50 && near(inPreview - inEditor)
+      return near(inPreview - inEditor)
     })
     .toBe(true)
   expect((await scrollTops(page)).preview).toBeGreaterThan(500)
