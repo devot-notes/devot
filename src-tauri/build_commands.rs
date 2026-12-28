@@ -47,6 +47,8 @@ const NOTES: &[&str] = &[
     "book_put",
     "books_put",
     "book_is_live",
+    "attachment_inventory",
+    "attachment_digest",
     "file_pdf",
     "file_pdf_recognize",
     "file_put",

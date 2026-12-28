@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { currentLocale, format, t } from './i18n'
 import type { BackupInfo } from './backups'
 import type { Core } from './core-client'
@@ -7,7 +7,13 @@ import { readHealth, retryAttachmentText, syncHealth } from './libraryHealth'
 import type { MirrorStatus } from './mirror'
 import type { SyncSnapshot } from './sync'
 
+const LibraryCleanup = lazy(() =>
+  import('./LibraryCleanup').then((module) => ({ default: module.LibraryCleanup })),
+)
+
 export interface HealthContext {
+  scope?: readonly string[] | undefined
+  openNote?: (id: string) => void
   core: Core | undefined
   failedSaves: number
   sync: SyncSnapshot
@@ -18,15 +24,18 @@ export interface HealthContext {
 export function LibraryHealth({
   context,
   backups,
+  readOnly,
   busy,
   close,
 }: {
+  readOnly?: boolean | undefined
   backups: BackupInfo[] | undefined
   context: HealthContext
   busy: boolean
   close: () => void
 }) {
   const { core, sync, mirror, failedSaves } = context
+  const [organize, setOrganize] = useState(false)
   const [retry, setRetry] = useState<number | 'running' | 'failed'>()
   const [open, setOpen] = useState(false)
   const [health, setHealth] = useState<Awaited<ReturnType<typeof readHealth>>>()
@@ -127,6 +136,35 @@ export function LibraryHealth({
             )}
           </dl>
           <div className="health-actions">
+            {core && (
+              <button
+                className="button"
+                type="button"
+                disabled={busy || retry === 'running'}
+                onClick={() => setOrganize(true)}
+              >
+                {t('backups.organize')}
+              </button>
+            )}
+            {core && organize && (
+              <Suspense fallback={null}>
+                <LibraryCleanup
+                  key={JSON.stringify(context.scope)}
+                  core={core}
+                  scope={context.scope}
+                  readOnly={readOnly}
+                  close={() => setOrganize(false)}
+                  openNote={
+                    context.openNote
+                      ? (id) => {
+                          close()
+                          context.openNote?.(id)
+                        }
+                      : undefined
+                  }
+                />
+              </Suspense>
+            )}
             <button
               type="button"
               className="button"

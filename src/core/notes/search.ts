@@ -1,3 +1,5 @@
+import { taskDay, taskMarker } from '../taskSchedule'
+import { scheduledTasks } from '../taskSearch'
 import { TEMPLATES_BOOK_ID } from '../books'
 import { clipChars } from '../text'
 import { errorCode } from '../errors'
@@ -47,17 +49,30 @@ export function searchMethods(
   // Where the system has no sentence model, it never will in this run.
   let unavailable = false
   return {
-    async taskRows(state, scope, term = '') {
-      await saveAll()
+    async taskRows(state, scope, term = '', filter) {
+      // Background reminders read the saved index and never interrupt typing.
+      if (filter !== 'reminders') await saveAll()
       const needle = clipChars(term.trim(), MAX_TERM_CHARS)
       // Apply the same predicate to the source notes and their indexed lines.
       // Filtering a page after clipping it would hide older matching tasks.
       const field = state === 'task' ? 'task' : state === 'todo' ? 'task-todo' : 'task-done'
+      const today = taskDay()
+      const marker = filter ? taskMarker(filter, today) : needle
       const [query] = await resolved(
-        [[{ field: needle ? field : 'has', value: needle || state, negate: false }]],
+        [
+          [
+            {
+              field: marker ? field : 'has',
+              value: marker || state,
+              negate: false,
+            },
+          ],
+        ],
         scope,
       )
       if (!query) return { rows: [], capped: false }
+      if (filter)
+        return scheduledTasks(storage, excludeTemplates(query), state, needle, filter, today)
       // Each source has at least one matching task. One extra source suffices
       // to detect overflow even when every source has exactly one task.
       const sources = await storage.searchNotes(excludeTemplates(query), SEARCH_LIMIT + 1)

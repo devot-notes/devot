@@ -1,4 +1,6 @@
 import * as Y from 'yjs'
+import { editTaskMarkdown } from '../taskSearch'
+import { TEMPLATES_BOOK_ID } from '../books'
 import { appendInsertion } from '../append'
 import { newWriter } from '../authorship'
 import { MAX_BODY_BYTES, overBytes } from '../noteLimits'
@@ -28,6 +30,7 @@ export function editingMethods(
   k: Kernel,
 ): Pick<
   NoteService,
+  | 'editTask'
   | 'applyUpdate'
   | 'setBody'
   | 'setBodyFrom'
@@ -58,6 +61,24 @@ export function editingMethods(
         return true
       }),
 
+    editTask: (row, change) =>
+      using(row.noteId, async (note) => {
+        const [stored] = await ctx.storage.getSummaries([row.noteId])
+        if (
+          !stored ||
+          stored.bookId === TEMPLATES_BOOK_ID ||
+          stored.bookId !== row.bookId ||
+          stored.bodyVersion !== row.bodyVersion ||
+          note.gone ||
+          note.record.bookId !== row.bookId ||
+          note.record.bodyVersion !== row.bodyVersion ||
+          note.changes !== note.storedChanges
+        )
+          throw new Error('E_TASK_CHANGED')
+        const markdown = editTaskMarkdown(row, note.doc.getText(BODY).toString(), change)
+        if (overBytes(markdown, MAX_BODY_BYTES)) throw new Error('E_NOTE_BODY_TOO_LARGE')
+        return collected(note, () => replaceBody(note, markdown))
+      }),
     rewriteBody: (id, rewrite) =>
       using(id, (note) => {
         const markdown = lineFeeds(rewrite(note.doc.getText(BODY).toString()))

@@ -328,3 +328,19 @@ it('refuses to redirect a destination restored just before the database write', 
   expect(await read(id)).toBe(original)
   expect(await notes.backlinks(target)).toEqual([])
 })
+
+it('keeps a separate guarded undo for each source in a repair batch', async () => {
+  const { notes, make, read } = setup()
+  const to = await notes.create('Target')
+  const a = await make()
+  const b = await make()
+  const first = (await notes.missingLinkSource(a, missing))!
+  const second = (await notes.missingLinkSource(b, missing))!
+  await notes.repairGraphLink(first, to)
+  await notes.repairGraphLink(second, to)
+  await notes.undoGraphRepair(first, to)
+  expect(await read(a)).toBe(broken)
+  expect(await read(b)).toContain(noteUri(to))
+  await notes.undoGraphRepair(second, to)
+  expect(await read(b)).toBe(broken)
+})

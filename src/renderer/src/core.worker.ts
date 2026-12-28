@@ -1,4 +1,5 @@
 // Runs the core library off the UI thread; the page passes in a storage adapter (Tauri commands are only reachable from the page).
+import type { MergeChange, MergeReceipt, MembershipChange } from '../../core/libraryCleanup'
 import * as Comlink from 'comlink'
 import type { RootContent } from 'hast'
 import type {
@@ -25,7 +26,6 @@ import type {
   PreviewOptions,
   RenderPluginBlock,
   SearchScope,
-  TaskState,
   StatusUndo,
   StorageAdapter,
   TagColor,
@@ -105,6 +105,7 @@ function mainReviews() {
   if (!reviews) throw new Error('E_CORE_NOT_READY')
   return reviews
 }
+let cleanupScan = 0
 let httpWriter: Writer | null = null
 const sync = lazyEngine<Awaited<ReturnType<typeof loadSync>>, SyncEngine>(loadSync)
 let coreParts:
@@ -347,6 +348,35 @@ const coreApi = {
     required().setDates(id, dates),
   batch: (ids: string[], change: BatchChange) =>
     applyBatch({ notes: required(), tags: requiredTags() }, ids, change),
+  cleanupLinks: async (ids: string[]) => {
+    const scan = ++cleanupScan
+    if (!coreParts) throw new Error('E_CORE_NOT_READY')
+    return (await import('../../core/libraryCleanup')).scanLinks(
+      coreParts.storage,
+      ids,
+      () => scan !== cleanupScan,
+    )
+  },
+  cleanupDuplicates: async (ids: string[]) => {
+    const scan = ++cleanupScan
+    if (!coreParts) throw new Error('E_CORE_NOT_READY')
+    return (await import('../../core/libraryCleanup')).matchingBodies(
+      coreParts.storage,
+      ids,
+      () => scan !== cleanupScan,
+    )
+  },
+  cancelCleanup: () => {
+    cleanupScan++
+  },
+  cleanupMerge: async (change: MergeChange, undo?: MergeReceipt) => {
+    if (!coreParts) throw new Error('E_CORE_NOT_READY')
+    return (await import('../../core/libraryCleanup')).mergeMembership(coreParts, change, undo)
+  },
+  cleanupTag: async (change: MembershipChange) => {
+    if (!coreParts) throw new Error('E_CORE_NOT_READY')
+    return (await import('../../core/libraryCleanup')).changeMembership(coreParts, change)
+  },
   listTags: () => requiredTags().list(),
   addTag: (noteId: string, name: string) => requiredTags().addToNote(noteId, name),
   removeTag: (noteId: string, tagId: string) => requiredTags().removeFromNote(noteId, tagId),
@@ -373,8 +403,8 @@ const coreApi = {
     scope?: SearchScope,
     options?: { flush?: boolean; shortInTitles?: boolean },
   ) => required().search(query, scope, options),
-  taskRows: (state: TaskState, scope?: SearchScope, term?: string) =>
-    required().taskRows(state, scope, term),
+  taskRows: (...args: Parameters<NoteService['taskRows']>) => required().taskRows(...args),
+  editTask: (...args: Parameters<NoteService['editTask']>) => required().editTask(...args),
   searchByMeaning: (query: string, scope?: SearchScope) => required().searchByMeaning(query, scope),
   semanticStatus: () =>
     coreParts?.storage.semanticStatus

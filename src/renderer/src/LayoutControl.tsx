@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
 import { t, type MessageKey } from './i18n'
-import { useEditorSetting } from './editorSettings'
 import { Icon } from './icons/Icon'
 import type { IconName } from './icons/symbols'
 import type { ListLayout } from './lastState'
@@ -39,12 +38,6 @@ export function LayoutControl(props: {
   useLocale()
   const pressed = useRef<HTMLButtonElement>(null)
   const group = useRef<HTMLDivElement>(null)
-  const kubai = useEditorSetting('iconStyle') === 'kubai'
-  // The square artwork has more padding than the two landscape glyphs.
-  const iconSize = (layout: ListLayout) => {
-    if (!kubai) return 'sm'
-    return layout === 'list' || layout === 'table' ? 'toolbar' : 'md'
-  }
   const shown = LAYOUTS.filter((l) => props.layouts.includes(l.layout))
   const index = shown.findIndex((l) => l.layout === props.layout)
   const from = useRef(lastSegment.view === props.view ? lastSegment.index : index)
@@ -108,7 +101,7 @@ export function LayoutControl(props: {
           }}
           onClick={(e) => props.onChange(l.layout, document.activeElement === e.currentTarget)}
         >
-          <Icon name={l.icon} size={iconSize(l.layout)} />
+          <Icon name={l.icon} size="sm" />
         </button>
       ))}
     </div>

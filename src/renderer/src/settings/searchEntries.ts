@@ -33,6 +33,7 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
   { pane: 'appearance', label: 'appearanceSettings.systemAccent', only: 'mac' },
   { pane: 'appearance', label: 'appearanceSettings.lightMode', only: 'mac' },
   { pane: 'appearance', label: 'appearanceSettings.darkMode', only: 'mac' },
+  { pane: 'appearance', label: 'appearanceSettings.themes', only: 'mac' },
   { pane: 'appearance', label: 'phone.settings.appearance.themes', only: 'phone' },
   { pane: 'appearance', label: 'appearanceSettings.iconStyle', only: 'mac' },
   { pane: 'appearance', label: 'phone.appearance.textSize', only: 'phone' },

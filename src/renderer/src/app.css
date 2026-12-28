@@ -2600,6 +2600,33 @@ button {
   border-radius: var(--radius-capsule);
 }
 
+/* Keep repeated search and navigation glyphs on the same canvas, including loading placeholders. */
+.list-filter
+  :is(
+    .search-icon,
+    .search-clear,
+    .search-options-button,
+    .search-help-button,
+    .sort-chip,
+    .layout-control
+  )
+  [data-kubai],
+.settings-search [data-kubai],
+.graph-search-capsule > [data-kubai],
+.local-graph-search > [data-kubai],
+.search-field > [data-kubai='search'],
+.sidebar-find-trigger > [data-kubai],
+.section-tools > .tool > [data-kubai],
+.daily-source > .tool > [data-kubai],
+.palette-lead > [data-kubai],
+.palette-row > [data-kubai]:first-child,
+.graph-path-toggle .chevron > [data-kubai],
+.section-toggle .chevron > [data-kubai],
+.footer-toggle .chevron > [data-kubai] {
+  width: var(--size-icon-toolbar);
+  height: var(--size-icon-toolbar);
+}
+
 .layout-control:has([data-kubai]) .segment {
   height: var(--size-segment-height);
 }
@@ -3611,6 +3638,11 @@ div.card-placeholder {
   color: var(--color-text-primary);
 }
 
+.note-meta .popup > span:first-child > [data-kubai] {
+  width: var(--size-icon-sm);
+  height: var(--size-icon-sm);
+}
+
 .status-empty-mark {
   display: inline-flex;
 }
@@ -3713,6 +3745,39 @@ div.card-placeholder {
 .editor-toolbar .segment {
   width: var(--size-view-segment-width);
   box-sizing: border-box;
+}
+
+/* Let modes carry the colour. Keep navigation and the overflow menu quieter. */
+.editor-toolbar :is(.trail-buttons, .note-more) .icon-kubai {
+  --ki-c: color-mix(in srgb, var(--color-text-secondary) 80%, var(--color-tag-icon-purple));
+}
+
+.editor-toolbar .trail-buttons .tool[aria-pressed='true'] .icon-kubai {
+  --ki-c: var(--color-tag-icon-purple);
+}
+
+.editor-toolbar [data-editor-mode='write'] {
+  --mode-ink: var(--color-tag-icon-blue);
+}
+
+.editor-toolbar [data-editor-mode='edit'] {
+  --mode-ink: var(--color-tag-icon-orange);
+}
+
+.editor-toolbar [data-editor-mode='split'] {
+  --mode-ink: color-mix(in srgb, var(--color-tag-icon-purple) 78%, var(--color-tag-icon-blue));
+}
+
+.editor-toolbar [data-editor-mode='preview'] {
+  --mode-ink: color-mix(in srgb, var(--color-tag-icon-green) 68%, var(--color-tag-icon-blue));
+}
+
+.editor-toolbar [data-editor-mode] .icon-kubai {
+  --ki-c: color-mix(in srgb, var(--mode-ink) 76%, var(--color-text-secondary));
+}
+
+.editor-toolbar [data-editor-mode][aria-pressed='true'] .icon-kubai {
+  --ki-c: var(--mode-ink);
 }
 
 .trail-buttons {
@@ -8142,6 +8207,20 @@ button.model-popup[aria-disabled='true'] {
   transition: background-color var(--motion-duration-hover) var(--motion-easing-out);
 }
 
+.settings-search:has(> [data-kubai]) {
+  padding-inline-start: var(--size-toolbar-control-end-toolbar);
+}
+
+/* Align the search glyph with the pane icons, leaving the clear button compact. */
+.settings-nav > .settings-search:has(> [data-kubai]) {
+  padding-inline-start: calc((var(--size-settings-nav-row) - var(--size-settings-tile)) / 2);
+}
+
+.settings-nav > .settings-search > [data-kubai] {
+  width: var(--size-settings-tile);
+  height: var(--size-settings-tile);
+}
+
 .settings-search:has(.search-clear) {
   padding-inline-end: 0;
 }
@@ -10173,6 +10252,19 @@ button.popup:focus-visible {
   display: flex;
   color: var(--color-text-secondary);
   pointer-events: none;
+}
+
+.picker-search-field:has([data-kubai]) .picker-search-icon {
+  top: calc((var(--size-glass-popover-row) - var(--size-icon-toolbar)) / 2);
+}
+
+.picker-search-icon > [data-kubai] {
+  width: var(--size-icon-toolbar);
+  height: var(--size-icon-toolbar);
+}
+
+.picker-search-field:has([data-kubai]) .picker-search {
+  padding-inline-start: calc(var(--space-5) + var(--size-icon-toolbar) + var(--space-3));
 }
 
 .picker-search::-webkit-search-cancel-button {

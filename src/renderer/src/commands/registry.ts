@@ -129,6 +129,20 @@ export const COMMANDS = [
     palette: false,
   },
   {
+    id: 'note.openTab',
+    label: 'noteMenu.openTab',
+    group: 'note',
+    scope: 'noteList',
+    keys: ['Mod+Alt+Enter'],
+  },
+  {
+    id: 'note.openBeside',
+    label: 'noteMenu.openBeside',
+    group: 'note',
+    scope: 'noteList',
+    keys: ['Alt+Shift+Enter'],
+  },
+  {
     id: 'note.openInWindow',
     label: 'noteMenu.openInWindow',
     group: 'note',
@@ -738,6 +752,20 @@ export const COMMANDS = [
   {
     id: 'view.agentHistory',
     label: 'agentReview.showHistory',
+    group: 'view',
+    scope: 'window',
+    keys: [],
+  },
+  {
+    id: 'view.desk',
+    label: 'desk.title',
+    group: 'view',
+    scope: 'window',
+    keys: [],
+  },
+  {
+    id: 'view.attachments',
+    label: 'desk.files',
     group: 'view',
     scope: 'window',
     keys: [],

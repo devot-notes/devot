@@ -39,6 +39,8 @@ export function useNoteActions(deps: {
   selection: readonly string[] | undefined
   duplicate: (id: string) => Promise<void>
   history: (id: string) => Promise<void>
+  openTab: (id: string) => void
+  openBeside: (id: string) => void
   openWindow: (id: string) => Promise<void>
   move: (ids: readonly string[], bookId: string | null) => Promise<void>
   setPinned: (ids: readonly string[], pinned: boolean) => Promise<void>
@@ -99,6 +101,13 @@ export function useNoteActions(deps: {
         return deps.stepStatus?.(noteIds, 1)
       case 'statusPrevious':
         return deps.stepStatus?.(noteIds, -1)
+      case 'openTab':
+      case 'openBeside':
+        return many || first.bookId === TEMPLATES_BOOK_ID
+          ? undefined
+          : action === 'openTab'
+            ? deps.openTab(first.id)
+            : deps.openBeside(first.id)
       case 'openWindow':
         return many || first.bookId === TEMPLATES_BOOK_ID ? undefined : deps.openWindow(first.id)
       case 'move':

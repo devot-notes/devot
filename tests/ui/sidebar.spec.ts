@@ -32,6 +32,7 @@ test('lists the sections in order: All Notes, Pinned, Templates, Notebooks, Stat
   )
   const sections = [
     'All Notes',
+    'Daily Desk',
     'Graph View',
     'Today\u2019s Note',
     'Pinned',
@@ -224,4 +225,20 @@ test("Today's Note in top Sources opens today's daily note and hides inside a wo
     .click({ button: 'right' })
   await pickMenuItem(page, 'Open as Workspace')
   await expect(todayRow).toHaveCount(0)
+})
+
+test('Daily Desk keeps a dismissed draft and files a capture in the Inbox', async ({ page }) => {
+  const desk = sidebar(page).getByRole('button', { name: 'Daily Desk', exact: true })
+  await desk.click()
+  const sheet = page.getByRole('dialog', { name: 'Daily Desk' })
+  const draft = sheet.getByRole('textbox', { name: 'Quick capture' })
+  await draft.fill('Field notes\nAn observation')
+  await page.keyboard.press('Escape')
+  await expect(sheet).toBeHidden()
+  await desk.click()
+  await expect(draft).toHaveValue('Field notes\nAn observation')
+  await sheet.getByRole('button', { name: 'Quick capture' }).click()
+  await expect(sheet.getByRole('button', { name: 'Inbox' })).toHaveAttribute('aria-pressed', 'true')
+  await sheet.getByRole('button', { name: /Field notes/ }).click()
+  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Field notes')
 })

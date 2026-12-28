@@ -76,6 +76,7 @@ export function useRowKeys({
   // The arrow keys move through every row in the order shown, and the sidebar is one tab stop: the row of the view shown.
   const top: Row[] = [
     libraryRow(allSelection),
+    ...(props.onDesk ? [{ key: 'desk', shows: { desk: true } } as Row] : []),
     ...(props.onOpenGraph ? [graphRow()] : []),
     ...(props.unseenAgents && props.unseenAgents.count > 0
       ? [filterRowOf(unseenAgentsFilter(props.unseenAgents.noteIds))]
@@ -131,7 +132,7 @@ export function useRowKeys({
   /** All Notes or a notebook shows without a filter, the Trash shows (a filter does not apply there), and a filter row turns its filter on. */
   const arrive = (row: Row, focusRow = true) => {
     if (focusRow) rowElements.current.get(row.key)?.focus()
-    if ('today' in row.shows || 'graph' in row.shows) return
+    if ('desk' in row.shows || 'today' in row.shows || 'graph' in row.shows) return
     if ('search' in row.shows) return props.onRunSavedSearch?.(row.shows.search)
     if ('selection' in row.shows) {
       const { selection: next } = row.shows
@@ -163,6 +164,7 @@ export function useRowKeys({
     const fixed =
       key === allKey ||
       key === WORKSPACE_ROW ||
+      key === 'desk' ||
       key === 'graph' ||
       key === 'today' ||
       key === 'unseen' ||
@@ -239,7 +241,9 @@ export function useRowKeys({
     const onStep = (e: Event) => {
       const by = (e as CustomEvent<unknown>).detail
       if (by !== 1 && by !== -1) return
-      const steppable = rowOrder.filter((r) => !('today' in r.shows) && !('graph' in r.shows))
+      const steppable = rowOrder.filter(
+        (r) => !('desk' in r.shows) && !('today' in r.shows) && !('graph' in r.shows),
+      )
       const to = steppable[steppable.findIndex((r) => r.key === currentKey) + by]
       if (to !== undefined) arrive(to, false)
     }

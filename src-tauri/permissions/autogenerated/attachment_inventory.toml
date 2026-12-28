@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-attachment-inventory"
+description = "Enables the attachment_inventory command without any pre-configured scope."
+commands.allow = ["attachment_inventory"]
+
+[[permission]]
+identifier = "deny-attachment-inventory"
+description = "Denies the attachment_inventory command without any pre-configured scope."
+commands.deny = ["attachment_inventory"]

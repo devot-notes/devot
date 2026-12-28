@@ -67,7 +67,7 @@ export function useOpenNote({
   const { notes } = lists
   const { setMulti, workspace, workspaceIds, setWorkspace, libraryBook, groups } = view
   const { listedIds, inTrash } = view
-  const { firstNoteWanted, firstNoteDone, showLibrary } = viewChanges
+  const { firstNoteWanted, firstTab, firstNoteDone, showLibrary } = viewChanges
   const { mode, setMode, editorMode } = modes
   // Note whose editor takes the keyboard on open: one just created, or opened by a palette action from the editor (opening from the list leaves it there).
   const [takesKeyboard, setTakesKeyboard] = useState<string>()
@@ -154,10 +154,19 @@ export function useOpenNote({
   }
 
   useEffect(() => {
-    if (!firstNoteWanted.current || !workspaceIds || libraryBook?.id !== workspace) return
-    const open = notes.find((n) => n.id === selected)
-    const first = groups.pinned[0] ?? groups.others[0]
-    if ((open?.bookId && workspaceIds.has(open.bookId)) || !first) {
+    if (!firstNoteWanted.current || (workspace && (!workspaceIds || libraryBook?.id !== workspace)))
+      return
+    const resume = firstTab.current ? view.liveById.get(firstTab.current) : undefined
+    const open = selected ? view.liveById.get(selected) : undefined
+    const inScope = (bookId: string | null) =>
+      !workspace || (bookId !== null && workspaceIds?.has(bookId))
+    const first =
+      resume && inScope(resume.bookId) && notes.some((n) => n.id === resume.id)
+        ? resume
+        : !workspace || (open && inScope(open.bookId))
+          ? undefined
+          : (groups.pinned[0] ?? groups.others[0])
+    if (!first || first.id === selected) {
       firstNoteDone()
       return
     }

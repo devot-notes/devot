@@ -1,5 +1,8 @@
 import type { LinkSource } from '../../../core/notes/types'
 import { lazy, Suspense, useMemo, useState } from 'react'
+import { NoteTabBar } from './NoteTabBar'
+import { NoteReference } from './NoteReference'
+import type { NoteTabs } from './useNoteTabs'
 import { Inspector } from '../outline/Inspector'
 import { LazyHistory } from '../LazyHistory'
 import { requestGraph } from '../graph/command'
@@ -70,6 +73,7 @@ const NO_FOLDS: ReadonlySet<string> = new Set()
 
 /** The open note's side of the window: its toolbar, header, editor, preview and outline, or what shows instead. */
 export function NotePane({
+  tabs,
   onOpenSource,
   core,
   editing,
@@ -122,6 +126,7 @@ export function NotePane({
   loadHeadlines,
   openPalette,
 }: {
+  tabs: NoteTabs
   onOpenSource: (source: LinkSource) => void
   core: Core | undefined
   editing: boolean
@@ -313,6 +318,7 @@ export function NotePane({
           </>
         ) : null}
       </div>
+      {!focus && <NoteTabBar tabs={tabs} selected={selected} load={loadHeadlines} />}
       {multiIds ? (
         <SelectionSummary
           notes={selectedNotes}
@@ -444,6 +450,7 @@ export function NotePane({
             className={`panes panes-${shown}`}
             ref={panesRef}
             data-outline={outlineShown || undefined}
+            data-beside={(!focus && !!tabs.reference) || undefined}
           >
             <NoteEditor
               core={core}
@@ -594,6 +601,17 @@ export function NotePane({
                   onJump: jumpToHeading,
                   onLeave: () => editorRef.current?.focus(),
                 }}
+              />
+            ) : null}
+            {!focus && tabs.reference ? (
+              <NoteReference
+                key={tabs.key + tabs.reference.id}
+                tabs={tabs}
+                core={core}
+                note={tabs.reference}
+                split={shown === 'split'}
+                inspectorWidth={outlineShown ? outline.outlineRoom.width : 0}
+                onOpenNote={(id) => void select(id)}
               />
             ) : null}
             {historyBar.overlay}

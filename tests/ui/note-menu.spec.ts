@@ -81,6 +81,8 @@ test('right-click shows the native note menu, grouped, with its shortcuts', asyn
   await createNote(page, 'Plan')
   await openMenu(page, 'Plan')
   expect(await shownMenu(page)).toEqual([
+    'Open in New Tab Alt+CmdOrCtrl+Enter',
+    'Open Beside Shift+Alt+Enter',
     'Open in New Window Shift+Enter',
     '---',
     'Move to Notebook… M',

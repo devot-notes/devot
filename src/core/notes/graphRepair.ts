@@ -105,7 +105,7 @@ export function graphRepairMethods(
   k: Kernel,
 ): Pick<NoteService, 'missingLinkSource' | 'repairGraphLink' | 'undoGraphRepair'> {
   const { bodies, summaries, using } = k.memory
-  let lastRepair: { source: LinkSource; newTargetId: string } | undefined
+  const repairs = new Map<string, { source: LinkSource; newTargetId: string }>()
 
   async function inspect(
     noteId: string,
@@ -180,13 +180,15 @@ export function graphRepairMethods(
           target.id,
           guard,
         )
-        lastRepair = { source: structuredClone(source), newTargetId: target.id }
+        repairs.delete(source.noteId)
+        repairs.set(source.noteId, { source: structuredClone(source), newTargetId: target.id })
+        if (repairs.size > 100) repairs.delete(repairs.keys().next().value!)
         await k.versions.settled()
         return delta
       }).catch(changed)
     },
     async undoGraphRepair(expected, newTargetId) {
-      const action = lastRepair
+      const action = repairs.get(expected.noteId)
       if (!action || action.newTargetId !== newTargetId || !matches(action.source, expected))
         changed()
       const { source } = action
@@ -194,7 +196,7 @@ export function graphRepairMethods(
       if (stored?.bodyVersion !== source.bodyVersion + 1 || stored.bookId !== source.bookId)
         changed()
       return using(source.noteId, async (note) => {
-        if (action !== lastRepair || note.record.bookId !== source.bookId) changed()
+        if (action !== repairs.get(source.noteId) || note.record.bookId !== source.bookId) changed()
         const delta = await k.saving.spliceReviewed(
           note,
           source.bodyVersion + 1,
@@ -202,7 +204,7 @@ export function graphRepairMethods(
           newTargetId,
           source.targetId,
         )
-        if (action === lastRepair) lastRepair = undefined
+        if (action === repairs.get(source.noteId)) repairs.delete(source.noteId)
         await k.versions.settled()
         return delta
       }).catch(changed)

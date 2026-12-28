@@ -89,6 +89,27 @@ pub(super) async fn attachment(db: &Db, id: String) -> Result<FileRecord, String
 }
 
 #[tauri::command]
+pub async fn attachment_inventory(
+    ids: Vec<String>,
+    db: State<'_, Db>,
+) -> Result<Vec<crate::storage::AttachmentSummary>, String> {
+    super::notes::validate_body_ids(&ids).map_err(String::from)?;
+    db.call(move |store| store.attachment_inventory(&ids))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+// One candidate per request so closing the panel stops further reads. Hash outside the writer.
+#[tauri::command]
+pub async fn attachment_digest(db: State<'_, Db>, id: String) -> Result<String, String> {
+    use sha2::{Digest, Sha256};
+    let file = attachment(&db, id).await?;
+    tauri::async_runtime::spawn_blocking(move || format!("{:x}", Sha256::digest(&file.data)))
+        .await
+        .map_err(|_| "E_COMMAND_FAILED".to_owned())
+}
+
+#[tauri::command]
 pub async fn file_pdf(db: State<'_, Db>, id: String) -> Result<tauri::ipc::Response, String> {
     let file = attachment(&db, id).await?;
     if file.mime != "application/pdf" {

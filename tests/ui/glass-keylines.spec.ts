@@ -34,7 +34,7 @@ test.beforeEach(async ({ page }) => {
   await openApp(page)
 })
 
-test('the four colour layout glyphs have comparable visible bounds', async ({ page }) => {
+test('colour search, sort and layout controls have comparable visible bounds', async ({ page }) => {
   await changeEditorSettingsElsewhere(page, { iconStyle: 'kubai' })
   await noteWithBody(page, 'History', 'Text')
   const arrows = page.locator('.trail-history svg[data-kubai]')
@@ -42,18 +42,96 @@ test('the four colour layout glyphs have comparable visible bounds', async ({ pa
   await expect(arrows.first()).toHaveCSS('width', '22px')
   const icons = page.locator('.layout-control svg[data-kubai]')
   await expect(icons).toHaveCount(4)
-  const sides = await icons.evaluateAll((nodes) =>
+  const controls = page.locator(
+    '.list-filter :is(.search-icon, .list-create, .sort-chip, .layout-control) svg[data-kubai]',
+  )
+  await expect(controls).toHaveCount(7)
+  const bounds = await controls.evaluateAll((nodes) =>
     nodes.map((node) => {
       const svg = node as SVGSVGElement
-      const bounds = svg.getBBox()
-      return (
-        (Math.max(bounds.width, bounds.height) * svg.getBoundingClientRect().width) /
-        svg.viewBox.baseVal.width
+      const ink = svg.getBBox()
+      const box = svg.getBoundingClientRect()
+      const view = svg.viewBox.baseVal
+      return {
+        glyph: svg.dataset.kubai,
+        width: (ink.width * box.width) / view.width,
+        height: (ink.height * box.height) / view.height,
+      }
+    }),
+  )
+  for (const { glyph, width, height } of bounds) {
+    expect(Math.min(width, height), glyph).toBeGreaterThan(11.5)
+    expect(Math.max(width, height), glyph).toBeLessThan(15.5)
+  }
+  const layouts = bounds.filter((b) =>
+    ['list', 'kanban', 'gallery-view', 'table'].includes(b.glyph ?? ''),
+  )
+  expect(layouts).toHaveLength(4)
+  for (const axis of ['width', 'height'] as const) {
+    const sizes = layouts.map((b) => b[axis])
+    expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThan(1)
+  }
+})
+
+test('colour navigation and editor controls stay aligned across panes', async ({ page }) => {
+  await changeEditorSettingsElsewhere(page, { iconStyle: 'kubai' })
+  await noteWithBody(page, 'Toolbar', 'Example')
+  const modes = page.locator('.editor-toolbar .segment svg[data-kubai]')
+  await expect(modes).toHaveCount(4)
+  const sizes = await modes.evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const svg = node as SVGSVGElement
+      const ink = svg.getBBox()
+      const view = svg.viewBox.baseVal
+      const rect = svg.getBoundingClientRect()
+      return Math.max(
+        (ink.width * rect.width) / view.width,
+        (ink.height * rect.height) / view.height,
       )
     }),
   )
-  expect(Math.min(...sides)).toBeGreaterThan(11)
-  expect(Math.max(...sides) - Math.min(...sides)).toBeLessThan(1.5)
+  expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThan(1)
+  await page.locator('.sidebar').getByRole('button', { name: 'Graph View', exact: true }).click()
+  await expect(page.locator('.graph-search-capsule > svg[data-kubai]')).toHaveCSS('width', '18px')
+  await page.keyboard.press('Meta+KeyK')
+  await expect(page.locator('.palette-lead svg[data-kubai]')).toHaveCSS('width', '18px')
+  await expect(page.locator('.palette-row > svg[data-kubai]:first-child').first()).toHaveCSS(
+    'width',
+    '18px',
+  )
+})
+
+test('Kubai mode colours stay distinct from navigation and follow the selection', async ({
+  page,
+}) => {
+  await changeEditorSettingsElsewhere(page, { iconStyle: 'kubai' })
+  await noteWithBody(page, 'Colours', 'Example')
+  const toolbar = page.locator('.editor-toolbar')
+  const modes = toolbar.locator('.segment svg.icon-kubai')
+  const controls = toolbar.locator('.trail-history svg.icon-kubai, .note-more svg.icon-kubai')
+  const colours = (icons: Locator) =>
+    icons.evaluateAll((nodes) =>
+      nodes.map((svg) => getComputedStyle(svg).getPropertyValue('--ki-c').trim()),
+    )
+  await expect(modes).toHaveCount(4)
+  await expect(controls).toHaveCount(3)
+  await viewMode(page, 'Write Mode')
+  const write = await colours(modes)
+  expect(new Set(write).size).toBe(4)
+  const utility = await colours(controls)
+  expect(new Set(utility).size).toBe(1)
+  expect(write).not.toContain(utility[0])
+  await viewMode(page, 'Split')
+  await expect(toolbar.getByRole('button', { name: 'Split', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  const split = await colours(modes)
+  expect(new Set(split).size).toBe(4)
+  expect(split[0]).not.toBe(write[0])
+  expect(split[2]).not.toBe(write[2])
+  expect(split[1]).toBe(write[1])
+  expect(split[3]).toBe(write[3])
 })
 
 test('the note list has two left edges and one right edge', async ({ page }) => {

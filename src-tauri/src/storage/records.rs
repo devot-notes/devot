@@ -679,3 +679,13 @@ mod tests {
         assert!(taken.is_empty(), "{taken:?}");
     }
 }
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AttachmentSummary {
+    pub id: String,
+    pub note_id: String,
+    pub name: String,
+    pub mime: String,
+    pub size: i64,
+}

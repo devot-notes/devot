@@ -163,6 +163,8 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             commands::files::file_pdf_recognize,
             commands::files::file_put,
+            commands::files::attachment_inventory,
+            commands::files::attachment_digest,
             commands::files::files_copy,
             commands::images::image_copy,
             commands::images::image_save,

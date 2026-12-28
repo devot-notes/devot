@@ -1,0 +1,42 @@
+.sheet.task-sheet {
+  width: min(calc(var(--size-list-width)*2), 100% - var(--space-8));
+}
+.task-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.task-line .task-source {
+  flex: 1;
+  min-width: 0;
+  padding-inline: var(--space-2);
+}
+.task-date,
+.task-hint {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+}
+.task-date[data-late] {
+  color: var(--color-status-dropped);
+}
+.task-hint {
+  align-self: center;
+  margin-inline-end: auto;
+}
+.task-schedule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--color-fill-track);
+  border-radius: var(--radius-control);
+}
+.task-schedule label {
+  display: grid;
+  gap: var(--space-2);
+  font-size: var(--font-size-caption);
+}
+.task-schedule .find-field {
+  flex: none;
+}
