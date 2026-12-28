@@ -138,6 +138,20 @@ describe('a Kubai icon', () => {
     act(() => root.unmount())
   })
 
+  it('uses identical optical bounds in editor widgets and React controls', async () => {
+    const { Icon, iconElement } = await launch()
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    const widget = iconElement('format.code', 16)
+    act(() => root.render(<Icon name="format.code" size="md" />))
+    await vi.waitFor(() => expect(host.querySelector('svg.icon-kubai')).not.toBeNull())
+    const svg = widget.querySelector('svg')!
+    expect(svg.getAttribute('viewBox')).toBe('0 -1.5 31 28')
+    expect(svg.getAttribute('preserveAspectRatio')).toBe('none')
+    expect(host.querySelector('svg')?.getAttribute('viewBox')).toBe(svg.getAttribute('viewBox'))
+    act(() => root.unmount())
+  })
+
   it('fills a plain element once the chunk is in, without a React root', async () => {
     const { iconElement } = await launch()
     const element = iconElement('search', 16)

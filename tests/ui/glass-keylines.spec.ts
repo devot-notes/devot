@@ -73,6 +73,34 @@ test('colour search, sort and layout controls have comparable visible bounds', a
   }
 })
 
+test('colour navigation and editor controls stay aligned across panes', async ({ page }) => {
+  await changeEditorSettingsElsewhere(page, { iconStyle: 'kubai' })
+  await noteWithBody(page, 'Toolbar', 'Example')
+  const modes = page.locator('.editor-toolbar .segment svg[data-kubai]')
+  await expect(modes).toHaveCount(4)
+  const sizes = await modes.evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const svg = node as SVGSVGElement
+      const ink = svg.getBBox()
+      const view = svg.viewBox.baseVal
+      const rect = svg.getBoundingClientRect()
+      return Math.max(
+        (ink.width * rect.width) / view.width,
+        (ink.height * rect.height) / view.height,
+      )
+    }),
+  )
+  expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThan(1)
+  await page.locator('.sidebar').getByRole('button', { name: 'Graph View', exact: true }).click()
+  await expect(page.locator('.graph-search-capsule > svg[data-kubai]')).toHaveCSS('width', '18px')
+  await page.keyboard.press('Meta+KeyK')
+  await expect(page.locator('.palette-lead svg[data-kubai]')).toHaveCSS('width', '18px')
+  await expect(page.locator('.palette-row > svg[data-kubai]:first-child').first()).toHaveCSS(
+    'width',
+    '18px',
+  )
+})
+
 test('the note list has two left edges and one right edge', async ({ page }) => {
   await noteWithBody(page, 'Plain one', 'Text')
   const list = page.locator('.list')

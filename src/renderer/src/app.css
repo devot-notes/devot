@@ -2600,7 +2600,7 @@ button {
   border-radius: var(--radius-capsule);
 }
 
-/* Use one canvas across the two rows, including placeholders while the glyphs load. */
+/* Keep repeated search and navigation glyphs on the same canvas, including loading placeholders. */
 .list-filter
   :is(
     .search-icon,
@@ -2610,7 +2610,19 @@ button {
     .sort-chip,
     .layout-control
   )
-  [data-kubai] {
+  [data-kubai],
+.settings-search [data-kubai],
+.graph-search-capsule > [data-kubai],
+.local-graph-search > [data-kubai],
+.search-field > [data-kubai='search'],
+.sidebar-find-trigger > [data-kubai],
+.section-tools > .tool > [data-kubai],
+.daily-source > .tool > [data-kubai],
+.palette-lead > [data-kubai],
+.palette-row > [data-kubai]:first-child,
+.graph-path-toggle .chevron > [data-kubai],
+.section-toggle .chevron > [data-kubai],
+.footer-toggle .chevron > [data-kubai] {
   width: var(--size-icon-toolbar);
   height: var(--size-icon-toolbar);
 }
@@ -3624,6 +3636,11 @@ div.card-placeholder {
   padding: 0 var(--space-2);
   border-radius: var(--radius-control);
   color: var(--color-text-primary);
+}
+
+.note-meta .popup > span:first-child > [data-kubai] {
+  width: var(--size-icon-sm);
+  height: var(--size-icon-sm);
 }
 
 .status-empty-mark {
@@ -8161,9 +8178,14 @@ button.model-popup[aria-disabled='true'] {
   padding-inline-start: var(--size-toolbar-control-end-toolbar);
 }
 
-.settings-search [data-kubai] {
-  width: var(--size-icon-toolbar);
-  height: var(--size-icon-toolbar);
+/* Align the search glyph with the pane icons, leaving the clear button compact. */
+.settings-nav > .settings-search:has(> [data-kubai]) {
+  padding-inline-start: calc((var(--size-settings-nav-row) - var(--size-settings-tile)) / 2);
+}
+
+.settings-nav > .settings-search > [data-kubai] {
+  width: var(--size-settings-tile);
+  height: var(--size-settings-tile);
 }
 
 .settings-search:has(.search-clear) {
@@ -10197,6 +10219,19 @@ button.popup:focus-visible {
   display: flex;
   color: var(--color-text-secondary);
   pointer-events: none;
+}
+
+.picker-search-field:has([data-kubai]) .picker-search-icon {
+  top: calc((var(--size-glass-popover-row) - var(--size-icon-toolbar)) / 2);
+}
+
+.picker-search-icon > [data-kubai] {
+  width: var(--size-icon-toolbar);
+  height: var(--size-icon-toolbar);
+}
+
+.picker-search-field:has([data-kubai]) .picker-search {
+  padding-inline-start: calc(var(--space-5) + var(--size-icon-toolbar) + var(--space-3));
 }
 
 .picker-search::-webkit-search-cancel-button {

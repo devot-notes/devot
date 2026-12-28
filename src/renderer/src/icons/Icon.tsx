@@ -27,6 +27,7 @@ import {
   kubaiGlyphs,
   kubaiInstanceId,
   kubaiViewBox,
+  kubaiOpticalBox,
   kubaiContent,
   kubaiMarkup,
   loadKubaiGlyphs,
@@ -236,19 +237,6 @@ export function NotebookLucideIcon({
   )
 }
 
-// Optical bounds in the layered artwork's 31-unit canvas, centred at (15.5, 12.5).
-// Key by action so a shared glyph in the editor or on a phone retains its original proportions.
-const opticalBoxes: Partial<Record<IconName, string>> = {
-  'layout.list': '0.5 -2.5 30 30',
-  'layout.table': '0.5 -2.5 30 30',
-  'layout.board': '-0.5 -1.5 32 28',
-  'layout.gallery': '-1 -1.5 33 30',
-  'note.new': '-1 -4 33 33',
-  'settings.tile.editing': '-1.5 -4.5 34 34',
-  'settings.tile.keyboard': '0 -1.5 31 28',
-  'settings.tile.usage': '1 -2 29 29',
-}
-
 /** A Kubai glyph; it paints nothing until its chunk is in. */
 export function KubaiGlyph({
   glyph,
@@ -311,7 +299,7 @@ export function StyledIcon({
     return (
       <KubaiGlyph
         glyph={kubai}
-        opticalBox={opticalBoxes[name]}
+        opticalBox={kubaiOpticalBox(name)}
         size={size}
         className={className}
         fallback={<LucideGlyph name={name} size={size} weight={weight} className={className} />}
@@ -472,7 +460,7 @@ function kubaiElement(span: HTMLSpanElement, name: IconName, glyph: string, box:
     span.className = 'icon-host'
     span.removeAttribute('style')
     delete span.dataset['pending']
-    span.innerHTML = kubaiMarkup(glyph, content, box, 'icon-svg icon-kubai', id)
+    span.innerHTML = kubaiMarkup(glyph, content, box, 'icon-svg icon-kubai', id, name)
     return true
   }
   if (draw()) return
