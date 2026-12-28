@@ -2600,6 +2600,21 @@ button {
   border-radius: var(--radius-capsule);
 }
 
+/* Use one canvas across the two rows, including placeholders while the glyphs load. */
+.list-filter
+  :is(
+    .search-icon,
+    .search-clear,
+    .search-options-button,
+    .search-help-button,
+    .sort-chip,
+    .layout-control
+  )
+  [data-kubai] {
+  width: var(--size-icon-toolbar);
+  height: var(--size-icon-toolbar);
+}
+
 .layout-control:has([data-kubai]) .segment {
   height: var(--size-segment-height);
 }
@@ -8140,6 +8155,15 @@ button.model-popup[aria-disabled='true'] {
   background: var(--color-fill-track);
   box-shadow: var(--glass-rim);
   transition: background-color var(--motion-duration-hover) var(--motion-easing-out);
+}
+
+.settings-search:has(> [data-kubai]) {
+  padding-inline-start: var(--size-toolbar-control-end-toolbar);
+}
+
+.settings-search [data-kubai] {
+  width: var(--size-icon-toolbar);
+  height: var(--size-icon-toolbar);
 }
 
 .settings-search:has(.search-clear) {

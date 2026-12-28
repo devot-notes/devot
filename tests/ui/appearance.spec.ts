@@ -346,6 +346,21 @@ test.describe('the Icon style choice in Settings', () => {
       await expect(arrow).toHaveCSS('width', '22px')
     }
     expect(box?.width).toBe(22)
+    await expect(page.locator('.settings-search > svg[data-kubai]')).toHaveCSS('width', '18px')
+    const tileSides = await page
+      .locator('.settings-nav-tile svg[data-kubai]')
+      .evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const svg = node as SVGSVGElement
+          const ink = svg.getBBox()
+          const rect = svg.getBoundingClientRect()
+          return (
+            Math.max(ink.width * rect.width, ink.height * rect.height) / svg.viewBox.baseVal.width
+          )
+        }),
+      )
+    expect(Math.min(...tileSides)).toBeGreaterThan(15)
+    expect(Math.max(...tileSides)).toBeLessThan(18.5)
     // Its gradient is painted by kubaiGlyphs.css, not by style attributes.
     await expect(nav.locator('stop[class]').first()).not.toHaveCSS('stop-color', 'rgb(0, 0, 0)')
   })

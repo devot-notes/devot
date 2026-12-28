@@ -236,14 +236,29 @@ export function NotebookLucideIcon({
   )
 }
 
+// Optical bounds in the layered artwork's 31-unit canvas, centred at (15.5, 12.5).
+// Key by action so a shared glyph in the editor or on a phone retains its original proportions.
+const opticalBoxes: Partial<Record<IconName, string>> = {
+  'layout.list': '0.5 -2.5 30 30',
+  'layout.table': '0.5 -2.5 30 30',
+  'layout.board': '-0.5 -1.5 32 28',
+  'layout.gallery': '-1 -1.5 33 30',
+  'note.new': '-1 -4 33 33',
+  'settings.tile.editing': '-1.5 -4.5 34 34',
+  'settings.tile.keyboard': '0 -1.5 31 28',
+  'settings.tile.usage': '1 -2 29 29',
+}
+
 /** A Kubai glyph; it paints nothing until its chunk is in. */
 export function KubaiGlyph({
   glyph,
+  opticalBox,
   size,
   className,
   fallback,
 }: {
   glyph: string
+  opticalBox?: string | undefined
   size: IconSize
   className?: string | undefined
   fallback?: ReactNode
@@ -263,7 +278,8 @@ export function KubaiGlyph({
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      viewBox={kubaiViewBox(content)}
+      viewBox={opticalBox ?? kubaiViewBox(content)}
+      preserveAspectRatio={opticalBox ? 'none' : undefined}
       width={BOXES[size]}
       height={BOXES[size]}
       fill="none"
@@ -295,6 +311,7 @@ export function StyledIcon({
     return (
       <KubaiGlyph
         glyph={kubai}
+        opticalBox={opticalBoxes[name]}
         size={size}
         className={className}
         fallback={<LucideGlyph name={name} size={size} weight={weight} className={className} />}

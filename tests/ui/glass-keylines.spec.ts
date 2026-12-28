@@ -34,7 +34,7 @@ test.beforeEach(async ({ page }) => {
   await openApp(page)
 })
 
-test('the four colour layout glyphs have comparable visible bounds', async ({ page }) => {
+test('colour search, sort and layout controls have comparable visible bounds', async ({ page }) => {
   await changeEditorSettingsElsewhere(page, { iconStyle: 'kubai' })
   await noteWithBody(page, 'History', 'Text')
   const arrows = page.locator('.trail-history svg[data-kubai]')
@@ -42,18 +42,35 @@ test('the four colour layout glyphs have comparable visible bounds', async ({ pa
   await expect(arrows.first()).toHaveCSS('width', '22px')
   const icons = page.locator('.layout-control svg[data-kubai]')
   await expect(icons).toHaveCount(4)
-  const sides = await icons.evaluateAll((nodes) =>
+  const controls = page.locator(
+    '.list-filter :is(.search-icon, .list-create, .sort-chip, .layout-control) svg[data-kubai]',
+  )
+  await expect(controls).toHaveCount(7)
+  const bounds = await controls.evaluateAll((nodes) =>
     nodes.map((node) => {
       const svg = node as SVGSVGElement
-      const bounds = svg.getBBox()
-      return (
-        (Math.max(bounds.width, bounds.height) * svg.getBoundingClientRect().width) /
-        svg.viewBox.baseVal.width
-      )
+      const ink = svg.getBBox()
+      const box = svg.getBoundingClientRect()
+      const view = svg.viewBox.baseVal
+      return {
+        glyph: svg.dataset.kubai,
+        width: (ink.width * box.width) / view.width,
+        height: (ink.height * box.height) / view.height,
+      }
     }),
   )
-  expect(Math.min(...sides)).toBeGreaterThan(11)
-  expect(Math.max(...sides) - Math.min(...sides)).toBeLessThan(1.5)
+  for (const { glyph, width, height } of bounds) {
+    expect(Math.min(width, height), glyph).toBeGreaterThan(11.5)
+    expect(Math.max(width, height), glyph).toBeLessThan(15.5)
+  }
+  const layouts = bounds.filter((b) =>
+    ['list', 'kanban', 'gallery-view', 'table'].includes(b.glyph ?? ''),
+  )
+  expect(layouts).toHaveLength(4)
+  for (const axis of ['width', 'height'] as const) {
+    const sizes = layouts.map((b) => b[axis])
+    expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThan(1)
+  }
 })
 
 test('the note list has two left edges and one right edge', async ({ page }) => {
