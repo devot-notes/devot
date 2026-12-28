@@ -44,6 +44,7 @@ export function useLibrarySidebar({
   menus,
   headerAction,
   graphOpen,
+  onDesk,
   onOpenGraph,
   onCloseGraph,
 }: {
@@ -66,6 +67,7 @@ export function useLibrarySidebar({
   menus: RefObject<SidebarMenus | null>
   headerAction: ReactNode
   graphOpen?: boolean | undefined
+  onDesk?: (() => void) | undefined
   onOpenGraph?: (() => void) | undefined
   onCloseGraph?: (() => void) | undefined
 }) {
@@ -267,6 +269,7 @@ export function useLibrarySidebar({
       onOpenToday={core ? sidebarOpenToday : undefined}
       onOpenDailyCalendar={openDailyCalendar}
       graphOpen={graphOpen}
+      onDesk={core ? onDesk : undefined}
       onOpenGraph={core && onOpenGraph ? sidebarOpenGraph : undefined}
       readOnly={!editing}
       workspace={sidebarWorkspace}

@@ -70,6 +70,7 @@ export function useAppCommands({
   runSavedSearch,
   editSavedSearch,
   showAgentHistory,
+  showDesk,
   showTasks,
   askNotes,
   showBackups,
@@ -122,6 +123,7 @@ export function useAppCommands({
   runSavedSearch: (id: string) => void
   editSavedSearch: (id: string) => void
   showAgentHistory: (() => void) | undefined
+  showDesk: (page: 'home' | 'files') => void
   showTasks: () => void
   askNotes: () => void
   showBackups: () => void
@@ -224,6 +226,7 @@ export function useAppCommands({
       },
       saveSearch,
       showAgentHistory,
+      showDesk,
       showTasks,
       askNotes,
       toggleFocus: () => {

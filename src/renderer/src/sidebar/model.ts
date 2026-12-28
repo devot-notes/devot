@@ -130,6 +130,7 @@ export interface SidebarProps {
   /** Makes a new note (the All Notes row's menu); absent while the library is not open. */
   onNewNote?: (() => void) | undefined
   /** Opens or creates today's daily note from the top Sources list. */
+  onDesk?: (() => void) | undefined
   onOpenToday?: (() => void) | undefined
   onOpenDailyCalendar?: (() => void) | undefined
   /** Whether Global Graph View is currently shown in the main pane. */
@@ -193,6 +194,7 @@ export interface Row {
     | { selection: Selection }
     | { filter: NoteFilter }
     | { search: string }
+    | { desk: true }
     | { today: true }
     | { graph: true }
 }

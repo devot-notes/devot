@@ -6592,3 +6592,28 @@ fn reviewed_link_checks_the_target_inside_the_source_write() {
     ));
     assert_eq!(store.get_note("a", false).unwrap().unwrap(), saved);
 }
+
+#[test]
+fn attachment_inventory_skips_trash_and_never_returns_file_data() {
+    let (_dir, store) = filled_store();
+    assert!(
+        store
+            .attachment_inventory(&["b".into()])
+            .unwrap()
+            .is_empty()
+    );
+    let files = store.attachment_inventory(&["a".into()]).unwrap();
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0].size, 70000);
+    assert_eq!(files[0].note_id, "a");
+    store
+        .conn
+        .execute("UPDATE notes SET deleted_at=33 WHERE id='a'", [])
+        .unwrap();
+    assert!(
+        store
+            .attachment_inventory(&["a".into()])
+            .unwrap()
+            .is_empty()
+    );
+}

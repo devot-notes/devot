@@ -104,6 +104,7 @@ export interface AppCommandActions {
   startSearch: (where: 'all' | 'view') => Run
   saveSearch: () => Run
   showAgentHistory: (() => Run) | undefined
+  showDesk: (page: 'home' | 'files') => Run
   showTasks: () => Run
   askNotes: () => Run
   toggleFocus: () => Run
@@ -326,6 +327,10 @@ export function appHandlers(at: AppCommandState, act: AppCommandActions): Comman
   }
   if (at.coreReady && act.showAgentHistory)
     handlers['view.agentHistory'] = { run: act.showAgentHistory }
+  if (at.coreReady) {
+    handlers['view.desk'] = { run: () => act.showDesk('home') }
+    handlers['view.attachments'] = { run: () => act.showDesk('files') }
+  }
   if (at.coreReady) handlers['view.tasks'] = { run: act.showTasks }
   if (at.coreReady) handlers['view.graph'] = { run: requestGraph }
   // Find works while a note is open; its keys run ahead of the editor's (useFind).

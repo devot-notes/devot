@@ -188,3 +188,22 @@ impl Store {
             .optional()?)
     }
 }
+
+impl Store {
+    pub fn attachment_inventory(&self, ids: &[String]) -> Result<Vec<super::AttachmentSummary>> {
+        let mut statement=self.conn.prepare_cached(
+        "SELECT f.id, f.note_id, f.name, f.mime, f.size FROM files f JOIN notes n ON n.id=f.note_id
+        WHERE n.deleted_at IS NULL AND n.purged_at IS NULL AND f.note_id IN (SELECT value FROM json_each(?1))")?;
+        let ids = serde_json::to_string(ids).unwrap_or_else(|_| "[]".into());
+        let rows = statement.query_map([ids], |row| {
+            Ok(super::AttachmentSummary {
+                id: row.get(0)?,
+                note_id: row.get(1)?,
+                name: row.get(2)?,
+                mime: row.get(3)?,
+                size: row.get(4)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+}

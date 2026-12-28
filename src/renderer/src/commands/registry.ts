@@ -743,6 +743,20 @@ export const COMMANDS = [
     keys: [],
   },
   {
+    id: 'view.desk',
+    label: 'desk.title',
+    group: 'view',
+    scope: 'window',
+    keys: [],
+  },
+  {
+    id: 'view.attachments',
+    label: 'desk.files',
+    group: 'view',
+    scope: 'window',
+    keys: [],
+  },
+  {
     id: 'view.tasks',
     label: 'command.showTasks',
     group: 'view',

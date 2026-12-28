@@ -1,3 +1,4 @@
+import { suggestions } from './suggestions'
 import { useLinkInspection, type OpenGraphNote, type InspectionProps } from './LinkInspection'
 import { useMemo, useState } from 'react'
 import type { GraphView as GraphData } from '../../../core/graph'
@@ -55,6 +56,10 @@ export function GraphConnections({
     return [...seen.values()]
   }, [view, noteId])
 
+  const ideas = useMemo(
+    () => (compact && view ? suggestions(view, noteId) : []),
+    [compact, view, noteId],
+  )
   const focused = view?.notes.find((n) => n.id === noteId)
   const pageSize = compact ? 5 : CONNECTION_PAGE
   const [filter, setFilter] = useState('')
@@ -147,6 +152,42 @@ export function GraphConnections({
           )
         })}
       </ul>
+      {!query && ideas.length > 0 && (
+        <>
+          <div className="local-graph-list-head">{t('graph.suggestions')}</div>
+          {ideas.map((item) => (
+            <div className="graph-inspect-row" key={item.id}>
+              <button
+                type="button"
+                className="local-graph-item"
+                onClick={(e) => onOpenNote(item.id, { newWindow: e.shiftKey })}
+              >
+                <span className="local-graph-item-title" dir="auto">
+                  {item.title || t('note.untitled')}
+                </span>
+                <span className="local-graph-item-dir">
+                  {item.mutual
+                    ? format(t('graph.mutual'), { count: String(item.mutual) })
+                    : item.tags
+                      ? format(t('graph.tagsShared'), { count: String(item.tags) })
+                      : t('graph.titleShared')}
+                </span>
+              </button>
+              {reviewLink && (
+                <button
+                  type="button"
+                  className="graph-inspect"
+                  aria-label={t('graph.reviewLink') + ' ' + item.title}
+                  title={t('graph.reviewLink')}
+                  onClick={() => reviewLink(noteId, item.id)}
+                >
+                  <Icon name="format.link" size="xs" />
+                </button>
+              )}
+            </div>
+          ))}
+        </>
+      )}
       {matches.length > limit && (
         <button
           type="button"

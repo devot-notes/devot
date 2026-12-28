@@ -107,6 +107,8 @@
     "allow-note-backlinks",
     "allow-note-link-graph",
     "allow-note-graph-search",
+    "allow-attachment-inventory",
+    "allow-attachment-digest",
     "allow-file-pdf",
     "allow-file-pdf-recognize",
     "allow-file-put",

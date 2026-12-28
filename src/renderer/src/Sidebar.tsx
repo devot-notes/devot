@@ -216,6 +216,16 @@ export const Sidebar = memo(function Sidebar(props: SidebarProps) {
             <span className="source-count">{format(props.total)}</span>
           </button>
         </li>
+        {props.onDesk && (
+          <li>
+            <button type="button" {...rowProps('desk')} className="source" onClick={props.onDesk}>
+              <Icon name="phone.book.inbox" size="md" />
+              <span className="source-label" dir="auto">
+                {t('desk.title')}
+              </span>
+            </button>
+          </li>
+        )}
         {props.onOpenGraph ? (
           <li>
             <button

@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { bookWithDescendants } from '../../core/books'
 import { useActivityMenu } from './Activity'
 import { useSourceJump, type SourceTarget } from './app/useSourceJump'
+import { TaskReminders } from './TaskReminders'
 import { useGraphCommand } from './graph/command'
 
 import { GraphScreen } from './graph/GraphScreen'
@@ -89,6 +90,7 @@ import { useViewChanges } from './app/useViewChanges'
 import { WindowNotices } from './app/WindowNotices'
 import { WindowSheets } from './app/WindowSheets'
 
+const Desk = lazy(() => import('./desk/Desk').then((m) => ({ default: m.Desk })))
 const TasksDialog = lazy(() => import('./TasksDialog').then((m) => ({ default: m.TasksDialog })))
 const AgentReviewDialog = lazy(() =>
   import('./AgentReviewDialog').then((m) => ({ default: m.AgentReviewDialog })),
@@ -318,6 +320,9 @@ export function App() {
   })
   useGraphCommand(openGraph)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [drafts] = useState(() => new Map<string, string>())
+  const [desk, setDesk] = useState<'home' | 'files'>()
+  const showHome = useStable(() => setDesk('home'))
   const [tasksOpen, setTasksOpen] = useState(false)
   const [target, setTarget] = useState<SourceTarget>()
   const openSource = async (row: SourceTarget) => {
@@ -636,6 +641,7 @@ export function App() {
     runSavedSearch: savedSearch.runSavedSearch,
     editSavedSearch: savedSearch.sidebarEditSavedSearch,
     showAgentHistory: primary ? () => setHistoryOpen(true) : undefined,
+    showDesk: setDesk,
     showTasks: () => setTasksOpen(true),
     askNotes: ai.askNotes,
     showBackups,
@@ -713,6 +719,7 @@ export function App() {
     askEmptyTrash: trashList.askEmptyTrash,
     menus: sidebarMenus,
     graphOpen,
+    onDesk: showHome,
     onOpenGraph: () => openGraph(undefined),
     onCloseGraph: closeGraph,
   })
@@ -720,6 +727,17 @@ export function App() {
     () => (workspaceNode ? [...bookWithDescendants(books, workspaceNode.id)] : undefined),
     [books, workspaceNode],
   )
+  const openFromDesk = (id: string) => {
+    const note = notes.find((n) => n.id === id)
+    if (!note) return
+    setDesk(undefined)
+    if (graphOpen) closeGraph()
+    if (inTrash || inTemplates || !view.listedSet.has(id))
+      viewChanges.showLibrary(note.bookId ? { kind: 'book', id: note.bookId } : { kind: 'all' }, {
+        clearFilter: true,
+      })
+    void select(id)
+  }
   const headerMenus = useNoteHeaderMenus({
     tags,
     selected,
@@ -768,9 +786,45 @@ export function App() {
           />
         </Suspense>
       )}
+      {desk && core && (
+        <Suspense fallback={null}>
+          <Desk
+            key={workspaceNode?.id ?? ''}
+            drafts={drafts}
+            initial={desk}
+            core={core}
+            notes={notes}
+            books={books}
+            scope={workspaceGraphBookIds}
+            workspace={workspaceNode ?? undefined}
+            editing={editing}
+            refresh={() => refresh(core)}
+            apply={applyToOpenNote}
+            close={() => setDesk(undefined)}
+            open={openFromDesk}
+            today={() => {
+              setDesk(undefined)
+              if (graphOpen) closeGraph()
+              void making.openToday()
+            }}
+            tasks={() => {
+              setDesk(undefined)
+              setTasksOpen(true)
+            }}
+            source={(row) => {
+              setDesk(undefined)
+              if (graphOpen) closeGraph()
+              void openSource(row)
+            }}
+          />
+        </Suspense>
+      )}
       {tasksOpen && core && (
         <Suspense fallback={null}>
           <TasksDialog
+            editing={editing}
+            applyToOpenNote={applyToOpenNote}
+            onRefresh={() => refresh(core)}
             core={core}
             workspace={workspaceNode ?? undefined}
             onClose={() => setTasksOpen(false)}
@@ -878,6 +932,8 @@ export function App() {
       )}
       <LibraryDialogs
         health={{
+          scope: workspaceGraphBookIds,
+          openNote: openFromDesk,
           core,
           failedSaves: saves.failedSaves,
           mirror: mirror.status,
@@ -911,7 +967,18 @@ export function App() {
         coreFailure={{ code: coreFailure, dismiss: () => setCoreFailure(undefined) }}
         ai={ai.notice}
         images={{ code: imageNotice, dismiss: () => setImageNotice(undefined) }}
-        link={linkNotice}
+        link={
+          <>
+            {linkNotice}
+            {core && primary && restored && (
+              <TaskReminders
+                core={core}
+                bookId={workspaceNode?.id}
+                onShow={() => setTasksOpen(true)}
+              />
+            )}
+          </>
+        }
         licence={licenceLink.notice}
         plugins={plugins.notice}
       />
