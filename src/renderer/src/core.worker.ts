@@ -1,5 +1,5 @@
 // Runs the core library off the UI thread; the page passes in a storage adapter (Tauri commands are only reachable from the page).
-import type { MembershipChange } from '../../core/libraryCleanup'
+import type { MergeChange, MergeReceipt, MembershipChange } from '../../core/libraryCleanup'
 import * as Comlink from 'comlink'
 import type { RootContent } from 'hast'
 import type {
@@ -368,6 +368,10 @@ const coreApi = {
   },
   cancelCleanup: () => {
     cleanupScan++
+  },
+  cleanupMerge: async (change: MergeChange, undo?: MergeReceipt) => {
+    if (!coreParts) throw new Error('E_CORE_NOT_READY')
+    return (await import('../../core/libraryCleanup')).mergeMembership(coreParts, change, undo)
   },
   cleanupTag: async (change: MembershipChange) => {
     if (!coreParts) throw new Error('E_CORE_NOT_READY')

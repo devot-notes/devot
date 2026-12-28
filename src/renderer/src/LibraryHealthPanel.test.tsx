@@ -119,3 +119,59 @@ it('previews selected notes before writing and only offers undo on successful ro
     host.remove()
   }
 })
+
+it('previews all scoped source memberships and sends one merge receipt back per note', async () => {
+  const { LibraryCleanup } = await import('./LibraryCleanup')
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  const receipt = { source: 's', target: 'd', partial: false }
+  const cleanupMerge = vi.fn<() => Promise<typeof receipt>>(async () => receipt)
+  const core = {
+    list: async () =>
+      ['b', 'other'].map((bookId) => ({
+        id: bookId,
+        title: bookId,
+        bookId,
+        bodyVersion: 1,
+        updatedAt: 10,
+        tagIds: ['s', 'd'],
+      })),
+    listBooks: async () => [],
+    listTags: async () => ['s', 'd'].map((id) => ({ id, name: id, nameHlc: id })),
+    cleanupLinks: async () => ({ isolated: [], missing: [], partial: false }),
+    cancelCleanup: vi.fn<() => void>(),
+    cleanupMerge,
+  } as unknown as import('./core-client').Core
+  async function choose(label: string, value: string) {
+    const field = host.querySelector<HTMLSelectElement>('select[aria-label="' + label + '"]')!
+    await act(async () => {
+      field.value = value
+      field.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+  }
+  const click = async (label: string) =>
+    act(async () =>
+      [...host.querySelectorAll('button')].find((b) => b.textContent === label)!.click(),
+    )
+  try {
+    await act(async () =>
+      root.render(<LibraryCleanup scope={['b']} core={core} close={vi.fn<() => void>()} />),
+    )
+    await choose(t('backups.category'), 'mergeTags')
+    await choose(t('backups.mergeFrom'), 's')
+    await choose(t('backups.mergeTo'), 'd')
+    await click(t('backups.preview'))
+    expect(cleanupMerge).not.toHaveBeenCalled()
+    expect(host.textContent).toContain(t('backups.alreadyTagged'))
+    await click(t('backups.apply'))
+    expect(cleanupMerge).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: 'b', withTarget: true }),
+      undefined,
+    )
+    await click(t('notice.undo'))
+    expect(cleanupMerge).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'b' }), receipt)
+  } finally {
+    act(() => root.unmount())
+    host.remove()
+  }
+})

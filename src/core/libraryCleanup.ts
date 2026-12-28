@@ -90,3 +90,80 @@ export function changeMembership(
     return hlc
   })
 }
+
+export type TagIdentity = Pick<TagRecord, 'id' | 'nameHlc'>
+export type MergeChange = Pick<NoteSummary, 'id' | 'bookId' | 'bodyVersion'> & {
+  from: TagIdentity
+  to: TagIdentity
+  withTarget: boolean
+}
+export interface MergeReceipt {
+  source: string
+  target: string
+  partial: boolean
+}
+
+export function mergeMembership(
+  { storage, clock }: { storage: StorageAdapter; clock: Clock },
+  change: MergeChange,
+  undo?: MergeReceipt,
+): Promise<MergeReceipt> {
+  const { id, from, to, withTarget } = change
+  return inTagTurn(storage, async () => {
+    const [[note], tags, source, target] = await Promise.all([
+      storage.getSummaries([id]),
+      storage.listTags(),
+      storage.getNoteTag(id, from.id),
+      storage.getNoteTag(id, to.id),
+    ])
+    const current = (identity: TagIdentity) =>
+      tags.some((t) => t.id === identity.id && t.nameHlc === identity.nameHlc)
+    if (
+      !note ||
+      note.bookId === TEMPLATES_BOOK_ID ||
+      note.bookId !== change.bookId ||
+      note.bodyVersion !== change.bodyVersion ||
+      from.id === to.id ||
+      !current(from) ||
+      !current(to) ||
+      !source ||
+      (undo
+        ? source.hlc !== undo.source ||
+          target?.hlc !== undo.target ||
+          !target.present ||
+          source.present !== undo.partial
+        : !source.present || (target?.present ?? false) !== withTarget)
+    )
+      throw new Error('E_BATCH_INVALID')
+    receiveStored(clock, [source.hlc, target?.hlc])
+    const write = async (tagId: string, present: boolean) => {
+      const hlc = clock.tick()
+      await storage.putNoteTag({ noteId: id, tagId, present, hlc })
+      return hlc
+    }
+    // Add before removing in either direction. On a second-write failure both
+    // tags remain and the receipt identifies which membership can be undone.
+    let sourceStamp = source.hlc
+    let targetStamp = target?.hlc
+    if (undo) {
+      if (!undo.partial) sourceStamp = await write(from.id, true)
+      if (!withTarget) {
+        try {
+          targetStamp = await write(to.id, false)
+        } catch (error) {
+          if (undo.partial) throw error
+          return { source: sourceStamp, target: undo.target, partial: true }
+        }
+      }
+    } else {
+      if (!withTarget) targetStamp = await write(to.id, true)
+      try {
+        sourceStamp = await write(from.id, false)
+      } catch (error) {
+        if (withTarget) throw error
+        return { source: sourceStamp, target: targetStamp!, partial: true }
+      }
+    }
+    return { source: sourceStamp, target: targetStamp!, partial: false }
+  })
+}

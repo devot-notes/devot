@@ -1,7 +1,14 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useRef } from 'react'
 import type { NoteSummary } from '../../core/storage'
 import type { Core } from './core-client'
-import { titleMatches, previewLinks, runCleanup, type Edit, type Candidate } from './cleanupPlan'
+import {
+  previewMerge,
+  titleMatches,
+  previewLinks,
+  runCleanup,
+  type Edit,
+  type Candidate,
+} from './cleanupPlan'
 import { dbChanged } from './externalChanges'
 import { exactDate } from './format'
 import { currentLocale, format, t } from './i18n'
@@ -9,7 +16,14 @@ import { useModalDialog } from './modalDialog'
 import { Select } from './Select'
 import './libraryCleanup.css'
 
-const categories = ['isolated', 'broken', 'sameTitles', 'duplicates', 'allNotes'] as const
+const categories = [
+  'isolated',
+  'broken',
+  'sameTitles',
+  'duplicates',
+  'allNotes',
+  'mergeTags',
+] as const
 type Category = (typeof categories)[number]
 type Row = Candidate & { key: string; group?: number }
 type Result = Awaited<ReturnType<typeof runCleanup>> & { undo: boolean }
@@ -61,6 +75,10 @@ export function LibraryCleanup({ core, close, scope, openNote, readOnly }: Props
   const [offset, setOffset] = useState(0)
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(new Set<string>())
+  const [mergeFrom, setMergeFrom] = useState('')
+  const [mergeTo, setMergeTo] = useState('')
+  const [processed, setProcessed] = useState(0)
+  const stopped = useRef(false)
   const [tagId, setTag] = useState('')
   const [present, setPresent] = useState(true)
   const [search, setSearch] = useState('')
@@ -105,6 +123,23 @@ export function LibraryCleanup({ core, close, scope, openNote, readOnly }: Props
   const page = rows.slice(offset, offset + pageSize)
   const chosen = page.filter((row) => selected.has(row.key))
   const broken = category === 'broken'
+  const merging = category === 'mergeTags'
+  const from = data?.tags.find((item) => item.id === mergeFrom)
+  const to = data?.tags.find((item) => item.id === mergeTo)
+  const states = useMemo(
+    () =>
+      new Map(
+        result?.changed.map((change) => [
+          change.note.id,
+          'receipt' in change && change.receipt?.partial ? '!' : '✓',
+        ]),
+      ),
+    [result],
+  )
+  const partialCount = useMemo(
+    () => [...states.values()].filter((value) => value === '!').length,
+    [states],
+  )
   const tag = data?.tags.find((item) => item.id === tagId)
   const destination = data?.byId.get(target)
   const reset = (at = 0) => {
@@ -132,7 +167,10 @@ export function LibraryCleanup({ core, close, scope, openNote, readOnly }: Props
   }
   const preview = async () => {
     if (busy || readOnly) return
-    if (broken && destination) {
+    if (merging && data && from && to) {
+      reset()
+      setEdits(previewMerge(data.notes, from, to, scope))
+    } else if (broken && destination) {
       setPhase('reviewing')
       try {
         setEdits(await previewLinks(core, chosen, destination, scope))
@@ -161,7 +199,20 @@ export function LibraryCleanup({ core, close, scope, openNote, readOnly }: Props
   const write = async () => {
     if (!edits || busy || readOnly || result?.undo) return
     setPhase('writing')
-    const change = await runCleanup(core, result?.changed ?? edits, scope, !!result)
+    stopped.current = false
+    const change = await runCleanup(
+      core,
+      result?.changed ?? edits,
+      scope,
+      !!result,
+      merging
+        ? (count) => {
+            if (count % 10 === 0) setProcessed(count)
+            return !stopped.current
+          }
+        : undefined,
+    )
+    if (merging) reset()
     setResult({ ...change, undo: !!result })
     setPhase('idle')
     if (change.changed.length)
@@ -217,7 +268,7 @@ export function LibraryCleanup({ core, close, scope, openNote, readOnly }: Props
                 {result ? (
                   <p role="status">
                     {format(t(result.undo ? 'backups.undone' : 'backups.result'), {
-                      count: num(result.changed.length),
+                      count: num(result.changed.length - partialCount),
                       failed: num(result.failed.length),
                     })}
                   </p>
@@ -232,7 +283,7 @@ export function LibraryCleanup({ core, close, scope, openNote, readOnly }: Props
                   </>
                 )}
                 <div data-sheet-list="" className="cleanup-list">
-                  {edits.map((edit) => (
+                  {(merging ? edits.slice(offset, offset + pageSize) : edits).map((edit) => (
                     <div key={edit.note.id} className="cleanup-row">
                       <div>
                         {label(edit.note)}
@@ -245,21 +296,55 @@ export function LibraryCleanup({ core, close, scope, openNote, readOnly }: Props
                               edit.source.after +
                               ' → ' +
                               label(edit.destination)
-                            : action + ' · ' + tag?.name}
+                            : 'merge' in edit
+                              ? from?.name +
+                                ' → ' +
+                                to?.name +
+                                (edit.merge.withTarget ? ' · ' + t('backups.alreadyTagged') : '')
+                              : action + ' · ' + tag?.name}
                         </small>
                       </div>
                       {result && (
                         <span>
                           {result.failed.includes(edit.note.id)
                             ? '×'
-                            : result.changed.some((row) => row.note.id === edit.note.id)
-                              ? '✓'
-                              : '–'}
+                            : (states.get(edit.note.id) ?? '–')}
                         </span>
                       )}
                     </div>
                   ))}
                 </div>
+                {merging && edits.length === 0 && <p>{t('backups.none')}</p>}
+                {merging && edits.length > pageSize && (
+                  <div className="cleanup-tools">
+                    <button
+                      type="button"
+                      className="button"
+                      disabled={busy || offset === 0}
+                      onClick={() => reset(offset - pageSize)}
+                    >
+                      {t('backups.previous')}
+                    </button>
+                    <small>
+                      {format(t('backups.position'), {
+                        from: num(offset + 1),
+                        to: num(Math.min(edits.length, offset + pageSize)),
+                        count: num(edits.length),
+                      })}
+                    </small>
+                    <button
+                      type="button"
+                      className="button"
+                      disabled={busy || offset + pageSize >= edits.length}
+                      onClick={() => reset(offset + pageSize)}
+                    >
+                      {t('backups.next')}
+                    </button>
+                  </div>
+                )}
+                {merging && partialCount > 0 && (
+                  <p role="alert">{format(t('backups.bothTags'), { count: num(partialCount) })}</p>
+                )}
                 {result && !result.undo && result.changed.length > 0 && (
                   <small>{t('backups.undoHint')}</small>
                 )}
@@ -277,29 +362,73 @@ export function LibraryCleanup({ core, close, scope, openNote, readOnly }: Props
                       reset()
                     }}
                   >
-                    {categories.map((key) => (
-                      <option key={key} value={key}>
-                        {t(`backups.${key}`)}
-                      </option>
-                    ))}
+                    {categories
+                      .filter((key) => key !== 'mergeTags' || !readOnly)
+                      .map((key) => (
+                        <option key={key} value={key}>
+                          {t(`backups.${key}`)}
+                        </option>
+                      ))}
                   </Select>
-                  <input
-                    className="pick-filter"
-                    type="search"
-                    disabled={busy}
-                    placeholder={t('backups.searchNotes')}
-                    aria-label={t('backups.searchNotes')}
-                    value={query}
-                    onChange={(e) => {
-                      setQuery(e.target.value)
-                      reset()
-                    }}
-                  />
+                  {!merging && (
+                    <input
+                      className="pick-filter"
+                      type="search"
+                      disabled={busy}
+                      placeholder={t('backups.searchNotes')}
+                      aria-label={t('backups.searchNotes')}
+                      value={query}
+                      onChange={(e) => {
+                        setQuery(e.target.value)
+                        reset()
+                      }}
+                    />
+                  )}
                 </div>
                 {data.links.partial && (broken || category === 'isolated') && (
                   <p>{t('backups.partial')}</p>
                 )}
-                {category === 'duplicates' && !duplicates ? (
+                {merging ? (
+                  <section>
+                    <p className="sheet-detail">{t('backups.mergeHint')}</p>
+                    {data.tags.length < 2 ? (
+                      <p>{t('backups.needTags')}</p>
+                    ) : (
+                      <div className="cleanup-tools">
+                        <Select
+                          aria-label={t('backups.mergeFrom')}
+                          value={mergeFrom}
+                          onChange={(e) => {
+                            setMergeFrom(e.target.value)
+                            setMergeTo('')
+                          }}
+                        >
+                          <option value="">{t('backups.mergeFrom')}</option>
+                          {data.tags.map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.name} · {item.id.slice(-8)}
+                            </option>
+                          ))}
+                        </Select>
+                        <Select
+                          aria-label={t('backups.mergeTo')}
+                          disabled={!from}
+                          value={mergeTo}
+                          onChange={(e) => setMergeTo(e.target.value)}
+                        >
+                          <option value="">{t('backups.mergeTo')}</option>
+                          {data.tags
+                            .filter((item) => item.id !== mergeFrom)
+                            .map((item) => (
+                              <option key={item.id} value={item.id}>
+                                {item.name} · {item.id.slice(-8)}
+                              </option>
+                            ))}
+                        </Select>
+                      </div>
+                    )}
+                  </section>
+                ) : category === 'duplicates' && !duplicates ? (
                   <div className="cleanup-tools">
                     <p>{t('backups.scanHint')}</p>
                     <button type="button" className="button" onClick={() => void scan()}>
@@ -460,7 +589,21 @@ export function LibraryCleanup({ core, close, scope, openNote, readOnly }: Props
         {busy && (
           <span role="status">
             {phase === 'writing' ? t('backups.writing') : t('backups.loading')}
+            {merging &&
+              edits &&
+              num(processed) + ' / ' + num(result?.changed.length ?? edits.length)}
           </span>
+        )}
+        {merging && busy && !result && (
+          <button
+            type="button"
+            className="button"
+            onClick={() => {
+              stopped.current = true
+            }}
+          >
+            {t('backups.stopMerge')}
+          </button>
         )}
         {(result || phase === 'failed') && (
           <button type="button" disabled={busy} className="button" onClick={reload}>
@@ -496,16 +639,19 @@ export function LibraryCleanup({ core, close, scope, openNote, readOnly }: Props
             <button type="button" className="button" disabled={busy} onClick={close}>
               {t('backups.done')}
             </button>
-            {!readOnly && !result && phase !== 'failed' && page.length > 0 && (
-              <button
-                type="button"
-                className="button button-default"
-                disabled={busy || !chosen.length || !(broken ? destination : tag)}
-                onClick={() => void preview()}
-              >
-                {t('backups.preview')}
-              </button>
-            )}
+            {!readOnly &&
+              !result &&
+              phase === 'idle' &&
+              (merging ? !!from && !!to : page.length > 0) && (
+                <button
+                  type="button"
+                  className="button button-default"
+                  disabled={busy || (!merging && (!chosen.length || !(broken ? destination : tag)))}
+                  onClick={() => void preview()}
+                >
+                  {t('backups.preview')}
+                </button>
+              )}
           </>
         )}
       </div>

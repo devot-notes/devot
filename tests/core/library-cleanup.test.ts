@@ -1,7 +1,12 @@
 import { expect, it } from 'vitest'
 import { coreServices } from '../support/core-services'
 import { tempSqliteAdapter } from '../support/sqlite-adapter'
-import { scanLinks, matchingBodies, changeMembership } from '../../src/core/libraryCleanup'
+import {
+  mergeMembership,
+  scanLinks,
+  matchingBodies,
+  changeMembership,
+} from '../../src/core/libraryCleanup'
 
 it('does not infer orphans from truncated links and only returns selected sources', async () => {
   const read = async () => ({
@@ -104,4 +109,64 @@ it('stops indexed reads on close and does not share out-of-scope sources', async
   )
   expect(reads).toBe(1)
   expect(result.missing).toEqual([])
+})
+
+async function mergeCase(withTarget = false) {
+  const storage = tempSqliteAdapter('devot-tag-merge-')
+  const { notes, tags, clock } = coreServices(storage)
+  const id = await notes.create('Example')
+  const from = await tags.addToNote(id, 'Old')
+  const to = await tags.ensure('New')
+  if (withTarget) await tags.putOnNote(id, to)
+  const all = await tags.list()
+  const [row] = await storage.getSummaries([id])
+  const edit = {
+    id,
+    bookId: row!.bookId,
+    bodyVersion: row!.bodyVersion,
+    from: all.find((t) => t.id === from)!,
+    to: all.find((t) => t.id === to)!,
+    withTarget,
+  }
+  const run = (undo?: import('../../src/core/libraryCleanup').MergeReceipt) =>
+    mergeMembership({ storage, clock }, edit, undo)
+  const read = async () => (await storage.getSummaries([id]))[0]!.tagIds.sort()
+  return { id, storage, tags, read, from, to, run }
+}
+
+it.each([true, false])(
+  'moves only the reviewed tag and undoes while preserving prior target membership (%s)',
+  async (withTarget) => {
+    const { storage, tags, read, id, from, to, run } = await mergeCase(withTarget)
+    const before = await read()
+    const previous = await storage.getNoteTag(id, to)
+    const receipt = await run()
+    expect(await read()).toEqual([to])
+    expect((await tags.list()).map((t) => t.id)).toContain(from)
+    const after = await storage.getNoteTag(id, to)
+    expect(after?.present).toBe(true)
+    expect(after?.hlc === previous?.hlc).toBe(withTarget)
+    await run(receipt)
+    expect(await read()).toEqual(before)
+  },
+)
+it('reports a partial addition and undoes it without losing the source on failure', async () => {
+  const { storage, read, from, to, run } = await mergeCase()
+  const put = storage.putNoteTag.bind(storage)
+  storage.putNoteTag = async (row) => {
+    if (row.tagId === from) throw new Error('E_STORAGE')
+    return put(row)
+  }
+  const receipt = await run()
+  expect(receipt.partial).toBe(true)
+  expect(await read()).toEqual([from, to].sort())
+  await run(receipt)
+  expect(await read()).toEqual([from])
+})
+it('does not remove a target edited after a merge', async () => {
+  const { tags, id, to, run, read } = await mergeCase()
+  const receipt = await run()
+  await tags.putOnNote(id, to)
+  await expect(run(receipt)).rejects.toThrow('E_BATCH_INVALID')
+  expect(await read()).toEqual([to])
 })

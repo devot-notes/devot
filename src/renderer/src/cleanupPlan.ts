@@ -1,4 +1,9 @@
-import type { MembershipChange } from '../../core/libraryCleanup'
+import type {
+  MergeChange,
+  MergeReceipt,
+  TagIdentity,
+  MembershipChange,
+} from '../../core/libraryCleanup'
 import type { LinkSource } from '../../core/notes/types'
 import type { NoteSummary } from '../../core/storage'
 import type { Core } from './core-client'
@@ -10,7 +15,34 @@ export interface Candidate {
 export type Edit = { note: NoteSummary } & (
   | { source: LinkSource; destination: NoteSummary }
   | { membership: MembershipChange }
+  | { merge: MergeChange; receipt?: MergeReceipt }
 )
+
+export function previewMerge(
+  notes: NoteSummary[],
+  from: TagIdentity,
+  to: TagIdentity,
+  scope?: readonly string[],
+): Edit[] {
+  if (from.id === to.id) return []
+  const books = scope && new Set(scope)
+  return notes
+    .filter(
+      (note) =>
+        note.tagIds.includes(from.id) && (!books || (!!note.bookId && books.has(note.bookId))),
+    )
+    .map((note) => ({
+      note,
+      merge: {
+        id: note.id,
+        bodyVersion: note.bodyVersion,
+        bookId: note.bookId,
+        from: { id: from.id, nameHlc: from.nameHlc },
+        to: { id: to.id, nameHlc: to.nameHlc },
+        withTarget: note.tagIds.includes(to.id),
+      },
+    }))
+}
 
 export function titleMatches(notes: NoteSummary[]) {
   const index = new Map<string, string[]>()
@@ -48,15 +80,25 @@ export async function runCleanup(
   edits: Edit[],
   scope?: readonly string[],
   undo = false,
+  progress?: (count: number) => boolean,
 ) {
   const changed: Edit[] = []
   const failed: string[] = []
   const books = scope && new Set(scope)
   for (const edit of edits) {
+    if (progress && !progress(changed.length + failed.length)) {
+      for (const skipped of edits.slice(changed.length + failed.length))
+        failed.push(skipped.note.id)
+      break
+    }
     const { note } = edit
     try {
       if (books && (!note.bookId || !books.has(note.bookId))) throw new Error('E_BATCH_INVALID')
-      if ('membership' in edit) {
+      if ('merge' in edit) {
+        if (undo && !edit.receipt) throw new Error('E_BATCH_INVALID')
+        const receipt = await core.cleanupMerge(edit.merge, undo ? edit.receipt : undefined)
+        changed.push({ ...edit, receipt })
+      } else if ('membership' in edit) {
         const { membership } = edit
         const expected = await core.cleanupTag({
           ...membership,
