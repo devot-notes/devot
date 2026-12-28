@@ -4366,6 +4366,38 @@ public enum L10n {
     fill(text("mirror.keptMore", "{count} more"), ["count": p0])
   }
 
+  public static func backupsMergeTags() -> String {
+    text("backups.mergeTags", "Merge tags")
+  }
+
+  public static func backupsMergeFrom() -> String {
+    text("backups.mergeFrom", "Source tag")
+  }
+
+  public static func backupsMergeTo() -> String {
+    text("backups.mergeTo", "Destination tag")
+  }
+
+  public static func backupsMergeHint() -> String {
+    text("backups.mergeHint", "Move all notes with the source tag in this workspace to the destination tag. Both tags remain available. Notes outside this workspace stay unchanged.")
+  }
+
+  public static func backupsAlreadyTagged() -> String {
+    text("backups.alreadyTagged", "Already tagged. Only remove the source tag.")
+  }
+
+  public static func backupsBothTags(count p0: String) -> String {
+    fill(text("backups.bothTags", "Both tags remain on {count} partially changed notes (!)."), ["count": p0])
+  }
+
+  public static func backupsNeedTags() -> String {
+    text("backups.needTags", "Create at least two tags before merging.")
+  }
+
+  public static func backupsStopMerge() -> String {
+    text("backups.stopMerge", "Stop")
+  }
+
   public static func backupsOrganize() -> String {
     text("backups.organize", "Organize Notes")
   }
@@ -7836,6 +7868,50 @@ public enum L10n {
 
   public static func noteMenuMove() -> String {
     text("noteMenu.move", "Move to Notebook…")
+  }
+
+  public static func noteMenuOpenTab() -> String {
+    text("noteMenu.openTab", "Open in New Tab")
+  }
+
+  public static func noteMenuOpenBeside() -> String {
+    text("noteMenu.openBeside", "Open Beside")
+  }
+
+  public static func noteMenuTabs() -> String {
+    text("noteMenu.tabs", "Note tabs")
+  }
+
+  public static func noteMenuKeepTab(name p0: String) -> String {
+    fill(text("noteMenu.keepTab", "{name} — Double-click to keep this tab"), ["name": p0])
+  }
+
+  public static func noteMenuCloseTab(name p0: String) -> String {
+    fill(text("noteMenu.closeTab", "Close tab for {name}"), ["name": p0])
+  }
+
+  public static func noteMenuReference() -> String {
+    text("noteMenu.reference", "Read beside the editor")
+  }
+
+  public static func noteMenuCloseReference() -> String {
+    text("noteMenu.closeReference", "Close reference")
+  }
+
+  public static func noteMenuSwap() -> String {
+    text("noteMenu.swap", "Switch to this note")
+  }
+
+  public static func noteMenuResize() -> String {
+    text("noteMenu.resize", "Resize reference")
+  }
+
+  public static func noteMenuChooseAnother() -> String {
+    text("noteMenu.chooseAnother", "Select another note to read these notes side by side.")
+  }
+
+  public static func noteMenuDropBeside() -> String {
+    text("noteMenu.dropBeside", "Drag a tab here to read beside the editor")
   }
 
   public static func noteMenuOpenInWindow() -> String {

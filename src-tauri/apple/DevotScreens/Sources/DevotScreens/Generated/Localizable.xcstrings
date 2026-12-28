@@ -6189,6 +6189,23 @@
         }
       }
     },
+    "backups.alreadyTagged" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already tagged. Only remove the source tag."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已有目标标签，仅移除源标签。"
+          }
+        }
+      }
+    },
     "backups.apply" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6219,6 +6236,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "自动备份失败。"
+          }
+        }
+      }
+    },
+    "backups.bothTags" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Both tags remain on {count} partially changed notes (!)."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "部分完成 {count} 项。标有 ! 的笔记仍保留两个标签。"
           }
         }
       }
@@ -6614,6 +6648,74 @@
         }
       }
     },
+    "backups.mergeFrom" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Source tag"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "源标签"
+          }
+        }
+      }
+    },
+    "backups.mergeHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move all notes with the source tag in this workspace to the destination tag. Both tags remain available. Notes outside this workspace stay unchanged."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将当前工作区所有带源标签的笔记迁移到目标标签。两个标签均保留，工作区外的笔记不变。"
+          }
+        }
+      }
+    },
+    "backups.mergeTags" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merge tags"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "合并标签"
+          }
+        }
+      }
+    },
+    "backups.mergeTo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Destination tag"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目标标签"
+          }
+        }
+      }
+    },
     "backups.mirror" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6627,6 +6729,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Markdown 镜像"
+          }
+        }
+      }
+    },
+    "backups.needTags" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create at least two tags before merging."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先创建至少两个标签。"
           }
         }
       }
@@ -7307,6 +7426,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在启动…"
+          }
+        }
+      }
+    },
+    "backups.stopMerge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止"
           }
         }
       }
@@ -29989,6 +30125,23 @@
         }
       }
     },
+    "noteMenu.chooseAnother" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select another note to read these notes side by side."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择另一篇笔记，即可并排阅读。"
+          }
+        }
+      }
+    },
     "noteMenu.clearAuthorship" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -30002,6 +30155,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "清除作者标记…"
+          }
+        }
+      }
+    },
+    "noteMenu.closeReference" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close reference"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭参考栏"
+          }
+        }
+      }
+    },
+    "noteMenu.closeTab" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close tab for {name}"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭“{name}”标签页"
           }
         }
       }
@@ -30087,6 +30274,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "拷贝笔记 URI"
+          }
+        }
+      }
+    },
+    "noteMenu.dropBeside" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag a tab here to read beside the editor"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将标签页拖到这里并排阅读"
           }
         }
       }
@@ -30210,6 +30414,23 @@
         }
       }
     },
+    "noteMenu.keepTab" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{name} — Double-click to keep this tab"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“{name}” · 连按两下保留此标签页"
+          }
+        }
+      }
+    },
     "noteMenu.move" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -30223,6 +30444,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "移到笔记本…"
+          }
+        }
+      }
+    },
+    "noteMenu.openBeside" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Beside"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在旁边打开"
           }
         }
       }
@@ -30244,6 +30482,23 @@
         }
       }
     },
+    "noteMenu.openTab" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in New Tab"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在新标签页中打开"
+          }
+        }
+      }
+    },
     "noteMenu.print" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -30261,6 +30516,40 @@
         }
       }
     },
+    "noteMenu.reference" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read beside the editor"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在编辑器旁阅读"
+          }
+        }
+      }
+    },
+    "noteMenu.resize" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resize reference"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "调整参考栏宽度"
+          }
+        }
+      }
+    },
     "noteMenu.shareWeb" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -30274,6 +30563,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在网页上共享…"
+          }
+        }
+      }
+    },
+    "noteMenu.swap" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch to this note"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换到此笔记"
+          }
+        }
+      }
+    },
+    "noteMenu.tabs" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Note tabs"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "笔记标签页"
           }
         }
       }
