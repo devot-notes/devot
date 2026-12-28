@@ -101,6 +101,39 @@ test('colour navigation and editor controls stay aligned across panes', async ({
   )
 })
 
+test('Kubai mode colours stay distinct from navigation and follow the selection', async ({
+  page,
+}) => {
+  await changeEditorSettingsElsewhere(page, { iconStyle: 'kubai' })
+  await noteWithBody(page, 'Colours', 'Example')
+  const toolbar = page.locator('.editor-toolbar')
+  const modes = toolbar.locator('.segment svg.icon-kubai')
+  const controls = toolbar.locator('.trail-history svg.icon-kubai, .note-more svg.icon-kubai')
+  const colours = (icons: Locator) =>
+    icons.evaluateAll((nodes) =>
+      nodes.map((svg) => getComputedStyle(svg).getPropertyValue('--ki-c').trim()),
+    )
+  await expect(modes).toHaveCount(4)
+  await expect(controls).toHaveCount(3)
+  await viewMode(page, 'Write Mode')
+  const write = await colours(modes)
+  expect(new Set(write).size).toBe(4)
+  const utility = await colours(controls)
+  expect(new Set(utility).size).toBe(1)
+  expect(write).not.toContain(utility[0])
+  await viewMode(page, 'Split')
+  await expect(toolbar.getByRole('button', { name: 'Split', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  const split = await colours(modes)
+  expect(new Set(split).size).toBe(4)
+  expect(split[0]).not.toBe(write[0])
+  expect(split[2]).not.toBe(write[2])
+  expect(split[1]).toBe(write[1])
+  expect(split[3]).toBe(write[3])
+})
+
 test('the note list has two left edges and one right edge', async ({ page }) => {
   await noteWithBody(page, 'Plain one', 'Text')
   const list = page.locator('.list')

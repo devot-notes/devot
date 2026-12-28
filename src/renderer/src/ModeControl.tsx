@@ -43,6 +43,7 @@ export function ModeControl({
       {segments.map((m) => (
         <button
           key={m.mode}
+          data-editor-mode={m.mode}
           type="button"
           className="segment"
           aria-label={t(m.label)}

@@ -3747,6 +3747,39 @@ div.card-placeholder {
   box-sizing: border-box;
 }
 
+/* Let modes carry the colour. Keep navigation and the overflow menu quieter. */
+.editor-toolbar :is(.trail-buttons, .note-more) .icon-kubai {
+  --ki-c: color-mix(in srgb, var(--color-text-secondary) 80%, var(--color-tag-icon-purple));
+}
+
+.editor-toolbar .trail-buttons .tool[aria-pressed='true'] .icon-kubai {
+  --ki-c: var(--color-tag-icon-purple);
+}
+
+.editor-toolbar [data-editor-mode='write'] {
+  --mode-ink: var(--color-tag-icon-blue);
+}
+
+.editor-toolbar [data-editor-mode='edit'] {
+  --mode-ink: var(--color-tag-icon-orange);
+}
+
+.editor-toolbar [data-editor-mode='split'] {
+  --mode-ink: color-mix(in srgb, var(--color-tag-icon-purple) 78%, var(--color-tag-icon-blue));
+}
+
+.editor-toolbar [data-editor-mode='preview'] {
+  --mode-ink: color-mix(in srgb, var(--color-tag-icon-green) 68%, var(--color-tag-icon-blue));
+}
+
+.editor-toolbar [data-editor-mode] .icon-kubai {
+  --ki-c: color-mix(in srgb, var(--mode-ink) 76%, var(--color-text-secondary));
+}
+
+.editor-toolbar [data-editor-mode][aria-pressed='true'] .icon-kubai {
+  --ki-c: var(--mode-ink);
+}
+
 .trail-buttons {
   /* Back and Forward share one capsule, as in Settings. */
   display: flex;
