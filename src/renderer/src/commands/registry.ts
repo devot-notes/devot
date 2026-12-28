@@ -129,6 +129,20 @@ export const COMMANDS = [
     palette: false,
   },
   {
+    id: 'note.openTab',
+    label: 'noteMenu.openTab',
+    group: 'note',
+    scope: 'noteList',
+    keys: ['Mod+Alt+Enter'],
+  },
+  {
+    id: 'note.openBeside',
+    label: 'noteMenu.openBeside',
+    group: 'note',
+    scope: 'noteList',
+    keys: ['Alt+Shift+Enter'],
+  },
+  {
     id: 'note.openInWindow',
     label: 'noteMenu.openInWindow',
     group: 'note',

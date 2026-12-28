@@ -74,6 +74,7 @@ interface Props {
   listedIds?: string[]
   inTrash?: boolean
   workspaceIds?: ReadonlySet<string>
+  resumeTab?: string
   /** Stands in for the editor: it takes the body opened ahead for the note it shows. */
   editorTakes?: boolean
 }
@@ -118,7 +119,8 @@ function render(initial: Props) {
     const editorRef = useRef<EditorHandle | null>(null)
     const panesRef = useRef<HTMLDivElement | null>(null)
     const paletteFromEditor = useRef(false)
-    const firstNoteWanted = useRef(false)
+    const firstNoteWanted = useRef(!!props.resumeTab)
+    const firstTab = useRef(props.resumeTab)
     const opening = useNoteOpening({ selected, editorRef, panesRef })
     const modes = useMode(undefined)
     const view = {
@@ -127,15 +129,18 @@ function render(initial: Props) {
       workspace,
       workspaceIds: workspace === null ? undefined : props.workspaceIds,
       setWorkspace,
-      libraryBook: undefined,
-      groups: { pinned: [], others: [] },
+      libraryBook: props.resumeTab ? { id: 'space' } : undefined,
+      groups: { pinned: [], others: props.notes.filter((n) => n.bookId === 'book') },
       listedIds: props.listedIds ?? props.notes.map((n) => n.id),
       inTrash: props.inTrash ?? false,
     } as unknown as ViewState
     const lists = { notes: props.notes, templates: [] } as unknown as LibraryLists
     const viewChanges = {
       firstNoteWanted,
-      firstNoteDone: () => {},
+      firstTab,
+      firstNoteDone: () => {
+        firstNoteWanted.current = false
+      },
       showLibrary,
     } as unknown as ReturnType<typeof useViewChanges>
     const open = useOpenNote({
@@ -259,6 +264,22 @@ describe('useOpenNote: select', () => {
     expect(nav.current.multi?.ids).toEqual(['a', 'b'])
     await select(nav, 'c')
     expect(nav.current.multi).toBeUndefined()
+  })
+
+  it.each([
+    ['second', 'second'],
+    ['moved', 'first'],
+  ])('resumes a workspace tab only if still in scope (%s)', async (resumeTab, expected) => {
+    const { core } = fakeCore(['first', 'second', 'moved'])
+    const nav = render({
+      core,
+      notes: [note('first', 'book'), note('second', 'book'), note('moved', 'other')],
+      workspaceIds: new Set(['book']),
+      resumeTab,
+    })
+    await settle()
+    expect(nav.current.selected).toBe(expected)
+    expect(nav.current.workspace).toBe('space')
   })
 
   it('leaves the workspace for a note opened outside it', async () => {

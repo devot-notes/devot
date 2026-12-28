@@ -38,6 +38,8 @@ describe('noteShortcut', () => {
       [key('KeyY', { metaKey: true, altKey: true }), 'history'],
       [key('KeyP', { metaKey: true, shiftKey: true }), 'print'],
       [key('Enter', { shiftKey: true }), 'openWindow'],
+      [key('Enter', { metaKey: true, altKey: true }), 'openTab'],
+      [key('Enter', { shiftKey: true, altKey: true }), 'openBeside'],
     ]
     for (const [event, action] of cases) expect(noteShortcut(event)).toBe(action)
   })
@@ -105,7 +107,7 @@ describe('NOTE_MENU', () => {
   it('groups the items for one note; of the export items only Print has a shortcut', () => {
     const one = target([ID])
     expect(shown(one)).toEqual([
-      ['openWindow'],
+      ['openTab', 'openBeside', 'openWindow'],
       ['move', 'history'],
       ['duplicate', 'pin'],
       ['copyLink', 'copyUri', 'copyId', 'shareWeb'],

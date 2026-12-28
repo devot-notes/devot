@@ -348,7 +348,7 @@ function addNoteHandlers(
   const id = openNote.id
   for (const [action, commandId] of Object.entries(NOTE_COMMANDS)) {
     if (SELECTION_ONLY.has(action as NoteAction)) continue
-    if (action === 'openWindow' && at.selectedIsTemplate) continue
+    if (['openWindow', 'openTab', 'openBeside'].includes(action) && at.selectedIsTemplate) continue
     handlers[commandId] = { run: () => act.runNoteAction(action as NoteAction, id) }
   }
   handlers['note.pin'] = {

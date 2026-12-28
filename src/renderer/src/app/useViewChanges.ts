@@ -6,6 +6,8 @@ import {
   type RefObject,
   type SetStateAction,
 } from 'react'
+import { currentWindowLabel } from '../focus'
+import { tabStore } from './noteTabs'
 import type { NoteFilter } from '../../../core/tags'
 import { workspaceParent } from '../../../core/workspace'
 import type { Selection } from '../Sidebar'
@@ -74,17 +76,24 @@ export function useViewChanges({
     setFilter(next)
   }
   const firstNoteWanted = useRef(false)
+  const firstTab = useRef<string | undefined>(undefined)
+  const resumeTabs = (scope: string | undefined) => {
+    firstTab.current = tabStore(currentWindowLabel(), scope).load().active
+    firstNoteWanted.current = !!scope || !!firstTab.current
+  }
   const openWorkspace = (id: string) => {
     if (!books.some((b) => b.id === id)) return
     showLibraryRef.current?.({ kind: 'book', id }, { clearFilter: true })
     setWorkspace(id)
-    firstNoteWanted.current = true
+    resumeTabs(id)
     setTimeout(() => requestFocus({ kind: 'area', area: 'sidebar' }), WORKSPACE_FOCUS_MS)
   }
   const firstNoteDone = () => {
     firstNoteWanted.current = false
+    firstTab.current = undefined
   }
   const leaveWorkspace = () => {
+    resumeTabs(undefined)
     setWorkspace(null)
     setTimeout(() => requestFocus({ kind: 'area', area: 'sidebar' }), WORKSPACE_LEAVE_FOCUS_MS)
   }
@@ -131,6 +140,7 @@ export function useViewChanges({
     showLibrary,
     showFilter,
     firstNoteWanted,
+    firstTab,
     firstNoteDone,
     openWorkspace,
     leaveWorkspace,

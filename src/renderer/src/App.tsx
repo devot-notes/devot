@@ -48,6 +48,7 @@ import { useFocusRequest, useRequestedFocus } from './app/focusRequest'
 import { useListLoaders } from './app/listLoaders'
 import { LibraryDialogs } from './app/LibraryDialogs'
 import { ListPane } from './app/ListPane'
+import { useNoteTabs } from './app/useNoteTabs'
 import { NotePane } from './app/NotePane'
 import { useAiAccess } from './app/useAiAccess'
 import { useAiEdits } from './app/useAiEdits'
@@ -488,7 +489,10 @@ export function App() {
   })
   const listedNotes = useMemo(() => [...notes, ...templates], [notes, templates])
   const exports = useExport(core)
+  const tabs = useNoteTabs(label, view, selected, restored && listsLoaded, select, open.closeNote)
   const noteActions = useNoteActions({
+    openTab: tabs.openTab,
+    openBeside: tabs.openBeside,
     headlines: loadHeadlines,
     notes: listedNotes,
     tree,
@@ -622,7 +626,7 @@ export function App() {
     panes,
     toggleSidebarCommand,
     togglePreviewCommand,
-    open,
+    open: tabs.notes.length && selected ? { ...open, closeNote: () => tabs.close(selected) } : open,
     viewChanges,
     making,
     openDailyCalendar,
@@ -876,6 +880,7 @@ export function App() {
             applyToOpenNote={applyToOpenNote}
           />
           <NotePane
+            tabs={tabs}
             onOpenSource={(source) => void openSource(source)}
             core={core}
             editing={editing}
