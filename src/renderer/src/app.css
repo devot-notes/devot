@@ -2600,6 +2600,10 @@ button {
   border-radius: var(--radius-capsule);
 }
 
+.layout-control:has([data-kubai]) .segment {
+  height: var(--size-segment-height);
+}
+
 .board-columns {
   /* The board on the note list's keylines: columns and cards on the outer line, every text on the inner one. No tile behind a column. */
   flex: 1;
@@ -3740,6 +3744,13 @@ div.card-placeholder {
   box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+}
+
+/* Keep the toolbar footprint while making the circular arrows as legible as in Settings. */
+.trail-history .icon-kubai {
+  width: var(--size-icon-lg);
+  height: var(--size-icon-lg);
+  margin-inline: calc((var(--size-icon-toolbar) - var(--size-icon-lg)) / 2);
 }
 
 .toolbar .trail-history > .tool:first-child {
@@ -8554,7 +8565,7 @@ button.model-popup[aria-disabled='true'] {
 }
 
 .choice-thumb,
-.swatch {
+.theme-swatch {
   position: relative;
   display: block;
   box-sizing: border-box;
@@ -8568,7 +8579,7 @@ button.model-popup[aria-disabled='true'] {
   height: var(--size-settings-thumb-height);
 }
 
-.choice:hover :is(.choice-thumb, .swatch) {
+.choice:hover :is(.choice-thumb, .theme-swatch) {
   filter: brightness(1.06);
 }
 
@@ -8583,7 +8594,7 @@ button.model-popup[aria-disabled='true'] {
   font-weight: var(--font-weight-semibold);
 }
 
-:root[data-motion='reduced'] :is(.choice-thumb, .swatch),
+:root[data-motion='reduced'] :is(.choice-thumb, .theme-swatch),
 :root[data-motion='reduced'] .choice-frame::after {
   transition: none;
 }
@@ -8696,7 +8707,7 @@ button.model-popup[aria-disabled='true'] {
   display: grid;
   grid-template-columns: repeat(
     auto-fill,
-    minmax(calc(2 * var(--size-settings-swatch-width) + var(--space-3) + 2 * var(--space-4)), 1fr)
+    minmax(calc(2 * var(--size-settings-swatch-width) + var(--space-5) + 2 * var(--space-4)), 1fr)
   );
   gap: var(--space-4);
   padding: var(--space-7) 0;
@@ -8720,7 +8731,7 @@ button.model-popup[aria-disabled='true'] {
 
 .theme-card-halves {
   display: flex;
-  gap: var(--space-3);
+  gap: var(--space-5);
 }
 
 /* Over the card, under its swatches: anywhere else on the card chooses the theme for both appearances. */
@@ -8846,7 +8857,7 @@ button.model-popup[aria-disabled='true'] {
 }
 
 /* A theme's own background (and gradient, or none, whatever the page's theme), text and palette. */
-.swatch {
+.theme-swatch {
   --backdrop: none;
   display: flex;
   flex-direction: column;

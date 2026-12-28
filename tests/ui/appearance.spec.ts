@@ -247,7 +247,15 @@ test.describe('the theme choices in Settings', () => {
     await openSettings(page, 'Appearance')
     await changeEditorSettingsElsewhere(page, { lightTheme: 'ivory' })
     const swatch = (theme: string, mode: 'Light' | 'Dark') =>
-      page.locator('.theme-half', { has: half(page, theme, mode) }).locator('.swatch')
+      page.locator('.theme-half', { has: half(page, theme, mode) }).locator('.theme-swatch')
+    const preview = swatch('Default', 'Light')
+    await expect(preview).toHaveCSS('width', '84px')
+    await expect(preview).toHaveCSS('height', '62px')
+    await expect(preview).toHaveCSS('display', 'flex')
+    // Leave room for both selection rings when one theme covers both modes.
+    const light = await preview.boundingBox()
+    const dark = await swatch('Default', 'Dark').boundingBox()
+    expect(dark!.x - (light!.x + light!.width)).toBeGreaterThan(8)
     const surface = (theme: string, mode: 'Light' | 'Dark') =>
       swatch(theme, mode).evaluate((el) => getComputedStyle(el).backgroundColor)
     expect(await surface('Default', 'Light')).toBe('rgb(255, 255, 255)')
@@ -329,8 +337,15 @@ test.describe('the Icon style choice in Settings', () => {
     await expect(nav).toBeVisible()
     await expect(page.locator('.settings-nav-row [data-symbol]')).toHaveCount(0)
     const box = await nav.boundingBox()
-    expect(box?.width).toBeGreaterThan(10)
-    expect(box?.width).toBeLessThan(30)
+    await expect(page.locator('.settings-nav-tile').first()).toHaveCSS(
+      'background-color',
+      'rgba(0, 0, 0, 0)',
+    )
+    await expect(page.locator('.settings-history-button svg[data-kubai]')).toHaveCount(2)
+    for (const arrow of await page.locator('.settings-history-button svg[data-kubai]').all()) {
+      await expect(arrow).toHaveCSS('width', '22px')
+    }
+    expect(box?.width).toBe(22)
     // Its gradient is painted by kubaiGlyphs.css, not by style attributes.
     await expect(nav.locator('stop[class]').first()).not.toHaveCSS('stop-color', 'rgb(0, 0, 0)')
   })
