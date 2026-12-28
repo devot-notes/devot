@@ -77,3 +77,45 @@ it('keeps restore disabled in read-only mode, refreshes after repair and stops p
     vi.useRealTimers()
   }
 })
+
+it('previews selected notes before writing and only offers undo on successful rows', async () => {
+  const { LibraryCleanup } = await import('./LibraryCleanup')
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  const cleanupTag = vi.fn<() => Promise<string>>(async () => 'updated')
+  const core = {
+    list: async () => [
+      { id: 'n', title: 'Sample', bookId: 'b', bodyVersion: 1, updatedAt: 10, tagIds: [] },
+    ],
+    listBooks: async () => [],
+    listTags: async () => [{ id: 't', name: 'Test', nameHlc: 'initial' }],
+    cleanupLinks: async () => ({ isolated: ['n'], missing: [], partial: false }),
+    cancelCleanup: vi.fn<() => void>(),
+    cleanupTag,
+  } as unknown as import('./core-client').Core
+  const click = async (label: string) => {
+    const button = [...host.querySelectorAll('button')].find((el) => el.textContent === label)
+    expect(button).toBeDefined()
+    await act(async () => button!.click())
+  }
+  try {
+    await act(async () => root.render(<LibraryCleanup core={core} close={vi.fn<() => void>()} />))
+    await click(t('backups.selectPage'))
+    const select = host.querySelector<HTMLSelectElement>('select[data-tag]')!
+    await act(async () => {
+      select.value = 't'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await click(t('backups.preview'))
+    expect(cleanupTag).not.toHaveBeenCalled()
+    await click(t('backups.apply'))
+    expect(cleanupTag).toHaveBeenCalledOnce()
+    await click(t('notice.undo'))
+    expect(cleanupTag).toHaveBeenLastCalledWith(
+      expect.objectContaining({ present: false, expected: 'updated' }),
+    )
+  } finally {
+    act(() => root.unmount())
+    host.remove()
+  }
+})

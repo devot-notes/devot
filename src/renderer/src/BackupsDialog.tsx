@@ -120,7 +120,13 @@ export function BackupsDialog(props: {
           })}
         </ul>
       )}
-      <LibraryHealth backups={backups} context={props.health} busy={busy} close={props.onClose} />
+      <LibraryHealth
+        readOnly={props.readOnly}
+        backups={backups}
+        context={props.health}
+        busy={busy}
+        close={props.onClose}
+      />
       <div className="confirm-actions">
         <button
           type="button"
