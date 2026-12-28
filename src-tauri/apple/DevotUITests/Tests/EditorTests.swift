@@ -190,9 +190,14 @@ final class EditorTests: XCTestCase {
         XCTAssertEqual(shown("mc^2"), 0, "no inline formula left as TeX")
         XCTAssertEqual(shown("$E"), 0, "no inline formula left between dollar signs")
 
-        let diagrams = page.images.matching(NSPredicate(format: "label BEGINSWITH %@", L10n.mermaidLabel()))
+        // A rendered drawing exposes its zoom button to VoiceOver. The SVG inside is presentational.
+        let diagrams = page.buttons.matching(NSPredicate(
+            format: "label BEGINSWITH %@ AND label CONTAINS %@", L10n.mermaidLabel(), L10n.imageViewerZoom()
+        ))
         // Two Mermaid diagrams, PlantUML and Markmap in the example's Diagrams section.
-        XCTAssertTrue(scrollUntil { diagrams.count >= 4 }, "found \(diagrams.count) diagrams")
+        let drawingsReached = scrollUntil { diagrams.count >= 4 }
+        if !drawingsReached { keepTree(from: L10n.mermaidLabel()) }
+        XCTAssertTrue(drawingsReached, "found \(diagrams.count) diagrams")
         XCTAssertEqual(diagrams.count, 4)
     }
 }
