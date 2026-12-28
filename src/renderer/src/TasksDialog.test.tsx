@@ -182,3 +182,65 @@ it('debounces task text, prevents stale picks, handles composition and resets th
     vi.useRealTimers()
   }
 })
+
+it('edits in place, applies the replica delta and shows a recoverable conflict', async () => {
+  const taskRows = vi.fn<Core['taskRows']>().mockResolvedValue({ rows: [row], capped: false })
+  const delta = new Uint8Array([5])
+  const editTask = vi
+    .fn<Core['editTask']>()
+    .mockResolvedValueOnce(delta)
+    .mockRejectedValueOnce(new Error('E_TASK_CHANGED'))
+  const apply = vi.fn<(id: string, update: Uint8Array) => void>()
+  const refresh = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+  await act(async () =>
+    root.render(
+      <TasksDialog
+        core={{ taskRows, editTask }}
+        editing
+        applyToOpenNote={apply}
+        onRefresh={refresh}
+        workspace={undefined}
+        onOpen={vi.fn<() => void>()}
+        onClose={vi.fn<() => void>()}
+      />,
+    ),
+  )
+  const toggle = () => host.querySelector<HTMLButtonElement>('[role=checkbox]')!.click()
+  await act(async () => toggle())
+  expect(editTask).toHaveBeenCalledWith(row, 'toggle')
+  expect(apply).toHaveBeenCalledWith(row.noteId, delta)
+  expect(refresh).toHaveBeenCalledTimes(1)
+  await act(async () => toggle())
+  expect(host.querySelector('[role=alert]')).toBeTruthy()
+  expect(apply).toHaveBeenCalledTimes(1)
+})
+
+it('submits an inline schedule and returns focus to the source row', async () => {
+  const taskRows = vi.fn<Core['taskRows']>().mockResolvedValue({ rows: [row], capped: false })
+  const editTask = vi.fn<Core['editTask']>().mockResolvedValue(new Uint8Array([1]))
+  await act(async () =>
+    root.render(
+      <TasksDialog
+        core={{ taskRows, editTask }}
+        editing
+        applyToOpenNote={() => {}}
+        workspace={undefined}
+        onOpen={() => {}}
+        onClose={() => {}}
+      />,
+    ),
+  )
+  await act(async () => host.querySelector<HTMLButtonElement>('li button[aria-expanded]')!.click())
+  const form = host.querySelector('form')!
+  const repeat = form.querySelector('select')!
+  await act(async () => {
+    repeat.value = 'daily'
+    repeat.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  const due = form.querySelector<HTMLInputElement>('input[type=date]')!.value
+  await act(async () => {
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+  })
+  expect(editTask).toHaveBeenCalledWith(row, { due, repeat: 'daily', remind: undefined })
+  expect(document.activeElement).toBe(host.querySelector('[data-sheet-row]'))
+})

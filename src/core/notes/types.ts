@@ -18,6 +18,7 @@ import type {
 import type { NoteLinkTarget } from '../preview/registry'
 import type { NoteMention } from './links'
 import type { GraphOptions, GraphView } from '../graph'
+import type { TaskEdit, TaskFilter } from '../taskSchedule'
 import type { TaskProgress } from '../tasks'
 import type { AppendOptions } from '../append'
 import type { NoteRelayMessage, TakenIn } from '../noteRelay'
@@ -211,10 +212,12 @@ export interface NoteService {
   /** Called before the database is replaced (backup restore), so no sweep deletes what it chose from the old data. */
   holdCompaction(): Promise<void>
   resumeCompaction(): void
+  editTask(row: LibraryTask, change: TaskEdit): Promise<Uint8Array>
   taskRows(
     state: TaskState,
     scope?: SearchScope,
     term?: string,
+    filter?: TaskFilter,
   ): Promise<{ rows: LibraryTask[]; capped: boolean }>
   /**
    * Templates are never found. `flush: false` (the `[[` popup runs on every key) searches as stored and writes nothing.

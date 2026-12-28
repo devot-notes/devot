@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { taskDay } from '../../src/core/taskSchedule'
 import { SEARCH_LIMIT } from '../../src/core/search'
 import { taskLocation } from '../../src/core/taskSearch'
 import { coreServices } from '../support/core-services'
@@ -86,4 +87,79 @@ it('matches task lines before applying the page limit and keeps offsets for long
   expect((await notes.taskRows('task', undefined, 'find')).rows).toHaveLength(3)
   expect((await notes.taskRows('task', undefined, 'task:find')).rows).toEqual([])
   expect((await notes.taskRows('todo', undefined, ' ')).capped).toBe(true)
+})
+
+it('updates only the live matching checkbox and rejects stale versions and moved sources', async () => {
+  const { notes, books } = setup()
+  const book = await books.create('A', null)
+  const id = await notes.create('Weekly', book)
+  const body = '🚢\n- [ ] Review\n  - [ ] Review  \n'
+  await notes.setBody(id, body)
+  const target = (await notes.taskRows('todo')).rows[1]!
+  expect((await notes.editTask(target, 'toggle')).byteLength).toBeGreaterThan(0)
+  expect((await notes.read(id)).bodyMd).toBe(body.replace('  - [ ]', '  - [x]'))
+  await expect(notes.editTask(target, 'toggle')).rejects.toThrow('E_TASK_CHANGED')
+  const checked = (await notes.taskRows('done')).rows[0]!
+  await notes.editTask(checked, 'toggle')
+  expect((await notes.read(id)).bodyMd).toBe(body)
+  await notes.flush()
+  await expect(notes.editTask(target, 'toggle')).rejects.toThrow('E_TASK_CHANGED')
+  const current = (await notes.taskRows('todo')).rows[0]!
+  await notes.setBook(id, null)
+  await expect(notes.editTask(current, 'toggle')).rejects.toThrow('E_TASK_CHANGED')
+})
+
+it('filters by schedule before the row cap and rolls monthly tasks across a leap year', async () => {
+  const { notes } = setup()
+  const id = await notes.create('Ship')
+  const body = '- [ ] Other\n'.repeat(SEARCH_LIMIT + 2) + '- [ ]  Révision   \n'
+  await notes.setBody(id, body)
+  const row = (await notes.taskRows('todo', undefined, 'Révision')).rows[0]!
+  await notes.editTask(row, { due: '2024-01-31', repeat: 'monthly', remind: '08:30' })
+  const next = (await notes.taskRows('todo', undefined, 'Révision', 'overdue')).rows[0]!
+  expect(next.text).toBe('@due(2024-01-31) @repeat(monthly) @remind(08:30) Révision')
+  await notes.editTask(next, 'toggle')
+  const scheduled = (await notes.taskRows('todo', undefined, undefined, 'scheduled')).rows[0]!
+  expect(scheduled.text).toContain('@due(2024-02-29)')
+  await notes.editTask(scheduled, {})
+  expect((await notes.read(id)).bodyMd).toBe(body)
+})
+
+it('keeps daily queries indexed and finds the overdue line beyond a full page of future dates', async () => {
+  const { notes, storage, books } = setup()
+  const book = await books.create('Work', null)
+  const scope = { bookId: book, filter: null }
+  const id = await notes.create('Dates', book)
+  const today = taskDay()
+  await notes.setBody(
+    id,
+    '- [ ] @due(9999-01-01) Later\n'.repeat(SEARCH_LIMIT + 1) +
+      '- [ ] @due(2001-01-01) Late\n- [ ] @due(' +
+      today +
+      ') @remind(09:30) Now',
+  )
+  await notes.setBody(await notes.create('Out'), '- [ ] @due(' + today + ') @remind(09:30) Outside')
+  await notes.flush()
+  const bodies = storage.getBodies.bind(storage)
+  let reads = 0
+  storage.getBodies = async (ids) => {
+    reads++
+    return bodies(ids)
+  }
+  expect((await notes.taskRows('todo', scope, undefined, 'today')).rows).toHaveLength(1)
+  expect((await notes.taskRows('todo', scope, undefined, 'reminders')).rows).toHaveLength(1)
+  expect(reads).toBe(0)
+  expect((await notes.taskRows('todo', scope, undefined, 'overdue')).rows).toMatchObject([
+    { noteId: id, text: '@due(2001-01-01) Late' },
+  ])
+})
+
+it('rejects a pending change even if a duplicate label still matches at the old offset', async () => {
+  const { notes } = setup()
+  const id = await notes.create('Ready')
+  await notes.setBody(id, '- [ ] One')
+  const row = (await notes.taskRows('todo')).rows[0]!
+  await notes.setBody(id, '- [ ] One\n- [ ] One')
+  await expect(notes.editTask(row, 'toggle')).rejects.toThrow('E_TASK_CHANGED')
+  expect((await notes.read(id)).bodyMd).toBe('- [ ] One\n- [ ] One')
 })
