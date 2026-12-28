@@ -34,6 +34,28 @@ test.beforeEach(async ({ page }) => {
   await openApp(page)
 })
 
+test('the four colour layout glyphs have comparable visible bounds', async ({ page }) => {
+  await changeEditorSettingsElsewhere(page, { iconStyle: 'kubai' })
+  await noteWithBody(page, 'History', 'Text')
+  const arrows = page.locator('.trail-history svg[data-kubai]')
+  await expect(arrows).toHaveCount(2)
+  await expect(arrows.first()).toHaveCSS('width', '22px')
+  const icons = page.locator('.layout-control svg[data-kubai]')
+  await expect(icons).toHaveCount(4)
+  const sides = await icons.evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const svg = node as SVGSVGElement
+      const bounds = svg.getBBox()
+      return (
+        (Math.max(bounds.width, bounds.height) * svg.getBoundingClientRect().width) /
+        svg.viewBox.baseVal.width
+      )
+    }),
+  )
+  expect(Math.min(...sides)).toBeGreaterThan(11)
+  expect(Math.max(...sides) - Math.min(...sides)).toBeLessThan(1.5)
+})
+
 test('the note list has two left edges and one right edge', async ({ page }) => {
   await noteWithBody(page, 'Plain one', 'Text')
   const list = page.locator('.list')

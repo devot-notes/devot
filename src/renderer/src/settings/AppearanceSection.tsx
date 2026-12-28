@@ -187,7 +187,7 @@ function AutoThumb({ looks }: { looks: Readonly<Record<Appearance, ThemeLook>> }
 function ThemeSwatch({ appearance, look }: { appearance: Appearance; look: ThemeLook }) {
   return (
     <span
-      className="swatch"
+      className="theme-swatch"
       data-appearance-preview={appearance}
       data-theme-preview={themePreview(look.theme)}
       style={colorVariables(look.colors)}
@@ -289,7 +289,7 @@ function ThemeCard({ card, group }: { card: ThemeCardModel; group: string }) {
           if (!half) {
             return (
               <span key={mode} className="theme-half">
-                <span className="swatch swatch-missing" aria-hidden="true">
+                <span className="theme-swatch swatch-missing" aria-hidden="true">
                   {t(NO_MODE_LABELS[mode])}
                 </span>
                 {captioned ? <span className="theme-half-caption" aria-hidden="true" /> : null}

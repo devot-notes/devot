@@ -6,6 +6,7 @@ import {
   useState,
   type KeyboardEvent,
 } from 'react'
+import { useEditorSetting } from '../editorSettings'
 import { Icon } from '../icons/Icon'
 import { t } from '../i18n'
 import { ToolTips } from '../ToolTips'
@@ -62,14 +63,30 @@ const SECTIONS: Readonly<Record<PaneId, () => React.JSX.Element>> = {
 const tabId = (pane: PaneId) => `settings-tab-${pane}`
 const PANEL_ID = 'settings-pane'
 
+function PaneIcon({ pane, kubai }: { pane: PaneId; kubai: boolean }) {
+  const tile = PANE_TILES[pane]
+  const style = kubai
+    ? undefined
+    : {
+        background: tile.color,
+        color: tile.foreground ?? 'var(--color-icon-tile-foreground)',
+      }
+  return (
+    <span className="settings-nav-tile" style={style}>
+      <Icon name={tile.icon} size={kubai ? 'lg' : 'sm'} weight="semibold" />
+    </span>
+  )
+}
+
 /**
  * The Settings window: a toolbar (Back, Forward, the pane's name), a search
- * field and the panes' names with a coloured tile each, and the chosen pane
+ * field and the panes' names with an icon each, and the chosen pane
  * in a scrolling column. The pane is remembered between openings; Back and
  * Forward walk the panes visited in this window. The window has no native
  * title bar: the toolbar drags it, and the traffic lights sit over it.
  */
 export function SettingsWindow() {
+  const kubai = useEditorSetting('iconStyle') === 'kubai'
   const [store] = useState(currentPaneStore)
   const [pane, setPane] = useState<PaneId>(() => paneFromQuery(location.search) ?? store.read())
   const [focused, setFocused] = useState(true)
@@ -300,7 +317,6 @@ export function SettingsWindow() {
                 <p className="settings-no-results">{t('settings.noResults')}</p>
               ) : (
                 results.map((result, index) => {
-                  const tile = PANE_TILES[result.pane]
                   return (
                     <button
                       key={`${result.pane}:${result.label}`}
@@ -312,15 +328,7 @@ export function SettingsWindow() {
                       className="settings-nav-row settings-result"
                       onClick={() => openResult(result)}
                     >
-                      <span
-                        className="settings-nav-tile"
-                        style={{
-                          background: tile.color,
-                          color: tile.foreground ?? 'var(--color-icon-tile-foreground)',
-                        }}
-                      >
-                        <Icon name={tile.icon} size="sm" weight="semibold" />
-                      </span>
+                      <PaneIcon pane={result.pane} kubai={kubai} />
                       <span className="settings-result-text">
                         <span className="settings-nav-label">{t(result.label)}</span>
                         {result.paneLabel ? (
@@ -335,7 +343,6 @@ export function SettingsWindow() {
           ) : (
             PANES.map((id) => {
               const selected = id === pane
-              const tile = PANE_TILES[id]
               return (
                 <button
                   key={id}
@@ -352,15 +359,7 @@ export function SettingsWindow() {
                   tabIndex={selected ? 0 : -1}
                   onClick={() => show(id)}
                 >
-                  <span
-                    className="settings-nav-tile"
-                    style={{
-                      background: tile.color,
-                      color: tile.foreground ?? 'var(--color-icon-tile-foreground)',
-                    }}
-                  >
-                    <Icon name={tile.icon} size="sm" weight="semibold" />
-                  </span>
+                  <PaneIcon pane={id} kubai={kubai} />
                   <span className="settings-nav-label">{t(PANE_TABS[id].label)}</span>
                 </button>
               )
@@ -384,7 +383,7 @@ export function SettingsWindow() {
               disabled={back.length === 0}
               onClick={goBack}
             >
-              <Icon name="settings.back" size="sm" weight="semibold" />
+              <Icon name="settings.back" size={kubai ? 'lg' : 'sm'} weight="semibold" />
             </button>
             <span className="settings-history-divider" aria-hidden="true" />
             <button
@@ -396,7 +395,7 @@ export function SettingsWindow() {
               disabled={forward.length === 0}
               onClick={goForward}
             >
-              <Icon name="settings.forward" size="sm" weight="semibold" />
+              <Icon name="settings.forward" size={kubai ? 'lg' : 'sm'} weight="semibold" />
             </button>
           </div>
           <h1 id="settings-pane-title" className="settings-title">

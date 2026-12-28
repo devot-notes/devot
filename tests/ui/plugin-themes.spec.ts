@@ -149,7 +149,7 @@ test('shows each plugin as a card of its light and dark themes after the built-i
   const catppuccin = card(page, 'Catppuccin')
   await expect(catppuccin.locator('.theme-half-caption')).toHaveText(['Latte', 'Frappé'])
   await expect(catppuccin.locator('.theme-variant')).toHaveCount(3)
-  await expect(catppuccin.locator('.swatch').first()).toHaveCSS(
+  await expect(catppuccin.locator('.theme-swatch').first()).toHaveCSS(
     'background-color',
     'rgb(239, 241, 245)',
   )
