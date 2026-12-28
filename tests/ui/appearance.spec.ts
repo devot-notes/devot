@@ -252,6 +252,10 @@ test.describe('the theme choices in Settings', () => {
     await expect(preview).toHaveCSS('width', '84px')
     await expect(preview).toHaveCSS('height', '62px')
     await expect(preview).toHaveCSS('display', 'flex')
+    // Leave room for both selection rings when one theme covers both modes.
+    const light = await preview.boundingBox()
+    const dark = await swatch('Default', 'Dark').boundingBox()
+    expect(dark!.x - (light!.x + light!.width)).toBeGreaterThan(8)
     const surface = (theme: string, mode: 'Light' | 'Dark') =>
       swatch(theme, mode).evaluate((el) => getComputedStyle(el).backgroundColor)
     expect(await surface('Default', 'Light')).toBe('rgb(255, 255, 255)')
