@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { textStore } from './textStore'
 
 function frames() {
@@ -64,5 +64,53 @@ describe('textStore', () => {
     store.changed(() => 'a')
     expect(asked).toBe(0)
     expect(store.get()).toBe('a')
+  })
+
+  it('coalesces early reads without advancing the frame subscribers', async () => {
+    const frame = frames()
+    const store = textStore('', frame.next)
+    const preview: string[] = []
+    const regular: string[] = []
+    const stop = store.subscribe(() => preview.push(store.get()), 'microtask')
+    store.subscribe(() => regular.push(store.get()))
+    store.changed(() => 'a')
+    store.changed(() => 'ab')
+    expect(preview).toEqual([])
+    await Promise.resolve()
+    expect(preview).toEqual(['ab'])
+    store.changed(() => 'abc')
+    await Promise.resolve()
+    expect(preview).toEqual(['ab', 'abc'])
+    expect(regular).toEqual([])
+    store.changed(() => 'abcd')
+    stop()
+    await Promise.resolve()
+    frame.run()
+    expect(preview).toEqual(['ab', 'abc'])
+    expect(regular).toEqual(['abcd'])
+  })
+
+  it('shares the early read with the timer fallback when animation frames are unavailable', async () => {
+    vi.stubGlobal('requestAnimationFrame', undefined)
+    try {
+      const store = textStore()
+      const read = vi.fn<() => string>(() => 'new text')
+      const seen: string[] = []
+      const frame = new Promise<void>((resolve) => {
+        store.subscribe(() => {
+          seen.push(store.get())
+          resolve()
+        })
+      })
+      store.subscribe(() => seen.push(store.get()), 'microtask')
+      store.changed(read)
+      await Promise.resolve()
+      expect(seen).toEqual(['new text'])
+      await frame
+      expect(seen).toEqual(['new text', 'new text'])
+      expect(read).toHaveBeenCalledOnce()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

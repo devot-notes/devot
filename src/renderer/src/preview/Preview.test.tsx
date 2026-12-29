@@ -144,11 +144,12 @@ function follow(
   markdown: string,
   noteId: string,
   onToggleTask?: ComponentProps<typeof Body>['onToggleTask'],
+  frame: (run: () => void) => void = (run) => setTimeout(run, 0),
 ) {
   const at = document.createElement('div')
   document.body.append(at)
   root = createRoot(at)
-  const text = textStore(markdown, (run) => setTimeout(run, 0))
+  const text = textStore(markdown, frame)
   const open = (id: string) =>
     act(() => {
       root!.render(
@@ -517,6 +518,42 @@ describe('Preview', () => {
     expect(body().textContent).toBe('New short note')
   }, 60_000)
 
+  it('starts Split edits before the next frame and asks only for the latest pending edit', async () => {
+    const { core } = fakeCore()
+    const pending = new Map<string, (value: RenderAnswer) => void>()
+    const ask = vi
+      .fn<Core['renderLivePreview']>()
+      .mockImplementation((source) => new Promise((resolve) => pending.set(source, resolve)))
+    core.renderLivePreview = ask
+    const finish = (source: string) =>
+      act(async () => {
+        pending.get(source)!({
+          pieces: [{ key: source, line: 1, offset: 0, nodes: [{ type: 'text', value: source }] }],
+          lines: 1,
+          links: [],
+          tasks: { done: 0, total: 0 },
+        })
+      })
+    const frame = vi.fn<(run: () => void) => void>()
+    const { type, body } = follow(core, 'A', 'typing', undefined, frame)
+    await finish('A')
+    type('Ab')
+    type('Abc')
+    await Promise.resolve()
+    expect(ask.mock.calls.map(([source]) => source)).toEqual(['A', 'Abc'])
+    type('Abcd')
+    await Promise.resolve()
+    type('Abcde')
+    await Promise.resolve()
+    expect(ask).toHaveBeenCalledTimes(2)
+    await finish('Abc')
+    expect(body().textContent).toBe('A')
+    expect(ask.mock.calls.map(([source]) => source)).toEqual(['A', 'Abc', 'Abcde'])
+    await finish('Abcde')
+    expect(body().textContent).toBe('Abcde')
+    expect(frame).not.toHaveBeenCalled()
+  })
+
   it('treats the first nonempty editor body as the opening', async () => {
     const { core } = fakeCore()
     const renderer = createPieceRenderer()
@@ -719,8 +756,14 @@ describe('Preview', () => {
     expect(copied).toBe(true)
     expect(copy.defaultPrevented).toBe(false)
     expect(write).not.toHaveBeenCalled()
-    expect(window.getSelection()?.toString()).toContain('TAIL_NEEDLE')
-    const fragment = window.getSelection()!.getRangeAt(0).cloneContents()
+    const selection = window.getSelection()!
+    expect(selection.rangeCount).toBe(1)
+    expect(selection.isCollapsed).toBe(false)
+    // In happy-dom, Selection.toString() walks the tree again for every text node.
+    // Check both the selected text and its markup on the same cloned range.
+    const fragment = selection.getRangeAt(0).cloneContents()
+    expect(fragment.textContent).toContain('TAIL_NEEDLE')
+    expect(fragment.textContent).toBe(body().textContent)
     expect(fragment.querySelector('strong')?.textContent).toBe('bold')
     expect(fragment.querySelector('a')?.getAttribute('href')).toBe('https://example.com/1')
   }, 60_000)

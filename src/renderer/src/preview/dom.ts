@@ -39,13 +39,17 @@ function infoOf(key: string): PropertyInfo {
   return info
 }
 
-function attributes(node: HastElement): Map<string, string> {
+function attributes(el: Element, node: HastElement, marking?: Marking): Map<string, string> {
   const out = new Map<string, string>()
   for (const [key, value] of Object.entries(node.properties)) {
     if (value === null || value === undefined || value === false) continue
     const info = infoOf(key)
     // Inline styles are never set through attributes (the CSP forbids them).
     if (info.attribute === 'style') continue
+    if (marking && typeof value === 'number' && MARK_ATTRIBUTES.has(info.attribute)) {
+      out.set(info.attribute, markedValue(marking, el, info.attribute, value))
+      continue
+    }
     const text =
       value === true
         ? ''
@@ -77,8 +81,8 @@ function applyTagColor(el: Element): void {
   }
 }
 
-function syncAttributes(el: Element, node: HastElement): void {
-  const next = attributes(node)
+function syncAttributes(el: Element, node: HastElement, marking?: Marking): void {
+  const next = attributes(el, node, marking)
   // A failed image fires no second error for the same address: its placeholder outlives the patch.
   const failed =
     el instanceof HTMLImageElement &&
@@ -141,13 +145,18 @@ function markingFor(piece: { line: number; parts?: readonly PiecePart[] | undefi
   }
 }
 
+// Each element counts once, even when it has both ends of an image or a plugin block.
+function markedValue({ marked, lines }: Marking, el: Element, name: string, value: number) {
+  if (marked.at(-1) !== el) marked.push(el)
+  return String(name === LINE_ATTRIBUTE ? value + lines(marked.length - 1) : value)
+}
+
 /** `syncAttributes` for an element just made, with its line already shifted (offsets count from their piece). */
 function setAttributes(el: Element, node: HastElement, marking: Marking | undefined): void {
   let src: string | undefined
   let checked = false
   let swatch: string | undefined
   let tagColor: string | null = null
-  let lines: number | undefined
   for (const key in node.properties) {
     const value = node.properties[key]
     if (value === null || value === undefined || value === false) continue
@@ -156,11 +165,7 @@ function setAttributes(el: Element, node: HastElement, marking: Marking | undefi
     if (name === 'style') continue
     let text: string
     if (marking && typeof value === 'number' && MARK_ATTRIBUTES.has(name)) {
-      if (lines === undefined) {
-        lines = marking.lines(marking.marked.length)
-        marking.marked.push(el)
-      }
-      text = String(name === LINE_ATTRIBUTE ? value + lines : value)
+      text = markedValue(marking, el, name, value)
     } else {
       text =
         value === true
@@ -228,7 +233,7 @@ export const UI_ATTRIBUTE = 'data-devot-ui'
 
 const isUi = (node: Node) => node instanceof Element && node.hasAttribute(UI_ATTRIBUTE)
 
-export function patchChildren(parent: Node, next: readonly HastChild[]): void {
+export function patchChildren(parent: Node, next: readonly HastChild[], marking?: Marking): void {
   const wanted = next.filter((n) => n.type === 'text' || n.type === 'element')
   const ns = parent instanceof Element ? parent.namespaceURI : HTML_NS
   // Controls sit last, so most parents (those without) take the quick path.
@@ -242,16 +247,16 @@ export function patchChildren(parent: Node, next: readonly HastChild[]): void {
     const node = wanted[i]!
     const dom = own[i]
     if (!dom) {
-      const created = create(node, ns)
+      const created = create(node, ns, marking)
       if (created) parent.insertBefore(created, end)
     } else if (!sameKind(dom, node, ns)) {
-      const created = create(node, ns)
+      const created = create(node, ns, marking)
       if (created) parent.replaceChild(created, dom)
     } else if (node.type === 'text') {
       if (dom.nodeValue !== node.value) dom.nodeValue = node.value
     } else if (node.type === 'element') {
-      syncAttributes(dom as Element, node)
-      if (!isIsland(node)) patchChildren(dom, node.children)
+      syncAttributes(dom as Element, node, marking)
+      if (!isIsland(node)) patchChildren(dom, node.children, marking)
     }
   }
   if (withUi) for (const extra of Array.from(own).slice(wanted.length)) extra.remove()
@@ -286,19 +291,7 @@ export interface NextPiece {
   nodes?: readonly HastChild[] | undefined
 }
 
-const MARKED = [LINE_ATTRIBUTE, ...OFFSET_ATTRIBUTES].map((name) => `[${name}]`).join(', ')
-
 const isShown = (n: HastChild) => n.type === 'text' || n.type === 'element'
-
-function markedIn(nodes: readonly ChildNode[]): Element[] {
-  const out: Element[] = []
-  for (const node of nodes) {
-    if (!(node instanceof Element)) continue
-    if (node.matches(MARKED)) out.push(node)
-    out.push(...node.querySelectorAll(MARKED))
-  }
-  return out
-}
 
 // Offsets stay counted from their piece (or part) on the page, so typing changes no attribute
 // after the edit; `noteOffset` adds the start. Lines are the note's, which scroll sync reads.
@@ -355,37 +348,41 @@ function moveTo(piece: ShownPiece, to: NextPiece): void {
 function patchRange(
   host: Element,
   old: readonly ChildNode[],
-  next: readonly HastChild[],
+  next: readonly NextPiece[],
   before: Node | null,
-): { nodes: ChildNode[]; structural: boolean } {
-  const wanted = next.filter(isShown)
-  let structural = wanted.length !== old.length
+): { pieces: ShownPiece[]; structural: boolean } {
+  let structural = false
   const ns = host.namespaceURI
-  const out: ChildNode[] = []
-  for (let i = 0; i < wanted.length; i += 1) {
-    const node = wanted[i]!
-    const dom = old[i]
-    if (!dom || !sameKind(dom, node, ns)) {
-      structural = true
-      const created = create(node, ns) as ChildNode
-      if (dom) dom.replaceWith(created)
-      else place(host, [created], before)
-      out.push(created)
-      continue
+  let at = 0
+  const pieces = next.map((piece) => {
+    const marking = markingFor(piece)
+    const nodes: ChildNode[] = []
+    for (const node of piece.nodes!) {
+      if (!isShown(node)) continue
+      const dom = old[at++]
+      if (!dom || !sameKind(dom, node, ns)) {
+        structural = true
+        const created = create(node, ns, marking) as ChildNode
+        if (dom) dom.replaceWith(created)
+        else place(host, [created], before)
+        nodes.push(created)
+        continue
+      }
+      if (node.type === 'text') {
+        if (dom.nodeValue !== node.value) dom.nodeValue = node.value
+      } else {
+        const el = dom as Element
+        const kept = keepsNext(el)
+        syncAttributes(el, node, marking)
+        if (kept !== keepsNext(el)) structural = true
+        if (!isIsland(node)) patchChildren(dom, node.children, marking)
+      }
+      nodes.push(dom)
     }
-    if (node.type === 'text') {
-      if (dom.nodeValue !== node.value) dom.nodeValue = node.value
-    } else if (node.type === 'element') {
-      const el = dom as Element
-      const kept = keepsNext(el)
-      syncAttributes(el, node)
-      if (kept !== keepsNext(el)) structural = true
-      if (!isIsland(node)) patchChildren(dom, node.children)
-    }
-    out.push(dom)
-  }
-  for (const extra of old.slice(wanted.length)) extra.remove()
-  return { nodes: out, structural }
+    return shownPiece(piece, nodes, marking.marked)
+  })
+  for (const extra of old.slice(at)) extra.remove()
+  return { pieces, structural: structural || at !== old.length }
 }
 
 function built(
@@ -399,12 +396,20 @@ function built(
     const el = create(node, ns, marking)
     if (el) made.push(el as ChildNode)
   }
+  return shownPiece(piece, made, marking.marked)
+}
+
+function shownPiece(
+  piece: Pick<NextPiece, 'key' | 'line' | 'offset' | 'parts'>,
+  nodes: ChildNode[],
+  marked: Element[],
+): ShownPiece {
   const out: ShownPiece = {
     key: piece.key,
     line: piece.line,
     offset: piece.offset,
-    nodes: made,
-    marked: marking.marked,
+    nodes,
+    marked,
   }
   if (piece.parts) out.parts = piece.parts.map((part) => ({ ...part }))
   return out
@@ -624,13 +629,6 @@ export function patchPieces(
   const newMiddle = next.slice(head, next.length - tail)
   const after = shown.slice(shown.length - tail)
 
-  const fresh = (piece: NextPiece, nodes: ChildNode[]): ShownPiece => {
-    const made: ShownPiece = { key: piece.key, line: 1, offset: 0, nodes, marked: markedIn(nodes) }
-    if (piece.parts) made.parts = piece.parts.map((part) => ({ ...part, line: 1, offset: 0 }))
-    moveTo(made, piece)
-    return made
-  }
-
   // Where each kept piece is now and was before; they stay put if they kept their order.
   const shownAt = new Map(oldMiddle.map((piece, at) => [piece.key, at]))
   const kept: { at: number; was: number }[] = []
@@ -673,21 +671,9 @@ export function patchPieces(
         for (let count = 0; split < run.length && count < old.length; split += 1) {
           count += run[split]!.nodes!.filter(isShown).length
         }
-        const patched = run.slice(0, split)
-        const patch = patchRange(
-          host,
-          old,
-          patched.flatMap((piece) => piece.nodes!),
-          until,
-        )
-        const { nodes } = patch
+        const patch = patchRange(host, old, run.slice(0, split), until)
         if (patch.structural) structural = true
-        let taken = 0
-        for (const piece of patched) {
-          const count = piece.nodes!.filter(isShown).length
-          taken += count
-          middle.push(fresh(piece, nodes.slice(taken - count, taken)))
-        }
+        middle.push(...patch.pieces)
         const made = run.slice(split)
         if (defer && !builtAfter && index > lastBuilt) {
           for (const piece of made) middle.push(waiting(piece))
@@ -695,9 +681,9 @@ export function patchPieces(
         } else {
           const madeNodes: ChildNode[] = []
           for (const piece of made) {
-            const shownPiece = built(piece, piece.nodes!, host.namespaceURI)
-            madeNodes.push(...shownPiece.nodes)
-            middle.push(shownPiece)
+            const added = built(piece, piece.nodes!, host.namespaceURI)
+            madeNodes.push(...added.nodes)
+            middle.push(added)
           }
           if (madeNodes.length) structural = true
           place(host, madeNodes, until)
