@@ -754,11 +754,17 @@ const GraphCanvasImpl = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function
 
   const resetInteraction = useCallback(() => {
     peekRef.current?.()
-    if (interactionRef.current.kind === 'idle' && interactionRef.current.hovered < 0) return
+    const cur = interactionRef.current
+    if (cur.kind === 'idle' && cur.hovered < 0) return
     interactionRef.current = { kind: 'idle', hovered: -1 }
-    if (canvasRef.current) canvasRef.current.dataset['pointing'] = ''
-    redraw()
-  }, [redraw])
+    const canvas = canvasRef.current
+    if (canvas) {
+      canvas.dataset['pointing'] = ''
+      if (cur.kind !== 'idle' && canvas.hasPointerCapture(cur.pointerId))
+        canvas.releasePointerCapture(cur.pointerId)
+    }
+    scheduleRedraw()
+  }, [scheduleRedraw])
 
   const wakePhysics = useCallback(
     (initialAlpha = 0.38) => {
@@ -817,15 +823,17 @@ const GraphCanvasImpl = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function
         scheduleRedraw()
       }
     }
+    window.addEventListener('blur', resetInteraction)
     document.addEventListener('visibilitychange', onVis)
     reducedQuery?.addEventListener('change', onMotion)
     return () => {
+      window.removeEventListener('blur', resetInteraction)
       document.removeEventListener('visibilitychange', onVis)
       reducedQuery?.removeEventListener('change', onMotion)
       stopPhysics()
       cancelAnimationFrame(frameRef.current)
     }
-  }, [stopPhysics, scheduleRedraw])
+  }, [stopPhysics, scheduleRedraw, resetInteraction])
 
   // Refresh cached CSS tokens on theme, appearance attribute, or OS appearance changes.
   useEffect(() => {
