@@ -78,6 +78,52 @@ test.beforeEach(async ({ page }) => {
   await openApp(page)
 })
 
+test('reviews a merge from the note notice and restores only after comparing', async ({ page }) => {
+  await createNote(page, 'Offline plan', 'Local edit')
+  await reopen(page, 'Offline plan')
+  await appendText(page, '\nFrom another device')
+  await expect.poll(() => savedBody(page, 'Offline plan')).toBe('Local edit\nFrom another device')
+  await pickNoteMore(page, 'Revision History\u2026')
+  await expect(version(page)).toBeVisible()
+  await sheet(page).getByRole('button', { name: 'Done' }).click()
+  await expect(sheet(page)).toBeHidden()
+  // The UI build has no sync socket. Supply the saved pre-merge revision and the worker's event.
+  await page.evaluate(() => {
+    const notes = JSON.parse(localStorage.getItem('devot.test.notes')!) as {
+      id: string
+      title: string
+    }[]
+    const noteId = notes.find((n) => n.title === 'Offline plan')!.id
+    const revisions = JSON.parse(localStorage.getItem('devot.test.revisions')!) as {
+      id: string
+      noteId: string
+      kind: string
+      value: string | null
+    }[]
+    const revision = revisions.find((r) => r.noteId === noteId && r.kind === 'body')!
+    revision.value = 'merge'
+    localStorage.setItem('devot.test.revisions', JSON.stringify(revisions))
+    window.dispatchEvent(
+      new CustomEvent('devot:db-changed', {
+        detail: { origin: 'sync', merges: [{ noteId, revisionId: revision.id }] },
+      }),
+    )
+  })
+  const review = page.getByRole('status').getByRole('button', { name: 'Review Changes' })
+  await expect(review).toBeVisible()
+  await review.click()
+  await expect(entries(page).filter({ hasText: 'Before a merge' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  await expect(changes(page).locator('ins')).toHaveText(['From another device'])
+  expect(await savedBody(page, 'Offline plan')).toBe('Local edit\nFrom another device')
+  await sheet(page).getByRole('button', { name: 'Restore' }).click()
+  await expect(sheet(page)).toBeHidden()
+  await expect(review).toBeHidden()
+  await expect.poll(() => savedBody(page, 'Offline plan')).toBe('Local edit')
+})
+
 test('a diff taller than its box scrolls from the keyboard', async ({ page }) => {
   const lines = Array.from({ length: 40 }, (_, i) => `line ${i}`)
   await createNote(page, 'Plan', lines.join('\n'))

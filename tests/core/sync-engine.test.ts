@@ -255,7 +255,10 @@ describe('sync between two devices', () => {
   })
 
   it('merges edits both devices made offline, each once, and keeps the local text as a merge', async () => {
-    const { a, b } = await pair()
+    const notices: { noteId: string; revisionId: string }[] = []
+    const { a, b } = await pair({
+      b: { engine: { onApplied: (_, merges = []) => notices.push(...merges) } },
+    })
     const id = await a.notes.create('Plan')
     await a.notes.setBody(id, 'Monday\n\nTuesday\n\nWednesday\n')
     await settle(a, b)
@@ -266,11 +269,77 @@ describe('sync between two devices', () => {
     expect(note?.bodyMd).toBe('Monday: gym\n\nTuesday\n\nWednesday: dentist\n')
     const kept = (await b.storage.listRevisions(id)).filter((r) => r.value === MERGE)
     expect(kept).toHaveLength(1)
+    expect(notices).toEqual([{ noteId: id, revisionId: kept[0]!.id }])
     const version = await b.storage.getRevision(kept[0]!.id)
     expect(version?.length).toBe('Monday\n\nTuesday\n\nWednesday: dentist\n'.length)
     // A took in B's paragraph: its text from before is kept too.
     const before = (await a.storage.listRevisions(id)).filter((r) => r.value === MERGE)
     expect(before.map((r) => r.length)).toEqual(['Monday: gym\n\nTuesday\n\nWednesday\n'.length])
+  })
+
+  it('does not prompt for a one-sided pull, metadata change or purge even when a version is kept', async () => {
+    const notices: unknown[] = []
+    const { a, b } = await pair({
+      b: { engine: { onApplied: (_, merges = []) => notices.push(...merges) } },
+    })
+    const id = await a.notes.create('Shared')
+    await a.notes.setBody(id, 'Local\n')
+    await settle(a, b)
+    await a.notes.setBody(id, 'Local\nMore\n')
+    await settle(a, b)
+    expect((await b.storage.listRevisions(id)).some((r) => r.value === MERGE)).toBe(true)
+    await b.notes.setTitle(id, 'Renamed')
+    await a.notes.setBody(id, 'Another change')
+    await settle(a, b)
+    await a.notes.trash(id)
+    await a.notes.purge(id)
+    await settle(a, b)
+    expect(await b.note(id)).toBeNull()
+    expect(notices).toEqual([])
+  })
+
+  it('offers only the revision whose merge succeeded after racing local saves', async () => {
+    const notices: { noteId: string; revisionId: string }[] = []
+    let racing = false
+    const { a, b } = await pair({
+      b: {
+        engine: {
+          onApplied: (_, merges) => notices.push(...merges),
+          retryBaseMs: 60_000,
+          idleMs: 60_000,
+          everyMs: 60_000,
+        },
+        engineStorage: (storage) =>
+          new Proxy(storage, {
+            get: (target, key, receiver) =>
+              key === 'putNote' && racing
+                ? () => Promise.reject(new Error('E_NOTE_BODY_STALE'))
+                : Reflect.get(target, key, receiver),
+          }),
+      },
+    })
+    const id = await a.notes.create('Plan')
+    await a.notes.setBody(id, 'Monday\n\nFriday\n')
+    await settle(a, b)
+    await b.notes.setBody(id, 'Monday\n\nFriday: lunch\n')
+    await b.notes.flush()
+    racing = true
+    await a.notes.setBody(id, 'Monday: gym\n\nFriday\n')
+    await a.sync()
+    await b.sync()
+    expect((await b.note(id))?.bodyMd).toBe('Monday\n\nFriday: lunch\n')
+    const refused = (await b.storage.listRevisions(id)).filter((r) => r.value === MERGE)
+    expect(refused.length).toBeGreaterThan(0)
+    expect(notices).toEqual([])
+    racing = false
+    await settle(b, a)
+    expect((await sameNote(a, b, id))?.bodyMd).toBe('Monday: gym\n\nFriday: lunch\n')
+    expect(notices).toHaveLength(1)
+    expect(refused.map((r) => r.id)).not.toContain(notices[0]!.revisionId)
+    expect(await b.storage.getRevision(notices[0]!.revisionId)).toMatchObject({
+      noteId: id,
+      value: MERGE,
+    })
   })
 
   it('counts the words a merge version shows, as Note Info does', async () => {

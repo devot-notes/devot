@@ -8,7 +8,7 @@ import { createStore } from './store'
 import * as Comlink from 'comlink'
 import { isErrorCode } from '../../core/errors'
 import { MAX_WALL } from '../../core/hlc'
-import type { SyncStatus } from '../../core/sync/engine'
+import type { SyncMerge, SyncStatus } from '../../core/sync/engine'
 import type { SyncPending } from '../../core/sync/store'
 import {
   STORAGE_FULL,
@@ -578,7 +578,9 @@ export function runSync(core: Core): () => void {
           Comlink.proxy(tauriTransport),
           Comlink.proxy(report),
           // Another device changed notes here: merged and reloaded as another process's writes.
-          Comlink.proxy(() => window.dispatchEvent(dbChanged(undefined, 'sync'))),
+          Comlink.proxy((merges: readonly SyncMerge[]) => {
+            if (!stopped) window.dispatchEvent(dbChanged(undefined, 'sync', merges))
+          }),
           await appBuild(),
           next.transport,
         )

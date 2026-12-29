@@ -3,6 +3,7 @@ import { BackupNotice } from '../BackupNotice'
 import { changeMessage } from '../changeMessage'
 import { failureText } from '../failure'
 import { ImageActionNotice, ImageNotice } from '../ImageNotice'
+import { t } from '../i18n'
 import { Notice, Notices } from '../Notices'
 import type { SyncSnapshot } from '../sync'
 import { SyncNotice } from '../SyncNotice'
@@ -19,6 +20,7 @@ export function WindowNotices(props: {
   save: ReactNode
   backup: HeldNotice & { backupsOpen: boolean; show: () => void }
   syncSnapshot: SyncSnapshot
+  merge?: { review: () => void; dismiss: () => void } | undefined
   exported: ReactNode
   searchIndex: ReactNode
   mirror: ReactNode
@@ -53,6 +55,13 @@ export function WindowNotices(props: {
         />
       ) : null}
       <SyncNotice snapshot={props.syncSnapshot} />
+      {props.merge && (
+        <Notice role="status" text={t('history.merged')} onDismiss={props.merge.dismiss}>
+          <button type="button" className="button" onClick={props.merge.review}>
+            {t('history.reviewMerge')}
+          </button>
+        </Notice>
+      )}
       {props.exported}
       {props.searchIndex}
       {props.mirror}

@@ -231,7 +231,7 @@ export function App() {
 
   useSearchRuns(searchState, { scope: view.searchScope, inView: view.inView })
   const searchIndex = useSearchIndex(core, refresh)
-  useExternalMerge({
+  const merge = useExternalMerge({
     core,
     selected,
     inTrash,
@@ -961,6 +961,17 @@ export function App() {
           dismiss: () => setBackupNotice(undefined),
         }}
         syncSnapshot={syncSnapshot}
+        merge={
+          merge && openNote && !graphOpen && !opening.switching && !historySheet
+            ? {
+                dismiss: merge.dismiss,
+                review: () => {
+                  void showHistory(openNote.id, merge.revisionId)
+                  merge.dismiss()
+                },
+              }
+            : undefined
+        }
         exported={exports.notice}
         searchIndex={searchIndex.notice}
         mirror={mirror.notices}

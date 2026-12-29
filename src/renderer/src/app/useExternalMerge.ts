@@ -1,7 +1,7 @@
-import type { RefObject } from 'react'
+import { useState, type RefObject } from 'react'
 import type { Core } from '../core-client'
 import type { EditorHandle } from '../editor/handle'
-import { useExternalChanges } from '../externalChanges'
+import { rememberMerges, useExternalChanges } from '../externalChanges'
 import { saveEdits } from '../saveGuards'
 
 export function useExternalMerge({
@@ -26,17 +26,29 @@ export function useExternalMerge({
   patch: (c: Core, ids: readonly string[]) => Promise<unknown>
   agentWrites: { reload: () => void }
 }) {
+  const [pending, setPending] = useState<{ core: Core; ids: Map<string, string> }>()
   // Another process changed the database: notes in memory take in its writes before saving anything (so no save overwrites them), then pending edits save and the lists reload.
   useExternalChanges(
     core
-      ? async (notes) => {
+      ? async (notes, merges) => {
+          // A new receipt supersedes the old review even if the reload fails before it can publish the new one.
+          if (merges.size) {
+            setPending((last) => {
+              if (last?.core !== core) return last
+              const ids = new Map(last.ids)
+              for (const id of merges.keys()) ids.delete(id)
+              if (ids.size === last.ids.size) return last
+              return ids.size ? { core, ids } : undefined
+            })
+          }
           const shown = selected && !inTrash ? selected : undefined
           const navigation = opens.current
-          const { retitled, unchanged } = await core.mergeStored()
+          const { retitled, unchanged, failed } = await core.mergeStored()
+          const unread = failed && new Set(failed)
           const outsideTitle = retitled.find((note) => note.id === shown)?.title
           if (outsideTitle !== undefined && opens.current === navigation) setTitle(outsideTitle)
           // A note whose stored version did not move took nothing in: its editor keeps its state, caret and undo.
-          const moved = shown !== undefined && !unchanged.includes(shown)
+          const moved = shown !== undefined && !unchanged.includes(shown) && !unread?.has(shown)
           const editor = editorRef.current?.noteId === shown ? editorRef.current : null
           const opened = moved
             ? await core.open(shown, editor?.vector()).catch(() => undefined)
@@ -57,7 +69,28 @@ export function useExternalMerge({
           await (notes ? patch(core, notes) : refresh(core))
           // Seen writes change no note: the other windows' marks need this read too.
           agentWrites.reload()
+          if (merges.size) {
+            setPending((last) => {
+              const ids = new Map(last?.core === core ? last.ids : undefined)
+              rememberMerges(ids, merges, unread)
+              return ids.size ? { core, ids } : undefined
+            })
+            return unread
+          }
         }
       : undefined,
   )
+
+  if (!selected || inTrash || !pending || pending.core !== core) return
+  const revisionId = pending.ids.get(selected)
+  if (!revisionId) return
+  const dismiss = () => {
+    setPending((last) => {
+      if (last?.core !== core || last?.ids.get(selected) !== revisionId) return last
+      const ids = new Map(last.ids)
+      ids.delete(selected)
+      return ids.size ? { core, ids } : undefined
+    })
+  }
+  return { revisionId, dismiss }
 }

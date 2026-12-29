@@ -4,6 +4,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Core } from '../core-client'
+import { DB_CHANGED } from '../externalChanges'
 import { SYNC_CHANGED } from '../sync'
 import type { PhoneStore } from './usePhoneData'
 import { PhoneApp } from './PhoneApp'
@@ -17,7 +18,7 @@ vi.mock('./usePhoneData', () => ({ usePhoneData: () => store }))
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 
 const engine = {
-  startSync: vi.fn<() => Promise<void>>(async () => {}),
+  startSync: vi.fn<(...args: Parameters<Core['startSync']>) => Promise<void>>(async () => {}),
   stopSync: vi.fn<() => Promise<void>>(async () => {}),
   syncTouch: vi.fn<() => Promise<void>>(async () => {}),
   syncFocused: vi.fn<() => Promise<void>>(async () => {}),
@@ -78,6 +79,28 @@ it('runs the engine while sync is on, and stops it when sync is turned off', asy
   expect(engine.startSync.mock.calls[0]?.at(-1)).toBe('icloud')
   syncIs(false)
   await vi.waitFor(() => expect(engine.stopSync).toHaveBeenCalledTimes(1))
+})
+
+it('relays only the worker’s merge identifiers and stops on unmount', async () => {
+  shown()
+  syncIs(true)
+  await vi.waitFor(() => expect(engine.startSync).toHaveBeenCalledOnce())
+  const applied = engine.startSync.mock.calls[0]![3]
+  const changes: unknown[] = []
+  const record = (event: Event) => changes.push((event as CustomEvent<unknown>).detail)
+  window.addEventListener(DB_CHANGED, record)
+  try {
+    const merges = [{ noteId: 'n1', revisionId: 'r1' }]
+    await applied(merges)
+    await applied([])
+    expect(changes).toEqual([{ origin: 'sync', merges }, { origin: 'sync' }])
+    act(() => root.unmount())
+    root = createRoot(host)
+    await applied(merges)
+    expect(changes).toHaveLength(2)
+  } finally {
+    window.removeEventListener(DB_CHANGED, record)
+  }
 })
 
 it('starts the engine again when the transport changes', async () => {
