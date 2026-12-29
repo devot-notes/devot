@@ -1,6 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { LibraryTask } from '../../core/storage'
-import { taskSchedule, taskLabelText, taskDay } from '../../core/taskSchedule'
+import {
+  taskSchedule,
+  taskLabelText,
+  taskDay,
+  taskReminderKey as key,
+} from '../../core/taskSchedule'
 import type { Core } from './core-client'
 import { NOTES_LOADED } from './externalChanges'
 import { Notice } from './Notices'
@@ -15,8 +20,10 @@ export function TaskReminders({
   bookId: string | undefined
   onShow: () => void
 }) {
+  // A return to the same workspace must not reuse the earlier visit's dismiss callback.
+  const visit = useMemo(() => ({ core, bookId }), [core, bookId])
   const [notice, setNotice] = useState<{
-    bookId: string | undefined
+    visit: typeof visit
     row: LibraryTask
     dismiss: () => void
   }>()
@@ -26,6 +33,9 @@ export function TaskReminders({
     let timer: number | undefined
     let generation = 0
     let rows: LibraryTask[] = []
+    let more = false
+    let retry = false
+    let excluded = 0
     const shown = new Set<string>()
     const check = () => {
       const now = new Date()
@@ -33,6 +43,7 @@ export function TaskReminders({
         day = taskDay(now)
         shown.clear()
         rows = []
+        more = false
         setNotice(undefined)
         void read()
         return
@@ -43,10 +54,15 @@ export function TaskReminders({
         const schedule = taskSchedule(row.text)
         return schedule.due === day && schedule.remind && schedule.remind <= time
       })
-      const key = (row: LibraryTask) => row.noteId + ':' + row.at + ':' + row.text
       const pending = due.find((row) => !shown.has(key(row)))
       if (!pending) {
         setNotice(undefined)
+        // The page is time ordered. Nothing behind a future reminder can be due.
+        // Require a new dismissal before asking again, even after a stale reply.
+        if (more && due.length === rows.length && shown.size > excluded) {
+          more = false
+          void read()
+        }
         return
       }
       const dismiss = () => {
@@ -54,18 +70,29 @@ export function TaskReminders({
         check()
       }
       setNotice((previous) =>
-        previous && previous.bookId === bookId && key(previous.row) === key(pending)
+        previous?.visit === visit && key(previous.row) === key(pending)
           ? previous
-          : { bookId, row: pending, dismiss },
+          : { visit, row: pending, dismiss },
       )
     }
     const read = async () => {
       const own = ++generation
-      const page = await core
-        .taskRows('todo', bookId ? { bookId, filter: null } : undefined, undefined, 'reminders')
+      retry = false
+      const dismissed = [...shown]
+      const page = await visit.core
+        .taskRows(
+          'todo',
+          visit.bookId ? { bookId: visit.bookId, filter: null } : undefined,
+          undefined,
+          'reminders',
+          dismissed,
+        )
         .catch(() => null)
       if (!current || own !== generation) return
+      retry = page === null
       rows = page?.rows ?? []
+      more = page?.capped ?? false
+      excluded = dismissed.length
       check()
     }
     const schedule = () => {
@@ -73,7 +100,11 @@ export function TaskReminders({
       timer = window.setTimeout(() => void read(), 1200)
     }
     void read()
-    const interval = window.setInterval(check, 30000)
+    // A transient read failure should not leave the rest of the day silent.
+    const interval = window.setInterval(() => {
+      if (retry) void read()
+      else check()
+    }, 30000)
     window.addEventListener(NOTES_LOADED, schedule)
     window.addEventListener('focus', schedule)
     return () => {
@@ -83,8 +114,8 @@ export function TaskReminders({
       window.removeEventListener(NOTES_LOADED, schedule)
       window.removeEventListener('focus', schedule)
     }
-  }, [core, bookId])
-  if (!notice || notice.bookId !== bookId) return null
+  }, [visit])
+  if (notice?.visit !== visit) return null
   return (
     <Notice
       role="status"

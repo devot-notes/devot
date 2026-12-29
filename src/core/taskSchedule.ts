@@ -1,3 +1,5 @@
+import type { LibraryTask } from './storage'
+
 export type TaskRepeat = 'daily' | 'weekly' | 'monthly'
 export type TaskFilter = 'today' | 'overdue' | 'scheduled' | 'reminders'
 export interface TaskSchedule {
@@ -6,6 +8,11 @@ export interface TaskSchedule {
   remind?: string | undefined
 }
 export type TaskEdit = 'toggle' | TaskSchedule
+
+// A changed label or schedule at the same checkbox position is a new reminder.
+export function taskReminderKey({ noteId, at, text }: LibraryTask) {
+  return noteId + ':' + at + ':' + text
+}
 
 const pad = (n: number) => String(n).padStart(2, '0')
 export function taskDay(now = new Date()) {
