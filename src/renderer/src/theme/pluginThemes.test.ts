@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { composite, contrastRatio, parseColor } from './contrast'
 import { light } from './tokens'
 import {
   applyPluginTheme,
@@ -178,6 +179,31 @@ describe('rememberedThemes', () => {
   }
   const dusk = { ...nord, id: 'nord-dusk', title: 'Nord Dusk', appearance: 'dark' }
   const other = { ...nord, id: 'nord-other', title: 'Nord Other' }
+
+  it('corrects invisible text on first paint without changing other transparent theme colors', () => {
+    const storage = store()
+    const colors = {
+      'text-editor': '#00000000',
+      'chart-series-1': '#44556610',
+      'focus-ring': '#00000000',
+      'text-destructive': '#00000000',
+    }
+    const data = {
+      themes: [{ ...nord, colors }],
+      chosen: { light: { plugin: nord.plugin, theme: nord.id }, dark: null },
+    }
+    storage.setItem('devot.pluginThemes', JSON.stringify(data))
+    const kept = rememberedThemes(storage)
+    expect(kept).toEqual(readPluginThemes(data))
+    const root = target()
+    applyPluginTheme(themeInEffect(kept, 'light'), root, new Set())
+    const text = parseColor(root.props.get('--color-text-editor')!)
+    const editor = parseColor(light['color.surface.editor']).rgb
+    expect(contrastRatio(composite(text, editor), editor)).toBeGreaterThanOrEqual(7)
+    expect(root.props.get('--color-chart-series-1')).toBe('#44556610')
+    expect(root.props.has('--color-focus-ring')).toBe(false)
+    expect(root.props.has('--color-text-destructive')).toBe(false)
+  })
 
   it('gives a window the themes in effect at the last load, and no others', () => {
     const storage = store()
