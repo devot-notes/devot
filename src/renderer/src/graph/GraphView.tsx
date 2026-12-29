@@ -19,6 +19,7 @@ import type { Core } from '../core-client'
 import { DB_CHANGED, NOTES_LOADED } from '../externalChanges'
 import { countOf } from '../format'
 import { currentLocale, format, t } from '../i18n'
+import { isImeKey } from '../ime'
 import { Icon } from '../icons/Icon'
 import { GraphPathPanel, type PathSelection } from './GraphPathPanel'
 import { useGraphRoute } from './useGraphRoute'
@@ -146,7 +147,7 @@ export function GraphView(props: {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== '/' && event.key !== 'Escape') return
-      if (event.defaultPrevented || sheetOpen()) return
+      if (event.defaultPrevented || isImeKey(event) || sheetOpen()) return
       const target = event.target
       const inField = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
       if (event.key === '/' && !inField && !event.metaKey && !event.ctrlKey && !event.altKey) {
@@ -155,7 +156,7 @@ export function GraphView(props: {
         searchRef.current?.select()
         return
       }
-      if (event.key === 'Escape' && !event.isComposing) {
+      if (event.key === 'Escape') {
         if (route && settings.controlsOpen && (!inField || target.closest('.graph-path'))) {
           event.preventDefault()
           setRoute(undefined)

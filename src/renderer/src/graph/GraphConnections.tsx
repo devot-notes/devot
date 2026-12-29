@@ -3,6 +3,7 @@ import { useLinkInspection, type OpenGraphNote, type InspectionProps } from './L
 import { useMemo, useState } from 'react'
 import type { GraphView as GraphData } from '../../../core/graph'
 import { format, t } from '../i18n'
+import { isImeKey } from '../ime'
 import { Icon } from '../icons/Icon'
 import './localGraph.css'
 
@@ -93,7 +94,7 @@ export function GraphConnections({
             placeholder={t('graph.filterConnections')}
             onChange={(e) => changeFilter(e.target.value)}
             onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing) return
+              if (isImeKey(event.nativeEvent)) return
               if (event.key === 'Escape' && filter) {
                 event.stopPropagation()
                 event.preventDefault()
