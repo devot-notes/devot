@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
 /**
  * Recorded durations by file, from the first of `paths` that holds a JSON object of positive
@@ -20,4 +21,13 @@ export function readDurations(...paths: (string | undefined)[]): Record<string, 
     console.error(`E_DURATIONS_UNREADABLE ${path}`)
   }
   return {}
+}
+
+// A targeted queue run can leave a valid cache covering only one spec. Plan with
+// the same estimates the next writer will use, even before it can repair the cache.
+export function readUiDurations(cache?: string) {
+  return {
+    ...readDurations(fileURLToPath(new URL('./ui-durations.json', import.meta.url))),
+    ...readDurations(cache),
+  }
 }
