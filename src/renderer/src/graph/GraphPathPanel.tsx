@@ -8,6 +8,7 @@ import type { GraphView } from '../../../core/graph'
 import { Chevron } from '../Chevron'
 import { countOf } from '../format'
 import { currentLocale, t } from '../i18n'
+import { isImeKey } from '../ime'
 import { pathMarkdown, type LinkPath } from './linkPath'
 import { CopyTextButton } from '../CopyTextButton'
 import './graphPath.css'
@@ -111,7 +112,7 @@ export function Endpoint({
           onBlur={() => setQuery(undefined)}
           onKeyDown={(event) => {
             if (
-              event.nativeEvent.isComposing ||
+              isImeKey(event.nativeEvent) ||
               event.metaKey ||
               event.altKey ||
               event.ctrlKey ||

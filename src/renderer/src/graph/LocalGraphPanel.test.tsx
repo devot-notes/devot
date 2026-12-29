@@ -7,6 +7,7 @@ import type { Core } from '../core-client'
 import { DEFAULT_LOCAL_SETTINGS, saveLocalGraphSettings } from './settings'
 import { DB_CHANGED } from '../externalChanges'
 import { LocalGraphPanel } from './LocalGraphPanel'
+import { watchCompositions } from '../ime'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -195,19 +196,60 @@ it('offers a depth reduction on truncated results and coalesces slider input', a
   }
 })
 
-it('limits the first list paint and searches all direct links without reading storage again', async () => {
+function mountSearchableConnections() {
   const rows = Array.from({ length: 120 }, (_, i) => ({
     ...localView.notes[1]!,
     id: 'id' + i,
     title: 'Result ' + i,
   }))
-  const { el, linkGraph, onOpenNote } = await mountLocal({
+  return mountLocal({
     ...localView,
     notes: [localView.notes[0]!, ...rows],
     edges: rows.map((_, i) => ({ ...localView.edges[0]!, target: i + 1 })),
     links: rows.map((_, i) => [0, i + 1]),
     linkCount: rows.length,
   })
+}
+
+it('does not open a connected note or clear the filter when confirming or cancelling a composition', async () => {
+  const { el, onOpenNote } = await mountSearchableConnections()
+  const input = el.querySelector<HTMLInputElement>('input[type=search]')!
+  await act(async () => setValue(input, 'Result 119'))
+  const stop = watchCompositions(window, () => 0)
+  try {
+    for (const key of ['Enter', 'Escape']) {
+      for (const fields of [
+        { isComposing: true },
+        { keyCode: 229 },
+        { keyCode: key === 'Enter' ? 13 : 27 },
+      ]) {
+        const event = new KeyboardEvent('keydown', {
+          key,
+          bubbles: true,
+          cancelable: true,
+          ...fields,
+        })
+        await act(async () => {
+          if (event.keyCode === 13 || event.keyCode === 27)
+            input.dispatchEvent(new Event('compositionend', { bubbles: true }))
+          input.dispatchEvent(event)
+        })
+        expect(onOpenNote).not.toHaveBeenCalled()
+        expect(input.value).toBe('Result 119')
+        expect(event.defaultPrevented).toBe(false)
+      }
+    }
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    expect(onOpenNote).toHaveBeenCalledExactlyOnceWith('id119', { newWindow: false })
+  } finally {
+    stop()
+  }
+})
+
+it('limits the first list paint and searches all direct links without reading storage again', async () => {
+  const { el, linkGraph, onOpenNote } = await mountSearchableConnections()
   const buttons = () => el.querySelectorAll<HTMLButtonElement>('.local-graph-item')
   const first = buttons().length
   expect(first).toBeGreaterThan(0)

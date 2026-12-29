@@ -222,6 +222,48 @@ test('in the search field, the Escape of a composition keeps the query', async (
   await expect(field).toHaveValue('')
 })
 
+test('in Graph View, composition keys preserve the filter, path and highlighted note', async ({
+  page,
+}) => {
+  await createNote(page, 'Route Alpha')
+  await createNote(page, 'Route Beta')
+  await page
+    .getByRole('navigation', { name: 'Sidebar' })
+    .getByRole('button', { name: 'Graph View', exact: true })
+    .click()
+  const graph = page.getByRole('region', { name: 'Graph View' })
+  const filter = graph.getByRole('textbox', { name: 'Filter graph' })
+  await filter.fill('title:Route')
+  for (const how of HOW) expect(await imeKey(filter, ESCAPE, how)).toBe(false)
+  await expect(filter).toHaveValue('title:Route')
+
+  const toggle = graph.getByRole('button', { name: 'Shortest link path' })
+  await toggle.click()
+  const start = graph.getByRole('combobox', { name: 'Start note' })
+  await start.fill('Route')
+  const choices = graph.getByRole('listbox', { name: 'Start note' }).getByRole('option')
+  await expect(choices).toHaveCount(2)
+  for (const how of HOW) {
+    for (const press of [ARROW_DOWN, ENTER, ESCAPE]) {
+      expect(await imeKey(start, press, how)).toBe(false)
+    }
+    await expect(choices.first()).toHaveAttribute('aria-selected', 'true')
+    await expect(start).toHaveValue('Route')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  }
+
+  await start.press('ArrowDown')
+  await expect(choices.nth(1)).toHaveAttribute('aria-selected', 'true')
+  const title = await choices.nth(1).innerText()
+  await start.press('Enter')
+  await expect(start).toHaveValue(title)
+  await start.press('Escape')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(filter).toHaveValue('title:Route')
+  await filter.press('Escape')
+  await expect(filter).toHaveValue('')
+})
+
 test('window shortcuts leave the keys of a composition alone', async ({ page }) => {
   await createNote(page, 'Keys')
   await titleField(page).click()

@@ -7,6 +7,7 @@ import type { Core } from '../core-client'
 import { DEFAULT_GLOBAL_SETTINGS, saveGlobalGraphSettings } from './settings'
 import { DB_CHANGED, NOTES_LOADED } from '../externalChanges'
 import { GraphView } from './GraphView'
+import { watchCompositions } from '../ime'
 import * as clipboard from '../clipboard'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -776,6 +777,76 @@ it('finds visible paths locally, warns about partial results, and never claims g
   expect(linkGraph).toHaveBeenCalledTimes(1)
   await act(async () => toggle.click())
   expect(section.querySelector('.graph-path-results')).toBeNull()
+})
+
+it('leaves the graph query and controls alone when Escape belongs to an input method', async () => {
+  const { host: el } = mount({
+    linkGraph: async () => sampleView,
+    semanticStatus: async () => ({ state: 'unavailable' }),
+  })
+  await enterFilter(el, 'title:Alpha')
+  const input = el.querySelector<HTMLInputElement>('.graph-search-input')!
+  const escape = async (keyCode: number) => {
+    const event = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      keyCode,
+      bubbles: true,
+      cancelable: true,
+    })
+    await act(async () => {
+      input.dispatchEvent(event)
+    })
+    return event.defaultPrevented
+  }
+  const stop = watchCompositions(window, () => 0)
+  try {
+    const cancelled = await escape(229)
+    expect(input.value).toBe('title:Alpha')
+    expect(cancelled).toBe(false)
+    input.dispatchEvent(new Event('compositionend', { bubbles: true }))
+    expect(await escape(27)).toBe(false)
+    expect(input.value).toBe('title:Alpha')
+    expect(await escape(27)).toBe(true)
+    expect(input.value).toBe('')
+    expect(await escape(229)).toBe(false)
+    expect(el.querySelector('.graph-drawer')).not.toBeNull()
+    expect(await escape(27)).toBe(true)
+    expect(el.querySelector('.graph-drawer')).toBeNull()
+  } finally {
+    stop()
+  }
+})
+
+it('leaves path choices open and unchanged on composition keys, including a bubbling Escape', async () => {
+  const { host: el } = mount({
+    linkGraph: async () => sampleView,
+    semanticStatus: async () => ({ state: 'unavailable' }),
+  })
+  await act(async () => {
+    await Promise.resolve()
+  })
+  const toggle = el.querySelector<HTMLButtonElement>('.graph-path-toggle')!
+  await act(async () => toggle.click())
+  const input = el.querySelector<HTMLInputElement>('input[aria-label="Start note"]')!
+  await act(async () => input.focus())
+  const active = () => el.querySelector('.graph-endpoint [aria-selected=true]')?.textContent
+  const before = active()
+  expect(before).toBeTruthy()
+  for (const key of ['ArrowDown', 'Enter', 'Escape']) {
+    const event = new KeyboardEvent('keydown', {
+      key,
+      keyCode: 229,
+      bubbles: true,
+      cancelable: true,
+    })
+    await act(async () => {
+      input.dispatchEvent(event)
+    })
+    expect(active()).toBe(before)
+    expect(event.defaultPrevented).toBe(false)
+    expect(input.getAttribute('aria-expanded')).toBe('true')
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  }
 })
 
 it('searches beyond the first page of eligible endpoints and keeps the graph filter on Escape', async () => {
