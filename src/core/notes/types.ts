@@ -68,6 +68,8 @@ export interface OpenedNote {
 export interface MergedStored {
   retitled: { id: string; title: string }[]
   unchanged: string[]
+  /** Held notes whose merge failed. Opening them can still return the old in-memory copy. */
+  failed?: string[]
 }
 
 export interface SaveProblem {

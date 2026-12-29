@@ -55,7 +55,7 @@ import { noteCounts } from '../../core/noteCounts'
 import { noteTally } from '../../core/noteTally'
 import type { CardLabels } from '../../core/preview/card'
 import { libraryWarmFeatures } from '../../core/preview/warmFeatures'
-import type { SyncEngine, SyncStatus } from '../../core/sync/engine'
+import type { SyncEngine, SyncMerge, SyncStatus } from '../../core/sync/engine'
 import type { SyncEvent, TransportName } from '../../core/sync/transport'
 import { fromWireRelay, relayOut, type RelayOut, type WireRelay } from './noteRelayWire'
 import { restorePause } from './restorePause'
@@ -704,7 +704,7 @@ const coreApi = {
     store: WireSync,
     transport: WireTransport,
     onStatus: (status: SyncStatus) => void,
-    onApplied: () => void,
+    onApplied: (merges: readonly SyncMerge[]) => void,
     build?: string,
     via: TransportName = 'relay',
   ) {
@@ -720,7 +720,7 @@ const coreApi = {
         transport: fromWireTransport(transport, via),
         onStatus: (status) => void Promise.resolve(onStatus(status)).catch(() => undefined),
         // The page merges the changes into the notes in memory and reloads, as for another process's writes.
-        onApplied: () => void Promise.resolve(onApplied()).catch(() => undefined),
+        onApplied: (_, merges) => void Promise.resolve(onApplied(merges)).catch(() => undefined),
       }),
     )
   },

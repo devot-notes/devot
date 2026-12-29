@@ -168,6 +168,39 @@ describe('writes from another process', () => {
     expect((await a.notes.mergeStored()).retitled).toEqual([])
   })
 
+  it('reports a failed held note read while taking in the other writes, then recovers', async () => {
+    const { a, b } = twoProcesses()
+    const held = await shared(a.notes, b.notes, 'First')
+    const other = await shared(a.notes, b.notes, 'Second')
+    await appendStored(b.storage, held, ' from outside')
+    await appendStored(b.storage, other, ' from outside')
+    a.notes.hold(held)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const getNote = a.storage.getNote.bind(a.storage)
+    const read = vi
+      .spyOn(a.storage, 'getNote')
+      .mockImplementation((id, options) =>
+        id === held ? Promise.reject(new Error('E_STORAGE_IO')) : getNote(id, options),
+      )
+    try {
+      const partial = await a.notes.mergeStored()
+      expect(warn).toHaveBeenCalledWith('W_NOTE_MERGE_FAILED', 'E_STORAGE_IO')
+      expect(textOf((await a.notes.open(held)).state)).toBe('First')
+      expect(textOf((await a.notes.open(other)).state)).toBe('Second from outside')
+      expect(partial.unchanged).not.toContain(held)
+      expect(partial).toMatchObject({ failed: [held] })
+      read.mockImplementation(getNote)
+      const recovered = await a.notes.mergeStored()
+      expect(recovered).not.toHaveProperty('failed')
+      expect(recovered.unchanged).toEqual([other])
+      expect(textOf((await a.notes.open(held)).state)).toBe('First from outside')
+    } finally {
+      a.notes.unhold(held)
+      read.mockRestore()
+      warn.mockRestore()
+    }
+  })
+
   it("takes the other's changes into every note in memory, open or not", async () => {
     const { a, b } = twoProcesses()
     const fromB = async (body: string) => {

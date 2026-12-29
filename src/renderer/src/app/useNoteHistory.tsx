@@ -33,29 +33,31 @@ export function useNoteHistory({
   select: (id: string) => Promise<boolean>
   applyToOpenNote: (noteId: string, update: Uint8Array) => void
 }) {
-  const [historyFor, setHistoryFor] = useState<string>()
-  const showHistory = async (id: string | undefined) => {
+  const [history, setHistory] = useState<{ id: string; mergeRevisionId: string | undefined }>()
+  const historyFor = history?.id
+  const showHistory = async (id: string | undefined, mergeRevisionId?: string) => {
     if (!id || inTrash) return
     if (id !== selected) await select(id)
-    setHistoryFor(id)
+    setHistory({ id, mergeRevisionId })
   }
   useHistoryMenu(() => void (multiIds === undefined && showHistory(selected)))
   // The sheet belongs to the open note: another note or the Trash closes it
   // for good (also when opening the note failed).
   if (historyFor !== undefined && (historyFor !== selected || inTrash)) {
-    setHistoryFor(undefined)
+    setHistory(undefined)
   }
   const sheet =
     core && historyFor && historyFor === selected && !inTrash ? (
       <LazyHistory
         key={historyFor}
+        mergeRevisionId={history?.mergeRevisionId}
         core={core}
         noteId={historyFor}
         updatedAt={updatedAt}
         title={title}
         books={books}
         onRestore={(update) => applyToOpenNote(historyFor, update)}
-        onClose={() => setHistoryFor(undefined)}
+        onClose={() => setHistory(undefined)}
         readOnly={!editing}
       />
     ) : null

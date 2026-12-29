@@ -211,6 +211,40 @@ const restoreButton = () =>
     (button) => button.textContent === 'Restore',
   )!
 
+it('opens a merge directly at the saved local version and only restores on request', async () => {
+  const { core, lists, diffs, restores } = fakeCore()
+  render(base(core, { mergeRevisionId: 'local' }))
+  lists[0]!.resolve([
+    ...Array.from({ length: 81 }, (_, i) => version(String(i), 1000 - i)),
+    { ...version('local', 500), merge: true } as HistoryEntry,
+    { ...version('older', 100), merge: true } as HistoryEntry,
+  ])
+  await settle()
+  expect(diffs.map((d) => d.id)).toEqual(['local'])
+  expect(host.querySelector('[aria-selected=true]')?.textContent).toContain('Before a merge')
+  diffs[0]!.answer.resolve([{ kind: 'added', text: 'from the other device' }])
+  await settle()
+  expect(diffText()).toContain('from the other device')
+  expect(core.restoreRevision).not.toHaveBeenCalled()
+  act(() => restoreButton().click())
+  expect(core.restoreRevision).toHaveBeenCalledWith('n', 'local')
+  restores[0]!.resolve(new Uint8Array([3]))
+  await settle()
+})
+
+it('never substitutes an unrelated version if the requested merge is missing', async () => {
+  const { core, lists, diffs } = fakeCore()
+  render(base(core, { mergeRevisionId: 'gone' }))
+  lists[0]!.resolve([version('newest', 300), version('gone', 100)])
+  await settle()
+  expect(diffs).toHaveLength(0)
+  expect(restoreButton().disabled).toBe(true)
+  expect(host.querySelector('[aria-selected=true]')).toBeNull()
+  expect(host.textContent).toContain('no longer available')
+  listKey('Home')
+  expect(diffs.map((d) => d.id)).toEqual(['newest'])
+})
+
 it('limits mounted history rows while keeping keyboard access to every version', async () => {
   const { core, lists, diffs } = fakeCore()
   render(base(core))

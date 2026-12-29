@@ -5422,6 +5422,18 @@ public enum L10n {
     fill(text("history.earliestOther", "Earliest version · {count} characters"), ["count": p0])
   }
 
+  public static func historyMerged() -> String {
+    text("history.merged", "Devot merged your edits to this note with edits from another device.")
+  }
+
+  public static func historyReviewMerge() -> String {
+    text("history.reviewMerge", "Review Changes")
+  }
+
+  public static func historyMergeUnavailable() -> String {
+    text("history.mergeUnavailable", "The version saved before this merge is no longer available.")
+  }
+
   public static func historyBeforeMerge(change p0: String) -> String {
     fill(text("history.beforeMerge", "Before a merge with another device: {change}"), ["change": p0])
   }

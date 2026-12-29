@@ -22,10 +22,11 @@ it('keeps the open history sheet tied to the current save of one note', async ()
     applyToOpenNote: () => {},
   }
   const hook = renderHook(useNoteHistory, { props })
-  await act(() => hook.current.showHistory('alpha'))
+  await act(() => hook.current.showHistory('alpha', 'before'))
   expect({ ...hook.current.sheet?.props }).toMatchObject({
     noteId: 'alpha',
     updatedAt: 10,
+    mergeRevisionId: 'before',
     readOnly: false,
   })
   hook.rerender({ ...props, updatedAt: 20, editing: false })
@@ -38,4 +39,6 @@ it('keeps the open history sheet tied to the current save of one note', async ()
   expect(hook.current.sheet).toBeNull()
   hook.rerender(props)
   expect(hook.current.sheet).toBeNull()
+  await act(() => hook.current.showHistory('alpha'))
+  expect(hook.current.sheet?.props.mergeRevisionId).toBeUndefined()
 })

@@ -84,6 +84,7 @@ export function RevisionHistory(props: {
   onRestore: (update: Uint8Array) => void
   onClose?: () => void
   inline?: boolean
+  mergeRevisionId?: string | undefined
   updatedAt?: number | undefined
   shown?: boolean
   readOnly?: boolean
@@ -189,10 +190,20 @@ export function RevisionHistory(props: {
     }
   }, [core, noteId, read, shown])
 
-  const active = Math.max(0, entries?.findIndex((entry) => entry.id === activeId) ?? 0)
+  // The notice names a specific version. Never offer Restore on an unrelated fallback.
+  const requested =
+    activeId === undefined && kind === 'all' && !searching ? props.mergeRevisionId : undefined
+  const found =
+    entries?.findIndex((entry) =>
+      requested === undefined
+        ? entry.id === activeId
+        : entry.id === requested && entry.kind === 'body' && entry.merge,
+    ) ?? -1
+  const unavailable = requested !== undefined && entries !== undefined && found < 0
+  const active = Math.max(0, found)
   const page = Math.floor(active / PAGE)
   const start = page * PAGE
-  const selected = entries?.[active]
+  const selected = unavailable ? undefined : entries?.[active]
   const versionId = selected?.kind === 'body' ? selected.id : undefined
 
   useEffect(() => {
@@ -329,7 +340,7 @@ export function RevisionHistory(props: {
                   id={entryId(i)}
                   className="history-row"
                   role="option"
-                  aria-selected={i === active}
+                  aria-selected={selected !== undefined && i === active}
                   aria-setsize={entries.length}
                   aria-posinset={i + 1}
                   data-kind={entry.kind === 'body' ? 'version' : 'event'}
@@ -361,7 +372,9 @@ export function RevisionHistory(props: {
           />
         ) : (
           <section className="history-diff" aria-label={t('history.changes')} tabIndex={0}>
-            {entries && entries.length === 0 ? (
+            {unavailable ? (
+              <p className="sheet-detail">{t('history.mergeUnavailable')}</p>
+            ) : entries && entries.length === 0 ? (
               <p className="sheet-detail">
                 {t(all?.length ? 'history.emptyFilter' : 'history.empty')}
               </p>

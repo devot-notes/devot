@@ -181,13 +181,15 @@ export function relayMethods(
           note.retitled = false
         })
       const merged = await Promise.allSettled(held.map(merge))
-      for (const result of merged) {
+      const failed: string[] = []
+      for (const [index, result] of merged.entries()) {
         if (result.status === 'rejected') {
+          failed.push(held[index]!.record.id)
           console.warn('W_NOTE_MERGE_FAILED', errorCode(result.reason))
         }
       }
       await relayStored()
-      return { retitled, unchanged }
+      return failed.length ? { retitled, unchanged, failed } : { retitled, unchanged }
     },
 
     async receive(message) {

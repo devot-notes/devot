@@ -226,6 +226,11 @@ const STOPPING = new Set([
   'E_LICENCE_UNREADABLE',
 ])
 
+export interface SyncMerge {
+  noteId: string
+  revisionId: string
+}
+
 export interface SyncEngineOptions {
   storage: StorageAdapter
   sync: SyncStore
@@ -253,7 +258,7 @@ export interface SyncEngineOptions {
   drawingPlugins?: () => ReadonlySet<string>
   onStatus?: (status: SyncStatus) => void
   /** Records another device changed here, after each page they came in. */
-  onApplied?: (ids: string[]) => void
+  onApplied?: (ids: string[], merges: readonly SyncMerge[]) => void
 }
 
 export interface SyncEngine {
@@ -776,7 +781,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     await sync.syncSetState(KEEP_BEFORE, tick())
     await sync.syncSetState(RESTORED_AT, '')
     await sync.syncSetState(KEEPING, '')
-    if (notes.length > 0) options.onApplied?.(notes)
+    if (notes.length > 0) options.onApplied?.(notes, [])
   }
 
   /** After Keep: a body another device changed before the choice is edited back to this device's text, on top of both, so every device ends with it. */
@@ -832,6 +837,9 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     }
   }
 
+  // Pulls run in order. Report a saved body even if a later tag or drawing on its page fails.
+  const pageMerges: SyncMerge[] = []
+
   async function pullPages() {
     const state = await sync.syncState()
     keepBefore = state[KEEP_BEFORE] ?? ''
@@ -865,7 +873,9 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
           if (await applyPulled(record)) applied.push(record.id)
         }
       } finally {
-        if (applied.length > 0) options.onApplied?.(applied)
+        if (applied.length > 0 || pageMerges.length > 0) {
+          options.onApplied?.(applied, pageMerges.splice(0))
+        }
       }
       if (unreadable && build && skippedBy !== build) {
         skippedBy = build
@@ -1041,8 +1051,9 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
   /** Keeps the local body as a version labelled a merge, so Revision History can restore it. */
   async function keepVersion(note: NoteRecord) {
     if (note.bodyMd === '' && note.ydoc.length === 0) return
+    const id = newId()
     await storage.putRevision({
-      id: newId(),
+      id,
       noteId: note.id,
       kind: 'body',
       at: now(),
@@ -1051,6 +1062,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       value: MERGE,
       words: noteCounts(note.bodyMd).words,
     })
+    return id
   }
 
   async function writeFile(local: SyncLocal | undefined, record: FileState, remote: FileState) {
@@ -1089,10 +1101,21 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       await keepVersion(row.note)
       return void (await sync.syncPurge(record.id, now(), record.deletedHlc || clock.tick(), true))
     }
-    if (row && merged.bodyChanged && (merged.bothEdited || !(await keptLately(row.note.id)))) {
-      await keepVersion(row.note)
+    const revisionId =
+      row && merged.bodyChanged && (merged.bothEdited || !(await keptLately(row.note.id)))
+        ? await keepVersion(row.note)
+        : undefined
+    const note = noteRecordOf(record, row?.note.bodyVersion ?? 0)
+    await storage.putNote(note)
+    if (
+      options.onApplied &&
+      revisionId &&
+      merged.bothEdited &&
+      note.deletedAt === null &&
+      note.bodyMd !== row?.note.bodyMd
+    ) {
+      pageMerges.push({ noteId: note.id, revisionId })
     }
-    await storage.putNote(noteRecordOf(record, row?.note.bodyVersion ?? 0))
     const had = new Map((row?.tags ?? []).map((t) => [t.tagId, t.hlc]))
     for (const tag of record.tags) {
       if (had.get(tag.tagId) === tag.hlc) continue
