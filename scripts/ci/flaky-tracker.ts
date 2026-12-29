@@ -38,8 +38,19 @@ export function issueTitle(test: string, kind = 'Flaky test'): string {
 
 const failed = (job: Job) => job.conclusion === 'failure' || job.conclusion === 'timed_out'
 
+const policyInput = (name: string) =>
+  ['changes', 'Lint', 'Type check', 'Unit test plan'].includes(name) ||
+  /^Unit and integration tests \(\d+\/\d+\)$/.test(name)
+
 export function failedJobs(jobs: readonly Job[]): string[] {
-  return jobs.filter((job) => failed(job) && !GATES.includes(job.name)).map((job) => job.name)
+  // A failed unit shard also fails policy. Keep an independent gate failure or timeout visible.
+  const failedInput = jobs.some(
+    (job) => policyInput(job.name) && (failed(job) || job.conclusion === 'cancelled'),
+  )
+  return jobs
+    .filter((job) => failed(job) && !GATES.includes(job.name))
+    .filter((job) => !(failedInput && job.name === 'policy' && job.conclusion === 'failure'))
+    .map((job) => job.name)
 }
 
 /** The jobs that failed on the attempt before and passed when they were run again. */

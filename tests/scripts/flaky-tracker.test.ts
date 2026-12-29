@@ -100,7 +100,11 @@ it('runs the failed jobs of a run on main again once, then reports the run as re
   expect(verdict('merge_group', 'failure', 1)).toBe('none')
 })
 
-it('tracks a job that passed only when it was run again, and never a gate', () => {
+const ci = parse(read('.github/workflows/ci.yml')) as {
+  jobs: Record<string, { name?: string; needs?: string[] }>
+}
+
+it('tracks a job that passed on retry without counting its aggregate gates', () => {
   const before = [
     { id: 1, name: 'iPhone UI test (editor)', conclusion: 'failure' },
     { id: 2, name: 'deny', conclusion: 'timed_out' },
@@ -126,9 +130,57 @@ it('tracks a job that passed only when it was run again, and never a gate', () =
   expect(redNote(now, 'https://github.com/o/r/actions/runs/1', '0123456789')).toBe(
     'main is red after its failed jobs ran again: https://github.com/o/r/actions/runs/1 at 0123456. Failed: deny.',
   )
-  const ci = parse(read('.github/workflows/ci.yml')) as { jobs: Record<string, { name?: string }> }
   const names = Object.entries(ci.jobs).map(([id, check]) => check.name ?? id)
   for (const gate of GATES) expect(names).toContain(gate)
+})
+
+const policy = ci.jobs['policy']!
+const inputs = policy.needs!.map((key) =>
+  (ci.jobs[key]!.name ?? key)
+    .replace('${{ matrix.shard }}', '2')
+    .replace('${{ matrix.shards }}', '4'),
+)
+
+it.each(inputs)('tracks %s once when the policy gate repeats its failure', (name) => {
+  const before = [
+    { id: 1, name: policy.name ?? 'policy', conclusion: 'failure' },
+    { id: 2, name, conclusion: 'failure' },
+  ]
+  const now = before.map((job) => ({ ...job, conclusion: 'success' }))
+  expect(failedJobs(before)).toEqual([name])
+  expect(rerunSightings(before, now)).toEqual([{ test: name, kind: JOB_KIND, job: name }])
+  expect(redNote(before, 'url', 'abc')).toBe(
+    `main is red after its failed jobs ran again: url at abc. Failed: ${name}.`,
+  )
+})
+
+it('reports the cancelled or timed-out input when policy fails', () => {
+  const gate = { id: 1, name: 'policy', conclusion: 'failure' }
+  const lint = { id: 2, name: 'Lint', conclusion: 'cancelled' }
+  expect(redNote([gate, lint], 'url', 'abc')).toBe(
+    'main is red after its failed jobs ran again: url at abc. Cancelled: Lint.',
+  )
+  expect(failedJobs([gate, { ...lint, conclusion: 'timed_out' }])).toEqual(['Lint'])
+})
+
+it('keeps independent policy failures even when an unrelated job also fails', () => {
+  const gate = { id: 1, name: 'policy', conclusion: 'failure' }
+  const jobs = [
+    gate,
+    { id: 2, name: 'Lint', conclusion: 'success' },
+    { id: 3, name: 'Type check', conclusion: 'skipped' },
+    { id: 4, name: 'UI (webkit, 2/4)', conclusion: 'failure' },
+  ]
+  expect(failedJobs(jobs)).toEqual(['policy', 'UI (webkit, 2/4)'])
+  expect(rerunSightings(jobs, [{ ...gate, conclusion: 'success' }])).toEqual([
+    { test: 'policy', kind: JOB_KIND, job: 'policy' },
+  ])
+  expect(
+    failedJobs([
+      { ...gate, conclusion: 'timed_out' },
+      { id: 2, name: 'Lint', conclusion: 'failure' },
+    ]),
+  ).toEqual(['policy', 'Lint'])
 })
 
 it('names the cancelled job when main stays red with no test failure', () => {
