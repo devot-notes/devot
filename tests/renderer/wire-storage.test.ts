@@ -248,7 +248,13 @@ describe('the worker’s side', () => {
     expect(puts).toHaveLength(1)
     expect(puts[0]).toMatchObject({ id: record.id, updatedAt: 1, withRows: false })
     const crossed = framedNote(puts[0]!.frame)
-    expect(crossed.note).toEqual(record)
+    // Vitest also compares Object.entries for every byte of a typed array.
+    const { ydoc, ...actualFields } = crossed.note
+    const { ydoc: expectedYdoc, ...expectedFields } = record
+    expect(actualFields).toStrictEqual(expectedFields)
+    expect(ydoc).toBeInstanceOf(Uint8Array)
+    expect(ydoc.constructor).toBe(Uint8Array)
+    expect(same(ydoc, expectedYdoc)).toBe(true)
     expect(crossed.links).toEqual(['0192a6f0-0000-7000-8000-000000000002'])
     const stored = fields({ ...record, bodyVersion: 1 })
     expect(fields((await sqlite.getNote(record.id))!)).toEqual(stored)
