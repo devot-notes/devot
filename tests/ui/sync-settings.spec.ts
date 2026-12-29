@@ -1319,6 +1319,40 @@ test.describe('storage', () => {
     await expect(panel).not.toContainText('% full')
   })
 
+  test('Settings > Sync waits for the new relay’s storage after Connect', async ({ page }) => {
+    await fakeRust(page, { ...ENROLLED, status: IDLE })
+    await fakeUsage(page, { storedBytes: 4 * GB, fileBytes: 0, caps: CAPS })
+    await openSettings(page, 'Sync')
+    const panel = page.getByRole('tabpanel')
+    const warning = 'The relay’s storage is full'
+    await expect(panel).toContainText(warning)
+    const relay = panel.getByRole('textbox', { name: 'Relay', exact: true })
+    const second = 'https://second.example.test'
+    await relay.fill(second)
+    await relay.blur()
+    await expect(panel.getByLabel('Relay Secret')).toBeVisible()
+    await expect(panel).not.toContainText('Room Left')
+    const reply = await page.evaluateHandle(
+      (reading) => {
+        let finish!: () => void
+        window.devotUsage = new Promise((resolve) => {
+          finish = () => resolve(reading)
+        })
+        return finish
+      },
+      { storedBytes: GB, fileBytes: 0, caps: CAPS },
+    )
+    await panel.getByLabel('Relay Secret').fill(SECRET)
+    await panel.getByRole('button', { name: 'Connect', exact: true }).click()
+    await expect(relay).toHaveValue(second)
+    await expect(panel).toContainText('Reading what the relay holds')
+    await expect(panel).not.toContainText(warning)
+    await expect(panel).not.toContainText('4 GB of 4 GB')
+    await reply.evaluate((finish) => finish())
+    await expect(panel).toContainText('1 GB of 4 GB')
+    await expect(panel).not.toContainText(warning)
+  })
+
   test('Settings > Sync warns near a cap and says what to do at it', async ({ page }) => {
     await fakeRust(page, { ...ENROLLED, status: IDLE })
     await fakeUsage(page, { storedBytes: 3.3 * GB, fileBytes: 1 * GB, caps: CAPS })
@@ -1401,6 +1435,28 @@ test.describe('storage', () => {
     await expect(full).toContainText(
       'remove images or notes you no longer need, or use a larger server',
     )
+  })
+
+  test('moving a vault to iCloud clears the old relay warning and stops its usage checks', async ({
+    page,
+  }) => {
+    await fakeRust(page, { ...ENROLLED, status: IDLE })
+    await fakeUsage(page, { storedBytes: 4 * GB, fileBytes: 0, caps: CAPS })
+    await openApp(page)
+    const relay = page.getByRole('alert').filter({ hasText: 'The relay’s storage is full' })
+    await expect(relay).toHaveCount(1)
+    const before = await calls(page, 'sync_usage')
+    await sendSnapshot(page, {
+      ...ENROLLED,
+      vault: true,
+      transport: 'icloud',
+      status: { ...IDLE, state: 'paused', code: 'E_SYNC_ICLOUD_FULL' },
+    })
+    await expect(
+      page.getByRole('alert').filter({ hasText: 'your iCloud storage is full' }),
+    ).toHaveCount(1)
+    await expect(relay).toHaveCount(0)
+    expect(await calls(page, 'sync_usage')).toEqual(before)
   })
 
   test('the main window keeps a storage warning through later readings until it is dismissed', async ({

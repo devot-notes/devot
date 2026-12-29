@@ -706,7 +706,11 @@ export function SyncSection() {
           {statusActions}
         </Setting>
         {stateNotes}
-        {onICloud ? <ICloudStorageRows snapshot={snapshot} /> : <UsageRows snapshot={snapshot} />}
+        {onICloud ? (
+          <ICloudStorageRows snapshot={snapshot} />
+        ) : (
+          <UsageRows key={snapshot.enrolled ? snapshot.relayUrl : ''} snapshot={snapshot} />
+        )}
         {offersICloud ? (
           <MoveToICloudRow locked={locked} failed={failed} cleared={cleared} />
         ) : null}

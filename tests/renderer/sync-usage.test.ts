@@ -140,6 +140,43 @@ it('does not ask while sync is off, not enrolled or still working', async () => 
   expect(vi.mocked(invoke).mock.calls.length).toBe(before)
 })
 
+it('does not ask the old relay while a moved vault syncs through iCloud', async () => {
+  const { invoke } = await import('../../src/renderer/src/ipc')
+  const before = vi.mocked(invoke).mock.calls.length
+  answers.next = { storedBytes: 4 * GB, fileBytes: 0, caps: CAPS }
+  await watch({ ...snapshot(), transport: 'icloud' }, 0)
+  await watch(
+    { ...snapshot({ state: 'paused', code: 'E_SYNC_ICLOUD_FULL' }), transport: 'icloud' },
+    1,
+  )
+  expect(vi.mocked(invoke).mock.calls.length).toBe(before)
+  expect(shownUsageNotice()).toBeNull()
+})
+
+it('clears the relay notice on a move and remembers the band already told', async () => {
+  answers.next = { storedBytes: 4 * GB, fileBytes: 0, caps: CAPS }
+  expect(await watch(snapshot(), 0)).toBe('storageFull')
+  expect(await watch({ ...snapshot(), transport: 'icloud' }, 1)).toBeNull()
+  expect(await watch(snapshot(), 2)).toBeNull()
+})
+
+it('discards a late reading after moving to iCloud and back to the same relay', async () => {
+  let finish!: (value: unknown) => void
+  answers.next = new Promise<unknown>((resolve) => {
+    finish = resolve
+  })
+  watchUsage(snapshot(), 0)
+  watchUsage({ ...snapshot(), transport: 'icloud' }, 1)
+  answers.next = { storedBytes: 1, fileBytes: 0, caps: CAPS }
+  expect(await watch(snapshot(), 2)).toBeNull()
+  const full = { storedBytes: 4 * GB, fileBytes: 0, caps: CAPS }
+  finish(full)
+  await sleep(0)
+  expect(shownUsageNotice()).toBeNull()
+  answers.next = full
+  expect(await watch(snapshot(), USAGE_RECHECK_MS + 3)).toBe('storageFull')
+})
+
 it('says nothing when the relay has no cap, cannot say, or cannot be reached', async () => {
   for (const next of [
     { storedBytes: 9 * GB, fileBytes: 0, caps: null },
