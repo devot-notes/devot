@@ -20,6 +20,7 @@ interface Answers {
   useFails?: string | undefined
   setFails?: string | undefined
   setResult?: Promise<unknown> | undefined
+  usage?: Record<string, unknown> | Promise<unknown> | undefined
   leaveFails?: string | undefined
   rotatedKey?: string | null | undefined
   pendingKey?: string | undefined
@@ -88,6 +89,9 @@ vi.mock('../ipc', () => ({
         return answers.devices
       case 'sync_icloud_storage':
         return 2_500_000
+      case 'sync_usage':
+        if (answers.usage === undefined) throw new Error('E_SYNC_OFFLINE')
+        return answers.usage
       default:
         throw new Error('E_SYNC_OFFLINE')
     }
@@ -140,6 +144,7 @@ afterEach(() => {
   answers.useFails = undefined
   answers.setFails = undefined
   answers.setResult = undefined
+  answers.usage = undefined
   answers.leaveFails = undefined
   answers.rotatedKey = undefined
   answers.pendingKey = undefined
@@ -185,6 +190,38 @@ const unpairedRelay = () => ({
 })
 
 describe('Settings > Sync on the Mac', () => {
+  it.each(['https://relay.example.test', 'https://second.example.test'])(
+    'waits for fresh storage after enrolling again at %s',
+    async (relayUrl) => {
+      const first = snapshot({ transport: 'relay', enrolled: true })
+      const caps = { storedBytes: 4_000_000_000 }
+      answers.usage = { storedBytes: caps.storedBytes, fileBytes: 0, caps }
+      const el = await show(first, NO_CONTAINER)
+      const change = async (detail: typeof first) => {
+        act(() => window.dispatchEvent(new CustomEvent(SYNC_CHANGED, { detail })))
+        await settle()
+      }
+      const warning = 'The relay’s storage is full'
+      expect(el.textContent).toContain(warning)
+      let finish!: (value: unknown) => void
+      answers.usage = new Promise((resolve) => {
+        finish = resolve
+      })
+      // A normal refresh keeps this enrollment's last reading while it waits.
+      await change({ ...first, enabled: false })
+      expect(el.textContent).toContain(warning)
+      await change({ ...first, relayUrl, enrolled: false })
+      expect(el.textContent).not.toContain('Room Left')
+      await change({ ...first, relayUrl })
+      expect(el.textContent).not.toContain(warning)
+      expect(el.textContent).toContain('Reading what the relay holds')
+      finish({ storedBytes: 250_000_000, fileBytes: 0, caps })
+      await settle()
+      expect(el.textContent).toMatch(/250\s?MB of 4\s?GB/)
+      expect(el.textContent).not.toContain(warning)
+    },
+  )
+
   it.each([
     ['en', 'type or paste the code or the link', 'Scan the QR code here'],
     ['zh-CN', '\u8f93\u5165\u6216\u7c98\u8d34', '\u626b\u63cf\u4e8c\u7ef4\u7801'],

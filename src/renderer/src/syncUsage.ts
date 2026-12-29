@@ -157,9 +157,12 @@ export const dismissUsageNotice = (): void => setNotice(null)
 /** Between two readings for the notice; a relay is not asked for its storage on every sync pass. */
 export const USAGE_RECHECK_MS = 15 * 60_000
 
+// Moving a vault to iCloud can leave the relay URL and enrollment in the snapshot.
+const activeRelay = (snapshot: SyncSnapshot) =>
+  snapshot.transport === 'relay' && snapshot.enabled && snapshot.enrolled ? snapshot.relayUrl : ''
+
 let watchedRelay = ''
-let watched = ''
-let watchedAt = 0
+let watched: { key: string; at: number } | undefined
 
 /**
  * Reads the relay's storage after a sync pass settles, and sets the notice when a cap's band went
@@ -168,21 +171,21 @@ let watchedAt = 0
  */
 export function watchUsage(snapshot: SyncSnapshot, now = Date.now()): void {
   const { state, code, unsyncedFiles } = snapshot.status
-  const relay = snapshot.enabled && snapshot.enrolled ? snapshot.relayUrl : ''
+  const relay = activeRelay(snapshot)
   if (relay !== watchedRelay) {
     watchedRelay = relay
-    watched = ''
-    watchedAt = 0
+    watched = undefined
     setNotice(null)
   }
   if (relay === '') return
   if (state !== 'idle' && state !== 'paused') return
-  const key = [snapshot.relayUrl, state, code, unsyncedFiles?.code].join('|')
-  if (key === watched && now - watchedAt < USAGE_RECHECK_MS) return
-  watched = key
-  watchedAt = now
+  const key = [relay, state, code, unsyncedFiles?.code].join('|')
+  if (watched?.key === key && now - watched.at < USAGE_RECHECK_MS) return
+  // The same key can return after a move while its previous reading is still pending.
+  const request = { key, at: now }
+  watched = request
   void readUsage().then((reading) => {
-    if (reading.state !== 'ready' || watched !== key) return
+    if (reading.state !== 'ready' || watched !== request) return
     const { notice, seen } = noticeFor(reading.view, seenFor(relay))
     remember(relay, seen)
     raise(notice)
@@ -192,13 +195,13 @@ export function watchUsage(snapshot: SyncSnapshot, now = Date.now()): void {
 /** Forgets what was watched, for a new window or a test. */
 export function resetUsageWatch(): void {
   watchedRelay = ''
-  watched = ''
-  watchedAt = 0
+  watched = undefined
   setNotice(null)
 }
 
 /** The notice a settled sync pass called for, kept until `dismissUsageNotice` or a change of relay. */
 export function useUsageNotice(snapshot: SyncSnapshot): UsageNotice | null {
   useEffect(() => watchUsage(snapshot), [snapshot])
-  return shownNotice.use()
+  const notice = shownNotice.use()
+  return activeRelay(snapshot) === watchedRelay ? notice : null
 }
