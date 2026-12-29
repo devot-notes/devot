@@ -7,7 +7,16 @@ import { changeLogger } from '../failure'
 
 const SERVER_NAME = 'devot'
 
-const MCP_CLIENTS = ['claudeCode', 'codex', 'claudeDesktop', 'antigravity'] as const
+const MCP_CLIENTS = [
+  'claudeCode',
+  'codex',
+  'claudeDesktop',
+  'antigravity',
+  'workbuddy',
+  'codebuddy',
+  'cursor',
+  'gemini',
+] as const
 export type McpClient = (typeof MCP_CLIENTS)[number]
 
 const CONNECTION_STATES = [

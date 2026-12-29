@@ -38,6 +38,7 @@ import { useModalDialog } from '../modalDialog'
 export const CLIENTS: readonly {
   id: string
   connects?: McpClient
+  sharedJson?: boolean
   title: MessageKey
   where: MessageKey
   text: (setup: McpSetup) => string
@@ -69,6 +70,38 @@ export const CLIENTS: readonly {
     title: 'integrations.antigravity',
     where: 'integrations.agyHint',
     text: agyCommand,
+  },
+  {
+    id: 'workbuddy',
+    connects: 'workbuddy',
+    sharedJson: true,
+    title: 'integrations.workbuddy',
+    where: 'integrations.jsonHint',
+    text: mcpServersJson,
+  },
+  {
+    id: 'codebuddy',
+    connects: 'codebuddy',
+    sharedJson: true,
+    title: 'integrations.codebuddy',
+    where: 'integrations.jsonHint',
+    text: mcpServersJson,
+  },
+  {
+    id: 'cursor',
+    connects: 'cursor',
+    sharedJson: true,
+    title: 'integrations.cursor',
+    where: 'integrations.jsonHint',
+    text: mcpServersJson,
+  },
+  {
+    id: 'gemini',
+    connects: 'gemini',
+    sharedJson: true,
+    title: 'integrations.gemini',
+    where: 'integrations.jsonHint',
+    text: mcpServersJson,
   },
   {
     id: 'json',
@@ -125,7 +158,7 @@ function HandSetup(props: {
       </button>
       {open ? (
         <div id={`${ids}-configs`} className="hand-setup-configs">
-          {CLIENTS.map((client) => {
+          {CLIENTS.filter((client) => !client.sharedJson).map((client) => {
             const text = client.text(props.setup)
             const hint = `${ids}-${client.id}-hint`
             return (

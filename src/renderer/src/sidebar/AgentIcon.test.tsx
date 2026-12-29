@@ -11,6 +11,11 @@ it.each([
   ['agy', 'antigravity'],
   ['gemini-cli', 'gemini'],
   ['Cursor', 'cursor'],
+  ['WorkBuddy', 'workbuddy'],
+  ['CodeBuddy', 'codebuddy'],
+  ['QwenWork', 'qwenwork'],
+  ['OpenCode', 'opencode'],
+  ['GitHub Copilot', 'githubcopilot'],
 ])('draws the local %s client mark as decoration', (name, mark) => {
   const html = renderToStaticMarkup(<AgentIcon writer={{ kind: 'mcp', name }} />)
   expect(html).toContain(`data-agent-mark="${mark}"`)

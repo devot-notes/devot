@@ -37,6 +37,23 @@ export const messages: Record<keyof typeof en, string> = {
   'integrations.grokWaitingOther': '有 {count} 篇文章等待存入。',
   'integrations.grokUnsaved': '有文章未能存入。Devot 会继续重试。',
   'integrations.grokFailed': '无法完成连接。请检查 AI 写入权限并重试。',
+  'integrations.workbuddy': 'WorkBuddy',
+  'integrations.codebuddy': 'CodeBuddy',
+  'integrations.cursor': 'Cursor',
+  'integrations.gemini': 'Gemini CLI',
+  'integrations.qwenwork': '千问办公',
+  'integrations.githubcopilot': 'GitHub Copilot',
+  'integrations.opencode': 'OpenCode',
+  'integrations.qwenImport':
+    '在千问办公中打开「扩展 → 连接器 → 添加 → 粘贴 JSON 配置」，导入后启用 Devot。',
+  'integrations.copilotImport':
+    '在 VS Code 命令面板中运行「MCP: Open User Configuration」，把 devot 条目合并到 mcp.json 的 servers 中，再启动它。保留已有配置。',
+  'integrations.opencodeImport':
+    '在终端运行复制的命令，为当前用户添加 Devot，再新建 OpenCode 会话。',
+  'integrations.importChoose': '复制并选择笔记本',
+  'integrations.guideEnableImport':
+    '这也会为所有已配置的客户端打开 AI 工具。Devot 不会修改此应用的配置文件。',
+  'integrations.finishImport': '已复制。请在客户端完成配置，再发送下面这句话验证访问权限。',
   'integrations.guide': '连接 AI',
   'integrations.guideIntro': '选择你常用的 AI 应用，连接后再选择要共享的笔记本。',
   'integrations.guideWrite': '允许写入',

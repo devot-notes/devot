@@ -73,6 +73,10 @@ describe('Rust\u2019s answer', () => {
   }
 
   it('reads a client status, refusing an unknown client or state', () => {
+    for (const client of ['workbuddy', 'codebuddy', 'cursor', 'gemini']) {
+      expect(asMcpClientStatus({ ...STATUS, client })?.client).toBe(client)
+    }
+    expect(asMcpClientStatus({ ...STATUS, client: 'qwenwork' })).toBeNull()
     expect(asMcpClientStatus(STATUS)).toEqual(STATUS)
     expect(asMcpClientStatus({ ...STATUS, client: 'other' })).toBeNull()
     expect(asMcpClientStatus({ ...STATUS, state: 'other-state' })).toBeNull()

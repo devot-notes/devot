@@ -57,13 +57,21 @@ pub enum Client {
     ClaudeCode,
     Codex,
     ClaudeDesktop,
+    WorkBuddy,
+    CodeBuddy,
+    Cursor,
+    GeminiCli,
 }
 
-const CLIENTS: [Client; 4] = [
+const CLIENTS: [Client; 8] = [
     Client::ClaudeCode,
     Client::Codex,
     Client::ClaudeDesktop,
     Client::Antigravity,
+    Client::WorkBuddy,
+    Client::CodeBuddy,
+    Client::Cursor,
+    Client::GeminiCli,
 ];
 
 impl Client {
@@ -79,6 +87,11 @@ impl Client {
             Client::ClaudeCode => "claudeCode",
             Client::Antigravity => "antigravity",
             Client::Codex => "codex",
+            Client::WorkBuddy => "workbuddy",
+            Client::CodeBuddy => "codebuddy",
+            Client::Cursor => "cursor",
+            Client::GeminiCli => "gemini",
+
             Client::ClaudeDesktop => "claudeDesktop",
         }
     }
@@ -93,6 +106,10 @@ impl Client {
                 .unwrap_or(default)
         };
         match self {
+            Client::WorkBuddy => home.join(".workbuddy/mcp.json"),
+            Client::CodeBuddy => home.join(".codebuddy/mcp.json"),
+            Client::Cursor => home.join(".cursor/mcp.json"),
+            Client::GeminiCli => home.join(".gemini/settings.json"),
             Client::Antigravity => home.join(".gemini/config/mcp_config.json"),
             Client::ClaudeCode => {
                 folder("CLAUDE_CONFIG_DIR", home.to_path_buf()).join(".claude.json")
@@ -1213,6 +1230,28 @@ mod tests {
             Client::Codex.config_path(home, set("relative")),
             Path::new("/Users/me/.codex/config.toml"),
         );
+    }
+
+    #[test]
+    fn new_clients_round_trip_only_devot_in_the_user_config() {
+        for (id, file) in [
+            ("workbuddy", ".workbuddy/mcp.json"),
+            ("codebuddy", ".codebuddy/mcp.json"),
+            ("cursor", ".cursor/mcp.json"),
+            ("gemini", ".gemini/settings.json"),
+        ] {
+            let client = Client::parse(id).unwrap();
+            let dir = tempfile::tempdir().unwrap();
+            assert_eq!(config_in(&dir, client), dir.path().join(file));
+            let merged = with_entry(client, Some(CLAUDE_JSON), &launch()).unwrap();
+            assert_eq!(read_entry(client, &merged).unwrap(), Some(launch()));
+            let removed = without_entry(client, &merged).unwrap().unwrap();
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(&removed).unwrap(),
+                serde_json::from_str::<serde_json::Value>(CLAUDE_JSON).unwrap()
+            );
+            assert!(with_entry(client, Some("not JSON"), &launch()).is_err());
+        }
     }
 
     #[test]

@@ -43,6 +43,24 @@ export const startup = {
   'integrations.grokUnsaved': 'An article could not be saved. Devot will try again.',
   'integrations.grokFailed':
     'Could not complete the connection. Check AI write access and try again.',
+  'integrations.workbuddy': 'WorkBuddy',
+  'integrations.codebuddy': 'CodeBuddy',
+  'integrations.cursor': 'Cursor',
+  'integrations.gemini': 'Gemini CLI',
+  'integrations.qwenwork': 'QwenWork',
+  'integrations.githubcopilot': 'GitHub Copilot',
+  'integrations.opencode': 'OpenCode',
+  'integrations.qwenImport':
+    'In QwenWork, go to Extensions → Connectors → Add → Paste JSON configuration. Import the configuration and enable Devot.',
+  'integrations.copilotImport':
+    'In VS Code, run “MCP: Open User Configuration”. Merge the devot entry into servers in mcp.json and start it. Keep your other entries.',
+  'integrations.opencodeImport':
+    'Run the copied command in Terminal to register Devot for your user. Start a new OpenCode session.',
+  'integrations.importChoose': 'Copy and Choose Notebooks',
+  'integrations.guideEnableImport':
+    'This also turns on AI Tools for all configured clients. Devot will not edit this client’s files.',
+  'integrations.finishImport':
+    'Copied. Finish setup in the app, then send this prompt to verify access.',
   'integrations.guide': 'Connect AI',
   'integrations.guideIntro': 'Choose your app, then choose which notebooks it can use.',
   'integrations.guideWrite': 'Allow writing',

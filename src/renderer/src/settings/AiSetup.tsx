@@ -5,7 +5,9 @@ import { currentLocale, format, t, type MessageKey } from '../i18n'
 import { ProductMark } from '../icons/ProductMark'
 import { invoke } from '../ipc'
 import { useModalDialog } from '../modalDialog'
+import { manualAgents, manualConfig, type ManualAgent } from './manualAgents'
 import {
+  prepareImport,
   canConfigure,
   configure,
   firstConnection,
@@ -19,7 +21,8 @@ import './aiSetup.css'
 
 export function AiSetup({ onClose }: { onClose: () => void }) {
   const [view, setView] = useState<Guide>()
-  const [choice, choose] = useState<McpClient>()
+  const [choice, choose] = useState<McpClient | ManualAgent>()
+  const [imported, setImported] = useState(false)
   const [error, setError] = useState<MessageKey>()
   const [writing, setWriting] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -59,23 +62,33 @@ export function AiSetup({ onClose }: { onClose: () => void }) {
 
   const client = view?.setup.clients.find((c) => c.client === choice)
   const title = choice && CLIENTS.find((c) => c.connects === choice)?.title
+  const manual = manualAgents.find((c) => c.id === choice)
+  const preview = manual && view ? manualConfig(manual.id, view.setup) : null
   const linked = client?.state === 'connected'
-  const enabled = linked && view?.access.enabled
+  const enabled = (linked || !!manual) && view?.access.enabled
   const ready = enabled && view.access.reachable && !view.access.problem
   const books = view?.books
   const empty = books?.allowed === 0
   const connect = !!(view && client && canConfigure(view, client.client))
   const act = async () => {
-    if (lock.current || !view || !client) return
+    if (lock.current || !view || (!client && !manual)) return
     lock.current = true
     const at = ++revision.current
     setBusy(true)
     setError(undefined)
     try {
-      const next = ready ? view : await configure(view, client.client, writing)
+      let next = view
+      if (manual) {
+        next = await prepareImport(view, manual.id, writing)
+        setImported(true)
+      } else if (client && !ready) next = await configure(view, client.client, writing)
       if (at !== revision.current) return
       setView(next)
-      if (next.access.reachable && !next.access.problem && (ready || next.books.allowed === 0)) {
+      if (
+        next.access.reachable &&
+        !next.access.problem &&
+        (manual || ready || next.books.allowed === 0)
+      ) {
         await invoke('ai_access_picker_open')
       }
     } catch {
@@ -89,13 +102,15 @@ export function AiSetup({ onClose }: { onClose: () => void }) {
     }
   }
 
-  const action = ready
-    ? 'integrations.guideBooks'
-    : linked
-      ? 'mcpAccess.enabled'
-      : empty
-        ? 'integrations.guideNext'
-        : 'integrations.connect'
+  const action = manual
+    ? 'integrations.importChoose'
+    : ready
+      ? 'integrations.guideBooks'
+      : linked
+        ? 'mcpAccess.enabled'
+        : empty
+          ? 'integrations.guideNext'
+          : 'integrations.connect'
   return (
     <dialog
       {...dialog}
@@ -114,8 +129,14 @@ export function AiSetup({ onClose }: { onClose: () => void }) {
               role="radiogroup"
               aria-label={t('integrations.clientsTitle')}
             >
-              {CLIENTS.map(({ connects: id, title: key }) => {
-                if (!id || !view.setup.clients.some((c) => c.client === id)) return null
+              {[
+                ...CLIENTS.flatMap(({ connects, title: label }) =>
+                  connects && view.setup.clients.some((c) => c.client === connects)
+                    ? [{ id: connects, title: label }]
+                    : [],
+                ),
+                ...manualAgents,
+              ].map(({ id, title: key }) => {
                 return (
                   <label key={id}>
                     <input
@@ -125,6 +146,7 @@ export function AiSetup({ onClose }: { onClose: () => void }) {
                       checked={choice === id}
                       onChange={() => {
                         choose(id)
+                        setImported(false)
                         setWriting(false)
                         setCopied(false)
                         setError(undefined)
@@ -146,7 +168,7 @@ export function AiSetup({ onClose }: { onClose: () => void }) {
                   notebooks: formatNumber(books.notebooks, currentLocale()),
                 })}
               </span>
-              {connect && firstConnection(view) ? (
+              {(connect || !!preview) && firstConnection(view) ? (
                 <label>
                   <input
                     type="checkbox"
@@ -161,6 +183,41 @@ export function AiSetup({ onClose }: { onClose: () => void }) {
             <p className="sheet-detail">{t('integrations.guideSharing')}</p>
             {!books.notebooks ? (
               <p role="status">{t('integrations.noNotebooks')}</p>
+            ) : manual ? (
+              !preview ? (
+                <p role="status">
+                  {t(view.setup.temporary ? 'integrations.temporary' : 'integrations.setupFailed')}
+                </p>
+              ) : enabled && !ready ? (
+                <p role="status">
+                  {t(
+                    view.access.problem === 'E_MCP_KEYCHAIN_WAITING'
+                      ? 'mcpAccess.keychainWaiting'
+                      : 'mcpAccess.notReachable',
+                  )}
+                </p>
+              ) : (
+                <>
+                  <p className="confirm-detail">{t(manual.hint)}</p>
+                  <pre className="integration-config">
+                    <code>{preview}</code>
+                  </pre>
+                  {!enabled ? (
+                    <p className="confirm-detail">{t('integrations.guideEnableImport')}</p>
+                  ) : null}
+                  {view.access.backgroundStart ? (
+                    <p className="confirm-detail">
+                      {format(t('integrations.confirmBackground'), { client: t(manual.title) })}
+                    </p>
+                  ) : null}
+                  {imported ? (
+                    <div role="status">
+                      <p>{t('integrations.finishImport')}</p>
+                      <p className="integration-config">{t('integrations.guidePrompt')}</p>
+                    </div>
+                  ) : null}
+                </>
+              )
             ) : client && title ? (
               <>
                 {ready && !empty ? (
@@ -241,7 +298,7 @@ export function AiSetup({ onClose }: { onClose: () => void }) {
           <button
             type="button"
             className="button button-default"
-            disabled={busy || !books?.notebooks || !(linked || connect)}
+            disabled={busy || !books?.notebooks || !(linked || connect || preview)}
             onClick={() => void act()}
           >
             {t(action)}

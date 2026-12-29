@@ -33,7 +33,12 @@ async function setup(page: Page, configured = false, issue: string | null = null
         }),
         settings_ai_access_summary: { notebooks: 4, allowed: 0 },
         mcp_access_get: () => access,
-        mcp_access_set: (args: unknown) => (access = { ...access, ...(args as object) }),
+        mcp_access_set: (args: unknown) =>
+          (access = {
+            ...access,
+            ...(args as object),
+            reachable: (args as { enabled: boolean }).enabled && !problem,
+          }),
         settings_mcp_connect: () => {
           client.state = 'connected'
           access.enabled = true
@@ -192,4 +197,95 @@ test('write access on a first connection needs an explicit choice', async ({ pag
   await expect.poll(() => calls(page, 'ai_access_picker_open')).toHaveLength(1)
   expect(await calls(page, 'mcp_access_set')).toEqual([])
   expect(await calls(page, 'settings_mcp_connect')).toHaveLength(1)
+})
+
+test('WorkBuddy and CodeBuddy use distinct native previews with branded controls', async ({
+  page,
+}) => {
+  await setup(page)
+  await page.addInitScript(() => {
+    const clients = ['workbuddy', 'codebuddy', 'cursor', 'gemini'].map((client) => ({
+      client,
+      state: 'notConnected',
+      path: '/home/example/.' + client + '/mcp.json',
+      backup: 'backup',
+      missing: true,
+      revision: 'missing',
+      preview: '{"mcpServers":{"devot":{}}}',
+      via: 'file',
+    }))
+    Object.assign(window, {
+      catalogFixture: {
+        clients,
+        command: '/Applications/Devot.app/Contents/MacOS/devot',
+        temporary: false,
+      },
+    })
+  })
+  await page.goto('/settings.html?pane=ai-setup')
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('radio', { name: 'Codex' })).toBeVisible()
+  await page.evaluate(() => {
+    window.devotIpcMocks!['settings_mcp_setup'] = Reflect.get(window, 'catalogFixture')
+    window.dispatchEvent(new Event('focus'))
+  })
+  for (const name of ['WorkBuddy', 'CodeBuddy']) {
+    await dialog.getByRole('radio', { name, exact: true }).check()
+    await expect(dialog).toContainText('/.' + name.toLowerCase() + '/mcp.json')
+    await expect(
+      dialog.locator('[data-agent-mark="' + name.toLowerCase() + '"] image'),
+    ).toHaveAttribute('href', /^(data:image\/svg|\/)/)
+  }
+  expect(await calls(page, 'settings_mcp_connect')).toEqual([])
+  await dialog.getByRole('button', { name: 'Connect and Choose Notebooks' }).click()
+  await expect
+    .poll(() => calls(page, 'settings_mcp_connect'))
+    .toEqual([{ cmd: 'settings_mcp_connect', args: { client: 'codebuddy', revision: 'missing' } }])
+})
+
+for (const [client, format] of [
+  ['QwenWork', 'mcpServers'],
+  ['GitHub Copilot', 'servers'],
+  ['OpenCode', 'cli'],
+] as const) {
+  test(client + ' copies the right format without writing client files', async ({ page }) => {
+    await setup(page)
+    await page.goto('/settings.html?pane=ai-setup')
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('radio', { name: client, exact: true }).check()
+    const preview = await dialog.locator('code').innerText()
+    const command = '/Applications/Devot.app/Contents/MacOS/devot'
+    if (format === 'cli')
+      expect(preview).toBe('opencode mcp add devot --global -- ' + command + ' --cli mcp')
+    else
+      expect(JSON.parse(preview)).toEqual({
+        [format]: { devot: { type: 'stdio', command, args: ['--cli', 'mcp'] } },
+      })
+    expect(await calls(page, 'mcp_access_set')).toEqual([])
+    await dialog.getByRole('button', { name: 'Copy and Choose Notebooks' }).click()
+    await expect.poll(() => calls(page, 'ai_access_picker_open')).toHaveLength(1)
+    expect((await calls(page, 'clipboard_write_text'))[0]?.args).toEqual({ text: preview })
+    expect((await calls(page, 'mcp_access_set'))[0]?.args).toEqual({
+      enabled: true,
+      scope: 'read',
+      backgroundStart: true,
+    })
+    expect(await calls(page, 'settings_mcp_connect')).toEqual([])
+    await expect(dialog.getByRole('status')).toContainText('Finish setup')
+    await expect(dialog).not.toContainText('Configuration saved')
+  })
+}
+
+test('a failed copy leaves the bridge off and the notebook picker closed', async ({ page }) => {
+  await setup(page)
+  await page.goto('/settings.html?pane=ai-setup')
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('radio', { name: 'QwenWork' }).check()
+  await page.evaluate(() => {
+    window.devotIpcMocks!['clipboard_write_text'] = { error: 'E_CLIPBOARD_WRITE_FAILED' }
+  })
+  await dialog.getByRole('button', { name: 'Copy and Choose Notebooks' }).click()
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  expect(await calls(page, 'mcp_access_set')).toEqual([])
+  expect(await calls(page, 'ai_access_picker_open')).toEqual([])
 })

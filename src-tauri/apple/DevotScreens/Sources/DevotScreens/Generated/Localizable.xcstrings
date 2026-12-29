@@ -23818,6 +23818,23 @@
         }
       }
     },
+    "integrations.codebuddy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CodeBuddy"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CodeBuddy"
+          }
+        }
+      }
+    },
     "integrations.codex" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -24124,6 +24141,23 @@
         }
       }
     },
+    "integrations.copilotImport" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In VS Code, run “MCP: Open User Configuration”. Merge the devot entry into servers in mcp.json and start it. Keep your other entries."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 VS Code 命令面板中运行「MCP: Open User Configuration」，把 devot 条目合并到 mcp.json 的 servers 中，再启动它。保留已有配置。"
+          }
+        }
+      }
+    },
     "integrations.copy" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -24171,6 +24205,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "拷贝 {client} 的配置"
+          }
+        }
+      }
+    },
+    "integrations.cursor" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cursor"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cursor"
           }
         }
       }
@@ -24256,6 +24307,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已将 Devot 作为扩展打开。请在 Claude Desktop 中继续。"
+          }
+        }
+      }
+    },
+    "integrations.finishImport" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied. Finish setup in the app, then send this prompt to verify access."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已复制。请在客户端完成配置，再发送下面这句话验证访问权限。"
+          }
+        }
+      }
+    },
+    "integrations.gemini" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gemini CLI"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gemini CLI"
+          }
+        }
+      }
+    },
+    "integrations.githubcopilot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub Copilot"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub Copilot"
           }
         }
       }
@@ -24872,6 +24974,23 @@
         }
       }
     },
+    "integrations.guideEnableImport" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This also turns on AI Tools for all configured clients. Devot will not edit this client’s files."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这也会为所有已配置的客户端打开 AI 工具。Devot 不会修改此应用的配置文件。"
+          }
+        }
+      }
+    },
     "integrations.guideIntro" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -25008,6 +25127,23 @@
         }
       }
     },
+    "integrations.importChoose" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy and Choose Notebooks"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "复制并选择笔记本"
+          }
+        }
+      }
+    },
     "integrations.installExtension" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -25106,6 +25242,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "设置写作辅助"
+          }
+        }
+      }
+    },
+    "integrations.opencode" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenCode"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenCode"
+          }
+        }
+      }
+    },
+    "integrations.opencodeImport" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Run the copied command in Terminal to register Devot for your user. Start a new OpenCode session."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在终端运行复制的命令，为当前用户添加 Devot，再新建 OpenCode 会话。"
+          }
+        }
+      }
+    },
+    "integrations.qwenImport" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In QwenWork, go to Extensions → Connectors → Add → Paste JSON configuration. Import the configuration and enable Devot."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在千问办公中打开「扩展 → 连接器 → 添加 → 粘贴 JSON 配置」，导入后启用 Devot。"
+          }
+        }
+      }
+    },
+    "integrations.qwenwork" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QwenWork"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "千问办公"
           }
         }
       }
@@ -25293,6 +25497,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "集成"
+          }
+        }
+      }
+    },
+    "integrations.workbuddy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WorkBuddy"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WorkBuddy"
           }
         }
       }

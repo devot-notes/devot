@@ -6470,6 +6470,58 @@ public enum L10n {
     text("integrations.grokFailed", "Could not complete the connection. Check AI write access and try again.")
   }
 
+  public static func integrationsWorkbuddy() -> String {
+    text("integrations.workbuddy", "WorkBuddy")
+  }
+
+  public static func integrationsCodebuddy() -> String {
+    text("integrations.codebuddy", "CodeBuddy")
+  }
+
+  public static func integrationsCursor() -> String {
+    text("integrations.cursor", "Cursor")
+  }
+
+  public static func integrationsGemini() -> String {
+    text("integrations.gemini", "Gemini CLI")
+  }
+
+  public static func integrationsQwenwork() -> String {
+    text("integrations.qwenwork", "QwenWork")
+  }
+
+  public static func integrationsGithubcopilot() -> String {
+    text("integrations.githubcopilot", "GitHub Copilot")
+  }
+
+  public static func integrationsOpencode() -> String {
+    text("integrations.opencode", "OpenCode")
+  }
+
+  public static func integrationsQwenImport() -> String {
+    text("integrations.qwenImport", "In QwenWork, go to Extensions → Connectors → Add → Paste JSON configuration. Import the configuration and enable Devot.")
+  }
+
+  public static func integrationsCopilotImport() -> String {
+    text("integrations.copilotImport", "In VS Code, run “MCP: Open User Configuration”. Merge the devot entry into servers in mcp.json and start it. Keep your other entries.")
+  }
+
+  public static func integrationsOpencodeImport() -> String {
+    text("integrations.opencodeImport", "Run the copied command in Terminal to register Devot for your user. Start a new OpenCode session.")
+  }
+
+  public static func integrationsImportChoose() -> String {
+    text("integrations.importChoose", "Copy and Choose Notebooks")
+  }
+
+  public static func integrationsGuideEnableImport() -> String {
+    text("integrations.guideEnableImport", "This also turns on AI Tools for all configured clients. Devot will not edit this client’s files.")
+  }
+
+  public static func integrationsFinishImport() -> String {
+    text("integrations.finishImport", "Copied. Finish setup in the app, then send this prompt to verify access.")
+  }
+
   public static func integrationsGuide() -> String {
     text("integrations.guide", "Connect AI")
   }

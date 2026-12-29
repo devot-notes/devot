@@ -15,6 +15,13 @@ const clients: ReadonlyMap<string, MarkName> = new Map([
   ['gemini-cli', 'gemini'],
   ['cursor', 'cursor'],
   ['cursor-vscode', 'cursor'],
+  ['workbuddy', 'workbuddy'],
+  ['codebuddy', 'codebuddy'],
+  ['qwenwork', 'qwenwork'],
+  ['qwen work', 'qwenwork'],
+  ['github copilot', 'githubcopilot'],
+  ['opencode', 'opencode'],
+  ['gemini cli', 'gemini'],
 ])
 
 export function AgentIcon({ writer }: { writer: WriterRef }) {

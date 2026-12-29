@@ -1,3 +1,5 @@
+import { writeClipboardText } from '../clipboard'
+import { manualConfig, type ManualAgent } from './manualAgents'
 import type { McpClient, McpScope } from './mcpConfigs'
 import { aiAccessSummary, connectMcpClient, loadMcpAccess, mcpSetup, saveMcpAccess } from './window'
 
@@ -63,4 +65,23 @@ export async function configure(view: Guide, id: McpClient, writing: boolean) {
   )
     throw stale()
   return next
+}
+
+// Imported clients own their files. Only enable Devot and supply the exact preview.
+export async function prepareImport(view: Guide, id: ManualAgent, writing: boolean) {
+  const latest = await readGuide()
+  const text = manualConfig(id, latest.setup)
+  if (!text || !latest.books.notebooks || JSON.stringify(latest) !== JSON.stringify(view))
+    throw new Error('E_AI_SETUP_CHANGED')
+  await writeClipboardText(text)
+  const { access } = latest
+  if (access.enabled) return latest
+  const scope = guideScope(latest, writing)
+  const saved = await saveMcpAccess({
+    enabled: true,
+    scope,
+    backgroundStart: access.backgroundStart,
+  })
+  if (!saved.enabled || saved.scope !== scope) throw new Error('E_AI_SETUP_CHANGED')
+  return { ...latest, access: saved }
 }
