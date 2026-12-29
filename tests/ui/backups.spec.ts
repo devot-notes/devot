@@ -118,6 +118,29 @@ test('distinguishes restore points taken in the same minute in the list and conf
   }
 })
 
+test('the same timestamp and size still identify exactly one backup to restore', async ({
+  page,
+}) => {
+  const safety = { ...NEW, id: 'devot-2026-10-09T09-00-00-000Z-43-before-restore.sqlite' }
+  await open(page, {
+    backups_list: { backups: [safety, NEW], lastError: null },
+    backup_restore: { error: 'E_BACKUP_RESTORE_FAILED' },
+  })
+  await showBackups(page)
+  const dialog = page.getByRole('dialog', { name: 'Backups' })
+  const rows = dialog.getByRole('listitem')
+  await expect(rows.nth(0)).toContainText('· #2')
+  await expect(rows.nth(1)).toContainText('· #1')
+  await expect(dialog).not.toContainText('.sqlite')
+  await dialog.getByRole('button', { name: /Restore the backup from .* · #2$/ }).click()
+  const confirm = page.getByRole('dialog', { name: /Restore the backup from .* · #2\?$/ })
+  await confirm.getByRole('button', { name: 'Restore' }).click()
+  await expect(page.getByRole('alert')).toHaveText('The backup could not be restored.')
+  expect(await calls(page, 'backup_restore')).toEqual([
+    { cmd: 'backup_restore', args: { id: safety.id } },
+  ])
+})
+
 test('a failed restore keeps the dialog open with the code', async ({ page }) => {
   await open(page, {
     backups_list: { backups: [OLD], lastError: null },
