@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createClock, createIdGenerator, createNoteService } from '../../src/core'
 import { createSyncEngine, type SyncEngineOptions } from '../../src/core/sync/engine'
 import { encodeMoved, leaveMovedMarker, MOVED_ID, readMoved } from '../../src/core/sync/moved'
-import { decodeRecord } from '../../src/core/sync/records'
+import { decodeRecord, encodeRecord, tombstoneFile } from '../../src/core/sync/records'
+import { RESTORE_CHOICE, RESTORED_AT } from '../../src/core/sync/restore'
 import {
   ICLOUD_FULL,
   ICLOUD_SIGNED_OUT,
@@ -378,6 +379,34 @@ describe('a stop while a pass is queued', () => {
 })
 
 describe('a full iCloud', () => {
+  it('counts only the records that fit in a batch and resumes the rest on focus', async () => {
+    const vault = new FakeVault()
+    const a = device('mac', new FakeTransport(vault), { via: 'icloud', uploadShownFrom: 3 })
+    await a.engine.stop()
+    const waiting = await a.notes.create('Waiting')
+    await a.notes.create('One')
+    await a.notes.create('Two')
+    await a.notes.flush()
+    vault.refuse = (item) =>
+      item.id === waiting ? { type: 'paused', until: null, code: ICLOUD_FULL } : undefined
+    await a.restart()
+    expect(vault.records.size).toBe(2)
+    expect(await a.storage.syncPendingCount()).toBe(1)
+    expect(a.engine.status()).toMatchObject({
+      state: 'paused',
+      code: ICLOUD_FULL,
+      upload: { sent: 2, total: 3 },
+    })
+
+    delete vault.refuse
+    a.engine.focused()
+    await a.engine.idle()
+    expect(a.transport.batches.slice(1)).toEqual([[waiting]])
+    expect(vault.records.size).toBe(3)
+    expect(await a.storage.syncPendingCount()).toBe(0)
+    expect(a.engine.status()).toMatchObject({ state: 'idle', upload: null })
+  })
+
   it('goes on with what fits, pauses with no end, and resumes when looked at again', async () => {
     const { vault, a } = fakePair({ recheckMs: 60_000 })
     let full = true
@@ -624,7 +653,136 @@ describe('a stored cursor the transport no longer reads', () => {
   })
 })
 
-describe('a library that only pushed', () => {
+describe('a library’s first sync', () => {
+  it.each([
+    ['the first note', 'notes WHEN (SELECT COUNT(*) FROM notes) = 0', 0, undefined],
+    ['the first sync mark', "sync_state WHEN new.key = 'hasSynced'", 1, undefined],
+    ['the second note', 'notes WHEN (SELECT COUNT(*) FROM notes) = 1', 1, '1'],
+    ['the cursor', "sync_state WHEN new.key = 'since' AND new.value <> ''", 2, '1'],
+  ] as const)(
+    'replays the first page after storage refuses %s',
+    async (_, target, applied, mark) => {
+      const { a, b, fb } = fakePair({ via: 'icloud' })
+      await b.engine.stop()
+      await a.notes.create('One')
+      await a.notes.create('Two')
+      await a.sync()
+      b.storage.db.exec(`CREATE TRIGGER interrupt_download BEFORE INSERT ON ${target}
+      BEGIN SELECT RAISE(ABORT, 'E_STORAGE_IO'); END`)
+      await b.restart()
+      expect(b.engine.status()).toMatchObject({ state: 'offline', code: 'E_STORAGE_IO' })
+      await b.engine.stop()
+      b.storage.db.exec('DROP TRIGGER interrupt_download')
+      expect(await b.storage.listNotes()).toHaveLength(applied)
+      const state = await b.storage.syncState()
+      expect(state['since']).toBe('')
+      expect(state['hasSynced']).toBe(mark)
+
+      await b.restart()
+      expect(fb.cursors.at(-1)).toBe('')
+      expect(await b.storage.listNotes()).toHaveLength(2)
+      expect((await b.storage.syncState())['hasSynced']).toBe('1')
+      expect(await b.storage.syncPendingCount()).toBe(0)
+      expect(fb.sent).toHaveLength(0)
+      expect(b.engine.status().state).toBe('idle')
+    },
+  )
+
+  it.each(['note_tags', 'sync_records WHEN new.version > 0'])(
+    'remembers the first saved note when the following write fails on %s',
+    async (table) => {
+      const applied: string[] = []
+      const { a, b, fb, vault } = fakePair({
+        via: 'icloud',
+        onApplied: (ids) => applied.push(...ids),
+      })
+      await b.engine.stop()
+      const id = await a.notes.create('Tagged')
+      await a.notes.setBody(id, 'First download\n')
+      const tagId = '0192a6f0-0000-7000-8000-0000000000ab'
+      await a.storage.putNoteTag({
+        noteId: id,
+        tagId,
+        present: true,
+        hlc: createClock('tag').tick(),
+      })
+      await a.sync()
+      await a.engine.stop()
+      const original = vault.records.get(id)!
+      b.storage.db.exec(`CREATE TRIGGER interrupt_record BEFORE INSERT ON ${table}
+      BEGIN SELECT RAISE(ABORT, 'E_STORAGE_IO'); END`)
+      await b.restart()
+      expect(b.engine.status()).toMatchObject({ state: 'offline', code: 'E_STORAGE_IO' })
+      await b.engine.stop()
+      b.storage.db.exec('DROP TRIGGER interrupt_record')
+      expect((await b.note(id))?.bodyMd).toBe('First download\n')
+      expect(await b.storage.syncState()).toMatchObject({ since: '', hasSynced: '1' })
+      expect(applied).toEqual([id])
+      await b.storage.syncSetState(RESTORED_AT, String(Date.now()))
+      await b.restart()
+      expect(b.engine.status()).toMatchObject({ state: 'stopped', code: RESTORE_CHOICE })
+      await b.engine.afterRestore('merge')
+      expect(fb.cursors.at(-1)).toBe('')
+      expect((await b.storage.syncRead([id]))[0]?.note?.tags).toMatchObject([
+        { tagId, present: true },
+      ])
+      await b.sync()
+      // Without a saved fingerprint the normal conflict check sends the local copy once.
+      expect(fb.sent).toEqual([{ id, base: original.version, tag: original.tag }])
+      expect((await b.note(id))?.bodyMd).toBe('First download\n')
+      expect(await b.storage.syncPendingCount()).toBe(0)
+      expect(b.engine.status().state).toBe('idle')
+    },
+  )
+
+  it('does not count a missing file tombstone as a local write at the start cursor', async () => {
+    const applied: string[] = []
+    const { b, fb } = fakePair({ via: 'icloud', onApplied: (ids) => applied.push(...ids) })
+    await b.engine.stop()
+    const id = '0192a6f0-0000-7000-8000-0000000000ab'
+    fb.tamper = () => ({
+      records: [
+        { id, kind: 'file', version: 1, tag: 'gone', plaintext: encodeRecord(tombstoneFile(id)) },
+      ],
+      next: '',
+      more: false,
+    })
+    await b.restart()
+    expect((await b.entry(id))?.version).toBe(1)
+    expect((await b.storage.syncState())['hasSynced']).toBeUndefined()
+    expect(applied).toEqual([])
+    expect(b.engine.status().state).toBe('idle')
+  })
+
+  it('keeps the restore choice and resumes from the first page when the next pull fails', async () => {
+    const { a, b, fb } = fakePair({ via: 'icloud' })
+    await b.engine.stop()
+    for (const title of ['One', 'Two', 'Three']) await a.notes.create(title)
+    await a.sync()
+
+    fb.tamper = (page) => {
+      if (!page.more) throw new Error('E_SYNC_OFFLINE')
+      return page
+    }
+    await b.restart()
+    expect(b.engine.status()).toMatchObject({ state: 'offline', code: 'E_SYNC_OFFLINE' })
+    await b.engine.stop()
+    delete fb.tamper
+    expect(await b.storage.listNotes()).toHaveLength(2)
+    const state = await b.storage.syncState()
+    expect(state['since']).toMatch(/^tok_/)
+    expect(state['hasSynced']).toBe('1')
+
+    await b.storage.syncSetState(RESTORED_AT, String(Date.now()))
+    await b.restart()
+    expect(b.engine.status()).toMatchObject({ state: 'stopped', code: RESTORE_CHOICE })
+    await b.engine.afterRestore('merge')
+    expect(fb.cursors.at(-1)).toBe(state['since'])
+    expect(await b.storage.listNotes()).toHaveLength(3)
+    expect(fb.sent).toHaveLength(0)
+    expect(b.engine.status().state).toBe('idle')
+  })
+
   it('counts as synced after its first push', async () => {
     const { a } = fakePair()
     expect((await a.storage.syncState())['hasSynced']).toBeUndefined()
