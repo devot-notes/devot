@@ -49,7 +49,7 @@ export function searchMethods(
   // Where the system has no sentence model, it never will in this run.
   let unavailable = false
   return {
-    async taskRows(state, scope, term = '', filter) {
+    async taskRows(state, scope, term = '', filter, dismissedReminders) {
       // Background reminders read the saved index and never interrupt typing.
       if (filter !== 'reminders') await saveAll()
       const needle = clipChars(term.trim(), MAX_TERM_CHARS)
@@ -72,7 +72,15 @@ export function searchMethods(
       )
       if (!query) return { rows: [], capped: false }
       if (filter)
-        return scheduledTasks(storage, excludeTemplates(query), state, needle, filter, today)
+        return scheduledTasks(
+          storage,
+          excludeTemplates(query),
+          state,
+          needle,
+          filter,
+          today,
+          dismissedReminders,
+        )
       // Each source has at least one matching task. One extra source suffices
       // to detect overflow even when every source has exactly one task.
       const sources = await storage.searchNotes(excludeTemplates(query), SEARCH_LIMIT + 1)

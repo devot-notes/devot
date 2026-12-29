@@ -1,5 +1,6 @@
 import {
   taskMarker,
+  taskReminderKey,
   taskLabelText,
   taskSchedule,
   taskPrefix,
@@ -9,6 +10,7 @@ import {
 } from './taskSchedule'
 import { tasksIn } from './extract'
 import { frontMatterEnd } from './frontMatterHead'
+import { compareKeys } from './order'
 import { SEARCH_LIMIT, bodyExcerpt, EXCERPT_CHARS, foldText } from './search'
 import type {
   LibraryTask,
@@ -118,7 +120,9 @@ export function taskLocation(row: TaskRow, markdown: string): number | undefined
     if (task.at < row.at) return false
     if (task.at === row.at && task.checked === row.checked && taskLabel(task.text) === row.text) {
       line = 1
-      for (let i = 0; i < row.at; i++) if (markdown.charCodeAt(i) === 10) line++
+      for (let i = 0; i < row.at; i++) {
+        if (markdown[i] === '\n' || (markdown[i] === '\r' && markdown[i + 1] !== '\n')) line++
+      }
     }
     return true
   })
@@ -133,17 +137,23 @@ export function editTaskMarkdown(row: TaskRow, markdown: string, change: TaskEdi
       return markdown.slice(0, row.at) + (row.checked ? ' ' : 'x') + markdown.slice(row.at + 1)
     change = { ...current, due: nextTaskDay(current.due, current.repeat) }
   }
-  const after = row.at + 2
-  const end = markdown.indexOf('\n', after)
-  const line = markdown.slice(after, end < 0 ? undefined : end)
-  const start = after + line.length - line.trimStart().length
-  const rest = markdown.slice(start + row.text.length - taskLabelText(row.text).length)
   const prefix = taskPrefix(change)
-  return (
-    markdown.slice(0, start) +
-    (prefix ? (start === after ? ' ' : '') + prefix + (taskLabelText(row.text) ? ' ' : '') : '') +
-    rest
-  )
+  const previous = taskPrefix(current)
+  if (prefix === previous) return markdown
+  const after = row.at + 2
+  // taskLocation verified this exact (possibly clipped) label on the checkbox line.
+  // On a blank task, insert before any trailing whitespace, including a Markdown hard break.
+  const start = markdown.indexOf(row.text, after)
+  if (!previous) {
+    const insert = row.text ? prefix + ' ' : ' ' + prefix
+    return markdown.slice(0, start) + insert + markdown.slice(start)
+  }
+  const end = start + previous.length
+  if (prefix) return markdown.slice(0, start) + prefix + markdown.slice(end)
+  if (row.text !== previous) return markdown.slice(0, start) + markdown.slice(end + 1)
+  // A schedule without a label has its separator before the prefix.
+  const from = start === after + 1 && markdown[after] === ' ' ? after : start
+  return markdown.slice(0, from) + markdown.slice(end)
 }
 
 // Query the indexed marker first. A single note can have more than a page
@@ -155,17 +165,40 @@ export async function scheduledTasks(
   term: string,
   filter: TaskFilter,
   today: string,
+  dismissedReminders?: readonly string[],
 ) {
+  const dismissed =
+    filter === 'reminders' && dismissedReminders?.length ? new Set(dismissedReminders) : undefined
   const needle = foldText(term)
-  const rows: LibraryTask[] = []
+  const ranked: { when: string; row: LibraryTask }[] = []
+  let cutoff: string | undefined
   const batch = SEARCH_LIMIT
-  const withinFilter = (text: string) => {
+  // The last note can hold the earliest reminder. Keep at most two pages while
+  // scanning and use a stable sort so equal times keep their source order.
+  const keepEarliest = () => {
+    ranked.sort((a, b) => compareKeys(a.when, b.when))
+    if (ranked.length > SEARCH_LIMIT) {
+      ranked.length = SEARCH_LIMIT
+      cutoff = ranked.at(-1)!.when
+    }
+  }
+  const add = (when: string, row: LibraryTask) => {
+    // Remove seen reminders before clipping. The next page can begin in the same note.
+    if (dismissed?.has(taskReminderKey(row))) return
+    ranked.push({ when, row })
+    if (ranked.length === 2 * SEARCH_LIMIT) keepEarliest()
+  }
+  const scheduledTime = (text: string) => {
     const { due, remind } = taskSchedule(text)
-    if (!due) return false
-    if (filter === 'today') return due === today
-    if (filter === 'overdue') return due < today
-    if (filter === 'reminders') return !!remind && due === today
-    return true
+    if (!due) return
+    if (filter === 'today' && due !== today) return
+    if (filter === 'overdue' && due >= today) return
+    if (filter === 'reminders' && (!remind || due !== today)) return
+    // As in Daily Desk, tasks without a time follow that day's reminders.
+    const when = due + (remind ?? '24:00')
+    // Once a full page is guaranteed, later ties cannot displace earlier rows.
+    if (cutoff && when >= cutoff) return
+    return when
   }
   for (let offset = 0; ; offset += batch) {
     const sources = await storage.searchNotes(query, batch, offset)
@@ -185,11 +218,11 @@ export async function scheduledTasks(
           !was ||
           now.bodyVersion !== task.bodyVersion ||
           was.bodyVersion !== task.bodyVersion ||
-          now.bookId !== was.bookId ||
-          !withinFilter(task.text)
+          now.bookId !== was.bookId
         )
           continue
-        rows.push({ ...task, title: now.title, bookId: now.bookId })
+        const when = scheduledTime(task.text)
+        if (when) add(when, { ...task, title: now.title, bookId: now.bookId })
       }
     } else {
       // Only read bodies if the index clipped lines we need to inspect.
@@ -211,9 +244,10 @@ export async function scheduledTasks(
             continue
           visitTaskLines(body, ({ at, text, checked }) => {
             if (state !== 'task' && checked !== (state === 'done')) return false
-            if (!withinFilter(text) || (needle && !foldText(text).includes(needle))) return false
+            const when = scheduledTime(text)
+            if (!when || (needle && !foldText(text).includes(needle))) return false
             const excerpt = needle ? bodyExcerpt(taskLabelText(text), [term]) : undefined
-            rows.push({
+            add(when, {
               noteId: id,
               bodyVersion: now.bodyVersion,
               title: now.title,
@@ -223,17 +257,13 @@ export async function scheduledTasks(
               text: taskLabel(text),
               ...(excerpt ? { excerpt } : {}),
             })
-            return rows.length > SEARCH_LIMIT
+            return false
           })
-          if (rows.length > SEARCH_LIMIT) break
         }
-        if (rows.length > SEARCH_LIMIT) break
       }
     }
-    if (sources.length < batch || rows.length > SEARCH_LIMIT) break
+    if (sources.length < batch) break
   }
-  rows.sort((a, b) =>
-    (taskSchedule(a.text).due ?? '').localeCompare(taskSchedule(b.text).due ?? ''),
-  )
-  return { rows: rows.slice(0, SEARCH_LIMIT), capped: rows.length > SEARCH_LIMIT }
+  keepEarliest()
+  return { rows: ranked.map(({ row }) => row), capped: cutoff !== undefined }
 }

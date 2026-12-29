@@ -218,6 +218,7 @@ export interface NoteService {
     scope?: SearchScope,
     term?: string,
     filter?: TaskFilter,
+    dismissedReminders?: readonly string[],
   ): Promise<{ rows: LibraryTask[]; capped: boolean }>
   /**
    * Templates are never found. `flush: false` (the `[[` popup runs on every key) searches as stored and writes nothing.
