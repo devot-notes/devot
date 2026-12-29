@@ -20,6 +20,7 @@ import { islands } from '../../preview/islandRegistry'
 import { createIslandMounter, ISLAND_ATTRIBUTE, type IslandMounter } from '../../preview/islands'
 import { shownAppearance, shownTheme, subscribeAppearance } from '../../theme/appearance'
 import { findImages, imageActions, remoteImagesWait } from '../images'
+import { linkOpener, opensLink } from '../lineCommands'
 import { parseImageMarkdown } from '../../../../core/images'
 import { imageEntry, writeBlocksOf, type BlockLook, type WriteBlock } from './blockRanges'
 
@@ -386,7 +387,7 @@ export class RenderedBlockWidget extends WidgetType {
       event.preventDefault()
       if (openClicked(view, event)) return
       const target = event.target as Element
-      if (target.closest('[data-embed-load], [data-remote-image-load]')) return
+      if (target.closest('[data-embed-load], [data-remote-image-load], .github-embed a')) return
       const now = blockOf(view, box)
       if (!now) return
       let entry = now.entry
@@ -409,12 +410,20 @@ export class RenderedBlockWidget extends WidgetType {
       view.focus()
     })
     box.addEventListener('click', (event) => {
-      const remote = (event.target as Element).closest('[data-remote-image-load]')
+      const target = event.target as Element
+      const link = target.closest('.github-embed a')
+      if (link) {
+        event.preventDefault()
+        const href = link.getAttribute('href')
+        if (href && opensLink(href)) view.state.facet(linkOpener)?.(href)
+        return
+      }
+      const remote = target.closest('[data-remote-image-load]')
       const site = remote
         ?.closest('[data-remote-image-host]')
         ?.getAttribute('data-remote-image-host')
       if (site) return loadImagesFrom(site)
-      const load = (event.target as Element).closest('[data-embed-load]')
+      const load = target.closest('[data-embed-load]')
       if (!load) return
       const src = load.closest('[data-embed-src]')?.getAttribute('data-embed-src')
       if (!src) return

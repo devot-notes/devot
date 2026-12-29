@@ -370,6 +370,8 @@ export const messages = {
   'imageViewer.close': 'Close',
   'pasteFormat.plain': 'Plain URL',
   'pasteFormat.plainDetail': 'https://…',
+  'pasteFormat.githubCard': 'GitHub Card',
+  'pasteFormat.githubCardDetail': 'Issue or pull request, offline',
   'pasteFormat.snippet': 'GitHub Code Snippet',
   'pasteFormat.snippetDetail': '```code```',
   'pasteFormat.title': 'With Page Title',

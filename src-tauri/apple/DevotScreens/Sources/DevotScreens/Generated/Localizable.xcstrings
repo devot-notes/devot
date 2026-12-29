@@ -32777,6 +32777,40 @@
         }
       }
     },
+    "pasteFormat.githubCard" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub Card"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub 卡片"
+          }
+        }
+      }
+    },
+    "pasteFormat.githubCardDetail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Issue or pull request, offline"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "离线显示议题或拉取请求"
+          }
+        }
+      }
+    },
     "pasteFormat.loading" : {
       "extractionState" : "manual",
       "localizations" : {

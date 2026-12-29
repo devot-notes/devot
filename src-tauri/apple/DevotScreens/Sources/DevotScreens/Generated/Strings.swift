@@ -3946,6 +3946,14 @@ public enum L10n {
     text("pasteFormat.plainDetail", "https://…")
   }
 
+  public static func pasteFormatGithubCard() -> String {
+    text("pasteFormat.githubCard", "GitHub Card")
+  }
+
+  public static func pasteFormatGithubCardDetail() -> String {
+    text("pasteFormat.githubCardDetail", "Issue or pull request, offline")
+  }
+
   public static func pasteFormatSnippet() -> String {
     text("pasteFormat.snippet", "GitHub Code Snippet")
   }

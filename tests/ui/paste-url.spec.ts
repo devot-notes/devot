@@ -149,6 +149,42 @@ test('a format picked before its fetch fails says why, and the URL stays', async
   await expect(line(page, 0)).toHaveText('x https://example.com/ after')
 })
 
+test('a GitHub card previews, applies and undoes without a fetch', async ({ page }) => {
+  const url = 'https://github.com/team-x/project.lib/issues/12'
+  const source = `<iframe src="${url}"></iframe>`
+  const requests: string[] = []
+  await page.route(/^https:\/\/github\.com\//, (route) => {
+    requests.push(route.request().url())
+    return route.abort()
+  })
+  await newNote(page, 'Top')
+  await changeEditorSettingsElsewhere(page, { pasteUrl: 'choose' })
+  await body(page).click()
+  await page.keyboard.press('End')
+  await page.keyboard.press('Enter')
+  await paste(page, url)
+  await expect(line(page, 1)).toHaveText(url)
+  await expect(formats(page)).toHaveText([
+    'Plain URL',
+    'GitHub Card',
+    'With Page Title',
+    'With Empty Title',
+    'With Angle Brackets',
+  ])
+  await settleList(page)
+  await page.keyboard.press('ArrowDown')
+  await expect(previewOf(page)).toHaveText(source)
+  await expect(previewOf(page).locator('iframe')).toHaveCount(0)
+  await page.keyboard.press('Enter')
+  await expect(previewOf(page)).toHaveCount(0)
+  await expect.poll(() => lines(page)).toEqual(['Top', '', source])
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(() => lines(page)).toEqual(['Top', ''])
+  expect(await calls(page, 'link_title')).toBe(0)
+  expect(await calls(page, 'github_snippet')).toBe(0)
+  expect(requests).toEqual([])
+})
+
 test('a GitHub file link pastes as a fenced snippet', async ({ page }) => {
   await page.evaluate(() => {
     const w = window

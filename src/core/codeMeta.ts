@@ -76,6 +76,17 @@ export function httpsUrl(value: string): string | null {
   }
 }
 
+const GITHUB_ITEM =
+  /^https:\/\/github\.com\/([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9_.-]+)\/(issues|pull)\/[1-9]\d*\/?(?:#(?:issuecomment-|issue-|discussion_r|pullrequestreview-)[1-9]\d*)?$/
+
+/** Only canonical addresses can be written verbatim into a card's quoted src. */
+export function parseGithubItemUrl(url: string) {
+  if (url.length > MAX_URL) return null
+  const [, repo, kind] = GITHUB_ITEM.exec(url) ?? []
+  if (!repo || !kind || new URL(url).href !== url) return null
+  return { repo, kind }
+}
+
 export interface GithubBlob {
   owner: string
   repo: string

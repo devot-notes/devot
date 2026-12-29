@@ -7,6 +7,13 @@ import type { Element } from 'hast'
 type Shape = { d: string } | { dot: [number, number] }
 
 const GLYPHS = {
+  issue: [{ d: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z' }, { dot: [12, 12] }],
+  pull: [
+    { d: 'M5 8v8M18 16V9a3 3 0 0 0-3-3h-4m3-3-3 3 3 3' },
+    {
+      d: 'M5 3a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5ZM5 16a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5ZM18 16a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z',
+    },
+  ],
   note: [{ d: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z' }, { d: 'M12 11v5.5' }, { dot: [12, 7.6] }],
   tip: [
     { d: 'M9.2 17.5h5.6M10.2 20.5h3.6' },

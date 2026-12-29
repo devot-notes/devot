@@ -39,8 +39,11 @@ import {
   type ViewUpdate,
 } from '@codemirror/view'
 import { parseGithubBlobUrl } from '../../../core/codeMeta'
+import { splitBlocks } from '../../../core/preview/blocks'
 import { t, type MessageKey } from '../i18n'
+import { context } from './formatContext'
 import { escapeBangBefore } from './formats'
+import { noteParser } from './markdown'
 import {
   formatUrl,
   pasteFormats,
@@ -108,6 +111,8 @@ const chooserField = StateField.define<Chooser | null>({
               ...next,
               from: tr.changes.mapPos(next.from, 1),
               to: tr.changes.mapPos(next.to, -1),
+              // An edit elsewhere can put this line inside a new container.
+              formats: next.formats.filter((f) => f.type !== 'githubCard'),
               pasted: false,
             }
       }
@@ -127,7 +132,9 @@ const chooserField = StateField.define<Chooser | null>({
           from,
           to,
           url,
-          formats: pasteFormats(url, { block }),
+          formats: pasteFormats(url, { block }).filter(
+            (f) => f.type !== 'githubCard' || (pasted && cardFits(tr.startState)),
+          ),
           fetches: new Map(),
           picked: null,
           pasted,
@@ -156,6 +163,36 @@ function blockFits(state: EditorState, pos: number): boolean {
   for (let node = syntaxTree(state).resolveInner(pos, -1); node.parent; node = node.parent)
     if (CONTAINERS.has(node.name)) return false
   return true
+}
+
+/** A card needs top-level prose or an empty line, including at either edge of a block. */
+function cardFits(state: EditorState): boolean {
+  const cx = context(state)
+  if (!cx) return false
+  const pos = state.selection.main.head
+  const line = state.doc.lineAt(pos)
+  if (line.length && !line.text.trim()) return false
+  // Splitting next to a URL can turn it into a standalone video, even if
+  // the word before it currently keeps the parser from seeing a link.
+  if (/https:\/\//i.test(line.text)) return false
+  for (const side of [-1, 1] as const) {
+    const node = cx.tree.resolve(pos, side)
+    if (!node.parent) continue
+    if (node.name !== 'Paragraph' || node.parent.parent || node.firstChild) return false
+  }
+  // Splitting plain prose can make either side a heading, list, rule or code block.
+  const cut = pos - line.from
+  for (const text of [line.text.slice(0, cut), line.text.slice(cut)]) {
+    if (!text.trim()) continue
+    const block = noteParser.parse(text).topNode.firstChild
+    if (block?.name !== 'Paragraph' || block.firstChild || block.nextSibling) return false
+  }
+  // A blank line can end a Lezer paragraph while Preview is still inside
+  // display math or an HTML element. Ask its splitter for just this one cut.
+  const before = state.doc.sliceString(0, pos)
+  if (!before.includes('<') && !before.includes('$$')) return true
+  const prefix = before + '\n\n'
+  return splitBlocks(prefix + '<iframe></iframe>', prefix.length).length === 2
 }
 
 /**
@@ -219,6 +256,25 @@ function lineAround(state: EditorState, from: number, to: number) {
   }
 }
 
+/** Blank lines separate the HTML block from prose without padding an existing gap twice. */
+function isolatedCard(state: EditorState, from: number, to: number, card: string) {
+  const line = state.doc.lineAt(from)
+  const before =
+    from > line.from
+      ? '\n\n'
+      : line.number > 1 && state.doc.line(line.number - 1).text.trim()
+        ? '\n'
+        : ''
+  const after =
+    to < line.to
+      ? '\n\n'
+      : line.number < state.doc.lines && state.doc.line(line.number + 1).text.trim()
+        ? '\n'
+        : ''
+  const insert = before + card + after
+  return { insert, anchor: insert.length, head: insert.length }
+}
+
 function apply(target: ChooserTarget, c: Chooser, type: PasteFormatType, fetched: string | null) {
   // A pick right after the paste takes the paste's place in the history:
   // undoing it then removes the link at once, not the link and then the URL.
@@ -226,7 +282,8 @@ function apply(target: ChooserTarget, c: Chooser, type: PasteFormatType, fetched
   const state = target.state
   const from = replacePaste ? state.selection.main.head : c.from
   const to = replacePaste ? from : c.to
-  const text = formatUrl(type, c.url, fetched, lineAround(state, from, to))
+  const formatted = formatUrl(type, c.url, fetched, lineAround(state, from, to))
+  const text = type === 'githubCard' ? isolatedCard(state, from, to, formatted.insert) : formatted
   // A `!` right before a link would make it an image.
   const bang = type === 'title' || type === 'emptyText' ? escapeBangBefore(state, from) : []
   const changes = state.changes([...bang, { from, to, insert: text.insert }])
@@ -399,7 +456,9 @@ function preview(state: EditorState): DecorationSet {
   const c = chooserOf(state)
   const type = c && shownFormat(state, c)
   if (!c || !type || type === 'plain' || c.from === c.to) return Decoration.none
-  const kind = formatIn(c, type)?.fetch
+  const format = formatIn(c, type)
+  if (!format) return Decoration.none
+  const kind = format.fetch
   const fetched = kind ? c.fetches.get(kind) : undefined
   let widget: PreviewWidget
   if (!kind) widget = new PreviewWidget(formatUrl(type, c.url, null).insert, 'ready')

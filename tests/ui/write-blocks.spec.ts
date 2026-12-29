@@ -47,6 +47,46 @@ test.beforeEach(async ({ page }) => {
   await openApp(page)
 })
 
+test('a GitHub embed opens only through the external link command in Write and Preview', async ({
+  page,
+}) => {
+  const url = 'https://github.com/team-x/project.lib/pull/23#discussion_r456'
+  const source = `<iframe src="${url}" title="Review the fix"></iframe>`
+  const requests: string[] = []
+  await page.route(/^https:\/\/github\.com\//, (route) => {
+    requests.push(route.request().url())
+    return route.abort()
+  })
+  const opened = () =>
+    page.evaluate(() =>
+      window.devotIpcCalls.filter((c) =>
+        ['open_external', 'link_title', 'github_snippet'].includes(c.cmd),
+      ),
+    )
+  const call = { cmd: 'open_external', args: { url } }
+  await changeEditorSettingsElsewhere(page, { loadRemoteEmbeds: true })
+  await createNote(page, 'Review', `Before\n\n${source}\n\nAfter`)
+  const block = page.locator('.cm-wm-block-embed')
+  const link = block.getByRole('link', { name: /Review the fix/ })
+  await expect(link).toHaveAttribute('href', url)
+  await expect(link).toContainText('github.com/team-x/project.lib/pull/23#discussion_r456')
+  await expect(block.locator('iframe, button, img')).toHaveCount(0)
+  expect(await opened()).toEqual([])
+  await link.click()
+  await expect.poll(opened).toEqual([call])
+  await expect(block).not.toHaveClass(/cm-wm-block-open/)
+  await block.locator('.github-pull').click()
+  await expect(block).toHaveClass(/cm-wm-block-open/)
+  await expect.poll(() => lines(page)).toEqual(['Before', '', source, '', 'After'])
+
+  await runCommand(page, 'view.preview')
+  const preview = page.getByRole('article', { name: 'Preview' })
+  await preview.getByRole('link', { name: /Review the fix/ }).press('Enter')
+  await expect.poll(opened).toEqual([call, call])
+  await expect(page).toHaveURL(/localhost/)
+  expect(requests).toEqual([])
+})
+
 test('a formula shows its source over its rendering while the caret is in it', async ({ page }) => {
   await createNote(page, 'Math', 'Before\n\n$$\nx^2\n$$\n\nAfter')
   const math = page.locator('.cm-wm-block-math')
