@@ -16,6 +16,10 @@ for arg in "$@"; do
 done
 APP="${POSITIONAL[0]:-/Applications/Devot.app}"
 RUNS="${POSITIONAL[1]:-5}"
+if ! [[ "$RUNS" =~ ^[1-9][0-9]*$ ]]; then
+  echo "E_PERF_APP_RUNS: expected a positive integer" >&2
+  exit 1
+fi
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 # shellcheck source=SCRIPTDIR/../app-data.sh
 source "$ROOT/scripts/app-data.sh"
@@ -131,4 +135,4 @@ for i in $(seq 7); do
 done
 quit
 
-node "$ROOT/scripts/bench/app-results.ts" "$RESULTS" "$APP" "$ROOT/docs/benchmarks/app-results.json"
+node "$ROOT/scripts/bench/app-results.ts" "$RESULTS" "$APP" "$ROOT/docs/benchmarks/app-results.json" "$RUNS" "$COLD"
