@@ -328,6 +328,8 @@ export const messages: Record<keyof typeof en, string> = {
   'imageViewer.close': '关闭',
   'pasteFormat.plain': '纯 URL',
   'pasteFormat.plainDetail': 'https://…',
+  'pasteFormat.githubCard': 'GitHub 卡片',
+  'pasteFormat.githubCardDetail': '离线显示议题或拉取请求',
   'pasteFormat.snippet': 'GitHub 代码片段',
   'pasteFormat.snippetDetail': '```code```',
   'pasteFormat.title': '带页面标题',

@@ -299,6 +299,121 @@ describe('the paste chooser', () => {
   })
 })
 
+describe('the offline GitHub card', () => {
+  const url = 'https://github.com/team-x/project.lib/pull/23#discussion_r456'
+  const card = `<iframe src="${url}"></iframe>`
+
+  it.each([
+    ['|', `${card}|`],
+    ['Before\n|', `Before\n\n${card}|`],
+    ['Before|After', `Before\n\n${card}\n\n|After`],
+    ['Before\n|\nAfter', `Before\n\n${card}\n|\nAfter`],
+    ['Before\n\n|\n\nAfter', `Before\n\n${card}|\n\nAfter`],
+  ])('isolates the card in %j and undoes the whole paste in one step', (marked, result) => {
+    const fetcher = {
+      title: vi.fn<PasteFetcher['title']>(),
+      snippet: vi.fn<PasteFetcher['snippet']>(),
+    }
+    const ed = editor(marked, fetcher)
+    expect(pasteTransaction(ed.state, url, 'plain')).toBeNull()
+    expect(ed.paste(url)).toBe(true)
+    expect(chooserOf(ed.state)?.formats[1]?.type).toBe('githubCard')
+    fetchFor(ed, 'githubCard')
+    expect(ed.show()).toBe(marked.replace('|', url + '|'))
+    pickFormat(ed, 'githubCard')
+    expect(ed.show()).toBe(result)
+    expect(chooserOf(ed.state)).toBeNull()
+    expect(fetcher.title).not.toHaveBeenCalled()
+    expect(fetcher.snippet).not.toHaveBeenCalled()
+    expect(undo(ed)).toBe(true)
+    expect(ed.show()).toBe(marked)
+    expect(redo(ed)).toBe(true)
+    expect(ed.show()).toBe(result)
+  })
+
+  it.each([
+    '> quote |',
+    '> |',
+    '- |',
+    '1. item |',
+    '- item\n  |',
+    '|> quote',
+    '    |',
+    '```\n|\n```',
+    'a `co|de` b',
+    '[te|xt](https://example.com)',
+    '<a href="https://example.com">te|xt</a>',
+  ])('leaves the card out of %j', (marked) => {
+    const ed = editor(marked)
+    ed.paste(url)
+    expect(chooserOf(ed.state)?.formats.map((f) => f.type) ?? []).not.toContain('githubCard')
+  })
+
+  it.each([
+    '$$\nx^2\n\n|\n\ny\n$$',
+    '$$\nx^2\n\nstill math |',
+    '<a href="https://example.org">\n\n|\n\n</a>',
+    '<div>\n\ntext |more\n\n</div>',
+    '<details>\n\n<div>\n\n</div>\n\n|',
+    'https://vimeo.com/12345 |Follow-up',
+    'Before|# Heading',
+    'Before|> quote',
+    'Before|- [ ] task',
+    'Before|    code',
+    'Before|1. list',
+    'Before|---',
+    '---|after',
+    '##|after',
+    'Follow-up|https://vimeo.com/12345',
+    'https://vimeo.com/12345\n|Follow-up',
+    '![Map](https://example.org/map.png) |Follow-up',
+  ])('keeps the inline choices without changing surrounding Markdown in %j', (marked) => {
+    const ed = editor(marked)
+    expect(ed.paste(url)).toBe(true)
+    expect(chooserOf(ed.state)?.formats.map((f) => f.type)).toEqual([
+      'plain',
+      'title',
+      'emptyText',
+      'autolink',
+    ])
+    pickFormat(ed, 'githubCard')
+    expect(ed.show()).toBe(marked.replace('|', url + '|'))
+  })
+
+  it.each([
+    '$$\nx^2\n\ny\n$$\n\n|',
+    '<a href="https://example.org">\n\ntext\n\n</a>\n\n|',
+    '<div>\n\ntext\n\n</div>\n\nBefore|After',
+    'https://vimeo.com/12345 and text\n\nBefore|After',
+    '```html\n<div>\n$$\n```\n\n|',
+  ])('offers a card again in plain prose after a closed block in %j', (marked) => {
+    const ed = editor(marked)
+    expect(ed.paste(url)).toBe(true)
+    expect(chooserOf(ed.state)?.formats[1]?.type).toBe('githubCard')
+    pickFormat(ed, 'githubCard')
+    expect(ed.state.doc.toString()).toContain(`\n\n${card}`)
+    expect(undo(ed)).toBe(true)
+    expect(ed.show()).toBe(marked)
+  })
+
+  it.each(['source', 'write'] as const)('keeps %s table cells inline', (mode) => {
+    const ed = editor('| A | B |\n| - | - |\n| x | ^ |', null, mode)
+    expect(ed.paste(url)).toBe(true)
+    expect(chooserOf(ed.state)?.formats.map((f) => f.type)).not.toContain('githubCard')
+  })
+
+  it('leaves existing Markdown links intact and drops a stale card choice after an edit', () => {
+    const link = editor(`[te|xt](${url})`)
+    link.dispatch(link.state.update(pasteUrlAs(link.state, '')!))
+    expect(chooserOf(link.state)?.formats.map((f) => f.type)).not.toContain('githubCard')
+    const ed = editor('text |')
+    ed.paste(url)
+    ed.dispatch(ed.state.update({ changes: { from: 0, insert: '> ' } }))
+    pickFormat(ed, 'githubCard')
+    expect(ed.show()).toBe(`> text ${url}|`)
+  })
+})
+
 describe('the snippet format', () => {
   const link = 'https://github.com/o/r/blob/main/a.ts#L2'
 

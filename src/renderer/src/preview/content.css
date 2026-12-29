@@ -1126,7 +1126,39 @@
   margin-bottom: var(--space-5);
 }
 
-/* Embeds: a video plays in place; any other page waits for Load. */
+/* GitHub cards use only the note's title and URL. The space beside the link opens the source in Write mode. */
+.github-embed {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-4);
+  margin: var(--note-space-2) 0;
+  padding: var(--space-4) var(--space-6);
+  border-radius: var(--radius-list-row);
+  background: var(--color-fill-card);
+  color: var(--color-accent-text);
+}
+
+.github-embed a {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.github-title {
+  display: block;
+  font-weight: var(--font-weight-semibold);
+}
+
+.github-reference {
+  display: block;
+  font-size: calc(var(--note-size-small) * 1em);
+}
+
+.github-title + .github-reference {
+  color: var(--color-text-secondary);
+}
+
+/* A video plays in place. Other remote pages wait for Load. */
 .embed-video {
   margin: 0 0 0.8em;
   aspect-ratio: 16 / 9;

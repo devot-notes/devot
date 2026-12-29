@@ -2,6 +2,7 @@ import { pdfLinkOf } from '../files'
 // Built-in preview renderers. They run on the sanitized tree and only build
 // structure from validated values.
 import type { Element, ElementContent, Properties, Root, RootContent } from 'hast'
+import { parseGithubItemUrl } from '../codeMeta'
 import { textOf } from '../hastText'
 import { UUID_SOURCE } from '../ids'
 import { createEmojiRenderer } from './emoji'
@@ -448,15 +449,43 @@ const videoEmbeds: PreviewRenderer = {
   },
 }
 
+/** The issue or pull request is a local card. Only the note supplies a title, and the destination stays visible. */
+function githubEmbed(url: URL, title: unknown): Element | undefined {
+  const item = parseGithubItemUrl(url.href)
+  if (!item) return undefined
+  const { repo, kind } = item
+  const label = typeof title === 'string' ? title.trim() : ''
+  const content: ElementContent[] = []
+  if (label) {
+    content.push(el('span', { className: ['github-title'], dir: 'auto' }, [txt(label)]), txt(' '))
+  }
+  content.push(
+    el('span', { className: ['github-reference'], dir: 'ltr' }, [
+      txt(`${url.hostname}/`),
+      el('strong', {}, [txt(repo)]),
+      txt(url.pathname.slice(repo.length + 1) + url.hash),
+    ]),
+  )
+  return el('div', { className: ['github-embed'] }, [
+    kind === 'issues' ? glyph('issue', 'github-issue') : glyph('pull', 'github-pull'),
+    el('a', { href: url.href }, content),
+  ])
+}
+
 const iframes: PreviewRenderer = {
   id: 'devot.iframes',
   apiVersion: PREVIEW_API_VERSION,
   transform(tree, { labels, loadedEmbeds, loadRemoteEmbeds, source }) {
     if (!IFRAME_TAG.test(source)) return
-    rewrite(tree, (node) => {
+    rewrite(tree, (node, parent) => {
       if (node.tagName !== 'iframe') return undefined
       const url = parseHttps(node.properties['src'])
       if (!url) return null
+      // Only a standalone frame can become a card. Inline HTML may already be inside a link.
+      if (parent.type === 'root' && node.properties['src'] === url.href) {
+        const card = githubEmbed(url, node.properties['title'])
+        if (card) return card
+      }
       const src = videoEmbedUrl(url.href) ?? url.href
       const host = new URL(src).hostname
       const direct = loadRemoteEmbeds !== false && DIRECT_HOSTS.has(host)

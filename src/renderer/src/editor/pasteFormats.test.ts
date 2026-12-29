@@ -12,6 +12,32 @@ const types = (url: string) => pasteFormats(url).map((f) => f.type)
 const SHA = '0123456789abcdef0123456789abcdef01234567'
 
 describe('pasteFormats', () => {
+  it.each([
+    'https://github.com/team-x/project.lib/issues/12',
+    'https://github.com/team-x/project.lib/pull/23#discussion_r456',
+  ])('offers an offline card for %s only where a block fits', (url) => {
+    expect(types(url)).toEqual(['plain', 'githubCard', 'title', 'emptyText', 'autolink'])
+    expect(pasteFormats(url)[1]?.fetch).toBeNull()
+    expect(pasteFormats(url, { block: false }).map((f) => f.type)).not.toContain('githubCard')
+    expect(formatUrl('githubCard', url, null).insert).toBe(`<iframe src="${url}"></iframe>`)
+  })
+
+  it.each([
+    'http://github.com/o/r/issues/1',
+    'https://github.com.example.org/o/r/issues/1',
+    'https://user@github.com/o/r/issues/1',
+    'https://github.com:443/o/r/issues/1',
+    'https://github.com/o/../issues/1',
+    'https://github.com/o/r/issues/01',
+    'https://github.com/o/r/issues/1?tracking=tag',
+    'https://github.com/o/r/issues/1#unknown',
+    'https://github.com/o/r/pull/2/files',
+    'https://github.com/o/r/pull/2"><img/src=x>',
+  ])('never builds an embed from %s', (url) => {
+    expect(types(url)).not.toContain('githubCard')
+    expect(formatUrl('githubCard', url, null).insert).toBe(url)
+  })
+
   it('lists the formats in order, the snippet only for a GitHub file', () => {
     expect(types('https://github.com/o/r/blob/main/src/a.ts#L5')).toEqual([
       'plain',

@@ -2,11 +2,17 @@
 // in the order the list shows them, and the text each one writes. Pure: the
 // page title and the GitHub file come in from outside, fetched only once a
 // format that needs them is highlighted or picked.
-import { parseGithubBlobUrl, type GithubBlob } from '../../../core/codeMeta'
+import { parseGithubBlobUrl, parseGithubItemUrl, type GithubBlob } from '../../../core/codeMeta'
 import type { MessageKey } from '../i18n'
 import { linkAddress } from './formats'
 
-export type PasteFormatType = 'plain' | 'snippet' | 'title' | 'emptyText' | 'autolink'
+export type PasteFormatType =
+  | 'plain'
+  | 'githubCard'
+  | 'snippet'
+  | 'title'
+  | 'emptyText'
+  | 'autolink'
 
 export type PasteFetch = 'title' | 'snippet'
 
@@ -19,6 +25,12 @@ export interface PasteFormat {
 
 const FORMATS: readonly PasteFormat[] = [
   { type: 'plain', label: 'pasteFormat.plain', detail: 'pasteFormat.plainDetail', fetch: null },
+  {
+    type: 'githubCard',
+    label: 'pasteFormat.githubCard',
+    detail: 'pasteFormat.githubCardDetail',
+    fetch: null,
+  },
   {
     type: 'snippet',
     label: 'pasteFormat.snippet',
@@ -52,6 +64,7 @@ export function pasteFormats(
 ): PasteFormat[] {
   const https = /^https:\/\//i.test(url)
   return FORMATS.filter((f) => {
+    if (f.type === 'githubCard') return block && parseGithubItemUrl(url) !== null
     if (f.type === 'snippet') return block && parseGithubBlobUrl(url) !== null && !url.includes('`')
     if (f.type === 'title') return https
     if (f.type === 'autolink') return !/[<>]/.test(url)
@@ -94,6 +107,8 @@ export function formatUrl(
   switch (type) {
     case 'plain':
       return caretAtEnd(url)
+    case 'githubCard':
+      return caretAtEnd(parseGithubItemUrl(url) ? `<iframe src="${url}"></iframe>` : url)
     case 'autolink':
       // `|` would end a table cell, inside an autolink too.
       return caretAtEnd(`<${url.replace(/\|/g, '%7C')}>`)
