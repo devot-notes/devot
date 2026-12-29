@@ -11,7 +11,7 @@ import {
   verifyLicence,
   verifyRevocations,
 } from '../../licence/src/format'
-import { d1Store, type SqlDatabase } from '../../licence/src/store'
+import { d1Store, type SqlDatabase, type SqlStatement } from '../../licence/src/store'
 import {
   BUNDLE,
   chain,
@@ -117,10 +117,27 @@ interface BuildOptions {
   productPro?: string
 }
 
+// Miniflare proxies prepare and the first bind lookup synchronously into workerd.
+// Share only the unbound statement for this app. D1 still binds and executes every call.
+function preparedDatabase(source: SqlDatabase): SqlDatabase {
+  const prepared = new Map<string, SqlStatement>()
+  return {
+    prepare(sql) {
+      let statement = prepared.get(sql)
+      if (!statement) {
+        statement = source.prepare(sql)
+        prepared.set(sql, statement)
+      }
+      return statement
+    },
+    batch: (statements) => source.batch(statements),
+  }
+}
+
 async function build(options: BuildOptions = {}) {
   const kid = options.kid ?? 'prod-2026'
   return createApp({
-    store: d1Store(db),
+    store: d1Store(preparedDatabase(db)),
     stripe: new FakeStripe(),
     mailer: new RecordingMailer(),
     signer: await signerFromSeed(kid, kid === 'test' ? testSeed : prodSeed),
@@ -260,6 +277,45 @@ async function revokedList(): Promise<string[]> {
 
 const later = (days: number) => new Date(NOW.getTime() + days * 86_400_000)
 const hoursAfter = (from: Date, hours: number) => new Date(from.getTime() + hours * 3_600_000)
+
+describe('the local D1 fixture', () => {
+  it('prepares once per build and keeps interleaved bindings independent', async () => {
+    const prepared: string[] = []
+    const source: SqlDatabase = {
+      prepare(sql) {
+        prepared.push(sql)
+        return db.prepare(sql)
+      },
+      batch: (statements) => db.batch(statements),
+    }
+    const select = 'SELECT ?1 AS value'
+    const first = preparedDatabase(source)
+    const one = first.prepare(select).bind(1)
+    const two = first.prepare(select).bind(2)
+    const three = preparedDatabase(source).prepare(select).bind(3)
+    expect(await Promise.all([two.first(), one.first(), three.first()])).toEqual([
+      { value: 2 },
+      { value: 1 },
+      { value: 3 },
+    ])
+    expect(prepared).toEqual([select, select])
+  })
+
+  it('propagates D1 batch errors and reads fresh rows after rollback and reuse', async () => {
+    const local = preparedDatabase(db)
+    const insert = (count: number) =>
+      local
+        .prepare('INSERT INTO rate_limits (key, window, count) VALUES (?1, 1, ?2)')
+        .bind('fixture', count)
+    const read = () =>
+      local.prepare('SELECT count FROM rate_limits WHERE key = ?1').bind('fixture').first()
+    expect(await read()).toBeNull()
+    await expect(local.batch([insert(1), insert(2)])).rejects.toThrow(/UNIQUE constraint failed/)
+    expect(await read()).toBeNull()
+    await insert(3).run()
+    expect(await read()).toEqual({ count: 3 })
+  })
+})
 
 describe('the exchange', () => {
   it('gives a Devot Pro purchase a licence key the current format verifies, with the fixed licensee', async () => {
