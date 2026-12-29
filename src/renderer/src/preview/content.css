@@ -293,9 +293,8 @@
     overflow-y: hidden;
   }
 
-  /* Centered reading column on wide panes, with a wider breakout band for code, diagrams, images, and wide tables.
-     Uses normal block flow (not CSS Grid) so vertical margins collapse across blocks and .preview-chunk boundaries
-     and WebKit lays out long notes in linear time. */
+  /* One reading column. Normal block flow lets margins collapse across .preview-chunk boundaries
+     and keeps long notes linear to lay out in WebKit. */
   :is([data-reading-width='moderate'], [data-reading-width='wide'])
     .preview[data-devot-part='preview']
     :is(.preview-body, .preview-chunk)
@@ -306,7 +305,8 @@
   }
 
   :is([data-reading-width='moderate'], [data-reading-width='wide'])
-    .preview[data-devot-part='preview']
+    .panes-split
+    > .preview[data-devot-part='preview']
     :is(.preview-body, .preview-chunk)
     > :is(
       pre,
@@ -349,7 +349,7 @@
   :is([data-reading-width='moderate'], [data-reading-width='wide'])
     .preview[data-devot-part='preview']
     :is(.preview-body, .preview-chunk)
-    > table[data-wide-table] {
+    > table[data-wide-table]:is(.panes-split *, :has(.preview-table-width[aria-expanded='true'])) {
     max-width: min(100%, var(--note-breakout-width, var(--size-reading-width-breakout)));
     margin-inline: auto;
   }

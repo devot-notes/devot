@@ -309,12 +309,14 @@ test('the title field waits while another note opens, so typing never lands on t
   await expect(row('Note 2')).toHaveCount(0)
 })
 
-test('wide windows centre prose at 760px, let code blocks and wide tables break out to 1100px, and keep narrow tables aligned left', async ({
+test('Preview aligns the note with one reading column and expands only the chosen table', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1920, height: 1080 })
   const note = [
     'An ordinary paragraph that sits inside the centred reading column.',
+    '',
+    '---',
     '',
     '> [!NOTE]',
     '> An alert that follows the reading column.',
@@ -329,6 +331,11 @@ test('wide windows centre prose at 760px, let code blocks and wide tables break 
     '',
     '```ts:example.ts',
     'export function greet(name: string): string { return `Hello, ${name}` }',
+    '```',
+    '',
+    '```mermaid',
+    'flowchart LR',
+    '  A[Capture notes] --> B[Review changes] --> C[Organize the library] --> D[Publish] --> E[Archive]',
     '```',
   ].join('\n')
   await openNote(page, note)
@@ -360,10 +367,37 @@ test('wide windows centre prose at 760px, let code blocks and wide tables break 
   // Narrow table stays content-width and left-aligned with prose.
   expect(narrowBox.width).toBeLessThan(400)
   expect(Math.abs(narrowBox.x - pBox.x)).toBeLessThan(2)
-  // Wide table and code block expand into the 1100px breakout band.
-  expect(wideBox.width).toBeGreaterThan(800)
-  expect(wideBox.width).toBeLessThanOrEqual(1102)
-  expect(Math.abs(codeBox.width - 1100)).toBeLessThan(2)
+  const diagram = preview(page).locator('.island-mermaid')
+  await diagram.scrollIntoViewIfNeeded()
+  for (const item of [
+    titleField(page),
+    page.locator('.note-meta'),
+    preview(page).locator('hr'),
+    diagram,
+  ]) {
+    const box = (await item.boundingBox())!
+    expect(Math.abs(box.x - pBox.x)).toBeLessThan(2)
+    expect(Math.abs(box.width - pBox.width)).toBeLessThan(2)
+  }
+  for (const box of [wideBox, codeBox]) {
+    expect(Math.abs(box.x - pBox.x)).toBeLessThan(2)
+    expect(Math.abs(box.width - pBox.width)).toBeLessThan(2)
+  }
+  const expand = wideTable.getByRole('button', { name: 'Expand Table' })
+  await expect(narrowTable.getByRole('button')).toHaveCount(0)
+  await expect(expand).toHaveAttribute('aria-expanded', 'false')
+  await expand.focus()
+  await page.keyboard.press('Enter')
+  const restore = wideTable.getByRole('button', { name: 'Restore Table Width' })
+  await expect(restore).toHaveAttribute('aria-expanded', 'true')
+  const expanded = (await wideTable.boundingBox())!
+  expect(Math.abs(expanded.width - 1100)).toBeLessThan(2)
+  expect(Math.abs(expanded.x + expanded.width / 2 - (pBox.x + pBox.width / 2))).toBeLessThan(2)
+  expect((await codeBlock.boundingBox())!.width).toBeCloseTo(760, 0)
+  await page.keyboard.press('Space')
+  await expect(expand).toBeFocused()
+  await expect(diagram.locator('svg')).toBeVisible()
+  expect((await wideTable.boundingBox())!.width).toBeCloseTo(760, 0)
 
   // Switching to Edit keeps the text column at the same horizontal position.
   await page.getByRole('group', { name: 'View mode' }).getByRole('button', { name: 'Edit' }).click()
@@ -371,6 +405,63 @@ test('wide windows centre prose at 760px, let code blocks and wide tables break 
   if (!lineBox) throw new Error('missing editor line')
   // .cm-line has 8px horizontal padding inside the 776px .cm-content box, so text starts at lineBox.x + 8.
   expect(Math.abs(lineBox.x + 8 - pBox.x)).toBeLessThan(3)
+})
+
+test('Preview protects short labels and wraps paths before scrolling a table on narrow panes', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  const label = '\u914d\u7f6e\u7ba1\u7406'
+  const description = '\u8bfb\u53d6\u8bbe\u7f6e\u5e76\u4fdd\u5b58\u66f4\u6539\u3002'.repeat(3)
+  const path = 'src/renderer/src/preview/' + 'noteRevision'.repeat(8) + '.ts'
+  await openNote(
+    page,
+    [
+      'A short reading guide.',
+      '',
+      '| \u6a21\u5757 | \u8bf4\u660e | \u5b9e\u73b0\u8def\u5f84 |',
+      '| --- | --- | --- |',
+      `| ${label} | ${description} | \`${path}\` |`,
+      '',
+      '| QuarterlyForecast | YearlyForecast | OutstandingInvoices | ExchangeRate | ProjectedRevenue |',
+      '| --- | --- | --- | --- | --- |',
+      '| One | Two | Three | Four | Five |',
+    ].join('\n'),
+  )
+  await page
+    .getByRole('group', { name: 'View mode' })
+    .getByRole('button', { name: 'Preview' })
+    .click()
+  const table = preview(page).locator('table').first()
+  const long = preview(page).locator('table').last()
+  const wraps = (el: Element) => {
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    return new Set(Array.from(range.getClientRects(), (r) => Math.round(r.y))).size
+  }
+  const cell = table.getByRole('cell', { name: label })
+  await expect(cell).toBeVisible()
+  for (const width of [1920, 800]) {
+    await page.setViewportSize({ width, height: 900 })
+    const column = (await preview(page).locator('p').first().boundingBox())!
+    const bounds = (await table.boundingBox())!
+    expect(Math.abs(column.x - bounds.x)).toBeLessThan(2)
+    expect(Math.abs(column.width - bounds.width)).toBeLessThan(2)
+    expect(await cell.evaluate(wraps)).toBe(1)
+    await expect(table.locator('code')).toHaveText(path)
+    expect(await table.locator('code').evaluate(wraps)).toBeGreaterThan(1)
+    expect(await preview(page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    if (width === 1920) {
+      expect(await table.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+    }
+  }
+  await expect(long.getByRole('button')).toHaveCount(0)
+  expect(
+    await long.evaluate((el) => {
+      el.scrollLeft = el.scrollWidth
+      return el.scrollLeft
+    }),
+  ).toBeGreaterThan(0)
 })
 
 test('reading width follows the global setting and a per-note front matter override', async ({

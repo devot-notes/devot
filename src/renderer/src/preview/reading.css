@@ -1,0 +1,92 @@
+/* Live reading controls and layout stay out of the exported Markdown and printed page. */
+@media screen {
+  /* The notice lives outside the scroller. Use the same insets as the preview, including in Focus Mode. */
+  .window[data-focus] .content[data-reading-width]:has(> .panes-preview) > :is(.title, .note-meta) {
+    padding-inline: 0;
+  }
+
+  .content[data-reading-width]:has(> .panes-preview) > .authorship-notice-slot {
+    margin-inline: var(--size-editor-keyline);
+  }
+
+  .content[data-reading-width]:has(> .panes-preview)
+    > .authorship-notice-slot
+    > .authorship-notice {
+    max-width: var(--note-reading-width);
+    margin-inline: auto;
+  }
+
+  /* A three-column reference table shares the available space between its description
+     and path. Size the cells too, so their separators reach the edge of the scroll box. */
+  .panes-preview
+    > .preview
+    :is(.preview-body, .preview-chunk)
+    > table:has(> thead > tr > th:nth-child(3):last-child):has(td code) {
+    width: 100%;
+
+    > thead > tr > th:not(:first-child) {
+      width: 45%;
+    }
+  }
+
+  /* Preserve a short label even when a long path in a different column can break anywhere. */
+  .panes-preview > .preview :is(th, td):first-child {
+    min-inline-size: 5em;
+  }
+
+  .panes-preview > .preview td {
+    vertical-align: top;
+  }
+
+  .panes-preview > .preview :is(th, td):has(code) {
+    min-inline-size: 10em;
+  }
+
+  .panes-preview > .preview :is(th, td) code {
+    overflow-wrap: anywhere;
+  }
+
+  .panes-preview > .preview :not(pre) > code {
+    padding: 0.1em 0.3em;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+
+  .panes-preview > .preview hr {
+    margin-block: var(--note-space-5);
+    border-color: var(--color-line-separator);
+  }
+
+  .panes-preview > .preview[data-devot-part='preview'] th:has(> .preview-table-width) {
+    position: relative;
+    padding-inline-end: calc(var(--size-float-button) + var(--space-4));
+  }
+
+  .preview-table-width {
+    position: absolute;
+    inset-inline-end: var(--space-2);
+    top: 50%;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    width: var(--size-float-button);
+    height: var(--size-float-button);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .preview-table-width:is(:hover, [aria-expanded='true']) {
+    background: var(--color-fill-hover);
+    color: var(--color-accent-text);
+  }
+
+  .preview-table-width:focus-visible {
+    outline: var(--size-focus-ring) solid var(--color-focus-ring);
+  }
+}

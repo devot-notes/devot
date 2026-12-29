@@ -154,7 +154,7 @@ export const messages = {
   'editorSettings.inlineImagesHint': 'Whether to show images under their lines in the editor.',
   'editorSettings.readingWidth': 'Reading Width',
   'editorSettings.readingWidthHint':
-    'Centers notes in a comfortable column on wide windows; code blocks, tables, diagrams, and images can expand wider.',
+    'Sets the width of the note on wide windows. In Preview, you can expand a wide table on its own.',
   'editorSettings.readingWidth.moderate': 'Moderate',
   'editorSettings.readingWidth.wide': 'Wide',
   'editorSettings.readingWidth.full': 'Full width',

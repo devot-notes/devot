@@ -2790,6 +2790,14 @@ public enum L10n {
     text("preview.expandCode", "Expand Code")
   }
 
+  public static func previewExpandTable() -> String {
+    text("preview.expandTable", "Expand Table")
+  }
+
+  public static func previewRestoreTableWidth() -> String {
+    text("preview.restoreTableWidth", "Restore Table Width")
+  }
+
   public static func previewCopyCode() -> String {
     text("preview.copyCode", "Copy Code")
   }

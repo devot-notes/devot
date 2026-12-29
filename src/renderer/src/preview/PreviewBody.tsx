@@ -66,7 +66,8 @@ import {
 } from './dom'
 import { EDIT_ATTRIBUTE, editPluginBlock } from './pluginEdits'
 import { previewFindTarget } from './find'
-import { previewTargets, updateWideTables } from './targets'
+import { previewTargets } from './targets'
+import { useTableWidths } from './TableWidths'
 import { createIslandMounter } from './islands'
 import { islands } from './islandRegistry'
 import { CodeCopyButtons, expandCode, pieceCodeBlocks, type CodeBlock } from './CodeCopy'
@@ -288,6 +289,7 @@ export function Preview({
     createIslandMounter(islands, { scroller: (body) => body.parentElement, shift: shiftScroll }),
   )
   const [codes, setCodes] = useState<CodeBlock[]>([])
+  const { measureTables, tableControls } = useTableWidths()
   const [opening] = useState(() => createOpening(LONG_NOTE_CHARACTERS))
 
   const render = useRef<(input: RenderInput) => void>(undefined)
@@ -361,7 +363,7 @@ export function Preview({
       'commit',
       afterPaint(() => {
         opening.clear('commit')
-        updateWideTables(el, targets.tables)
+        measureTables(el, targets.tables)
         if (blocks.some(({ block }) => !host.current?.contains(block))) return
         const release =
           opening.initial && long ? warmMermaid(shown.current, islandContext.current) : undefined
@@ -379,7 +381,7 @@ export function Preview({
         setCodes((now) => (sameItems(now, blocks) ? now : blocks))
       }),
     )
-  }, [mounter, opening])
+  }, [mounter, opening, measureTables])
   // A big note is built in slices after its first pieces (see `buildPending`); what reads the
   // whole preview (find, select all, copy, a jump to a heading) has the rest built first.
   const buildLater = useCallback(
@@ -554,7 +556,7 @@ export function Preview({
     const el = host.current
     if (!el) return
     const sync = () => {
-      if (!pendingChunks.current.length) updateWideTables(el, previewTargets(pieces.current).tables)
+      if (!pendingChunks.current.length) measureTables(el, previewTargets(pieces.current).tables)
     }
     const resize = new ResizeObserver(sync)
     resize.observe(el)
@@ -567,7 +569,7 @@ export function Preview({
       resize.disconnect()
       attrs?.disconnect()
     }
-  }, [])
+  }, [measureTables])
   useEffect(() => () => opening.reset(), [opening])
 
   // A restored scroll position (see `initialScroll`): asked for at the first
@@ -1287,6 +1289,7 @@ export function Preview({
           document.body,
         )}
       <CodeCopyButtons blocks={codes} />
+      {tableControls}
       {createPortal(<NoteHover pane={pane} load={previewsFor(core)} />, document.body)}
     </>
   )

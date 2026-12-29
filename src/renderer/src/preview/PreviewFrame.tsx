@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import { t } from '../i18n'
+import './reading.css'
 
 type Connect = (events: HTMLAttributes<HTMLElement>, blocksEditable: boolean) => () => void
 

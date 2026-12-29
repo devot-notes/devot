@@ -3,7 +3,7 @@ import { ISLAND_ATTRIBUTE } from './islands'
 
 interface ReadingTable {
   table: HTMLTableElement
-  measured?: { key: string; wide: boolean }
+  measured?: { key: string; wide: boolean; header: HTMLTableCellElement | null }
 }
 
 interface Targets {
@@ -52,9 +52,12 @@ export function previewTargets(pieces: readonly ShownPiece[]): Targets {
   return { islands, tables, hosts: [...hosts] }
 }
 
-/** Break out only tables wider than the reading column. Batch layout reads and writes. */
-export function updateWideTables(body: HTMLElement, tables: readonly ReadingTable[]) {
-  if (!tables.length) return
+/** Measure once per column and offer expansion only where the pane has room. */
+export function updateWideTables(
+  body: HTMLElement,
+  tables: readonly ReadingTable[],
+): HTMLTableCellElement[] {
+  if (!tables.length) return []
   const enabled = body.closest('[data-reading-width="moderate"], [data-reading-width="wide"]')
   const colPx = enabled
     ? Number.parseFloat(getComputedStyle(body).getPropertyValue('--note-reading-width'))
@@ -64,9 +67,10 @@ export function updateWideTables(body: HTMLElement, tables: readonly ReadingTabl
       if (entry.table.dataset['wideTable']) delete entry.table.dataset['wideTable']
       delete entry.measured
     }
-    return
+    return []
   }
-  const key = `${colPx}:${body.clientWidth > colPx ? 1 : 0}`
+  const room = body.clientWidth > colPx
+  const key = `${colPx}:${room ? 1 : 0}`
   const pending: ReadingTable[] = []
   for (const entry of tables) {
     const { table, measured } = entry
@@ -81,9 +85,19 @@ export function updateWideTables(body: HTMLElement, tables: readonly ReadingTabl
     const { table } = entry
     let needed = table.scrollWidth
     for (const row of table.rows) needed = Math.max(needed, row.scrollWidth)
-    entry.measured = { key, wide: needed > colPx + 1 }
+    const wide = needed > colPx + 1
+    const header = wide
+      ? table.querySelector<HTMLTableCellElement>(':scope > thead > tr > th')
+      : null
+    entry.measured = { key, wide, header }
   }
   for (const { table, measured } of pending) {
     if (!measured?.wide) delete table.dataset['wideTable']
   }
+  if (!room || body.closest('.panes-split')) return []
+  const headers: HTMLTableCellElement[] = []
+  for (const { measured } of tables) {
+    if (measured?.header) headers.push(measured.header)
+  }
+  return headers
 }

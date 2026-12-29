@@ -750,6 +750,12 @@ test('Review Changes from Preview reviews in the editor, and Done goes back to P
   await notice(page).getByRole('button', { name: 'Done' }).click()
   await expect(modeButton(page, 'Preview')).toHaveAttribute('aria-pressed', 'true')
   await expect(notice(page).getByRole('button', { name: 'Review Changes' })).toBeVisible()
+
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  const column = (await page.locator('.preview p').first().boundingBox())!
+  const bar = (await notice(page).boundingBox())!
+  expect(Math.abs(column.x - bar.x)).toBeLessThan(2)
+  expect(Math.abs(column.width - bar.width)).toBeLessThan(2)
 })
 
 test('Unseen Changes sits under All Notes, lists the notes agents changed, and Mark All Read settles them', async ({

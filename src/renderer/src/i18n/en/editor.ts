@@ -77,6 +77,8 @@ export const messages = {
   'preview.wrapNumberedCode': 'Wrap Long Lines (hides line numbers)',
   'preview.collapseCode': 'Collapse Code',
   'preview.expandCode': 'Expand Code',
+  'preview.expandTable': 'Expand Table',
+  'preview.restoreTableWidth': 'Restore Table Width',
   'preview.copyCode': 'Copy Code',
   'preview.codeCopied': 'Copied',
   'preview.codeCopyFailed': 'Could Not Copy',

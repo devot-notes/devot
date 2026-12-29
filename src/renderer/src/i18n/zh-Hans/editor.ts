@@ -43,6 +43,8 @@ export const messages: Record<keyof typeof en, string> = {
   'preview.wrapNumberedCode': '长行自动换行（隐藏行号）',
   'preview.collapseCode': '折叠代码',
   'preview.expandCode': '展开代码',
+  'preview.expandTable': '展开表格',
+  'preview.restoreTableWidth': '还原表格宽度',
   'preview.copyCode': '拷贝代码',
   'preview.codeCopied': '已拷贝',
   'preview.codeCopyFailed': '无法拷贝',

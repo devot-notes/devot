@@ -138,8 +138,7 @@ export const messages: Record<keyof typeof en, string> = {
   'editorSettings.inlineImages': '行内图片',
   'editorSettings.inlineImagesHint': '是否在编辑器中把图片显示在所在行的下方。',
   'editorSettings.readingWidth': '阅读宽度',
-  'editorSettings.readingWidthHint':
-    '在宽窗口下将笔记居中排布在舒适的阅读栏中；代码块、表格、图表和图片可适当加宽展示。',
+  'editorSettings.readingWidthHint': '设置宽窗口中的笔记阅读宽度。预览时可以单独展开宽表格。',
   'editorSettings.readingWidth.moderate': '适中',
   'editorSettings.readingWidth.wide': '较宽',
   'editorSettings.readingWidth.full': '全宽',

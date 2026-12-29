@@ -61,3 +61,29 @@ it('remeasures the same table after an equal length edit, and clears wide mode w
     body.remove()
   }
 })
+
+it('offers a width control only if the table overflows and the pane has space', () => {
+  const body = document.createElement('article')
+  body.dataset['readingWidth'] = 'moderate'
+  body.style.setProperty('--note-reading-width', '760px')
+  const p = piece('<table><thead><tr><th>Column</th></tr></thead></table>')
+  const table = p.nodes[0] as HTMLTableElement
+  body.append(table)
+  document.body.append(body)
+  let room = 1200
+  Object.defineProperty(body, 'clientWidth', { get: () => room })
+  Object.defineProperty(table, 'scrollWidth', { get: () => 990 })
+  const sync = () => updateWideTables(body, previewTargets([p]).tables)
+  try {
+    expect(sync()).toEqual([table.querySelector('th')])
+    room = 750
+    expect(sync()).toEqual([])
+    room = 1200
+    expect(sync()).toEqual([table.querySelector('th')])
+    body.dataset['readingWidth'] = 'full'
+    expect(sync()).toEqual([])
+    expect(table.dataset['wideTable']).toBeUndefined()
+  } finally {
+    body.remove()
+  }
+})

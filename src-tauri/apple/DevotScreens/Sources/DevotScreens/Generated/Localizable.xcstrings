@@ -39203,6 +39203,23 @@
         }
       }
     },
+    "preview.expandTable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expand Table"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "展开表格"
+          }
+        }
+      }
+    },
     "preview.frontMatterApply" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -39301,6 +39318,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "找不到笔记"
+          }
+        }
+      }
+    },
+    "preview.restoreTableWidth" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore Table Width"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还原表格宽度"
           }
         }
       }
