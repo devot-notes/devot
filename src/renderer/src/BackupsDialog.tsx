@@ -25,6 +25,25 @@ const restoreFailure = (code: string): Failure => ({
   code,
 })
 
+function backupRows(backups: BackupInfo[], locale: string) {
+  const rows = backups.map((b) => ({ ...b, date: exactDate(b.createdAt, locale) }))
+  const groups = new Map<string, typeof rows>()
+  for (const row of rows) {
+    const group = groups.get(row.date)
+    if (group) group.push(row)
+    else groups.set(row.date, [row])
+  }
+  // The native list is newest first. Number from the oldest copy so a new one
+  // at the same displayed time leaves the existing numbers alone.
+  for (const group of groups.values()) {
+    if (group.length === 1) continue
+    group.forEach((row, index) => {
+      row.date += ' · #' + (group.length - index).toLocaleString(locale)
+    })
+  }
+  return rows
+}
+
 /** The local backups, newest first: back up now, or restore one after confirming. */
 export function BackupsDialog(props: {
   health: HealthContext
@@ -37,7 +56,7 @@ export function BackupsDialog(props: {
   const [backups, setBackups] = useState<BackupInfo[]>()
   const [error, setError] = useState<Failure>()
   const [busy, setBusy] = useState(false)
-  const [confirm, setConfirm] = useState<BackupInfo>()
+  const [confirm, setConfirm] = useState<{ id: string; date: string }>()
   const locale = currentLocale()
 
   const load = useCallback(
@@ -95,8 +114,8 @@ export function BackupsDialog(props: {
         <p className="sheet-detail">{t('backups.empty')}</p>
       ) : (
         <ul className="backup-list" aria-labelledby="backups-title">
-          {backups.map((b) => {
-            const date = exactDate(b.createdAt, locale)
+          {backupRows(backups, locale).map((b) => {
+            const { date } = b
             return (
               <li key={b.id} className="backup-row">
                 <span className="backup-date">{date}</span>
@@ -110,7 +129,7 @@ export function BackupsDialog(props: {
                   aria-disabled={busy || props.readOnly}
                   aria-label={format(t('backups.restoreLabel'), { date })}
                   onClick={() => {
-                    if (!busy && !props.readOnly) setConfirm(b)
+                    if (!busy && !props.readOnly) setConfirm({ id: b.id, date })
                   }}
                 >
                   {t('backups.restore')}
@@ -156,9 +175,7 @@ export function BackupsDialog(props: {
       </div>
       {confirm ? (
         <ConfirmDialog
-          message={format(t('backups.confirmRestore'), {
-            date: exactDate(confirm.createdAt, locale),
-          })}
+          message={format(t('backups.confirmRestore'), { date: confirm.date })}
           detail={t('backups.confirmRestoreDetail')}
           confirm={t('backups.confirm')}
           onConfirm={() => {
