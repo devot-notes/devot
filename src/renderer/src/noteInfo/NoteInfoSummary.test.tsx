@@ -11,9 +11,10 @@ import type { Core } from '../core-client'
 import { COUNTS_DEBOUNCE_MS, CountsPacer, type EditorCounts } from '../editor/counts'
 import { NOTES_LOADED } from '../externalChanges'
 import { tallyNote } from '../noteTally'
+import { textStore } from '../textStore'
 import { setSectionOpen } from './infoCard'
 import { requestNoteInfo } from './command'
-import { NoteInfoSummary } from './NoteInfoSummary'
+import { LiveNoteInfoSummary, NoteInfoSummary } from './NoteInfoSummary'
 
 vi.hoisted(() => vi.stubGlobal('DEVOT_UI_TEST', true))
 vi.mock('../icons/Icon', () => ({ Icon: () => null }))
@@ -381,6 +382,151 @@ describe('the note summary', () => {
     pacer.stop()
     expect(core.noteTally).toHaveBeenCalledTimes(1)
     expect(core.noteCounts).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the live summary between editor frames', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const advance = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms)
+    })
+
+  async function live() {
+    const frames: (() => void)[] = []
+    const text = textStore('Initial', (draw) => frames.push(draw))
+    const paint = () =>
+      act(() => {
+        for (const draw of frames.splice(0)) draw()
+      })
+    const api = { ...core }
+    const tally = vi.mocked(api.noteTally)
+    const properties = vi.spyOn(api, 'noteFrontMatter')
+    const host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    const select = (noteId: string) =>
+      act(() =>
+        root!.render(
+          <LiveNoteInfoSummary
+            key={noteId}
+            info={{ ...info, noteId }}
+            core={api}
+            text={text}
+            onOpenNote={() => {}}
+          />,
+        ),
+      )
+    select(info.noteId)
+    await advance(0)
+    tally.mockClear()
+    return {
+      api,
+      text,
+      paint,
+      select,
+      tally,
+      properties,
+      summary: () => host.querySelector('.note-summary-words')?.textContent,
+    }
+  }
+
+  it('skips an obsolete tally and front matter while a frame is late, then shares the latest footer count', async () => {
+    const { api, text, paint, tally, properties, summary } = await live()
+    const current = 'three current words'
+    text.changed(() => '---\ntitle: Old\n---\n\n' + 'draft '.repeat(33_333))
+    paint()
+    await advance(COUNTS_DEBOUNCE_MS - 1)
+    const skipped = vi.fn<() => string>(() => 'never read')
+    const latest = vi.fn<() => string>(() => current)
+    text.changed(skipped)
+    text.changed(latest)
+    expect(latest).not.toHaveBeenCalled()
+    await advance(1)
+    expect(tally).not.toHaveBeenCalled()
+    expect(properties).not.toHaveBeenCalled()
+    expect(summary()).toContain('1 word')
+    paint()
+    await advance(COUNTS_DEBOUNCE_MS - 1)
+    expect(tally).not.toHaveBeenCalled()
+    await tallyNote(api, current)
+    await advance(1)
+    expect(tally).toHaveBeenCalledExactlyOnceWith(current)
+    expect(summary()).toContain('3 words')
+    expect(skipped).not.toHaveBeenCalled()
+    expect(latest).toHaveBeenCalledOnce()
+  })
+
+  it('counts a restored edit when undo makes the next frame identical to the previous one', async () => {
+    const { text, paint, tally, summary } = await live()
+    text.changed(() => 'two words')
+    paint()
+    text.changed(() => 'temporary')
+    await advance(COUNTS_DEBOUNCE_MS)
+    expect(tally).not.toHaveBeenCalled()
+    text.changed(() => 'two words')
+    paint()
+    await advance(COUNTS_DEBOUNCE_MS)
+    expect(tally).toHaveBeenCalledExactlyOnceWith('two words')
+    expect(summary()).toContain('2 words')
+  })
+
+  it('keeps the shown count when an older reply arrives before the next frame', async () => {
+    const { text, paint, tally, summary } = await live()
+    let finish!: (answer: NoteTally) => void
+    tally.mockReturnValueOnce(
+      new Promise<NoteTally>((resolve) => {
+        finish = resolve
+      }),
+    )
+    text.changed(() => 'two words')
+    paint()
+    await advance(COUNTS_DEBOUNCE_MS)
+    text.changed(() => 'three current words')
+    await act(async () => finish(noteTally('two words')))
+    expect(summary()).toContain('1 word')
+    paint()
+    await advance(COUNTS_DEBOUNCE_MS)
+    expect(summary()).toContain('3 words')
+    expect(tally).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not count the old tab when its replacement text arrives before the first timer', async () => {
+    const { text, paint, select, tally, summary } = await live()
+    text.changed(() => 'earlier tab')
+    paint()
+    select('0192a6f0-0000-7000-8000-00000000000b')
+    text.changed(() => 'new tab text')
+    await advance(0)
+    expect(tally).not.toHaveBeenCalled()
+    paint()
+    await advance(0)
+    expect(tally).toHaveBeenCalledExactlyOnceWith('new tab text')
+    expect(summary()).toContain('3 words')
+  })
+
+  it('drops a delayed retry when the summary closes', async () => {
+    const { text, paint, tally } = await live()
+    text.changed(() => 'two words')
+    paint()
+    text.changed(() => 'temporary')
+    await advance(COUNTS_DEBOUNCE_MS)
+    act(() => {
+      root!.unmount()
+      root = undefined
+    })
+    const later = vi.fn<() => string>(() => 'two words')
+    text.changed(later)
+    paint()
+    await advance(COUNTS_DEBOUNCE_MS)
+    expect(later).not.toHaveBeenCalled()
+    expect(tally).not.toHaveBeenCalled()
   })
 })
 

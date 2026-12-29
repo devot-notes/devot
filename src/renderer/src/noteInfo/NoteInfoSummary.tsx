@@ -37,7 +37,12 @@ import { summaryParts } from './summary'
 /** Typing waits this long before the summary counts again. */
 const FACTS_WAIT_MS = 300
 
-function useNoteFacts(core: Core, markdown: string, fields: PreviewNoteFields | undefined) {
+function useNoteFacts(
+  core: Core,
+  markdown: string,
+  fields: PreviewNoteFields | undefined,
+  liveText?: TextStore,
+) {
   const [facts, setFacts] = useState<NoteFacts & { characters: number }>()
   const counted = useRef(false)
   // The window passes the fields as a new object on every render: they are counted again only when they change.
@@ -45,34 +50,49 @@ function useNoteFacts(core: Core, markdown: string, fields: PreviewNoteFields | 
   useEffect(() => {
     let current = true
     const note = fieldsKey ? previewNote(JSON.parse(fieldsKey) as PreviewNoteFields) : undefined
-    const timer = setTimeout(
-      () => {
-        // The counts footer asks for the same tally, so the note crosses to the worker once (noteTally.ts).
-        const head = frontMatterHead(markdown)
-        Promise.all([
-          tallyNote(core, markdown),
-          head === null ? null : core.noteFrontMatter(head, note, t('note.untitled')),
-        ]).then(
-          ([tally, frontMatter]) => {
-            counted.current = true
-            if (current)
-              setFacts({
-                tasks: tally.tasks,
-                words: tally.words,
-                characters: tally.characters,
-                frontMatter,
-              })
-          },
-          (e: unknown) => console.warn('W_NOTE_FACTS_FAILED', errorCode(e)),
-        )
-      },
-      counted.current ? FACTS_WAIT_MS : 0,
-    )
+    let stopWaiting: (() => void) | undefined
+    // A delayed frame can leave the summary behind the editor when the timer fires
+    // or a worker answers. Check only then, so typing never forces an extra read per key.
+    function currentOrWait() {
+      if (!current) return false
+      if (!liveText || liveText.get() === markdown) return true
+      // Undo can restore the same text before the next frame. In that case React
+      // sees no new snapshot and would never schedule a replacement count.
+      const stop = liveText.subscribe(() => {
+        stop()
+        if (current && liveText.get() === markdown) timer = setTimeout(count, FACTS_WAIT_MS)
+      })
+      stopWaiting = stop
+      return false
+    }
+    function count() {
+      if (!currentOrWait()) return
+      // The counts footer asks for the same tally, so the note crosses to the worker once (noteTally.ts).
+      const head = frontMatterHead(markdown)
+      Promise.all([
+        tallyNote(core, markdown),
+        head === null ? null : core.noteFrontMatter(head, note, t('note.untitled')),
+      ]).then(
+        ([tally, frontMatter]) => {
+          counted.current = true
+          if (!currentOrWait()) return
+          setFacts({
+            tasks: tally.tasks,
+            words: tally.words,
+            characters: tally.characters,
+            frontMatter,
+          })
+        },
+        (e: unknown) => console.warn('W_NOTE_FACTS_FAILED', errorCode(e)),
+      )
+    }
+    let timer = setTimeout(count, counted.current ? FACTS_WAIT_MS : 0)
     return () => {
       current = false
+      stopWaiting?.()
       clearTimeout(timer)
     }
-  }, [core, markdown, fieldsKey])
+  }, [core, markdown, fieldsKey, liveText])
   return facts
 }
 
@@ -204,14 +224,14 @@ export interface NoteInfoSummaryProps {
  * The summary at the end of the note's pill row, and the Note Info card it opens (View > Note Info
  * opens and closes it too). The card takes the keyboard as it opens and gives it back as it closes.
  */
-export function NoteInfoSummary(props: NoteInfoSummaryProps) {
+export function NoteInfoSummary(props: NoteInfoSummaryProps & { liveText?: TextStore }) {
   const { core, info, markdown, note } = props
   const [open, setOpen] = useState(false)
   // The inspector shows the card now: an open popover would come back once the inspector goes.
   if (open && props.inspectorPanel) setOpen(false)
   const button = useRef<HTMLButtonElement>(null)
   const anchor = useRef<HTMLSpanElement>(null)
-  const facts = useNoteFacts(core, markdown, note)
+  const facts = useNoteFacts(core, markdown, note, props.liveText)
   const visible =
     open || (props.inspectorInfoVisible !== false && !!(props.inspectorPanel || props.inline))
   const { count, backlinks, reload, failed } = useBacklinks(core, info.noteId, visible)
@@ -357,5 +377,5 @@ export function LiveNoteInfoSummary({
   text,
   ...props
 }: Omit<NoteInfoSummaryProps, 'markdown'> & { text: TextStore }) {
-  return <NoteInfoSummary {...props} markdown={useText(text)} />
+  return <NoteInfoSummary {...props} markdown={useText(text)} liveText={text} />
 }
