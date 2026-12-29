@@ -108,6 +108,26 @@ test('permanent Graph View opens from the sidebar, filters, zooms without snappi
   await expect(titleField(page)).toHaveValue(chosenTitle)
 })
 
+test('a window blur cancels a graph press before the pointer is released', async ({ page }) => {
+  await openApp(page)
+  await createNote(page, 'Window switch')
+  await sidebar(page).getByRole('button', { name: 'Graph View', exact: true }).click()
+  const graph = page.locator('.graph-view')
+  await expect(graph.locator('.graph-hud-stats')).toContainText('1 note')
+  // With the controls folded the lone dot is in the middle of the canvas.
+  await graph.getByRole('button', { name: 'Controls', exact: true }).click()
+  const canvas = graph.locator('canvas.graph-canvas')
+  await canvas.hover()
+  await expect(canvas).toHaveAttribute('data-pointing', 'note')
+  await page.mouse.down()
+  await page.evaluate(() => window.dispatchEvent(new FocusEvent('blur')))
+  await page.mouse.up()
+  await expect(canvas).toHaveAttribute('data-pointing', '')
+  await canvas.click()
+  await expect(graph).toHaveCount(0)
+  await expect(titleField(page)).toHaveValue('Window switch')
+})
+
 test('semantic links appear in Global Graph View when a semantic model is available', async ({
   page,
 }) => {

@@ -36,6 +36,44 @@ const dense: GraphView = {
   capped: false,
 }
 
+it('cancels a pending note click on window blur and accepts a new pointer', async () => {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  const opened = vi.fn<(id: string) => void>()
+  const view = { ...dense, notes: dense.notes.slice(0, 1), edges: [], linkCount: 0 }
+  try {
+    await act(async () => {
+      root.render(
+        <GraphCanvas view={view} fitInsets={0} showArrows ariaLabel="Graph" onOpenNote={opened} />,
+      )
+    })
+    const canvas = host.querySelector('canvas')!
+    canvas.setPointerCapture = () => {}
+    canvas.hasPointerCapture = (id) => id === 1
+    canvas.releasePointerCapture = vi.fn<(id: number) => void>()
+    const send = (type: string, pointerId: number) =>
+      canvas.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId, button: 0 }))
+    await act(async () => {
+      send('pointerdown', 1)
+      window.dispatchEvent(new FocusEvent('blur'))
+      send('pointerup', 1)
+    })
+    expect(opened).not.toHaveBeenCalled()
+    expect(canvas.releasePointerCapture).toHaveBeenCalledWith(1)
+    await act(async () => {
+      send('pointerdown', 2)
+      // A delayed capture-loss event from the cancelled press must leave the new one alone.
+      send('lostpointercapture', 1)
+      send('pointerup', 2)
+    })
+    expect(opened.mock.calls.map(([id]) => id)).toEqual(['0'])
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+  }
+})
+
 it.each(['full', 'reduced'])(
   'schedules one drag paint per frame and restores detail in %s motion',
   async (motion) => {
