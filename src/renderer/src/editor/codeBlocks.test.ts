@@ -38,8 +38,9 @@ function state(marked: string) {
     selection: EditorSelection.cursor(Math.max(0, at)),
     extensions: [noteMarkdown, indentUnit.of('  ')],
   })
-  ensureSyntaxTree(s, s.doc.length, 5000)
-  return s
+  expect(ensureSyntaxTree(s, s.doc.length, 5000)).not.toBeNull()
+  // Publish the completed parse for blockAt, as the editor's parseToView does.
+  return s.update({}).state
 }
 
 const show = (s: EditorState) => {
@@ -350,6 +351,11 @@ describe('typing in a block', () => {
   it("inserts the block's indent unit on Tab", () => {
     expect(run('```go\n^x\n```', codeTab)).toBe('```go\n\t^x\n```')
     expect(run('```py\n^x\n```', codeTab)).toBe('```py\n    ^x\n```')
+  })
+
+  it('takes the indent from a block beyond the initial parse viewport', () => {
+    const s = state('Paragraph.\n\n'.repeat(400) + '~~~py\n^x\n~~~')
+    expect(codeTab(s)?.changes.insert).toBe('    ')
   })
 
   it('never samples a short block twice, including at the boundary between sample windows', () => {

@@ -4,6 +4,12 @@ import { describe, expect, it } from 'vitest'
 import { noteMarkdown } from './markdown'
 import { activeBlock, unwrapLines, unwrapMode } from './unwrap'
 
+function parsed(s: EditorState) {
+  expect(ensureSyntaxTree(s, s.doc.length, 5000)).not.toBeNull()
+  // unwrapLines and activeBlock read the published tree from the editor state.
+  return s.update({}).state
+}
+
 // `^` marks the cursor.
 function state(marked: string, mode: 'all' | 'active' | null = 'all') {
   const at = marked.indexOf('^')
@@ -13,8 +19,7 @@ function state(marked: string, mode: 'all' | 'active' | null = 'all') {
     selection: EditorSelection.cursor(Math.max(0, at)),
     extensions: [noteMarkdown, unwrapMode.of(mode)],
   })
-  ensureSyntaxTree(s, s.doc.length, 5000)
-  return s
+  return parsed(s)
 }
 
 const unwrapped = (s: EditorState) =>
@@ -48,6 +53,11 @@ const NOTE = [
 describe('unwrapped blocks', () => {
   it('keeps every code block and table on one line each in prose mode', () => {
     expect(unwrapped(state(NOTE))).toEqual([3, 4, 5, 7, 8, 9, 11])
+  })
+
+  it('unwraps a complete block beyond the initial parse viewport', () => {
+    const s = state('Paragraph.\n\n'.repeat(400) + '~~~\ncode\n~~~')
+    expect(unwrapped(s)).toEqual([801, 802, 803])
   })
 
   it('unwraps only the block under the caret at cursor', () => {
@@ -99,8 +109,7 @@ describe('unwrapped blocks', () => {
     const block = activeBlock(s)
     expect(block?.from).toBe(s.doc.line(3).from)
     // Typing above the block moves it; the caret stays inside.
-    const typed = s.update({ changes: { from: 0, insert: 'More\n' } }).state
-    ensureSyntaxTree(typed, typed.doc.length, 5000)
+    const typed = parsed(s.update({ changes: { from: 0, insert: 'More\n' } }).state)
     expect(activeBlock(typed)?.from).toBe(typed.doc.line(4).from)
     const left = typed.update({ selection: { anchor: 1 } }).state
     expect(activeBlock(left)).toBeNull()

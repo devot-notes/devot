@@ -1,7 +1,7 @@
 import { markdownLanguage } from '@codemirror/lang-markdown'
 import { Language, LanguageDescription, ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import { languages } from '@codemirror/language-data'
-import { EditorState } from '@codemirror/state'
+import { EditorState, type TransactionSpec } from '@codemirror/state'
 import {
   NodeProp,
   Tree,
@@ -390,22 +390,31 @@ describe('fence languages', () => {
       while (node.name !== 'FencedCode' && node.parent) node = node.parent
       return node.tree?.prop(NodeProp.mounted)
     }
-    const parsed = (state: EditorState) => {
-      ensureSyntaxTree(state, state.doc.length, 1e9)
-      return state.update({}).state
+    const update = (state: EditorState, spec: TransactionSpec) => {
+      // Finish one CodeMirror slice in the original viewport. Calling ensureSyntaxTree
+      // after typing would bring the far fence into view and invalidate its mount.
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now())
+      try {
+        return state.update(spec).state
+      } finally {
+        clock.mockRestore()
+      }
     }
-    const typed = (state: EditorState) =>
-      state.update({ changes: { from: doc.indexOf('prose'), insert: 'x' } }).state
-    let state = parsed(EditorState.create({ doc, extensions: [noteMarkdown] }))
+    const initial = EditorState.create({ doc, extensions: [noteMarkdown] })
+    expect(ensureSyntaxTree(initial, initial.doc.length, 1e9)).not.toBeNull()
+    let state = update(initial, {})
+    const keystroke = { changes: { from: doc.indexOf('prose'), insert: 'x' } }
     const nearBefore = mounted(state, near)
     const farBefore = mounted(state, far)
+    expect(nearBefore).toBeDefined()
     expect(farBefore).toBeDefined()
-    state = typed(state)
+    state = update(state, keystroke)
+    expect(mounted(state, near)).toBeDefined()
     expect(mounted(state, near)).not.toBe(nearBefore)
     expect(mounted(state, far)).toBe(farBefore)
 
     await LanguageDescription.matchLanguageName(languages, 'cpp')?.load()
-    state = typed(state)
+    state = update(state, keystroke)
     const spans: string[] = []
     highlightTree(
       syntaxTree(state),
