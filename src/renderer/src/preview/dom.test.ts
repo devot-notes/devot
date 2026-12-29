@@ -273,6 +273,44 @@ describe('patchPieces, in chunks', () => {
 })
 
 describe('patchPieces', () => {
+  it('keeps source lines in note coordinates while patching a middle paragraph', () => {
+    const host = document.createElement('div')
+    const nested = (key: string, line: number): NextPiece => ({
+      key,
+      line,
+      offset: line * 10,
+      nodes: [
+        el('blockquote', { dataSourceLine: 1 }, [
+          paragraph(key, 2),
+          el('img', { dataImageFrom: 10, dataImageTo: 20 }),
+        ]),
+      ],
+    })
+    const first = patchPieces(host, [], [nested('prose', 500)])
+    const quote = host.querySelector('blockquote')!
+    const paragraphNode = quote.querySelector('p')!
+    const image = quote.querySelector('img')!
+    const observer = new MutationObserver(() => undefined)
+    observer.observe(host, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-source-line'],
+    })
+    try {
+      const next = patchPieces(host, first, [nested('typed prose', 500)])
+      expect(paragraphNode.textContent).toBe('typed prose')
+      expect(observer.takeRecords()).toHaveLength(0)
+      expect(next[0]!.marked).toEqual([quote, paragraphNode, image])
+      const moved = patchPieces(host, next, [nested('more prose', 501)])
+      expect(observer.takeRecords()).toHaveLength(2)
+      expect(quote.getAttribute('data-source-line')).toBe('501')
+      expect(paragraphNode.getAttribute('data-source-line')).toBe('502')
+      expect(noteOffset(moved, image, 'data-image-to')).toBe(5030)
+    } finally {
+      observer.disconnect()
+    }
+  })
+
   it('leaves the pieces between two changed ones where they are', () => {
     const host = document.createElement('div')
     let shown: ShownPiece[] = patchPieces(
@@ -363,6 +401,11 @@ describe('patchPieces', () => {
     shown = patchPieces(host, shown, [{ key: 'notes', line: 3, offset: 30, parts: parts(3, 10) }])
     expect(read()).toEqual(['3', '34', '11', '105'])
     expect(shown[0]!.parts).toEqual(parts(3, 10))
+    shown = patchPieces(host, shown, [
+      { key: 'edited', line: 5, offset: 50, parts: parts(5, 12), nodes: [list] },
+    ])
+    expect(read()).toEqual(['5', '54', '13', '125'])
+    expect(shown[0]!.marked).toEqual(Array.from(host.querySelectorAll('p, input')))
   })
 
   it('changes no attribute of the pieces after an edit that moves only their offsets', () => {

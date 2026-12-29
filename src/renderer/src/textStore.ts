@@ -9,11 +9,12 @@ export interface TextStore {
   get(): string
   /**
    * The text changed and `read` gives it: it is read only when asked for, at
-   * most once per change, and subscribers hear of changes once per frame, so
+   * most once per change. Subscribers normally hear of changes once per frame, so
    * typing with nothing showing the text never reads it.
    */
   changed(read: () => string): void
-  subscribe(listener: () => void): () => void
+  /** A worker can start between the edit and the next frame. */
+  subscribe(listener: () => void, timing?: 'frame' | 'microtask'): () => void
 }
 
 const animationFrame = (run: () => void) => {
@@ -21,11 +22,30 @@ const animationFrame = (run: () => void) => {
   else setTimeout(run, 0)
 }
 
+function subscribers(schedule: (run: () => void) => void) {
+  let telling = false
+  const listeners = new Set<() => void>()
+  return {
+    notify() {
+      if (telling || listeners.size === 0) return
+      telling = true
+      schedule(() => {
+        telling = false
+        for (const listener of [...listeners]) listener()
+      })
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    },
+  }
+}
+
 export function textStore(initial = '', nextFrame = animationFrame): TextStore {
   let text = initial
   let unread: (() => string) | undefined
-  let telling = false
-  const listeners = new Set<() => void>()
+  const frame = subscribers(nextFrame)
+  const early = subscribers(queueMicrotask)
   return {
     get() {
       if (unread) {
@@ -36,16 +56,11 @@ export function textStore(initial = '', nextFrame = animationFrame): TextStore {
     },
     changed(read) {
       unread = read
-      if (telling || listeners.size === 0) return
-      telling = true
-      nextFrame(() => {
-        telling = false
-        for (const listener of [...listeners]) listener()
-      })
+      early.notify()
+      frame.notify()
     },
-    subscribe(listener) {
-      listeners.add(listener)
-      return () => void listeners.delete(listener)
+    subscribe(listener, timing) {
+      return (timing === 'microtask' ? early : frame).subscribe(listener)
     },
   }
 }

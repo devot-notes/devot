@@ -117,16 +117,20 @@ test('a keystroke in Split view in a 200 KB note with footnotes reaches the prev
   await page.waitForTimeout(500)
   await watchPreview(page)
 
-  for (const key of KEYS) {
-    await page.keyboard.press(key)
-    await page.waitForTimeout(50)
-  }
+  // A separate press and wait per key made Playwright trace four full DOM snapshots
+  // between keystrokes (#1331). Type all 30 keys in one action at the intended cadence.
+  await page.keyboard.type(KEYS, { delay: 50 })
   await expect
     .poll(() => page.evaluate(() => window.devotPreviewKeys.length), { timeout: 60_000 })
     .toBe(KEYS.length)
   await expect(preview(page)).toContainText(`A ${KEYS}paragraph of prose`)
 
-  const shown = median(await page.evaluate(() => window.devotPreviewKeys))
+  const times = await page.evaluate(() => window.devotPreviewKeys)
+  const shown = median(times)
+  test.info().annotations.push({
+    type: 'preview frame ms',
+    description: times.map((time) => time.toFixed(1)).join(' '),
+  })
   const limit = PREVIEW_BUDGET_MS * budgetScale(process.env)
   const overloaded = !process.env['CI'] && loadavg()[0]! > cpus().length
   test.skip(

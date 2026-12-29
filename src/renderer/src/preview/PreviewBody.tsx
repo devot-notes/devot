@@ -959,7 +959,9 @@ export function Preview({
   useInsertionEffect(() => {
     input.current = { read, loadedEmbeds, loadRemoteEmbeds, remoteImages, frontMatterInInfo }
   })
-  useEffect(() => text.subscribe(() => render.current?.(input.current)), [text])
+  // Waiting for a frame to start the worker can cost the entire next key interval.
+  // Synchronous changes coalesce here and latestOnly keeps one request in flight.
+  useEffect(() => text.subscribe(() => render.current?.(input.current), 'microtask'), [text])
   useEffect(
     () =>
       onPluginRenderersChanged(() => {
