@@ -1,6 +1,6 @@
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { waitFor } from './wait-for-artifact.ts'
+import { type Seen, waitFor } from './wait-for-artifact.ts'
 import { github } from './github.ts'
 
 // CI helper: waits until another job of this run holds a runner, so the jobs that need this one
@@ -9,8 +9,19 @@ import { github } from './github.ts'
 // for up to 45 minutes waiting for its artifact. `node scripts/ci/wait-for-job-start.ts <job name>`,
 // with the run from GITHUB_REPOSITORY, GITHUB_RUN_ID and GITHUB_TOKEN (`actions: read`).
 
-export function hasStarted(status: string | undefined): boolean {
-  return status === 'in_progress' || status === 'completed'
+type Job = { name: string; status: string; conclusion: string | null; steps?: unknown[] }
+
+export function startState(job: Job | undefined): Seen {
+  // Actions completes a queued build it cancelled without assigning a runner. No step could
+  // have uploaded the app. A build that ran steps may have uploaded it before a later failure.
+  if (job?.status === 'completed' && job.conclusion !== 'success' && job.steps?.length === 0) {
+    return { artifact: false, conclusion: job.conclusion ?? 'unknown' }
+  }
+  // waitFor's "artifact" stands for the started job here.
+  return {
+    artifact: job?.status === 'in_progress' || job?.status === 'completed',
+    conclusion: undefined,
+  }
 }
 
 async function main() {
@@ -19,12 +30,11 @@ async function main() {
   const run = process.env['GITHUB_RUN_ID']
   if (!job || !repo || !run) throw new Error('E_WAIT_JOB_ARGS')
   const look = async () => {
-    const { jobs } = await github<{ jobs: { name: string; status: string }[] }>(
+    const { jobs } = await github<{ jobs: Job[] }>(
       `/repos/${repo}/actions/runs/${run}/jobs?filter=latest&per_page=100`,
       'E_WAIT_JOB_API',
     )
-    // waitFor's "artifact" stands for the started job here.
-    return { artifact: hasStarted(jobs.find((j) => j.name === job)?.status), conclusion: undefined }
+    return startState(jobs.find((j) => j.name === job))
   }
   const result = await waitFor(
     look,
@@ -35,7 +45,8 @@ async function main() {
   )
   const seconds = Math.round(result.waitedMs / 1000)
   if (result.verdict === 'ready') return console.log(`${job}: started after ${seconds}s`)
-  console.error(`E_WAIT_JOB_NOT_STARTED waited=${seconds}s`)
+  const why = result.verdict === 'failed' ? `conclusion=${result.conclusion}` : 'timeout'
+  console.error(`E_WAIT_JOB_NOT_STARTED ${why} waited=${seconds}s`)
   process.exit(1)
 }
 

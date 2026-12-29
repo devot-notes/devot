@@ -11,7 +11,8 @@ const QUEUE_PREFIX = 'gh-readonly-queue/'
 type Run = { id: number; head_branch: string | null }
 
 export function staleRuns(runs: readonly Run[], liveBranches: ReadonlySet<string>, self: number) {
-  return runs
+  // A run can move from queued to in progress between the two listings.
+  const ids = runs
     .filter(
       (run) =>
         run.id !== self &&
@@ -19,6 +20,7 @@ export function staleRuns(runs: readonly Run[], liveBranches: ReadonlySet<string
         !liveBranches.has(run.head_branch),
     )
     .map((run) => run.id)
+  return [...new Set(ids)]
 }
 
 const api = <T>(path: string, method = 'GET') =>
@@ -36,10 +38,12 @@ async function main() {
   const refs = await api<{ ref: string }[]>(`/git/matching-refs/heads/${QUEUE_PREFIX}`)
   const live = new Set(refs.map(({ ref }) => ref.replace('refs/heads/', '')))
   for (const id of staleRuns(runs, live, Number(process.env['GITHUB_RUN_ID']))) {
-    await api(`/actions/runs/${id}/cancel`, 'POST').catch(() =>
-      console.error(`E_QUEUE_PRUNE_CANCEL run=${id}`),
-    )
-    console.log(`cancelled run=${id}`)
+    try {
+      await api(`/actions/runs/${id}/cancel`, 'POST')
+      console.log(`cancellation requested run=${id}`)
+    } catch {
+      console.error(`E_QUEUE_PRUNE_CANCEL run=${id}`)
+    }
   }
 }
 

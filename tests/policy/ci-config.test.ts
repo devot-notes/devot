@@ -938,35 +938,51 @@ it('the web and policy checks fail when any job they sum up, its plan or the cha
     expect(text).toMatch(new RegExp(`^ {4}needs: \\[${needs.join(', ')}\\]$`, 'm'))
     expect(text).toMatch(/^ {4}if: \$\{\{ always\(\) \}\}$/m)
     for (const need of needs) expect(text).toContain(`needs.${need}.result`)
-    expect(text).toMatch(/failure\|cancelled/)
+    expect(text).toMatch(/success\|skipped/)
   }
 })
 
 const gateEnv = {
   web: ['CHANGES', 'LINT', 'TYPECHECK', 'CHECKS', 'PLAN', 'TESTS', 'UI_BUILD', 'UI', 'MAC'],
   policy: ['CHANGES', 'LINT', 'TYPECHECK', 'PLAN', 'TESTS'],
+  rust: [
+    'CHANGES',
+    'RUST',
+    'IOS',
+    'IOS_APP',
+    'MAC',
+    'MAC_COMPAT',
+    'IPHONE_BUILD',
+    'IPHONE_STARTED',
+    'IPHONE_UI',
+    'DENY',
+  ],
 } as const
+
+const gateConfig = parse(workflow) as {
+  jobs: Record<string, { steps: { run: string; env: Record<string, string> }[] }>
+}
 
 it.each(
   (Object.entries(gateEnv) as [keyof typeof gateEnv, readonly string[]][]).flatMap(
     ([gate, names]) => names.map((need) => [gate, need] as const),
   ),
-)('the required %s gate rejects failed or cancelled %s results', (gate, need) => {
-  const config = parse(workflow) as {
-    jobs: Record<string, { steps: { run: string; env: Record<string, string> }[] }>
-  }
-  const step = config.jobs[gate]!.steps[0]!
+)('the required %s gate accepts only successful or skipped %s results', (gate, need) => {
+  const step = gateConfig.jobs[gate]!.steps[0]!
   expect(Object.keys(step.env).sort()).toEqual([...gateEnv[gate]].sort())
   const summary = join(tempDir('devot-ci-summary-'), 'summary.md')
   const env: Record<string, string | undefined> = { ...process.env, GITHUB_STEP_SUMMARY: summary }
   for (const name of gateEnv[gate]) env[name] = 'success'
-  for (const result of ['success', 'skipped', 'failure', 'cancelled']) {
+  // In run 52429682104 Actions reported abandoned to the Rust gate for cancelled jobs.
+  for (const result of ['success', 'skipped', 'failure', 'cancelled', 'abandoned', '']) {
     const run = spawnSync('bash', ['-e', '-c', step.run], {
       env: { ...env, [need]: result },
       encoding: 'utf8',
     })
     expect(run.stderr).toBe('')
-    expect(run.status).toBe(result === 'failure' || result === 'cancelled' ? 1 : 0)
+    expect(run.status, `result=${result}`).toBe(
+      result === 'success' || result === 'skipped' ? 0 : 1,
+    )
   }
 })
 
