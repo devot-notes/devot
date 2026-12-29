@@ -167,6 +167,27 @@ describe('active code block tools', () => {
   }
 
   it('lazy-loads the language picker from the active block and keeps the caret in the code', async () => {
+    // Browsers queue selectionchange. happy-dom dispatches it inside Selection.collapse,
+    // while CodeMirror is still updating the view that receives the event.
+    const changed = vi.fn<() => void>()
+    document.addEventListener('selectionchange', changed)
+    let pending: ReturnType<typeof setTimeout> | undefined
+    const dispatch = document.dispatchEvent.bind(document)
+    const events = vi.spyOn(document, 'dispatchEvent').mockImplementation((event) => {
+      // happy-dom calls dispatchEvent again for each phase of the same event.
+      if (event.type !== 'selectionchange' || event.eventPhase !== Event.NONE)
+        return dispatch(event)
+      pending ??= setTimeout(() => {
+        pending = undefined
+        dispatch(event)
+      }, 0)
+      return true
+    })
+    unmounts.push(() => {
+      clearTimeout(pending)
+      events.mockRestore()
+      document.removeEventListener('selectionchange', changed)
+    })
     const { v, body } = await block()
     const trigger = v.dom.querySelector<HTMLButtonElement>('[aria-label="Change Code Language"]')
     expect(trigger?.getAttribute('aria-haspopup')).toBe('dialog')
@@ -187,6 +208,12 @@ describe('active code block tools', () => {
     expect(dialog.isConnected).toBe(false)
     expect(v.state.doc.toString()).toMatch(/^~~~(ts|typescript):script\.ts line=4-7/)
     expect(v.state.sliceDoc(v.state.selection.main.head)).toBe(body.slice(body.indexOf('t =')))
+    expect(v.hasFocus).toBe(true)
+    act(() => v.dispatch(v.state.replaceSelection('tes')))
+    await settle()
+    expect(changed).toHaveBeenCalled()
+    expect(v.state.doc.line(2).text).toBe('const test = 1')
+    expect(v.state.sliceDoc(v.state.selection.main.head)).toBe('t = 1\n~~~')
   })
 
   it('copies only the code and reports a failure without logging the clipboard contents', async () => {

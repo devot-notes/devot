@@ -76,6 +76,33 @@ test('a code block shows its language, title, mark, line numbers and source, wit
     })
 })
 
+test('changing a code language returns typing to the same place inside the block', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'New Note', exact: true }).click()
+  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('')
+  await page.getByRole('textbox', { name: 'Title' }).fill('Language')
+  await body(page).click()
+  await page.keyboard.insertText('~~~js:script.ts line=4-7\nconst t = 1\n~~~')
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('End')
+  await page.getByRole('button', { name: 'Change Code Language' }).click()
+  const picker = page.getByRole('dialog', { name: 'Change Code Language' })
+  await picker.getByRole('combobox').fill('TypeScript')
+  await picker
+    .getByRole('option', { name: /^TypeScript\b/ })
+    .first()
+    .click()
+  await expect(picker).toBeHidden()
+  await expect(body(page)).toBeFocused()
+  await page.keyboard.insertText(' + 2')
+  await expect(page.locator('.cm-line')).toHaveText([
+    /^~~~(ts|typescript):script\.ts line=4-7$/,
+    'const t = 1 + 2',
+    '~~~',
+  ])
+})
+
 test('ticking a task in the preview ticks it in the note', async ({ page }) => {
   await openNote(page, '- [ ] first\n- [x] second')
   const boxes = preview(page).getByRole('checkbox')
