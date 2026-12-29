@@ -156,7 +156,7 @@ const KEEP_BEFORE = 'keepRestoredBefore'
 const KEEPING = 'keepingRestored'
 /** The pull cursor, in `sync_state`. */
 const SINCE = 'since'
-/** '1' once a pull got past the start: a restore then asks first. Kept through a new epoch. */
+/** '1' after a push, an applied record or a cursor past the start. A restore then asks first, even in a new epoch. */
 export const HAS_SYNCED = 'hasSynced'
 
 export type SyncState = 'off' | 'connecting' | 'syncing' | 'idle' | 'offline' | 'paused' | 'stopped'
@@ -862,7 +862,18 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       const applied: string[] = []
       try {
         for (const record of page.records) {
-          if (await applyPulled(record)) applied.push(record.id)
+          let written = false
+          try {
+            await applyPulled(record, () => {
+              written = true
+            })
+          } finally {
+            // A tag, drawing or sync entry can fail after the content is already on disk.
+            if (written) {
+              applied.push(record.id)
+              if (!hasSynced) await markSynced(state)
+            }
+          }
         }
       } finally {
         if (applied.length > 0) options.onApplied?.(applied)
@@ -873,17 +884,18 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       }
       const advanced = page.next !== since
       since = page.next
+      // A page of replays or skipped records can still move the cursor.
+      if (!hasSynced && since !== START) await markSynced(state)
       await sync.syncSetState(SINCE, since)
       if (!page.more || !advanced) break
     }
-    if (since !== START) await markSynced(state)
     if (keepBefore !== '') {
       keepBefore = ''
       await sync.syncSetState(KEEP_BEFORE, '')
     }
   }
 
-  /** A library that pushed a record, or pulled past the start, has synced (the restore choice, a vault on iCloud found gone). */
+  /** A restore and the check for a missing iCloud zone both use this mark on the next connect. */
   async function markSynced(state?: Record<string, string>) {
     if (hasSynced) return
     if ((state ?? (await sync.syncState()))[HAS_SYNCED] !== '1') {
@@ -906,7 +918,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     return { bodyHlc: row.note.deletedAt === null ? hlc : kept.bodyHlc, bodyFp: print }
   }
 
-  async function applyPulled(pulled: PulledRecord): Promise<boolean> {
+  async function applyPulled(pulled: PulledRecord, written: () => void): Promise<void> {
     const stored = pulled.name ?? pulled.id
     const skip = (code: string) => {
       console.warn('W_SYNC_RECORD_SKIPPED', pulled.id, code)
@@ -915,9 +927,8 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
         skippedIds.add(stored)
         set({ skipped: skippedIds.size })
       }
-      return false
     }
-    if (pulled.kind !== 'record' && pulled.kind !== 'file') return false
+    if (pulled.kind !== 'record' && pulled.kind !== 'file') return
     if (!pulled.plaintext) return skip(pulled.error ?? 'E_SYNC_RECORD_EMPTY')
     if (pulled.id === MOVED_ID) {
       let to: TransportName
@@ -930,7 +941,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
         console.warn('W_SYNC_VAULT_MOVED', via, to)
         throw new Error(VAULT_MOVED)
       }
-      return false
+      return
     }
     let remote: SyncRecord
     try {
@@ -942,11 +953,11 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     receiveStored(clock, stampsOf(remote))
     for (let tries = 1; ; tries += 1) {
       const [local] = await sync.syncRead([pulled.id])
-      if (local?.entry && pulled.version <= local.entry.version) return false
+      if (local?.entry && pulled.version <= local.entry.version) return
       try {
-        const applied = await applyRemote(local, remote, pulled.version, pulled.tag)
+        await applyRemote(local, remote, pulled.version, pulled.tag, written)
         if (skippedIds.delete(stored)) set({ skipped: skippedIds.size })
-        return applied
+        return
       } catch (error) {
         const code = errorCode(error)
         if (code === 'E_NOTE_BODY_STALE' && tries < WRITE_TRIES) continue
@@ -962,19 +973,20 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     remote: SyncRecord,
     version: number,
     tag: string,
-  ): Promise<boolean> {
+    written: () => void,
+  ): Promise<void> {
     if (remote.kind === 'file' && remote.purged) makeRoom()
     const stamped = local ? stamp(local) : { bodyHlc: '', bodyFp: '' }
     const mine = stateOf(local, stamped.bodyHlc)
     if (mine && mine.kind !== remote.kind) {
       console.warn('W_SYNC_RECORD_SKIPPED', remote.id, 'E_SYNC_RECORD_KIND')
-      return false
+      return
     }
     const merged = mine
       ? keptBody(mine, remote, mergeRecord(mine, remote) as MergedNote)
       : { record: remote, localNews: false, remoteNews: !('purged' in remote && remote.purged) }
     const drawn = merged.remoteNews
-      ? await write(local, merged.record, merged as MergedNote, remote)
+      ? await write(local, merged.record, merged as MergedNote, remote, written)
       : undefined
     if (merged.remoteNews && mine?.kind === 'tag' && merged.record.kind === 'tag') {
       await followRename(mine, merged.record)
@@ -1005,7 +1017,6 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     if (remote.kind === 'note' && edits !== undefined && onlyPulled)
       pulledEdits.set(remote.id, edits)
     else pulledEdits.delete(remote.id)
-    return merged.remoteNews
   }
 
   /**
@@ -1053,11 +1064,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     })
   }
 
-  async function writeFile(local: SyncLocal | undefined, record: FileState, remote: FileState) {
-    if (record.purged) {
-      if (local?.file) await sync.syncFileDelete(record.id)
-      return
-    }
+  async function writeFile(record: FileState, remote: FileState) {
     await sync.syncFilePut(
       {
         id: record.id,
@@ -1078,22 +1085,33 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     record: SyncRecord,
     merged: MergedNote,
     remote: SyncRecord,
+    written: () => void,
   ): Promise<NoteDrawingsRecord | null | undefined> {
-    if (record.kind === 'file') return void (await writeFile(local, record, remote as FileState))
-    if (record.kind === 'book') return void (await storage.putBook(bookRecordOf(record)))
-    if (record.kind === 'tag') return void (await storage.putTag(tagRecordOf(record)))
-    if (record.kind === 'search') return void (await storage.putSavedSearch(searchRecordOf(record)))
+    const save = async (operation: Promise<void>) => {
+      await operation
+      written()
+      return undefined
+    }
+    if (record.kind === 'file') {
+      if (!record.purged) return save(writeFile(record, remote as FileState))
+      if (!local?.file) return
+      return save(sync.syncFileDelete(record.id))
+    }
+    if (record.kind === 'book') return save(storage.putBook(bookRecordOf(record)))
+    if (record.kind === 'tag') return save(storage.putTag(tagRecordOf(record)))
+    if (record.kind === 'search') return save(storage.putSavedSearch(searchRecordOf(record)))
     const row = local?.note
     if (record.purged) {
       if (!row || row.purged) return
       await keepVersion(row.note)
-      return void (await sync.syncPurge(record.id, now(), record.deletedHlc || clock.tick(), true))
+      return save(sync.syncPurge(record.id, now(), record.deletedHlc || clock.tick(), true))
     }
     if (row && merged.bodyChanged && (merged.bothEdited || !(await keptLately(row.note.id)))) {
       await keepVersion(row.note)
     }
     await storage.putNote(noteRecordOf(record, row?.note.bodyVersion ?? 0))
     const had = new Map((row?.tags ?? []).map((t) => [t.tagId, t.hlc]))
+    written()
     for (const tag of record.tags) {
       if (had.get(tag.tagId) === tag.hlc) continue
       await storage.putNoteTag({ noteId: record.id, ...tag })
@@ -1286,7 +1304,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
           continue
         }
         refused(outcome)
-        if (!kept(ready.id)) upload.step()
+        if (!outcome && !kept(ready.id)) upload.step()
       }
       if (ended !== undefined) throw ended
       for (const id of untagged) {
