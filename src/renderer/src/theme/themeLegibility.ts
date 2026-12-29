@@ -1,8 +1,6 @@
-// A plugin theme is never harder to read than Devot's own: each text color reaches the contrast Devot's
-// default theme gives it on the same grounds (capped at WCAG AAA), and each selection and control fill
-// stands out from its surface as much as Devot's does. A color that already reaches its floor is left as the theme has
-// it; one that does not grows lighter in Dark Mode or darker in Light Mode just far enough, in OKLCH so its hue and
-// colorfulness stay and a theme keeps its character.
+// Aim for Devot's default contrast on the same grounds, capped at WCAG AAA for text.
+// Keep readable colors intact. For faint text, increase opacity first, then adjust lightness
+// in OKLCH only when necessary. Opposing backgrounds can make a common floor impossible.
 import {
   composite,
   contrastRatio,
@@ -72,22 +70,28 @@ const textTokens = (tokens: Record<string, string>) => [
   ...Object.keys(tokens).filter((name) => TEXT_GROUPS.some((group) => name.startsWith(group))),
 ]
 
-/** The grounds text sits on: the surfaces, a selected row over them, and the editor's active line. */
-const solids = (tokens: Record<string, string>, names: readonly string[]): Rgb[] =>
-  names.flatMap((name) => {
+// A theme can supply alpha even for normally solid surfaces. Model the window over
+// the appearance's default window before painting the surface, its overlay and the text.
+function paintedSurfaces(tokens: Tokens, defaultWindow: Rgb) {
+  const windowColor = read(tokens['surface-window'])
+  const behind = windowColor ? composite(windowColor, defaultWindow) : defaultWindow
+  const paint = (name: string) => {
     const color = read(tokens[name])
-    return color ? [color.rgb] : []
-  })
+    return color ? [composite(color, behind)] : []
+  }
+  return { all: SURFACES.flatMap(paint), editor: paint('surface-editor') }
+}
 
-function grounds(tokens: Record<string, string>): Rgb[] {
-  const surfaces = solids(tokens, SURFACES)
+type Surfaces = ReturnType<typeof paintedSurfaces>
+
+/** The grounds text sits on: the surfaces, a selected row over them, and the editor's active line. */
+function grounds(tokens: Tokens, { all, editor }: Surfaces): Rgb[] {
   const row = read(tokens['fill-row-selected-unemphasized'])
   const line = read(tokens['editor-active-line'])
-  const editor = read(tokens['surface-editor'])?.rgb
   return [
-    ...surfaces,
-    ...(row ? surfaces.map((s) => composite(row, s)) : []),
-    ...(line && editor ? [composite(line, editor)] : []),
+    ...all,
+    ...(row ? all.map((s) => composite(row, s)) : []),
+    ...(line ? editor.map((s) => composite(line, s)) : []),
   ]
 }
 
@@ -160,9 +164,21 @@ function readableKeepingHue(
 const worst = (color: Rgb, backgrounds: Rgb[]) =>
   Math.min(...backgrounds.map((b) => contrastRatio(color, b)))
 
-/** How far a fill stands out from the surfaces it lies on. */
-function standsOut(fill: Rgba, surfaces: Rgb[]): number {
-  return Math.min(...surfaces.map((s) => contrastRatio(composite(fill, s), s)))
+function standsOut(color: Rgba, backgrounds: Rgb[]): number {
+  if (color.alpha === 1) return worst(color.rgb, backgrounds)
+  return Math.min(...backgrounds.map((bg) => contrastRatio(composite(color, bg), bg)))
+}
+
+/** When opaque ink passes, find a passing alpha byte so hex serialization cannot round it down. */
+function textOpacity(ink: Rgba, backgrounds: Rgb[], floor: number): number {
+  let low = Math.floor(ink.alpha * 255)
+  let high = 255
+  while (high - low > 1) {
+    const mid = Math.floor((low + high) / 2)
+    if (standsOut({ rgb: ink.rgb, alpha: mid / 255 }, backgrounds) >= floor) high = mid
+    else low = mid
+  }
+  return high / 255
 }
 
 /** The fill's own color at the least opacity that stands out `floor` from every surface, or opaque. */
@@ -175,38 +191,45 @@ function fillFor(fill: Rgba, surfaces: Rgb[], floor: number): Rgba {
   return { rgb: fill.rgb, alpha: 1 }
 }
 
-const surfacesOf = (tokens: Record<string, string>, fill: string) =>
-  solids(tokens, fill === 'editor-active-line' ? ['surface-editor'] : SURFACES)
+const surfacesOf = (surfaces: Surfaces, fill: string) =>
+  fill === 'editor-active-line' ? surfaces.editor : surfaces.all
 
 const hex = (color: Rgba) => toHex(color.rgb, color.alpha)
 
-/** The theme's colors with every text and selection color raised to its floor; the colors it changes are added. */
+/** Include adjusted text and selection colors even when the theme inherited those tokens. */
 export function legibleColors(colors: Tokens, appearance: Appearance): Record<string, string> {
   const base = BASE[appearance]
   const out: Record<string, string> = { ...colors }
-  const merged = () => ({ ...base, ...out })
+  const palette = { ...base, ...colors }
+  const defaultWindow = parseColor(base['surface-window']!).rgb
+  const baseSurfaces = paintedSurfaces(base, defaultWindow)
+  const ownSurfaces = paintedSurfaces(palette, defaultWindow)
 
   for (const name of FILLS) {
-    const own = read(merged()[name])
+    const own = read(palette[name])
     const devot = read(base[name])
     if (!own || !devot) continue
-    const floor = standsOut(devot, surfacesOf(base, name))
-    const next = fillFor(own, surfacesOf(merged(), name), floor)
+    const floor = standsOut(devot, surfacesOf(baseSurfaces, name))
+    const next = fillFor(own, surfacesOf(ownSurfaces, name), floor)
     if (next !== own) out[name] = hex(next)
   }
 
-  const devotGrounds = grounds(base)
-  const ownGrounds = grounds(merged())
+  const adjusted = { ...base, ...out }
+  const devotGrounds = grounds(base, baseSurfaces)
+  const ownGrounds = grounds(adjusted, ownSurfaces)
   if (ownGrounds.length === 0) return out
   const direction = appearance === 'dark' ? 'lighter' : 'darker'
-  for (const name of textTokens(merged())) {
-    const own = read(merged()[name])
+  for (const name of textTokens(adjusted)) {
+    const own = read(adjusted[name])
     const devot = read(base[name])
     if (!own) continue
     const cap = isColored(name) ? COLORED : AAA
-    const floor = Math.min(cap, devot ? worst(devot.rgb, devotGrounds) : AA)
-    if (worst(own.rgb, ownGrounds) >= floor) continue
-    out[name] = toHex(readableKeepingHue(own.rgb, ownGrounds, direction, floor), own.alpha)
+    const floor = Math.min(cap, devot ? standsOut(devot, devotGrounds) : AA)
+    if (standsOut(own, ownGrounds) >= floor) continue
+    out[name] =
+      own.alpha < 1 && worst(own.rgb, ownGrounds) >= floor
+        ? toHex(own.rgb, textOpacity(own, ownGrounds, floor))
+        : toHex(readableKeepingHue(own.rgb, ownGrounds, direction, floor))
   }
 
   return out

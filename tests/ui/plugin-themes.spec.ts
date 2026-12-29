@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { composite, contrastRatio, parseColor } from '../../src/renderer/src/theme/contrast'
 import { changeEditorSettingsElsewhere, expect, openApp, openSettings, test } from './fixtures'
 
 // Plugin themes in Settings > Appearance: each plugin that adds themes is one card beside the built-in ones,
@@ -33,6 +34,7 @@ const theme = (
   appearance,
   colors: {
     'surface-editor': editor,
+    'text-editor': appearance === 'light' ? '#00000000' : '#ffffff10',
     'not-a-token': '#000000',
     ...Object.fromEntries(OWN_COLORS.map((name) => [name, '#ff00ff'])),
   },
@@ -74,6 +76,20 @@ async function fakeRust(
 const rootColor = (page: Page) =>
   page.evaluate(() => document.documentElement.style.getPropertyValue('--color-surface-editor'))
 
+async function editorContrast(page: Page) {
+  const [ink, surface] = await page.evaluate(() => {
+    const style = getComputedStyle(document.documentElement)
+    return [
+      style.getPropertyValue('--color-text-editor'),
+      style.getPropertyValue('--color-surface-editor'),
+    ] as const
+  })
+  const background = parseColor(surface).rgb
+  const text = parseColor(ink)
+  expect(text.alpha).toBeLessThan(1)
+  return contrastRatio(composite(text, background), background)
+}
+
 const choices = (page: Page) =>
   page.evaluate(() =>
     window.devotIpcCalls
@@ -110,6 +126,7 @@ test('draws the chosen plugin theme over the window’s theme, in light, dark an
   ).not.toContain('#ff00ff')
   await page.emulateMedia({ colorScheme: 'dark' })
   await expect.poll(() => rootColor(page)).toBe('#1e1e2e')
+  expect(await editorContrast(page)).toBeGreaterThanOrEqual(7)
   await changeEditorSettingsElsewhere(page, { appearance: 'light' })
   await expect.poll(() => rootColor(page)).toBe('#eff1f5')
   await changeEditorSettingsElsewhere(page, { appearance: 'dark' })
@@ -169,6 +186,7 @@ test('a theme’s card chooses it for both appearances, a swatch or a dot for on
   await openSettings(page, 'Appearance')
   await page.getByRole('button', { name: 'Catppuccin', exact: true }).click()
   await expect.poll(() => rootColor(page)).toBe('#eff1f5')
+  expect(await editorContrast(page)).toBeGreaterThanOrEqual(7)
   await expect(page.getByRole('radio', { name: 'Catppuccin Latte, Light Mode' })).toBeChecked()
   await expect(page.getByRole('radio', { name: 'Catppuccin Frappé, Dark Mode' })).toBeChecked()
 
