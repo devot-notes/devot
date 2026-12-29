@@ -33,8 +33,16 @@ export function gatesPassed(jobs: readonly Job[]) {
   )
 }
 
-export function testedRun(runs: readonly { id: number; jobs: readonly Job[] }[]) {
-  return runs.find((run) => gatesPassed(run.jobs))?.id
+type Run = { id: number; conclusion: string | null }
+
+export async function testedRun<T extends Run>(
+  runs: readonly T[],
+  jobsFor: (run: T) => Promise<readonly Job[]>,
+) {
+  // A failed workflow could have green gates when Actions abandoned a required build.
+  for (const run of runs) {
+    if (run.conclusion === 'success' && gatesPassed(await jobsFor(run))) return run.id
+  }
 }
 
 export function touchesCacheInputs(files: readonly string[]) {
@@ -45,16 +53,11 @@ async function main() {
   const files = readFileSync(0, 'utf8').split('\n').filter(Boolean)
   if (touchesCacheInputs(files)) return
   const sha = process.env['GITHUB_SHA'] ?? ''
-  const { workflow_runs } = await github<{ workflow_runs: { id: number }[] }>(
+  const { workflow_runs } = await github<{ workflow_runs: Run[] }>(
     repoPath(`/actions/workflows/ci.yml/runs?event=merge_group&head_sha=${sha}&per_page=5`),
     API,
   )
-  const runs = []
-  for (const { id } of workflow_runs) {
-    const jobs = await runJobs<Job>(id, API)
-    runs.push({ id, jobs })
-  }
-  const id = testedRun(runs)
+  const id = await testedRun(workflow_runs, (run) => runJobs<Job>(run.id, API))
   if (id !== undefined) console.log(id)
 }
 

@@ -20,15 +20,23 @@ it('counts a merge queue run as testing the commit only when every required gate
   expect(gatesPassed([...passed.slice(0, 2), { name: 'rust', conclusion: 'failure' }])).toBe(false)
 })
 
-it('takes the newest merge queue run of this commit whose gates passed', () => {
+it('takes the newest successful merge queue run of this commit whose gates passed', async () => {
   const runs = [
-    { id: 3, jobs: [{ name: 'policy', conclusion: 'failure' }] },
-    { id: 2, jobs: passed },
-    { id: 1, jobs: passed },
+    { id: 5, conclusion: null, jobs: passed },
+    { id: 4, conclusion: 'failure', jobs: passed },
+    { id: 3, conclusion: 'success', jobs: [{ name: 'policy', conclusion: 'failure' }] },
+    { id: 2, conclusion: 'success', jobs: passed },
+    { id: 1, conclusion: 'success', jobs: passed },
   ]
-  expect(testedRun(runs)).toBe(2)
-  expect(testedRun([runs[0]!])).toBeUndefined()
-  expect(testedRun([])).toBeUndefined()
+  const checked: number[] = []
+  const jobsFor = async (run: (typeof runs)[number]) => {
+    checked.push(run.id)
+    return run.jobs
+  }
+  expect(await testedRun(runs, jobsFor)).toBe(2)
+  expect(checked).toEqual([3, 2])
+  expect(await testedRun(runs.slice(0, 3), jobsFor)).toBeUndefined()
+  expect(await testedRun([], jobsFor)).toBeUndefined()
 })
 
 it('lets main rebuild when a change could alter a cache key, so main saves the new caches', () => {

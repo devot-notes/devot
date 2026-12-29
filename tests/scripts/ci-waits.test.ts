@@ -11,15 +11,44 @@ import {
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { verdict, waitFor } from '../../scripts/ci/wait-for-artifact'
-import { hasStarted } from '../../scripts/ci/wait-for-job-start'
+import { startState } from '../../scripts/ci/wait-for-job-start'
 import { gitIn } from '../../scripts/git-files'
 import { tempDir } from '../support/temp-dirs'
 
 it('counts a job as started once it holds a runner, and only then', () => {
-  for (const status of ['in_progress', 'completed']) expect(hasStarted(status)).toBe(true)
-  for (const status of ['queued', 'waiting', 'pending', 'requested', undefined]) {
-    expect(hasStarted(status)).toBe(false)
+  const job = { name: 'build', status: 'completed', conclusion: null, steps: [] }
+  expect(verdict(startState(undefined))).toBe('wait')
+  for (const status of ['queued', 'waiting', 'pending', 'requested']) {
+    expect(verdict(startState({ ...job, status }))).toBe('wait')
   }
+  expect(verdict(startState({ ...job, status: 'in_progress' }))).toBe('ready')
+  expect(verdict(startState({ ...job, conclusion: 'success' }))).toBe('ready')
+  for (const conclusion of ['cancelled', 'failure', 'skipped', 'timed_out', null]) {
+    expect(verdict(startState({ ...job, conclusion }))).toBe('failed')
+  }
+  const steps = [{ name: 'Upload', conclusion: 'success' }]
+  expect(verdict(startState({ ...job, steps, conclusion: 'failure' }))).toBe('ready')
+})
+
+it('fails the start check before launching shards for a cancelled build that ran no steps', () => {
+  const name = 'iPhone app build'
+  const job = { name, status: 'completed', conclusion: 'cancelled', runner_id: 0, steps: [] }
+  const stub = `
+    globalThis.fetch = async () => Response.json(${JSON.stringify({ jobs: [job] })})
+    globalThis.setTimeout = () => { throw new Error('Unexpected poll after cancellation') }
+  `
+  const check = spawnSync(
+    process.execPath,
+    [
+      `--import=data:text/javascript,${encodeURIComponent(stub)}`,
+      'scripts/ci/wait-for-job-start.ts',
+      name,
+    ],
+    { encoding: 'utf8', env: { GITHUB_REPOSITORY: 'o/r', GITHUB_RUN_ID: '1' } },
+  )
+  expect(check.status).toBe(1)
+  expect(check.stderr).toContain('E_WAIT_JOB_NOT_STARTED conclusion=cancelled waited=0s')
+  expect(check.stdout).toBe('')
 })
 
 it('waits for the artifact while its job runs and stops when the job ended without it', async () => {

@@ -145,7 +145,8 @@ jobs:
   # Required check for the policy work: the format check, lint, the type check and Vitest, whose
   # tests also read the docs, the Rust sources, migrations and capabilities and run the relay and
   # the licence and share Workers. It runs even when those jobs were skipped and fails when any of
-  # them, the plan or the change detection failed or was cancelled.
+  # them, the plan or the change detection failed or was cancelled. All three gates allow only
+  # success and skipped: Actions can report a cancelled job as abandoned in the needs context.
   policy:
     needs: [changes, lint, typecheck, unit-plan, unit-tests]
     if: ${{ always() }}
@@ -166,7 +167,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           for result in "$CHANGES" "$LINT" "$TYPECHECK" "$PLAN" "$TESTS"; do
             case "$result" in
-              failure|cancelled) exit 1 ;;
+              success|skipped) ;;
+              *) exit 1 ;;
             esac
           done
 
@@ -416,7 +418,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           for result in "$CHANGES" "$LINT" "$TYPECHECK" "$CHECKS" "$PLAN" "$TESTS" "$UI_BUILD" "$UI" "$MAC"; do
             case "$result" in
-              failure|cancelled) exit 1 ;;
+              success|skipped) ;;
+              *) exit 1 ;;
             esac
           done
 
@@ -885,7 +888,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           for result in "$CHANGES" "$RUST" "$IOS" "$IOS_APP" "$MAC" "$MAC_COMPAT" "$IPHONE_BUILD" "$IPHONE_STARTED" "$IPHONE_UI" "$DENY"; do
             case "$result" in
-              failure|cancelled) exit 1 ;;
+              success|skipped) ;;
+              *) exit 1 ;;
             esac
           done
 
