@@ -189,6 +189,9 @@ run_tests() {
       -resultBundlePath "$retry_results" $again >"$log.retry" 2>&1 || status=$?
     grep -E "$shown" "$log.retry" || tail -n 60 "$log.retry"
     test_diagnostics "$log.retry" "$start" "$status"
+    if [ "$status" -eq 0 ]; then
+      node "$root/scripts/ci/xctest-retry.ts" "$log" "$log.retry" || status=$?
+    fi
     rm -f "$log.retry"
   fi
   # A green run whose log still has a failed test passed it on the retry: listed so it is fixed.
