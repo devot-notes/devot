@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import { parse } from 'yaml'
@@ -16,22 +17,87 @@ const release = parse(readFileSync('.github/workflows/release.yml', 'utf8')) as 
 }
 const app = { name: 'app', expired: false }
 
+function candidateCli(workflow: string, needed: string[], artifacts: ((typeof app)[] | null)[]) {
+  const replies: Record<string, unknown> = {}
+  const runs = artifacts.map((batch, index) => {
+    const id = 10 - index
+    replies[`/repos/o/r/actions/runs/${id}/artifacts?per_page=100`] = batch && { artifacts: batch }
+    return { id }
+  })
+  replies[
+    `/repos/o/r/actions/workflows/${workflow}/runs?event=push&branch=main&status=success&head_sha=abc&per_page=5`
+  ] = { workflow_runs: runs }
+  const fixture = `
+    const replies = ${JSON.stringify(replies)}
+    globalThis.fetch = async url => {
+      const { pathname, search } = new URL(url)
+      const reply = replies[pathname + search]
+      if (reply === undefined) throw new Error('Unexpected request')
+      return reply === null ? new Response(null, { status: 404 }) : Response.json(reply)
+    }
+  `
+  const flags = workflow === 'release.yml' ? [] : ['--workflow', workflow]
+  return spawnSync(
+    process.execPath,
+    [
+      '--import=data:text/javascript,' + encodeURIComponent(fixture),
+      'scripts/release/candidate.ts',
+      ...flags,
+      'abc',
+      ...needed,
+    ],
+    { encoding: 'utf8', env: { GITHUB_REPOSITORY: 'o/r' } },
+  )
+}
+
+it.each([
+  ['release.yml', 'app'],
+  ['app-store.yml', 'archive'],
+])('%s keeps the newest usable candidate even if an older run is gone', (workflow, name) => {
+  const run = candidateCli(
+    workflow,
+    [name],
+    [[{ name, expired: true }], [{ name, expired: false }], null],
+  )
+  expect(run).toMatchObject({ status: 0, stdout: '9\n', stderr: '' })
+})
+
+it('falls back to a build on a lookup error before a match or when no run has all artifacts', () => {
+  const error = candidateCli('release.yml', ['app'], [null, [app]])
+  expect(error).toMatchObject({ status: 0, stdout: '' })
+  expect(error.stderr).toContain('E_RELEASE_CANDIDATE_API status=404')
+  const missing = candidateCli(
+    'release.yml',
+    ['app', 'extra'],
+    [[app], [{ ...app, name: 'extra' }]],
+  )
+  expect(missing).toMatchObject({ status: 0, stdout: '' })
+  expect(missing.stderr).toContain('::notice::E_RELEASE_NO_CANDIDATE')
+})
+
 it('names the next release in release-version, a version a tag can carry', () => {
   const version = readFileSync('release-version', 'utf8').trim()
   expect(versionFromTag(`v${version}`)).toBe(version)
 })
 
-it('takes the newest candidate built on the tagged commit whose app is still kept', () => {
-  const runs = [
-    { id: 3, artifacts: [{ ...app, expired: true }] },
-    { id: 2, artifacts: [{ name: 'extra', expired: false }, app] },
-    { id: 1, artifacts: [app] },
-  ]
-  expect(candidateRun(runs, ['app'])).toBe(2)
-  expect(candidateRun(runs, ['app', 'extra'])).toBe(2)
-  expect(candidateRun([runs[2]!], ['app', 'extra'])).toBeUndefined()
-  expect(candidateRun([runs[0]!], ['app'])).toBeUndefined()
-  expect(candidateRun([], ['app'])).toBeUndefined()
+it('takes the newest candidate built on the tagged commit whose app is still kept', async () => {
+  const runs = [{ id: 3 }, { id: 2 }, { id: 1 }]
+  const artifacts: Record<number, (typeof app)[]> = {
+    3: [{ ...app, expired: true }],
+    2: [{ name: 'extra', expired: false }, app],
+    1: [app],
+  }
+  const requested: number[] = []
+  const artifactsFor = async (id: number) => {
+    requested.push(id)
+    return artifacts[id]!
+  }
+  expect(await candidateRun(runs, ['app'], artifactsFor)).toBe(2)
+  expect(requested).toEqual([3, 2])
+  expect(await candidateRun(runs, ['app', 'extra'], artifactsFor)).toBe(2)
+  expect(await candidateRun([{ id: 1 }], ['app', 'extra'], artifactsFor)).toBeUndefined()
+  expect(await candidateRun([{ id: 3 }], ['app'], artifactsFor)).toBeUndefined()
+  expect(await candidateRun([], ['app'], artifactsFor)).toBeUndefined()
 })
 
 it('builds the candidate when a release pull request reaches main, and a tag only signs and publishes it', () => {

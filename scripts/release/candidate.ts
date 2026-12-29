@@ -9,13 +9,15 @@ import { github, repoPath } from '../ci/github.ts'
 
 type Artifact = { name: string; expired: boolean }
 
-export function candidateRun(
-  runs: readonly { id: number; artifacts: readonly Artifact[] }[],
+export async function candidateRun(
+  runs: readonly { id: number }[],
   needed: readonly string[],
+  artifactsFor: (id: number) => Promise<readonly Artifact[]>,
 ) {
-  return runs.find((run) =>
-    needed.every((name) => run.artifacts.some((a) => a.name === name && !a.expired)),
-  )?.id
+  for (const { id } of runs) {
+    const artifacts = await artifactsFor(id)
+    if (needed.every((name) => artifacts.some((a) => a.name === name && !a.expired))) return id
+  }
 }
 
 const api = <T>(path: string) => github<T>(repoPath(path), 'E_RELEASE_CANDIDATE_API')
@@ -33,15 +35,13 @@ async function main(workflow: string, sha: string, needed: readonly string[]) {
   const { workflow_runs } = await api<{ workflow_runs: { id: number }[] }>(
     `/actions/workflows/${workflow}/runs?event=push&branch=main&status=success&head_sha=${sha}&per_page=5`,
   )
-  const runs = []
-  for (const { id } of workflow_runs) {
+  const candidate = await candidateRun(workflow_runs, needed, async (id) => {
     const { artifacts } = await api<{ artifacts: Artifact[] }>(
       `/actions/runs/${id}/artifacts?per_page=100`,
     )
-    runs.push({ id, artifacts })
-  }
-  const id = candidateRun(runs, needed)
-  if (id !== undefined) console.log(id)
+    return artifacts
+  })
+  if (candidate !== undefined) console.log(candidate)
   else
     console.error(
       `::notice::E_RELEASE_NO_CANDIDATE: no candidate with ${needed.join(', ')}, so this run builds the app`,
