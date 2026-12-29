@@ -27,6 +27,7 @@ const TRAFFIC_LIGHTS: LogicalPosition<f64> = LogicalPosition::new(20.0, 28.0);
 
 /// Tells an open Settings window which pane to show (`settings_open_licence`).
 pub const PANE_EVENT: &str = "devot://settings-pane";
+const AI_SETUP: &str = "ai-setup";
 const LICENCE_PANE: &str = "licence";
 const PLUGINS_PANE: &str = "plugins";
 
@@ -154,6 +155,12 @@ fn centred_over(main: Frame, screens: &[Frame]) -> (f64, f64) {
 
 fn page_at(pane: &str) -> String {
     format!("{PAGE}?pane={pane}")
+}
+
+/// The main sidebar can open the guide, but only Settings may change a client or the bridge.
+#[tauri::command]
+pub fn settings_open_ai_setup(app: AppHandle) {
+    open_at(&app, Some(AI_SETUP));
 }
 
 /// Add Licence in the windows' trial notices: Settings, at the Licence pane.
@@ -416,6 +423,11 @@ mod tests {
     #[test]
     fn add_licence_opens_settings_at_the_licence_pane() {
         assert_eq!(page_at(LICENCE_PANE), "settings.html?pane=licence");
+    }
+
+    #[test]
+    fn the_sidebar_opens_the_ai_guide_in_settings() {
+        assert_eq!(page_at(AI_SETUP), "settings.html?pane=ai-setup");
     }
 
     #[test]

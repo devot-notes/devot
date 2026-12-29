@@ -15,6 +15,7 @@ import { AiSection } from './AiSection'
 import { AppearanceSection } from './AppearanceSection'
 import { EditingSection } from './EditingSection'
 import { GeneralSection } from './GeneralSection'
+import { AiSetup } from './AiSetup'
 import { IntegrationsSection } from './IntegrationsSection'
 import { KeyboardSection } from './KeyboardSection'
 import { LicenceSection } from './LicenceSection'
@@ -88,7 +89,12 @@ function PaneIcon({ pane, kubai }: { pane: PaneId; kubai: boolean }) {
 export function SettingsWindow() {
   const kubai = useEditorSetting('iconStyle') === 'kubai'
   const [store] = useState(currentPaneStore)
-  const [pane, setPane] = useState<PaneId>(() => paneFromQuery(location.search) ?? store.read())
+  const [guide, setGuide] = useState(
+    () => new URLSearchParams(location.search).get('pane') === 'ai-setup',
+  )
+  const [pane, setPane] = useState<PaneId>(() =>
+    guide ? 'integrations' : (paneFromQuery(location.search) ?? store.read()),
+  )
   const [focused, setFocused] = useState(true)
   const [back, setBack] = useState<PaneId[]>([])
   const [forward, setForward] = useState<PaneId[]>([])
@@ -197,7 +203,10 @@ export function SettingsWindow() {
         failed: () => console.warn('W_SETTINGS_LISTEN_FAILED'),
       },
       (next) => {
-        if (isPane(next)) latestShow.current(next)
+        if (next === 'ai-setup') {
+          latestShow.current('integrations')
+          setGuide(true)
+        } else if (isPane(next)) latestShow.current(next)
       },
     ).stop
   }, [])
@@ -413,11 +422,12 @@ export function SettingsWindow() {
         >
           <div key={pane} className="settings-pane-body">
             <ToolbarEnd.Provider value={toolbarEnd}>
-              <Section />
+              <Section key={guide ? 'guide' : 'pane'} />
             </ToolbarEnd.Provider>
           </div>
         </div>
       </div>
+      {guide ? <AiSetup onClose={() => setGuide(false)} /> : null}
       <ToolTips />
     </main>
   )

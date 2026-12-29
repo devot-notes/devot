@@ -620,6 +620,7 @@ describe('Tauri command permissions', () => {
   })
 
   it('lets only the Settings window open the data folder, ask for the Backups dialog and change MCP clients', () => {
+    expect(windowsWith('allow-settings-open-ai-setup')).toEqual(['main'])
     for (const command of [
       'open-data-folder',
       'show-backups',

@@ -35,7 +35,7 @@ import {
 import { failureText, logFailure } from '../failure'
 import { useModalDialog } from '../modalDialog'
 
-const CLIENTS: readonly {
+export const CLIENTS: readonly {
   id: string
   connects?: McpClient
   title: MessageKey
@@ -78,7 +78,7 @@ const CLIENTS: readonly {
   },
 ]
 
-const STATE_TEXT: Readonly<Record<McpConnectionState, MessageKey>> = {
+export const STATE_TEXT: Readonly<Record<McpConnectionState, MessageKey>> = {
   notInstalled: 'integrations.agyMissing',
   disabled: 'integrations.agyDisabled',
   notConnected: 'integrations.stateNotConnected',
@@ -178,18 +178,13 @@ const ACCESS_OFF: McpAccessView = {
   problem: null,
 }
 
-/** Shows the exact text and file before anything is written; nothing changes until confirmed. */
-function ConfirmChange(props: {
-  pending: Pending
+export function ClientDisclosure(props: {
+  status: McpClientStatus
+  connecting: boolean
+  client: string
   access: McpAccessView
-  onCancel: () => void
-  onConfirm: () => void
 }) {
-  const { action, title, status } = props.pending
-  const dialog = useModalDialog({ onCancel: props.onCancel })
-  const client = t(title)
-  const connecting = action === 'connect'
-  const message = connecting ? 'integrations.confirmConnect' : 'integrations.confirmDisconnect'
+  const { status, connecting, client } = props
   const cli = status.via !== 'file'
   const detail =
     status.via === 'agyCli'
@@ -206,15 +201,7 @@ function ConfirmChange(props: {
             ? 'integrations.confirmCreateDetail'
             : 'integrations.confirmConnectDetail'
   return (
-    <dialog
-      {...dialog}
-      className="confirm integration-confirm"
-      aria-labelledby="integration-confirm-title"
-      aria-describedby="integration-confirm-detail"
-    >
-      <p id="integration-confirm-title" className="confirm-message">
-        {format(t(message), { client })}
-      </p>
+    <>
       <p id="integration-confirm-detail" className="confirm-detail">
         {format(t(detail), { path: status.path, backup: status.backup })}
       </p>
@@ -235,6 +222,38 @@ function ConfirmChange(props: {
       {connecting && props.access.backgroundStart ? (
         <p className="confirm-detail">{format(t('integrations.confirmBackground'), { client })}</p>
       ) : null}
+    </>
+  )
+}
+
+/** Shows the exact text and file before anything is written; nothing changes until confirmed. */
+function ConfirmChange(props: {
+  pending: Pending
+  access: McpAccessView
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  const { action, title, status } = props.pending
+  const dialog = useModalDialog({ onCancel: props.onCancel })
+  const client = t(title)
+  const connecting = action === 'connect'
+  const message = connecting ? 'integrations.confirmConnect' : 'integrations.confirmDisconnect'
+  return (
+    <dialog
+      {...dialog}
+      className="confirm integration-confirm"
+      aria-labelledby="integration-confirm-title"
+      aria-describedby="integration-confirm-detail"
+    >
+      <p id="integration-confirm-title" className="confirm-message">
+        {format(t(message), { client })}
+      </p>
+      <ClientDisclosure
+        status={status}
+        connecting={connecting}
+        client={client}
+        access={props.access}
+      />
       <div className="confirm-actions">
         <button type="button" className="button" onClick={props.onCancel} autoFocus>
           {t('integrations.cancel')}

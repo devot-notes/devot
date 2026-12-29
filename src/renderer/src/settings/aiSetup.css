@@ -1,0 +1,72 @@
+.ai-setup[open] {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(92vw, calc(var(--size-list-width) * 2));
+  max-height: 92vh;
+}
+.ai-setup-body {
+  overflow: auto;
+  margin-bottom: var(--space-6);
+}
+.ai-setup-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.ai-setup-choices label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--color-line-hairline);
+}
+.ai-setup-choices label:has(:checked) {
+  border-color: var(--color-accent-text);
+  background: var(--color-fill-hover);
+}
+.ai-setup-access {
+  display: flex;
+  gap: var(--space-4);
+  align-items: baseline;
+  flex-wrap: wrap;
+  margin: var(--space-7) 0 var(--space-3);
+}
+.ai-setup-access span {
+  color: var(--color-text-secondary);
+}
+
+/* Keep the configuration legible even when the system cannot blur the settings behind it. */
+dialog.ai-setup[open] {
+  background: var(--color-surface-window);
+  padding: var(--space-7);
+}
+.ai-setup .sheet-title {
+  font-size: var(--font-size-title);
+  margin-block: var(--space-3);
+}
+.ai-setup .sheet-detail {
+  line-height: 1.5;
+  margin-bottom: var(--space-6);
+}
+.ai-setup-choices label:has(:checked) {
+  background: color-mix(in srgb, var(--color-accent-text) 8%, transparent);
+}
+.ai-setup-access label {
+  margin-inline-start: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.ai-setup .confirm-detail {
+  line-height: 1.5;
+  margin-bottom: var(--space-4);
+}
+.ai-setup .integration-config {
+  background: var(--color-fill-hover);
+}
+.ai-setup .confirm-actions {
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--color-line-hairline);
+}

@@ -286,6 +286,7 @@ pub fn run() {
             app_lock::app_lock_get,
             #[cfg(desktop)]
             app_lock::app_lock_set,
+            settings::settings_open_ai_setup,
             settings::settings_open_licence,
             #[cfg(desktop)]
             mcp_clients::settings_mcp_setup,

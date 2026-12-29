@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { findBookNode, workspaceParents } from '../../core/workspace'
 import { t } from './i18n'
+import { invoke } from './ipc'
 import { useKeymap } from './commands/shortcutSettings'
 import { orderTagsWithPinned, PINNED_TAGS_KEY, readPinnedTags, togglePinnedTag } from './pinnedTags'
 import { watchScrollEdges } from './scrollEdge'
@@ -420,6 +421,16 @@ export const Sidebar = memo(function Sidebar(props: SidebarProps) {
           </li>
         </ul>
       )}
+      <button
+        type="button"
+        className="source"
+        onClick={() => {
+          void invoke('settings_open_ai_setup').catch(() => console.warn('W_SETTINGS_OPEN_FAILED'))
+        }}
+      >
+        <Icon name="notebook.ai" size="md" />
+        <span className="source-label">{t('integrations.guide')}</span>
+      </button>
       <SidebarFooter />
       {sidebarDialogs(view)}
       <div className="sidebar-resize" aria-label={t('sidebar.resize')} {...resizeEdge} />

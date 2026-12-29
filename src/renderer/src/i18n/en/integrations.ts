@@ -43,6 +43,24 @@ export const startup = {
   'integrations.grokUnsaved': 'An article could not be saved. Devot will try again.',
   'integrations.grokFailed':
     'Could not complete the connection. Check AI write access and try again.',
+  'integrations.guide': 'Connect AI',
+  'integrations.guideIntro': 'Choose your app, then choose which notebooks it can use.',
+  'integrations.guideWrite': 'Allow writing',
+  'integrations.guideSharing':
+    'All AI tools and the local HTTP API share this notebook list. Sub-notebooks need separate approval. The permission above applies to all MCP clients.',
+  'integrations.guideNext': 'Connect and Choose Notebooks',
+  'integrations.guideBooks': 'Choose Notebooks',
+  'integrations.guideRestart':
+    'Configuration saved. Reopen {client} and send this prompt to verify access.',
+  'integrations.guideSession':
+    'Configuration saved. Start a new session in {client} and send this prompt to verify access.',
+  'integrations.guidePrompt': 'Please list the Devot notebooks I have shared with you.',
+  'integrations.guideCopy': 'Copy Test Prompt',
+  'integrations.guideCopied': 'Copied',
+  'integrations.guideEnable':
+    'This client is configured. Turning on AI Tools restores access for all configured clients.',
+  'integrations.guideClose': 'Close',
+  'integrations.guideRefresh': 'Check Again',
   'integrations.title': 'Integrations',
   'integrations.detail':
     'Connect the app where you want to use your notes. You choose which notebooks it can access. No writing model or API key is needed here.',

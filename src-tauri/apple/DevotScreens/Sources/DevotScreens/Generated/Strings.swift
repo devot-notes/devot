@@ -6470,6 +6470,62 @@ public enum L10n {
     text("integrations.grokFailed", "Could not complete the connection. Check AI write access and try again.")
   }
 
+  public static func integrationsGuide() -> String {
+    text("integrations.guide", "Connect AI")
+  }
+
+  public static func integrationsGuideIntro() -> String {
+    text("integrations.guideIntro", "Choose your app, then choose which notebooks it can use.")
+  }
+
+  public static func integrationsGuideWrite() -> String {
+    text("integrations.guideWrite", "Allow writing")
+  }
+
+  public static func integrationsGuideSharing() -> String {
+    text("integrations.guideSharing", "All AI tools and the local HTTP API share this notebook list. Sub-notebooks need separate approval. The permission above applies to all MCP clients.")
+  }
+
+  public static func integrationsGuideNext() -> String {
+    text("integrations.guideNext", "Connect and Choose Notebooks")
+  }
+
+  public static func integrationsGuideBooks() -> String {
+    text("integrations.guideBooks", "Choose Notebooks")
+  }
+
+  public static func integrationsGuideRestart(client p0: String) -> String {
+    fill(text("integrations.guideRestart", "Configuration saved. Reopen {client} and send this prompt to verify access."), ["client": p0])
+  }
+
+  public static func integrationsGuideSession(client p0: String) -> String {
+    fill(text("integrations.guideSession", "Configuration saved. Start a new session in {client} and send this prompt to verify access."), ["client": p0])
+  }
+
+  public static func integrationsGuidePrompt() -> String {
+    text("integrations.guidePrompt", "Please list the Devot notebooks I have shared with you.")
+  }
+
+  public static func integrationsGuideCopy() -> String {
+    text("integrations.guideCopy", "Copy Test Prompt")
+  }
+
+  public static func integrationsGuideCopied() -> String {
+    text("integrations.guideCopied", "Copied")
+  }
+
+  public static func integrationsGuideEnable() -> String {
+    text("integrations.guideEnable", "This client is configured. Turning on AI Tools restores access for all configured clients.")
+  }
+
+  public static func integrationsGuideClose() -> String {
+    text("integrations.guideClose", "Close")
+  }
+
+  public static func integrationsGuideRefresh() -> String {
+    text("integrations.guideRefresh", "Check Again")
+  }
+
   public static func integrationsTitle() -> String {
     text("integrations.title", "Integrations")
   }
