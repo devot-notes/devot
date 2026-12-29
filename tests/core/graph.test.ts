@@ -415,6 +415,33 @@ describe('the link graph of a library', () => {
     },
   )
 
+  it('searches beyond the canvas with pending links added or removed on an intermediate note', async () => {
+    const storage = tempSqliteAdapter('devot-graph-route-')
+    const { notes } = coreServices(storage, { saveDelayMs: 60_000 })
+    const a = await notes.create('Alpha')
+    const b = await notes.create('Beta')
+    const c = await notes.create('Gamma')
+    const edit = async (id: string, text: string) => {
+      const doc = new Y.Doc()
+      Y.applyUpdate(doc, (await notes.open(id)).state)
+      const before = Y.encodeStateVector(doc)
+      const body = doc.getText(BODY)
+      body.delete(0, body.length)
+      body.insert(0, text)
+      await notes.applyUpdate(id, Y.encodeStateAsUpdate(doc, before))
+    }
+    try {
+      await edit(a, noteLink('Beta', b))
+      await notes.flush()
+      await edit(b, noteLink('Gamma', c))
+      expect((await notes.graphRoute(a, c, true)).links).toHaveLength(2)
+      await edit(b, 'No link')
+      expect((await notes.graphRoute(a, c, true)).notes).toEqual([])
+    } finally {
+      await notes.flush()
+    }
+  })
+
   it('rejects linkGraph when a pending dirty note save fails instead of returning stale topology', async () => {
     const base = tempSqliteAdapter('devot-graph-fail-')
     let failWrites = false
@@ -437,6 +464,7 @@ describe('the link graph of a library', () => {
       failWrites = true
       await notes.applyUpdate(a, Y.encodeStateAsUpdate(doc, before))
       await expect(notes.linkGraph()).rejects.toThrow('E_DISK_FULL')
+      await expect(notes.graphRoute(a, b, true)).rejects.toThrow('E_DISK_FULL')
     } finally {
       failWrites = false
     }

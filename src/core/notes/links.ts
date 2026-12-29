@@ -90,6 +90,12 @@ export function linkMethods(
   }
   const snapshots = new Map<number | undefined, Snapshot>()
 
+  // Both graph reads use the stored link index. Even an intermediate note can change a route.
+  const saveGraphEdits = async () => {
+    const failed = (await saveAll()).find((result) => result.status === 'rejected')
+    if (failed) throw failed.reason
+  }
+
   const graphPair = async (from: string, to: string, scope?: readonly string[]) => {
     if (from === to) return null
     const pair = await summaries([from, to])
@@ -221,7 +227,7 @@ export function linkMethods(
     backlinks: (id) => findBacklinks(storage, id),
 
     async graphRoute(...args) {
-      const { graphRoute } = await import('./graphRoute')
+      const [{ graphRoute }] = await Promise.all([import('./graphRoute'), saveGraphEdits()])
       return graphRoute(storage, ...args)
     },
     async linkGraph(options) {
@@ -254,14 +260,7 @@ export function linkMethods(
         layout: cached?.render && cached.key === snapshotKey ? cached.layout : {},
       }
       snapshots.set(req.snapshotOwner, slot)
-      const [settledSaves, { loadGraphSnapshot }] = await Promise.all([
-        saveAll(),
-        import('./graphRead'),
-      ])
-      const failedSave = settledSaves.find(
-        (result): result is PromiseRejectedResult => result.status === 'rejected',
-      )
-      if (failedSave) throw failedSave.reason
+      const [{ loadGraphSnapshot }] = await Promise.all([import('./graphRead'), saveGraphEdits()])
 
       const render = await loadGraphSnapshot(storage, req, summaries, slot.layout)
       slot.render = render
