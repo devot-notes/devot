@@ -1,55 +1,143 @@
-import { useState, type RefObject } from 'react'
-import { frontMatterHead } from '../../../core/frontMatterHead'
+import { useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { frontMatterEnd, frontMatterHead } from '../../../core/frontMatterHead'
 import type { EditorHandle } from '../editor/handle'
 import { t } from '../i18n'
+import { Icon } from '../icons/Icon'
+
+interface Draft {
+  value: string
+  expected: string
+}
 
 export function PropertyEditor({
-  head,
+  markdown,
   editor,
   noteId,
 }: {
-  head: string
+  markdown: string
   editor: RefObject<EditorHandle | null>
   noteId: string
 }) {
-  const [draft, setDraft] = useState<string>()
-  if (draft === undefined)
+  const [draft, setDraft] = useState<Draft>()
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<'noteInfo.invalidProperties' | 'noteInfo.propertiesChanged'>()
+  const message = useId()
+  const trigger = useRef<HTMLButtonElement>(null)
+  const input = useRef<HTMLTextAreaElement>(null)
+  const restore = useRef(false)
+  const editing = draft !== undefined
+  useLayoutEffect(() => {
+    if (editing) input.current?.focus()
+    else if (restore.current) {
+      trigger.current?.focus()
+      restore.current = false
+    }
+  }, [editing])
+
+  if (!draft) {
+    const head = frontMatterHead(markdown)
     return (
       <button
-        className="button"
+        ref={trigger}
+        className="button property-trigger"
         type="button"
-        onClick={() => setDraft(head.split('\n').slice(1, -1).join('\n'))}
-      >
-        {t('noteInfo.editProperties')}
-      </button>
-    )
-  const replacement = `---\n${draft}\n---`
-  return (
-    <div className="property-editor">
-      <textarea
-        aria-label={t('noteInfo.properties')}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-      />
-      <button
-        className="button"
-        type="button"
-        disabled={frontMatterHead(replacement) !== replacement}
         onClick={() => {
-          const handle = editor.current
-          if (handle?.noteId !== noteId) return
-          void handle
-            .moveRange(0, head.length, async (current) => (current === head ? replacement : null))
-            .then((saved) => {
-              if (saved) setDraft(undefined)
-            })
+          setError(undefined)
+          setDraft({
+            value: head?.split(/\r?\n/).slice(1, -1).join('\n') ?? '',
+            expected: markdown.slice(0, frontMatterEnd(markdown)),
+          })
         }}
       >
-        {t('dialog.save')}
+        <Icon name={head ? 'mode.edit' : 'table.addProperty'} size="sm" />
+        {t(head ? 'noteInfo.editProperties' : 'noteInfo.addProperties')}
       </button>
-      <button className="button" type="button" onClick={() => setDraft(undefined)}>
-        {t('dialog.cancel')}
-      </button>
+    )
+  }
+
+  const empty = !draft.value.trim()
+  const remove = empty && !!draft.expected
+  const close = () => {
+    restore.current = true
+    setDraft(undefined)
+  }
+  const save = async () => {
+    if (saving || (empty && !remove)) return
+    const handle = editor.current
+    setSaving(true)
+    try {
+      const { propertyReplacement } = await import('../../../core/propertyWrite')
+      if (!input.current?.isConnected) return
+      const replacement = propertyReplacement(draft.expected, draft.value)
+      if (replacement === null) {
+        setError('noteInfo.invalidProperties')
+      } else if (
+        handle &&
+        editor.current === handle &&
+        handle.noteId === noteId &&
+        (draft.expected === replacement || handle.replacePrefix?.(draft.expected, replacement))
+      ) {
+        close()
+      } else {
+        setError('noteInfo.propertiesChanged')
+      }
+    } catch {
+      setError('noteInfo.invalidProperties')
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <div
+      className="property-editor"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return
+        event.stopPropagation()
+        if (event.nativeEvent.isComposing) return
+        event.preventDefault()
+        if (!saving) close()
+      }}
+    >
+      <textarea
+        ref={input}
+        aria-label={t('noteInfo.properties')}
+        aria-invalid={error === 'noteInfo.invalidProperties'}
+        aria-describedby={error ? message : undefined}
+        placeholder={t('noteInfo.propertyExample')}
+        value={draft.value}
+        rows={5}
+        readOnly={saving}
+        spellCheck={false}
+        onChange={(event) => {
+          setError(undefined)
+          setDraft({ ...draft, value: event.target.value })
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return
+          event.stopPropagation()
+          if (event.nativeEvent.isComposing) return
+          event.preventDefault()
+          if (!empty) void save()
+        }}
+      />
+      {error ? (
+        <p id={message} role="alert">
+          {t(error)}
+        </p>
+      ) : null}
+      <div className="property-actions">
+        <button className="button" type="button" disabled={saving} onClick={close}>
+          {t('dialog.cancel')}
+        </button>
+        <button
+          className={remove ? 'button button-destructive property-remove' : 'button button-default'}
+          type="button"
+          disabled={saving || (empty && !remove)}
+          onClick={() => void save()}
+        >
+          {t(remove ? 'noteInfo.removeProperties' : 'dialog.save')}
+        </button>
+      </div>
     </div>
   )
 }

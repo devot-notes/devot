@@ -326,6 +326,34 @@ it('converts a PDF resource to a file link instead of a broken image', async () 
   expect(note?.bodyMd).toMatch(/^\[Field report\.pdf\]\(devot:\/\/file\//)
 })
 
+it.each([
+  {
+    html: '<p><a href="https://example.com"><img src="attachment:0" alt="Cover"></a></p>',
+    outer: '[Cover](https://example.com)',
+  },
+  {
+    markdown:
+      '[See *![Cover][file]* and ![Back](attachment:0)][site]\n\n[file]: attachment:0\n[site]: https://example.com',
+    outer: '[See *Cover* and Back][site]',
+  },
+])('keeps PDF resources outside their surrounding hyperlink', async ({ outer, ...content }) => {
+  const data = readFileSync('src-tauri/tests/fixtures/report.pdf')
+  const { report, storage } = await run('', {
+    converted: {
+      title: 'Linked report',
+      ...content,
+      attachments: [
+        { name: 'Field report.pdf', mime: 'application/pdf', data: data.toString('base64') },
+      ],
+    },
+  })
+  expect(report.problems).toEqual([])
+  const note = await storage.getNote(Object.values(report.noteIds)[0]!)
+  const body = note!.bodyMd.replace(/devot:\/\/file\/[0-9a-f-]{36}/g, 'FILE')
+  const pdf = ' [Field report.pdf](FILE)'
+  expect(body.split('\n')[0]).toBe(outer + pdf.repeat('markdown' in content ? 2 : 1))
+})
+
 it('removes rejected reference images and unused definitions, preserving ordinary links', async () => {
   const { report, storage } = await run('', {
     converted: {

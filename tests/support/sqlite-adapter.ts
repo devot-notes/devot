@@ -10,8 +10,8 @@ import type { AiStorage } from '../../src/core/ai'
 import type { AgentWriteRow } from '../../src/core/authorship'
 import { checkUpload } from '../../src/core/files'
 import { matchingRange, rangeExcerpt, rangeGroups } from '../../src/core/rangeSearch'
-import { matchingTask, taskExcerpt } from '../../src/core/taskSearch'
-import { noteLinks } from '../../src/core/links'
+import { matchingTask, taskMatch, taskRowsFromBodies } from '../../src/core/taskSearch'
+import { linkPosition, noteLinks } from '../../src/core/links'
 import { checkNote, checkNoteMeta } from '../../src/core/noteLimits'
 import {
   checkDrawings,
@@ -45,6 +45,7 @@ import type {
   AgentWriteSummary,
   BookRecord,
   CompactableVersion,
+  GraphWindow,
   NoteBody,
   NoteHead,
   NoteTagRecord,
@@ -364,9 +365,11 @@ export const LIST_SQL = {
   /** Titles and bodies of the notes among `@ids` (a JSON array) that are not purged, in the order asked. */
   bodies: `SELECT n.id, n.title, n.body_md AS bodyMd FROM json_each(@ids) j JOIN notes n ON n.id = j.value
      WHERE n.purged_at IS NULL ORDER BY j.key`,
-  /** The start (`@chars`) of each of `@ids` that opens with a front matter fence. */
-  heads: `SELECT n.id, substr(n.body_md, 1, @chars) AS head FROM json_each(@ids) j JOIN notes n ON n.id = j.value
-     WHERE n.purged_at IS NULL AND substr(n.body_md, 1, 3) = '---' ORDER BY j.key`,
+  /** The start (`@chars`) of each of `@ids` that opens with a front matter fence, or all for preview. */
+  heads: `SELECT n.id, substr(n.body_md, 1, @chars) AS head,
+            substr(n.body_md, @chars + 1, 1) NOT IN ('', char(10), char(13)) AS continued
+     FROM json_each(@ids) j JOIN notes n ON n.id = j.value
+     WHERE n.purged_at IS NULL AND (@preview OR substr(n.body_md, 1, 3) = '---') ORDER BY j.key`,
   /**
    * Backlinks (`@id`, `@excludeBook`, `@limit`): the list's index in its order, keeping the notes
    * the link index has as linking to the note, so it stops at a page and reads no row.
@@ -392,6 +395,25 @@ export const LIST_SQL = {
        AND (t.id IS NULL OR t.deleted_at IS NOT NULL OR t.purged_at IS NOT NULL
             OR t.book_id IS NULL OR t.book_id <> @excludeBook)
      ORDER BY l.source_id, l.target_id LIMIT @limit`,
+  graphWindow: `WITH selected(id) AS MATERIALIZED (SELECT value FROM json_each(@ids))
+     SELECT l.source_id, l.target_id,
+            (t.id IS NOT NULL AND t.deleted_at IS NULL AND t.purged_at IS NULL) AS targetLive
+     FROM (
+       SELECT source_id, target_id, 0 AS inbound FROM links
+       WHERE @outgoing AND source_id IN selected
+       UNION ALL
+       SELECT source_id, target_id, 1 FROM links
+       WHERE @incoming AND target_id IN selected AND (NOT @outgoing OR source_id NOT IN selected)
+     ) l
+     JOIN notes s ON s.id = l.source_id
+     LEFT JOIN notes t ON t.id = l.target_id
+     WHERE l.source_id <> l.target_id
+       AND s.deleted_at IS NULL AND s.purged_at IS NULL AND (s.book_id IS NULL OR s.book_id <> @excludeBook)
+       AND (t.id IS NULL OR t.deleted_at IS NOT NULL OR t.purged_at IS NOT NULL
+            OR t.book_id IS NULL OR t.book_id <> @excludeBook)
+       AND (NOT l.inbound OR targetLive)
+       AND (NOT @inside OR NOT targetLive OR l.target_id IN selected)
+     LIMIT @limit`,
   graphNotes: `SELECT id, title, book_id AS bookId, status, pinned, updated_at AS updatedAt,
             (SELECT group_concat(nt.tag_id) FROM note_tags nt
                JOIN tags t ON t.id = nt.tag_id AND t.deleted_at IS NULL
@@ -399,6 +421,13 @@ export const LIST_SQL = {
      FROM notes INDEXED BY notes_list
      WHERE deleted_at IS NULL AND (book_id IS NULL OR book_id <> @excludeBook)
      ORDER BY updated_at DESC, id DESC LIMIT @noteLimit`,
+  graphEndpoints: `SELECT n.id, n.title, n.book_id AS bookId, n.status, n.pinned, n.updated_at AS updatedAt,
+            (SELECT group_concat(nt.tag_id) FROM note_tags nt
+               JOIN tags t ON t.id = nt.tag_id AND t.deleted_at IS NULL
+              WHERE nt.note_id = n.id AND nt.present = 1) AS tagIds
+     FROM json_each(@ids) j JOIN notes n ON n.id = j.value
+     WHERE n.deleted_at IS NULL AND n.purged_at IS NULL
+       AND (n.book_id IS NULL OR n.book_id <> @excludeBook)`,
   /** Notes in the Trash (not purged), most recently deleted first. */
   trash: `SELECT id, title, deleted_at AS deletedAt, book_id AS bookId FROM notes INDEXED BY notes_trash
      WHERE deleted_at IS NOT NULL AND purged_at IS NULL ORDER BY deleted_at DESC, id DESC`,
@@ -474,6 +503,10 @@ export function searchStatement(
     if (set.kind === 'book') {
       where.push(
         set.negate ? `(n.book_id IS NULL OR n.book_id NOT IN ${ids})` : `n.book_id IN ${ids}`,
+      )
+    } else if (set.kind === 'link') {
+      where.push(
+        `n.id ${set.negate ? 'NOT IN' : 'IN'} (SELECT source_id FROM links WHERE target_id IN ${ids})`,
       )
     } else if (set.kind === 'status') {
       where.push(`n.status ${set.negate ? 'NOT IN' : 'IN'} ${ids}`)
@@ -892,7 +925,10 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
   )
   const summaries = db.prepare<[{ ids: string }], SummaryRow>(LIST_SQL.summaries)
   const bodyRows = db.prepare<[{ ids: string }], NoteBody>(LIST_SQL.bodies)
-  const headRows = db.prepare<[{ ids: string; chars: number }], NoteHead>(LIST_SQL.heads)
+  const headRows = db.prepare<
+    [{ ids: string; chars: number; preview: number }],
+    Omit<NoteHead, 'continued'> & { continued: number }
+  >(LIST_SQL.heads)
   const get = db.prepare<[string], Row>('SELECT * FROM notes WHERE id = ? AND deleted_at IS NULL')
   const openNoteStmt = db.prepare<[string], Omit<Row, 'body_md'>>(
     `SELECT id, title, title_hlc, ydoc, body_version, book_id, book_hlc, status, status_hlc,
@@ -916,47 +952,86 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
     [{ excludeBook: string; limit: number }],
     { source_id: string; target_id: string; targetLive: number }
   >(LIST_SQL.linkGraph)
+  const graphWindow = db.prepare<
+    [
+      {
+        excludeBook: string
+        limit: number
+        ids: string
+        incoming: number
+        outgoing: number
+        inside: number
+      },
+    ],
+    { source_id: string; target_id: string; targetLive: number }
+  >(LIST_SQL.graphWindow)
   const graphNotes = db.prepare<
     [{ excludeBook: string; noteLimit: number }],
     Omit<SummaryRow, 'bodyVersion' | 'createdAt'>
   >(LIST_SQL.graphNotes)
-  const readLinkGraph = db.transaction((excludeBook: string, limit: number) => {
-    const noteLimit = 10_000
-    const rows = linkGraph.all({ excludeBook, limit: limit + 1 })
-    const linksCapped = rows.length > limit
-    if (linksCapped) rows.pop()
-    const links: [string, string][] = []
-    const unresolved: [string, string][] = []
-    for (const row of rows) {
-      if (row.targetLive) links.push([row.source_id, row.target_id])
-      else unresolved.push([row.source_id, row.target_id])
-    }
+  const graphEndpoints = db.prepare<
+    [{ excludeBook: string; ids: string }],
+    Omit<SummaryRow, 'bodyVersion' | 'createdAt'>
+  >(LIST_SQL.graphEndpoints)
+  const readLinkGraph = db.transaction(
+    (excludeBook: string, limit: number, selection?: GraphWindow) => {
+      const noteLimit = 10_000
+      const rows = selection
+        ? graphWindow.all({
+            excludeBook,
+            limit: limit + 1,
+            ids: JSON.stringify(selection.ids),
+            incoming: Number(selection.direction === 'both' || selection.direction === 'incoming'),
+            outgoing: Number(selection.direction !== 'incoming'),
+            inside: Number(selection.direction === 'inside'),
+          })
+        : linkGraph.all({ excludeBook, limit: limit + 1 })
+      const linksCapped = rows.length > limit
+      if (linksCapped) rows.pop()
+      const links: [string, string][] = []
+      const unresolved: [string, string][] = []
+      for (const row of rows) {
+        if (row.targetLive) links.push([row.source_id, row.target_id])
+        else unresolved.push([row.source_id, row.target_id])
+      }
 
-    const noteRows = graphNotes.all({ excludeBook, noteLimit: noteLimit + 1 })
-    const notesCapped = noteRows.length > noteLimit
-    if (notesCapped) {
-      noteRows.pop()
-      const known = new Set(noteRows.map((row) => row.id))
-      // Both endpoints of live links, and the live source of each unresolved link (its target is
-      // missing or trashed, so it has no summary to hydrate).
-      const missing = new Set(
-        [...links.flat(), ...unresolved.map(([source]) => source)].filter((id) => !known.has(id)),
-      )
-      if (missing.size) noteRows.push(...summaries.all({ ids: JSON.stringify([...missing]) }))
-    }
-    const notes = noteRows
-      .sort((a, b) => (a.id < b.id ? -1 : 1))
-      .map((row) => ({
-        id: row.id,
-        title: row.title,
-        bookId: row.bookId,
-        status: row.status,
-        pinned: row.pinned !== 0,
-        updatedAt: row.updatedAt,
-        tagIds: row.tagIds ? row.tagIds.split(',') : [],
-      }))
-    return { notes, links, unresolved, notesCapped, linksCapped }
-  })
+      const noteRows = selection ? [] : graphNotes.all({ excludeBook, noteLimit: noteLimit + 1 })
+      const notesCapped = noteRows.length > noteLimit
+      if (selection || notesCapped) {
+        if (notesCapped) noteRows.pop()
+        const known = new Set(noteRows.map((row) => row.id))
+        // Both endpoints of live links, and the live source of each unresolved link (its target is
+        // missing or trashed, so it has no summary to hydrate).
+        const missing = new Set(
+          [
+            ...(selection?.ids ?? []),
+            ...links.flat(),
+            ...unresolved.map(([source]) => source),
+          ].filter((id) => !known.has(id)),
+        )
+        if (missing.size) {
+          for (const row of graphEndpoints.iterate({
+            ids: JSON.stringify([...missing]),
+            excludeBook,
+          })) {
+            noteRows.push(row)
+          }
+        }
+      }
+      const notes = noteRows
+        .sort((a, b) => (a.id < b.id ? -1 : 1))
+        .map((row) => ({
+          id: row.id,
+          title: row.title,
+          bookId: row.bookId,
+          status: row.status,
+          pinned: row.pinned !== 0,
+          updatedAt: row.updatedAt,
+          tagIds: row.tagIds ? row.tagIds.split(',') : [],
+        }))
+      return { notes, links, unresolved, notesCapped, linksCapped }
+    },
+  )
   // Wipes the content and keeps the tombstone; a purge is final.
   const purge = db.prepare(
     `UPDATE notes SET title = '', title_hlc = MAX(title_hlc, @hlc), body_md = '', ydoc = x'',
@@ -1247,15 +1322,19 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
       AND instr(CAST(n.body_md AS BLOB), x'00') = 0
       AND NOT EXISTS (SELECT 1 FROM note_image_text i WHERE i.rowid = n.rowid
                       AND instr(CAST(i.text AS BLOB), x'00') > 0)`)
-  const readMatches = (query: NoteQuery, limit: number, row?: number) => {
+  const readMatches = (query: NoteQuery, limit: number, row?: number, offset = 0) => {
     const { sql, params } = searchStatement(query, limit, row)
+    if (offset)
+      return db
+        .prepare<[Record<string, string | number>], SummaryRow>(sql + ' OFFSET @offset')
+        .all({ ...params, offset })
     return db.prepare<[Record<string, string | number>], SummaryRow>(sql).all(params)
   }
   const scanCandidate = db.transaction((query: NoteQuery, limit: number, value: string) => {
     const candidate = loneCandidate.get({ phrase: ftsQuery([{ field: 'any', value }]) })
     return candidate && readMatches(query, limit, candidate.rowid)
   })
-  const search = (query: NoteQuery, limit: number) => {
+  const search = (query: NoteQuery, limit: number, offset = 0) => {
     if (
       query.text.some(
         (t) =>
@@ -1274,11 +1353,11 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
         scanFolding(term.value) !== 'fold'
       ) {
         const matches = scanCandidate(query, limit, term.value)
-        if (matches) return matches
+        if (matches) return matches.slice(offset)
       }
       catchUpSearchIndex()
     }
-    return readMatches(query, limit)
+    return readMatches(query, limit, undefined, offset)
   }
   // Bodies are read for the notes returned only, never for every match.
   const bodyOf = (id: string) => bodyMd.get(id)?.body_md ?? ''
@@ -1372,13 +1451,39 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
       return row ? toOpened(row) : null
     },
     getBodies: async (ids) => bodyRows.all({ ids: JSON.stringify(ids) }),
-    getHeads: async (ids) => headRows.all({ ids: JSON.stringify(ids), chars: MAX_HEAD_CHARS }),
+    getTaskRows: (ids, filter, limit, term) =>
+      taskRowsFromBodies(adapter, ids, filter, limit, term),
+    getHeads: async (ids, mode) =>
+      headRows
+        .all({
+          ids: JSON.stringify(ids),
+          chars: MAX_HEAD_CHARS,
+          preview: Number(mode === 'preview'),
+        })
+        .map((row) => ({ ...row, continued: Boolean(row.continued) })),
     async putNote(note) {
       // What the app's note_put refuses, this refuses too.
       const links = noteLinks(note.bodyMd)
       checkNote(note, links)
-      const { agentWrites, ...record } = note
+      const { agentWrites, linkReview, ...record } = note
       db.transaction(() => {
+        if (linkReview) {
+          const ok = db
+            .prepare(`SELECT 1 FROM notes s,notes t
+             WHERE s.id=? AND s.deleted_at IS NULL AND s.purged_at IS NULL AND s.book_id IS ?
+             AND t.id=? AND t.deleted_at IS NULL AND t.purged_at IS NULL AND t.body_version=? AND t.book_id IS ? AND t.title=?
+             AND NOT EXISTS(SELECT 1 FROM notes old WHERE old.id=? AND old.deleted_at IS NULL AND old.purged_at IS NULL)`)
+            .get(
+              note.id,
+              note.bookId,
+              linkReview.targetId,
+              linkReview.targetVersion,
+              linkReview.targetBookId,
+              linkReview.targetTitle,
+              linkReview.missingId ?? null,
+            )
+          if (!ok) throw new Error('E_NOTE_BODY_STALE')
+        }
         const written = put.run({
           ...record,
           ydoc: asBuffer(record.ydoc),
@@ -1414,14 +1519,17 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
         if (agentWrites) replaceAgentWrites(note.id, agentWrites)
       }).immediate()
     },
-    async searchNotes(query, limit) {
+    async searchNotes(query, limit, offset) {
       const terms = excerptTerms(query)
       const groups = rangeGroups(query)
+      const hasLink = query.sets.some((s) => !s.negate && s.kind === 'link')
       const hasTask = query.text.some((t) => !t.negate && t.field.startsWith('task'))
-      return search(query, limit).map((row) => {
-        if (!terms.length) return toSummary(row)
+      return search(query, limit, offset).map((row) => {
+        if (!terms.length && !hasLink && !hasTask) return toSummary(row)
+        let link: ReturnType<typeof linkPosition>
         let excerpt: string | undefined
-        if (!hasTask && groups.length === 0) {
+        let match: ReturnType<typeof taskMatch>
+        if (!hasLink && !hasTask && groups.length === 0) {
           const prefix = bodyHead.get(EXCERPT_HEAD_CHARS, row.id)
           if (prefix) {
             if (prefix.bytes <= EXCERPT_HEAD_CHARS) {
@@ -1432,16 +1540,23 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
           }
         } else {
           const body = bodyOf(row.id)
-          excerpt =
-            taskExcerpt(body, query) ?? rangeExcerpt(body, groups) ?? bodyExcerpt(body, terms)
+          link = linkPosition(body, query)
+          match = taskMatch(body, query)
+          excerpt = match?.excerpt ?? rangeExcerpt(body, groups) ?? bodyExcerpt(body, terms)
         }
         excerpt ??= bodyExcerpt(imageTextOf.get(row.id)?.text ?? '', terms)
-        return excerpt === undefined ? toSummary(row) : { ...toSummary(row), excerpt }
+        return {
+          ...toSummary(row),
+          ...(link ? { link } : {}),
+          ...(match ? { task: match.task } : {}),
+          ...(excerpt === undefined ? {} : { excerpt }),
+        }
       })
     },
     listBacklinks: async (id, excludeBook, limit) =>
       backlinks.all({ id, excludeBook, limit }).map(toSummary),
-    listLinkGraph: async (excludeBook, limit) => readLinkGraph(excludeBook, limit),
+    listLinkGraph: async (excludeBook, limit, selection) =>
+      readLinkGraph(excludeBook, limit, selection),
     searchGraphNoteIds: async (query, limit) => search(query, limit).map((n) => n.id),
     searchNotesInBooks: async (query, bookIds, limit) =>
       bookIds.length === 0
@@ -1449,7 +1564,17 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
         : search(
             { ...query, sets: [...query.sets, { kind: 'book', ids: [...bookIds], negate: false }] },
             limit,
-          ).map((row) => ({ ...toSummary(row), bodyMd: bodyOf(row.id) })),
+          ).map((row) => {
+            const body = bodyOf(row.id)
+            const match = taskMatch(body, query)
+            const link = linkPosition(body, query)
+            return {
+              ...toSummary(row),
+              bodyMd: body,
+              ...(link ? { link } : {}),
+              ...(match ? { task: match.task } : {}),
+            }
+          }),
     countNotesInBooks: async (bookIds) =>
       new Map(countInBooks.all(JSON.stringify(bookIds)).map((r) => [r.bookId, r.notes])),
     noteTags: async (noteId) => tagsOf.all(noteId),

@@ -1,5 +1,6 @@
 import {
   memo,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -14,6 +15,7 @@ import {
 } from 'react'
 import type { NoteSummary, RowDetail, TagRecord } from '../../core'
 import type { StripDay } from '../../core/activity'
+import { clamp } from '../../core/clamp'
 import { dropSelectionLeftBehind } from './focus'
 import { traceNoteSwitch } from './noteSwitchTrace'
 import { withStrips, type RowInfo } from './ActivityStrip'
@@ -31,12 +33,15 @@ import {
   type ListSelection,
 } from './listSelection'
 import { useHeadlines, type HeadlineLoader } from './headlines'
+import { useDragTitle } from './dragTitles'
 import { dragCardLines, setDragCard } from './listDrag'
 import { listEmpty, type ListEmptyKind } from './listEmpty'
 import { ListEmptyContent } from './ListEmptyContent'
 import { usePaneResize } from './paneResize'
+import { cardHeights, cardOffsets, measureCards } from './cardHeights'
 import { LIST_PANE } from './paneWidth'
-import { entryOffsets, jumpIndex, spacerHeight, windowRuns } from './listWindow'
+import { createListIndex, listEntries, type ListEntry } from './listIndex'
+import { OVERSCAN_PX, jumpIndex, spacerHeight, viewportChanged, windowRuns } from './listWindow'
 import { noteShortcut, trashShortcut, type NoteAction, type TrashAction } from './noteMenu'
 import { DRAG_TEMPLATE, setNoteDragData } from './dragData'
 import { useStable } from './stable'
@@ -109,23 +114,10 @@ interface Props {
 
 /** Lists longer than this render only the rows near the part that shows (listWindow.ts); with thousands of rows, every change anywhere in the window costs more. */
 const WINDOW_FROM = 60
-const OVERSCAN_PX = 600
-const SCROLL_STEP_PX = 160
-const FIRST_ENTRIES = 40
-
-interface HeightState {
-  base: number
-  baseKeys: ReadonlySet<string>
-  exceptions: ReadonlyMap<string, number>
-  exceptionSum: number
-}
-
-const EMPTY_HEIGHTS: HeightState = {
-  base: 0,
-  baseKeys: new Set(),
-  exceptions: new Map(),
-  exceptionSum: 0,
-}
+// Before ResizeObserver has a sample, allow for short, one-line rows
+// (about 38px), section headers and a few extra rows. Keep a useful sample
+// in tiny windows, with the previous read limit on tall displays.
+const firstEntries = (height: number) => clamp(Math.ceil(height / 36) + 3, 20, 40)
 
 const NO_NOTES: NoteSummary[] = []
 
@@ -135,11 +127,6 @@ const SECTION_LABELS = {
   related: 'noteList.related',
 } as const
 
-type Entry =
-  | { kind: 'section'; key: string; section: 'pinned' | 'others' | 'related' }
-  | { kind: 'row'; key: string; note: NoteSummary; index: number }
-
-/** The current time, refreshed every minute so relative times stay right. */
 function spacer(key: string, height: number) {
   return <li key={key} className="rows-spacer" role="presentation" style={{ height }} />
 }
@@ -149,38 +136,30 @@ export const NoteList = memo(function NoteList(props: Props) {
   useLocale()
   const { title, scope, pinned, selected, onSelect, onCreate, tags, sortButtonRef } = props
   const related = props.related ?? NO_NOTES
-  const notes = useMemo(() => {
-    if (pinned.length === 0 && related.length === 0) return props.notes
-    return [...pinned, ...props.notes, ...related]
-  }, [pinned, props.notes, related])
   const listed = pinned.length + props.notes.length
-  const { order, indexOf, entries, entryAt } = useMemo(() => {
-    const nextOrder: string[] = new Array(notes.length)
-    const nextIndexOf = new Map<string, number>()
-    const hasSections = pinned.length > 0 || related.length > 0
-    const nextEntries: Entry[] = []
-    if (pinned.length > 0) {
-      nextEntries.push({ kind: 'section', key: 'section:pinned', section: 'pinned' })
-    }
-    for (let index = 0; index < notes.length; index += 1) {
-      const note = notes[index]!
-      nextOrder[index] = note.id
-      nextIndexOf.set(note.id, index)
-      if (pinned.length > 0 && index === pinned.length && index < listed) {
-        nextEntries.push({ kind: 'section', key: 'section:others', section: 'others' })
-      }
-      if (index === listed) {
-        nextEntries.push({ kind: 'section', key: 'section:related', section: 'related' })
-      }
-      nextEntries.push({ kind: 'row', key: note.id, note, index })
-    }
-    if (!hasSections) {
-      return { order: nextOrder, indexOf: nextIndexOf, entries: nextEntries, entryAt: nextIndexOf }
-    }
-    const nextEntryAt = new Map<string, number>()
-    for (let i = 0; i < nextEntries.length; i += 1) nextEntryAt.set(nextEntries[i]!.key, i)
-    return { order: nextOrder, indexOf: nextIndexOf, entries: nextEntries, entryAt: nextEntryAt }
-  }, [notes, pinned.length, listed, related.length])
+  const [buildIndex] = useState(createListIndex)
+  const positions = useMemo(
+    () => buildIndex([pinned, props.notes, related]),
+    [buildIndex, pinned, props.notes, related],
+  )
+  const { order, indexOf } = positions
+  const {
+    entryOrder,
+    entryAt,
+    entry: entryAtPosition,
+  } = useMemo(
+    () => listEntries(positions, pinned.length, listed),
+    [positions, pinned.length, listed],
+  )
+  const noteAt = useCallback(
+    (at: number) =>
+      at < pinned.length
+        ? pinned[at]
+        : at < listed
+          ? props.notes[at - pinned.length]
+          : related[at - listed],
+    [pinned, listed, props.notes, related],
+  )
   const { selection, onSelection } = props
   const chosen = useMemo(() => (selection ? new Set(selection.ids) : undefined), [selection])
   // The row that takes Tab: the far end of a selection, else the open note's, else the first row, so the list always keeps a Tab stop.
@@ -193,7 +172,7 @@ export const NoteList = memo(function NoteList(props: Props) {
   const rows = useRef(new Map<string, HTMLLIElement>())
   const list = useRef<HTMLUListElement>(null)
   const listElement = () => list.current
-  useRowMotion(listElement, 'data-note-id', order, props.view, 'grow')
+  useRowMotion(listElement, 'data-note-id', positions, props.view, 'grow')
   const now = useNow()
   const locale = currentLocale()
   const dates = useEditorSetting('listDates')
@@ -201,7 +180,7 @@ export const NoteList = memo(function NoteList(props: Props) {
   const { width, edge } = usePaneResize(LIST_PANE)
 
   // Renders only entries near the visible part (WINDOW_FROM), placed by measured heights; the open note's row, the focused row, the Tab-stop row and their neighbours always render, so the keyboard never loses its row.
-  const windowed = notes.length > WINDOW_FROM
+  const windowed = order.length > WINDOW_FROM
   const [focusedRow, setFocusedRow] = useState<string>()
   const [dragged, setDragged] = useState<ReadonlySet<string>>()
   useEffect(() => {
@@ -214,7 +193,10 @@ export const NoteList = memo(function NoteList(props: Props) {
       window.removeEventListener('drop', end, true)
     }
   }, [dragged])
-  const [heights, setHeights] = useState<HeightState>(EMPTY_HEIGHTS)
+  const [measured, setHeights] = useState(() => cardHeights(entryOrder, undefined, entryAt))
+  const heights =
+    measured.order === entryOrder ? measured : cardHeights(entryOrder, measured, entryAt)
+  if (heights !== measured) setHeights(heights)
   const [metrics, setMetrics] = useState({ gap: 0, padding: 0 })
   const [viewport, setViewport] = useState({ top: 0, height: 0 })
   const viewportRef = useRef(viewport)
@@ -231,31 +213,13 @@ export const NoteList = memo(function NoteList(props: Props) {
     },
   })
   const revealed = pending.revealed
-  const hasMeasured = heights.baseKeys.size > 0 || heights.exceptions.size > 0
-  const offsets = useMemo(() => {
-    if (!windowed) return undefined
-    const baseCount = heights.baseKeys.size
-    const totalMeasured = baseCount + heights.exceptions.size
-    const estimate =
-      totalMeasured > 0 ? (heights.base * baseCount + heights.exceptionSum) / totalMeasured : 0
-    const count = entries.length
-    const gap = metrics.gap
-    if (heights.exceptions.size === 0) {
-      const stride = estimate + gap
-      const out = new Float64Array(count + 1)
-      for (let i = 1; i <= count; i += 1) out[i] = i * stride
-      return out
-    }
-    const rowHeights = new Array<number>(count)
-    for (let i = 0; i < count; i += 1) {
-      const key = entries[i]!.key
-      rowHeights[i] =
-        heights.exceptions.get(key) ?? (heights.baseKeys.has(key) ? heights.base : estimate)
-    }
-    return entryOffsets(rowHeights, gap)
-  }, [windowed, entries, heights, metrics.gap])
+  const hasMeasured = heights.measured
+  const offsets = useMemo(
+    () => (windowed ? cardOffsets(heights, 0, entryOrder.length, metrics.gap) : undefined),
+    [windowed, entryOrder.length, heights, metrics.gap],
+  )
   const runs = useMemo((): [number, number][] => {
-    if (!offsets) return [[0, entries.length]]
+    if (!offsets) return [[0, entryOrder.length]]
     const kept: number[] = []
     for (const id of [selected, tabStop ?? order[0], focusedRow, revealed]) {
       const i = id === undefined ? undefined : entryAt.get(id)
@@ -264,14 +228,15 @@ export const NoteList = memo(function NoteList(props: Props) {
     }
     // Nothing measured yet: the first entries, to measure.
     if (!hasMeasured || viewport.height === 0) {
-      for (let i = 0; i < Math.min(entries.length, FIRST_ENTRIES); i += 1) kept.push(i)
+      const first = firstEntries(viewport.height || window.innerHeight)
+      for (let i = 0; i < Math.min(entryOrder.length, first); i += 1) kept.push(i)
       return windowRuns(offsets, metrics.gap, null, 0, kept)
     }
     const top = viewport.top - metrics.padding
     return windowRuns(offsets, metrics.gap, { top, height: viewport.height }, OVERSCAN_PX, kept)
   }, [
     offsets,
-    entries,
+    entryOrder,
     entryAt,
     selected,
     tabStop,
@@ -282,122 +247,56 @@ export const NoteList = memo(function NoteList(props: Props) {
     viewport,
     metrics,
   ])
-  const rendered = useMemo(
-    () =>
-      runs.flatMap(([start, end]) =>
-        entries.slice(start, end).flatMap((e) => (e.kind === 'row' ? [e.note] : [])),
-      ),
-    [runs, entries],
+  const rendered = useMemo(() => {
+    const visible: NoteSummary[] = []
+    for (const [start, end] of runs) {
+      for (let i = start; i < end; i++) {
+        const entry = entryAtPosition(i)
+        if (typeof entry === 'number') visible.push(noteAt(entry)!)
+      }
+    }
+    return visible
+  }, [runs, entryAtPosition, noteAt])
+  const headlines = useHeadlines(props.headlines, rendered)
+  const noteFor = useCallback((id: string) => noteAt(indexOf.get(id) ?? -1), [indexOf, noteAt])
+  const dragTitle = useDragTitle(
+    props.drag === false ? undefined : props.headlines,
+    selection?.ids,
+    noteFor,
+    headlines,
   )
-  // The rows that show, and the selected notes: a drag of the selection names
-  // notes whose rows are outside the rendered part too.
-  const headlineNotes = useMemo(() => {
-    if (!selection) return rendered
-    const seen = new Set(rendered.map((n) => n.id))
-    const more = selection.ids.flatMap((id) => {
-      if (seen.has(id)) return []
-      const note = notes[indexOf.get(id) ?? -1]
-      return note ? [note] : []
-    })
-    return more.length > 0 ? [...rendered, ...more] : rendered
-  }, [rendered, selection, notes, indexOf])
-  const headlines = useHeadlines(props.headlines, headlineNotes)
   const rowInfo = useMemo(
     () => withStrips(props.details, props.activity),
     [props.details, props.activity],
   )
   const details = useHeadlines<RowInfo>(rowInfo, rendered, true)
   // Measures its entries and the list itself (gaps, padding, height) as they change, and renders again when that moves anything.
-  const [sizes] = useState(() => {
-    // Tracks distinct base-height keys while all measured rows are uniform so scrolling
-    // through uniform rows triggers zero state updates until a differing height appears.
-    const uniformKeys = new Set<string>()
-    return new ResizeObserver((changes) => {
-      const measured = new Map<string, number>()
-      for (const change of changes) {
-        const el = change.target as HTMLElement
-        if (el instanceof HTMLUListElement) {
-          const style = getComputedStyle(el)
-          const gap = parseFloat(style.rowGap) || 0
-          const padding = parseFloat(style.paddingTop) || 0
-          setMetrics((m) => (m.gap === gap && m.padding === padding ? m : { gap, padding }))
-          // Compared with the top too: a list that comes back from a short view has kept a stale
-          // top while its scroll went to 0, and no scroll event fires to correct it.
-          setViewport((v) =>
-            v.height === el.clientHeight && v.top === el.scrollTop
-              ? v
-              : { top: el.scrollTop, height: el.clientHeight },
-          )
-          continue
-        }
-        const key = el.dataset['noteId'] ?? el.dataset['section']
-        if (key !== undefined) measured.set(key, el.getBoundingClientRect().height)
-      }
-      if (measured.size === 0) return
-      setHeights((known) => {
-        let base = known.base
-        let baseKeys: Set<string> | undefined
-        let exceptions: Map<string, number> | undefined
-        let exceptionSum = known.exceptionSum
-        let changed = false
-        for (const [key, height] of measured) {
-          if (
-            known.baseKeys.size === 0 &&
-            !baseKeys &&
-            known.exceptions.size === 0 &&
-            !exceptions
-          ) {
-            base = height
-            uniformKeys.clear()
-            uniformKeys.add(key)
-            baseKeys = new Set([key])
-            changed = true
+  const [sizes] = useState(
+    () =>
+      new ResizeObserver((changes) => {
+        const changed = new Map<string, number>()
+        for (const change of changes) {
+          const el = change.target as HTMLElement
+          if (el instanceof HTMLUListElement) {
+            const style = getComputedStyle(el)
+            const gap = parseFloat(style.rowGap) || 0
+            const padding = parseFloat(style.paddingTop) || 0
+            setMetrics((m) => (m.gap === gap && m.padding === padding ? m : { gap, padding }))
+            // Compared with the top too: a list that comes back from a short view has kept a stale
+            // top while its scroll went to 0, and no scroll event fires to correct it.
+            setViewport((v) =>
+              v.height === el.clientHeight && v.top === el.scrollTop
+                ? v
+                : { top: el.scrollTop, height: el.clientHeight },
+            )
             continue
           }
-          const activeExceptions = exceptions ?? known.exceptions
-          const prev = activeExceptions.get(key)
-          if (height === base) {
-            uniformKeys.add(key)
-            if (prev !== undefined) {
-              exceptions ??= new Map(known.exceptions)
-              exceptions.delete(key)
-              exceptionSum -= prev
-              baseKeys ??= new Set(known.baseKeys)
-              baseKeys.add(key)
-              changed = true
-            } else if (activeExceptions.size > 0 && !(baseKeys ?? known.baseKeys).has(key)) {
-              // Uniform rows affect the mean and exact lookup once non-uniform rows exist.
-              baseKeys ??= new Set(known.baseKeys)
-              baseKeys.add(key)
-              changed = true
-            }
-            continue
-          }
-          if (prev === height) continue
-          exceptions ??= new Map(known.exceptions)
-          if (known.exceptions.size === 0 && !baseKeys) {
-            baseKeys = new Set(uniformKeys)
-          }
-          if (baseKeys ? baseKeys.has(key) : known.baseKeys.has(key)) {
-            baseKeys ??= new Set(known.baseKeys)
-            baseKeys.delete(key)
-          }
-          uniformKeys.delete(key)
-          if (prev !== undefined) exceptionSum -= prev
-          exceptions.set(key, height)
-          exceptionSum += height
-          changed = true
+          const key = el.dataset['noteId'] ?? el.dataset['section']
+          if (key !== undefined) changed.set(key, el.getBoundingClientRect().height)
         }
-        if (!changed) return known
-        return {
-          base,
-          baseKeys: baseKeys ?? known.baseKeys,
-          exceptions: exceptions ?? known.exceptions,
-          exceptionSum,
-        }
-      })
-    })
-  })
+        if (changed.size) setHeights((known) => measureCards(known, changed))
+      }),
+  )
   useEffect(() => {
     const el = list.current
     if (!windowed || !el) return
@@ -477,7 +376,7 @@ export const NoteList = memo(function NoteList(props: Props) {
     const row = from === undefined ? undefined : rows.current.get(from)
     const height = row?.getBoundingClientRect().height ?? 0
     const page = height > 0 ? Math.floor((list.current?.clientHeight ?? 0) / height) : 0
-    const at = from === undefined ? -1 : order.indexOf(from)
+    const at = from === undefined ? -1 : (indexOf.get(from) ?? -1)
     const to = jumpIndex(event.key, at, order.length, page)
     const id = to === undefined ? undefined : order[to]
     if (id === undefined) return false
@@ -499,9 +398,9 @@ export const NoteList = memo(function NoteList(props: Props) {
   // (focusRescue.ts) has put the keyboard on another row, and the next row
   // would then not open.
   const keyboard = useRef<string>(undefined)
-  const shown = useRef<{ view: string; notes: NoteSummary[] }>({
+  const shown = useRef<{ view: string; order: readonly string[] }>({
     view: props.view,
-    notes: [],
+    order: [],
   })
   // Native listeners: React ignores focus changes made while it commits, such
   // as a closing dialog giving the keyboard back to its row.
@@ -545,7 +444,7 @@ export const NoteList = memo(function NoteList(props: Props) {
   }, [])
   useLayoutEffect(() => {
     const before = shown.current
-    shown.current = { view: props.view, notes }
+    shown.current = { view: props.view, order }
     const lost = keyboard.current
     if (lost === undefined || indexOf.has(lost)) return
     keyboard.current = undefined
@@ -557,10 +456,15 @@ export const NoteList = memo(function NoteList(props: Props) {
     if (selected !== undefined && selected !== lost && indexOf.has(selected)) {
       return focusRow(selected)
     }
-    const ids = before.notes.map((n) => n.id)
+    const ids = before.order
     const at = ids.indexOf(lost)
-    const kept = (id: string) => indexOf.has(id)
-    const next = ids.slice(at + 1).find(kept) ?? ids.slice(0, Math.max(at, 0)).findLast(kept)
+    let next: string | undefined
+    for (let i = at + 1; i < ids.length && next === undefined; i++) {
+      if (indexOf.has(ids[i]!)) next = ids[i]
+    }
+    for (let i = at - 1; i >= 0 && next === undefined; i--) {
+      if (indexOf.has(ids[i]!)) next = ids[i]
+    }
     if (next === undefined) return list.current?.focus()
     focusRow(next)
     // The open note stays open when it is not the one that left (a filter
@@ -599,7 +503,7 @@ export const NoteList = memo(function NoteList(props: Props) {
     const { selection: current, selected: lead } = latest()
     if (commandMatches('list.selectAll', event)) {
       event.preventDefault()
-      const next = selectAll(current, lead, order)
+      const next = selectAll(current, lead, positions)
       if (next) changeSelection(next)
       return true
     }
@@ -617,7 +521,7 @@ export const NoteList = memo(function NoteList(props: Props) {
         : 0
     if (!by) return false
     event.preventDefault()
-    const next = selectStep(current, lead, by, order)
+    const next = selectStep(current, lead, by, positions)
     if (!next) return true
     focusRow(next.lead)
     changeSelection(next)
@@ -655,7 +559,7 @@ export const NoteList = memo(function NoteList(props: Props) {
     if (!step || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return
     const to =
       (selected !== undefined && indexOf.has(selected) ? selected : undefined) ??
-      notes[step < 0 ? notes.length - 1 : 0]?.id
+      order[step < 0 ? order.length - 1 : 0]
     if (to === undefined) return
     event.preventDefault()
     focusRow(to)
@@ -672,7 +576,7 @@ export const NoteList = memo(function NoteList(props: Props) {
     // Cmd-click can take the focused row out of it before the open note
     // follows. Every key here comes from the registry.
     const live = latest()
-    const focused = notes[index]?.id
+    const focused = order[index]
     const target = keyTarget(live.selection, live.selected, focused)
     // The menu opens under the focused row, whatever the selection it acts on.
     if (target && commandMatches('list.rowMenu', event) && rowMenu(target, focused)) {
@@ -702,15 +606,15 @@ export const NoteList = memo(function NoteList(props: Props) {
       event.preventDefault()
       return props.onEdit(part, target)
     }
-    if (jump(event, notes[index]?.id)) return
+    if (jump(event, order[index])) return
     const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
     // A bare arrow moves; with a modifier held it is another key (Shift+Down extends the selection).
     if (!step || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return
-    const next = notes[index + step]
+    const next = order[index + step]
     if (!next) return
     event.preventDefault()
-    focusRow(next.id)
-    navigate(next.id)
+    focusRow(next)
+    navigate(next)
   }
 
   const setRow = useStable((id: string, el: HTMLLIElement | null) => {
@@ -753,15 +657,14 @@ export const NoteList = memo(function NoteList(props: Props) {
     if (!gesture) return navigate(id)
     e.currentTarget.focus()
     const current = latest()
-    changeSelection(gesture(current.selection, current.selected, id, order))
+    changeSelection(gesture(current.selection, current.selected, id, positions))
   })
   const dragStart = useStable((id: string, e: DragEvent<HTMLLIElement>) => {
     pressed.current = undefined
     const ids = chosen?.has(id) ? (selection?.ids ?? [id]) : [id]
-    const byId = new Map(notes.map((n) => [n.id, n]))
     const picked = ids.map((noteId) => ({
       id: noteId,
-      title: byId.get(noteId)?.title || headlines.get(noteId) || t('note.untitled'),
+      title: dragTitle(noteId),
     }))
     setNoteDragData(e.dataTransfer, picked)
     if (props.drag === 'templates') e.dataTransfer.setData(DRAG_TEMPLATE, '')
@@ -786,8 +689,8 @@ export const NoteList = memo(function NoteList(props: Props) {
     [setRow, mouseDown, click, dragStart, keyDown, contextMenu],
   )
 
-  const renderEntry = (entry: Entry) => {
-    if (entry.kind === 'section') {
+  const renderEntry = (entry: ListEntry) => {
+    if (typeof entry !== 'number') {
       return (
         <li
           key={entry.key}
@@ -802,16 +705,16 @@ export const NoteList = memo(function NoteList(props: Props) {
         </li>
       )
     }
-    const n = entry.note
+    const n = noteAt(entry)!
     return (
       <NoteRow
         key={n.id}
         note={n}
-        position={windowed ? entry.index + 1 : undefined}
-        setSize={windowed ? notes.length : undefined}
+        position={windowed ? entry + 1 : undefined}
+        setSize={windowed ? order.length : undefined}
         selected={chosen ? chosen.has(n.id) : n.id === (props.opening ?? selected)}
         open={n.id === selected}
-        tabbable={n.id === tabStop || (!tabStop && entry.index === 0)}
+        tabbable={n.id === tabStop || (!tabStop && entry === 0)}
         tags={tags}
         highlight={props.highlight}
         changedBy={props.changedBy?.get(n.id)}
@@ -885,14 +788,7 @@ export const NoteList = memo(function NoteList(props: Props) {
                 const top = e.currentTarget.scrollTop
                 const height = e.currentTarget.clientHeight
                 const prev = viewportRef.current
-                if (
-                  prev.height === height &&
-                  Math.abs(top - prev.top) < SCROLL_STEP_PX &&
-                  top > 0 &&
-                  top + height < e.currentTarget.scrollHeight - 4
-                ) {
-                  return
-                }
+                if (!viewportChanged(prev, top, height, e.currentTarget.scrollHeight)) return
                 setViewport({ top, height })
               }
             : undefined
@@ -905,14 +801,14 @@ export const NoteList = memo(function NoteList(props: Props) {
           if (offsets && start > before) {
             out.push(spacer(`spacer:${before}`, spacerHeight(offsets, before, start, metrics.gap)))
           }
-          for (let i = start; i < end; i += 1) out.push(renderEntry(entries[i]!))
-          const after = runs[r + 1]?.[0] ?? entries.length
+          for (let i = start; i < end; i += 1) out.push(renderEntry(entryAtPosition(i)))
+          const after = runs[r + 1]?.[0] ?? entryOrder.length
           if (offsets && r === runs.length - 1 && after > end) {
             out.push(spacer(`spacer:${end}`, spacerHeight(offsets, end, after, metrics.gap)))
           }
           return out
         })}
-        {entries.length === 0 && props.empty ? (
+        {entryOrder.length === 0 && props.empty ? (
           <ListEmptyContent
             as="li"
             text={listEmpty(props.empty, props.editing, !!props.onSearchAll)}

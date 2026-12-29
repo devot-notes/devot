@@ -7,6 +7,7 @@ import type { Core } from '../core-client'
 import type { MenuPoint } from '../contextMenu'
 import { format, t } from '../i18n'
 import { Icon } from '../icons/Icon'
+import type { ListEmptyKind } from '../listEmpty'
 import { NoteList } from '../NoteList'
 import { usePaneResize } from '../paneResize'
 import { BOARD_PANE, fittedBoardWidth } from '../paneWidth'
@@ -64,7 +65,7 @@ export function ListPane({
     loadProperties,
     loadStrips,
   },
-  board: { moveCards, stepCards, undoMove, redoMove },
+  board: { moveCards, stepCards, undoMove, redoMove, canUndo, canRedo },
   trashList: { trashKey, trashRowMenu, emptyTrashButton },
   openTrashed,
   making: { shownBuiltIn, showBuiltIn },
@@ -99,6 +100,7 @@ export function ListPane({
   const { runNoteAction, showNoteMenu, findInView, findEverywhere, findAgain } = listProps
   const { editFromList, changeListSelection } = listProps
   const searchScope = results?.search.scope
+  const searchLabel = searchScope ? format(t('search.in'), { view: viewName }) : undefined
   const onSearchAll =
     searching && searchScope && (searchScope.bookId || activeFilter) ? findEverywhere : undefined
   const filterTag =
@@ -166,33 +168,42 @@ export function ListPane({
     [core, editing, applyToOpenNote],
   )
   const fittedWidth = fittedBoardWidth(boardStatusList.length)
+  const savedTitle = activeSearch
+    ? savedSearches.find((s) => s.id === activeSearch)?.name
+    : undefined
+  const searchTitle = savedTitle ?? t('search.results')
+  const empty: ListEmptyKind = searching
+    ? 'search'
+    : activeFilter
+      ? 'filter'
+      : libraryBook
+        ? 'notebook'
+        : 'all'
+  const layoutHeader = {
+    editing,
+    title: searching ? searchTitle : (filterLabel ?? libraryBook?.name ?? t('sidebar.allNotes')),
+    icon: searching ? undefined : listIcon,
+    onTitleMenu: searching ? undefined : listTitleMenu,
+    empty,
+    filter: filterField,
+    scope: searching ? searchLabel : filterLabel !== undefined ? libraryBook?.name : undefined,
+    capped: searching && (results?.capped ?? false),
+    onFind: searching ? findAgain : findInView,
+    onSearchAll,
+  }
 
   return tableShown ? (
     <Suspense fallback={<TablePending fittedWidth={fittedWidth} />}>
       <NoteTable
-        onSearchAll={onSearchAll}
-        editing={editing}
-        view={listView}
-        title={
-          searching
-            ? (savedSearches.find((s) => s.id === activeSearch)?.name ?? t('search.results'))
-            : (filterLabel ?? libraryBook?.name ?? t('sidebar.allNotes'))
-        }
-        icon={searching ? undefined : listIcon}
-        onTitleMenu={searching ? undefined : listTitleMenu}
-        empty={searching ? 'search' : activeFilter ? 'filter' : libraryBook ? 'notebook' : 'all'}
-        filter={filterField}
-        scope={
-          searching
-            ? format(t('search.in'), { view: viewName })
-            : filterLabel !== undefined
-              ? libraryBook?.name
-              : undefined
-        }
+        {...layoutHeader}
+        view={view.libraryView}
+        books={view.books}
+        onRows={view.reportTableRows}
+        selection={shownSelection}
+        onSelection={changeListSelection}
         notes={galleryNotes}
         tags={tagsById}
         fittedWidth={fittedWidth}
-        capped={searching && (results?.capped ?? false)}
         selected={selected}
         opening={switching ? openingId : undefined}
         onSelect={openFromList}
@@ -201,7 +212,6 @@ export function ListPane({
         sort={sortButton}
         sortButtonRef={sortButtonRef}
         layout={layoutControl}
-        onFind={searching ? findAgain : findInView}
         leading={sidebarToggle}
         headlines={loadHeadlines}
         properties={loadProperties}
@@ -211,30 +221,13 @@ export function ListPane({
   ) : galleryShown ? (
     <Suspense fallback={<TablePending fittedWidth={fittedWidth} />}>
       <NoteGallery
-        onSearchAll={onSearchAll}
-        editing={editing}
+        preferenceView={view.libraryView}
+        {...layoutHeader}
         view={listView}
-        title={
-          searching
-            ? (savedSearches.find((s) => s.id === activeSearch)?.name ?? t('search.results'))
-            : (filterLabel ?? libraryBook?.name ?? t('sidebar.allNotes'))
-        }
-        icon={searching ? undefined : listIcon}
-        onTitleMenu={searching ? undefined : listTitleMenu}
-        empty={searching ? 'search' : activeFilter ? 'filter' : libraryBook ? 'notebook' : 'all'}
-        filter={filterField}
-        scope={
-          searching
-            ? format(t('search.in'), { view: viewName })
-            : filterLabel !== undefined
-              ? libraryBook?.name
-              : undefined
-        }
         notes={galleryNotes}
         tags={tagsById}
         changedBy={agentWrites.view.changedBy}
         fittedWidth={fittedWidth}
-        capped={searching && (results?.capped ?? false)}
         selected={selected}
         opening={switching ? openingId : undefined}
         onSelect={openFromList}
@@ -244,7 +237,6 @@ export function ListPane({
         sort={sortButton}
         sortButtonRef={sortButtonRef}
         layout={layoutControl}
-        onFind={searching ? findAgain : findInView}
         onEdit={editFromList}
         leading={sidebarToggle}
         selection={shownSelection}
@@ -255,13 +247,13 @@ export function ListPane({
         draggable={editing}
       />
     </Suspense>
-  ) : searching ? (
+  ) : searching && !boardShown ? (
     <NoteList
       editing={editing}
       view={listView}
-      title={savedSearches.find((s) => s.id === activeSearch)?.name ?? t('search.results')}
+      title={searchTitle}
       filter={filterField}
-      scope={results?.search.scope ? format(t('search.in'), { view: viewName }) : undefined}
+      scope={searchLabel}
       highlight={highlight}
       onFind={findAgain}
       empty="search"
@@ -352,14 +344,8 @@ export function ListPane({
   ) : boardShown ? (
     <Suspense fallback={<TablePending fittedWidth={fittedWidth} />}>
       <NoteBoard
-        editing={editing}
+        {...layoutHeader}
         view={listView}
-        title={filterLabel ?? libraryBook?.name ?? t('sidebar.allNotes')}
-        icon={listIcon}
-        onTitleMenu={listTitleMenu}
-        empty={activeFilter ? 'filter' : libraryBook ? 'notebook' : 'all'}
-        filter={filterField}
-        scope={filterLabel !== undefined ? libraryBook?.name : undefined}
         notes={boardNotes}
         statuses={boardStatusList}
         tags={tagsById}
@@ -373,7 +359,6 @@ export function ListPane({
         sort={sortButton}
         sortButtonRef={sortButtonRef}
         layout={layoutControl}
-        onFind={findInView}
         onEdit={editFromList}
         leading={sidebarToggle}
         selection={shownSelection}
@@ -382,6 +367,8 @@ export function ListPane({
         taskCounts={loadTaskCounts}
         onMove={editing ? moveCards : undefined}
         onStep={editing ? stepCards : undefined}
+        canUndo={canUndo}
+        canRedo={canRedo}
         onUndo={undoMove}
         onRedo={redoMove}
       />

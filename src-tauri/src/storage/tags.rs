@@ -35,6 +35,17 @@ fn upsert_tag(conn: &Connection, tag: &TagRecord) -> Result<()> {
     Ok(())
 }
 
+fn put_link(conn: &Connection, link: &NoteTagRecord) -> Result<()> {
+    conn.execute(
+        "INSERT INTO note_tags (note_id, tag_id, present, hlc) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (note_id, tag_id) DO UPDATE SET
+               present = CASE WHEN excluded.hlc > hlc THEN excluded.present ELSE present END,
+               hlc = MAX(excluded.hlc, hlc)",
+        params![link.note_id, link.tag_id, link.present, link.hlc],
+    )?;
+    Ok(())
+}
+
 impl Store {
     pub fn list_tags(&self) -> Result<Vec<TagRecord>> {
         let mut statement = self.conn.prepare_cached(
@@ -74,13 +85,18 @@ impl Store {
     }
 
     pub fn put_note_tag(&mut self, link: &NoteTagRecord) -> Result<()> {
-        self.conn.execute(
-            "INSERT INTO note_tags (note_id, tag_id, present, hlc) VALUES (?1, ?2, ?3, ?4)
-             ON CONFLICT (note_id, tag_id) DO UPDATE SET
-               present = CASE WHEN excluded.hlc > hlc THEN excluded.present ELSE present END,
-               hlc = MAX(excluded.hlc, hlc)",
-            params![link.note_id, link.tag_id, link.present, link.hlc],
-        )?;
+        put_link(&self.conn, link)
+    }
+
+    pub fn put_scoped_tag_link(
+        &mut self,
+        link: &NoteTagRecord,
+        scope: &super::AiWriteScope,
+    ) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        scope.check_link(&tx, &link.note_id)?;
+        put_link(&tx, link)?;
+        tx.commit()?;
         Ok(())
     }
 

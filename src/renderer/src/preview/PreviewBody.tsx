@@ -1,5 +1,7 @@
 import { invoke } from '../ipc'
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useInsertionEffect,
@@ -16,8 +18,8 @@ import { previewLabels } from './labels'
 import { PreviewFrameContent } from './PreviewFrame'
 import { loadedAny, NOTES_LOADED } from '../externalChanges'
 import { sameItems } from '../../../core/arrays'
-import { fragmentId } from '../../../core/preview/headingIds'
-import { fileIdOf } from '../../../core/files'
+import { useFragmentTrail } from './FragmentTrail'
+import { pdfLinkOf } from '../../../core/files'
 import { attachmentId, parseImageMarkdown } from '../../../core/images'
 import { useContextMenu, type MenuPoint } from '../contextMenu'
 import { copyText } from '../noteMenu'
@@ -64,13 +66,15 @@ import {
 } from './dom'
 import { EDIT_ATTRIBUTE, editPluginBlock } from './pluginEdits'
 import { previewFindTarget } from './find'
+import { previewTargets, updateWideTables } from './targets'
 import { createIslandMounter } from './islands'
 import { islands } from './islandRegistry'
-import { CodeCopyButtons, pieceCodeBlocks } from './CodeCopy'
+import { CodeCopyButtons, expandCode, pieceCodeBlocks, type CodeBlock } from './CodeCopy'
 import { afterPaint } from './afterPaint'
 import { createOpening } from './opening'
 import { latestOnly } from './latest'
-import { warmMermaid } from './mermaid'
+import { isImeKey } from '../ime'
+import { diagramAt, type DiagramPreview, warmMermaid } from './mermaid'
 import {
   previewScrollPane,
   shiftScroll,
@@ -78,65 +82,11 @@ import {
   type ScrollPane,
 } from './scrollSync'
 
+const DiagramViewer = lazy(() =>
+  import('./DiagramViewer').then((module) => ({ default: module.DiagramViewer })),
+)
+
 const NOTE_LINK = /^devot:\/\/note\/([0-9a-f-]{36})$/
-
-interface MeasuredTable {
-  key: string
-  wide: boolean
-  textLen: number
-}
-
-const measuredTableState = new WeakMap<HTMLTableElement, MeasuredTable>()
-
-/**
- * Tags direct-child tables whose intrinsic width exceeds the reading column so they expand into
- * the wider breakout band while narrower tables stay content-width and left-aligned with prose.
- * Batches DOM writes and reads and caches per-table results by column width and text length to
- * avoid layout thrashing during resize, mode switches, and live typing in long notes.
- */
-function updateWideTables(body: HTMLElement | null) {
-  if (!body) return
-  const tables = body.querySelectorAll<HTMLTableElement>(
-    ':scope > table, :scope > .preview-chunk > table',
-  )
-  if (tables.length === 0) return
-  if (!body.closest('[data-reading-width="moderate"], [data-reading-width="wide"]')) {
-    for (const table of tables) {
-      if (table.dataset['wideTable']) delete table.dataset['wideTable']
-      measuredTableState.delete(table)
-    }
-    return
-  }
-  const colPx = Number.parseFloat(getComputedStyle(body).getPropertyValue('--note-reading-width'))
-  if (!Number.isFinite(colPx) || colPx <= 0) {
-    for (const table of tables) {
-      if (table.dataset['wideTable']) delete table.dataset['wideTable']
-      measuredTableState.delete(table)
-    }
-    return
-  }
-  const cacheKey = `${colPx}:${body.clientWidth > colPx ? 1 : 0}`
-  const pending: Array<{ table: HTMLTableElement; textLen: number }> = []
-  for (const table of tables) {
-    const textLen = table.textContent?.length ?? 0
-    const cached = measuredTableState.get(table)
-    if (cached && cached.key === cacheKey && cached.textLen === textLen) {
-      if (cached.wide && !table.dataset['wideTable']) table.dataset['wideTable'] = 'true'
-      continue
-    }
-    pending.push({ table, textLen })
-    table.dataset['wideTable'] = 'true'
-  }
-  if (pending.length === 0) return
-  const narrow: HTMLTableElement[] = []
-  for (const { table, textLen } of pending) {
-    const needed = Math.max(table.scrollWidth, ...Array.from(table.rows, (row) => row.scrollWidth))
-    const wide = needed > colPx + 1
-    if (!wide) narrow.push(table)
-    measuredTableState.set(table, { key: cacheKey, wide, textLen })
-  }
-  for (const table of narrow) delete table.dataset['wideTable']
-}
 
 interface RenderInput {
   head?: boolean
@@ -176,7 +126,7 @@ interface PreviewProps {
    */
   initialScroll?: () => number | undefined
   onScroll?: (top: number) => void
-  onToggleTask?: ((at: number) => void) | undefined
+  onToggleTask?: ((at: number, source: string) => void) | undefined
   /** Plugin drawings show an Edit button that changes the note. */
   blocksEditable?: boolean
 }
@@ -306,7 +256,23 @@ export function Preview({
     [noteAllowsRemoteImages, loadedHosts, remoteFrom, remoteLoad],
   )
   const [blockedImageHosts, setBlockedImageHosts] = useState<string[]>([])
-  const [refusedLink, setRefusedLink] = useState<string>()
+  const [diagram, setDiagram] = useState<{ preview: DiagramPreview; noteId: string | undefined }>()
+  if (diagram && diagram.noteId !== noteId) setDiagram(undefined)
+  const trail = useFragmentTrail(noteId, pane)
+  const linkRequest = useRef(0)
+  const [notice, setNotice] = useState<{
+    noteId: string | undefined
+    href: string
+    origin: WeakRef<HTMLAnchorElement>
+  }>()
+  if (notice && notice.noteId !== noteId) setNotice(undefined)
+  const refusedLink = notice?.href
+  const dismissNotice = () => {
+    const origin = notice?.origin.deref()
+    setNotice(undefined)
+    if (origin && pane.current?.contains(origin)) origin.focus({ preventScroll: true })
+    else pane.current?.focus({ preventScroll: true })
+  }
   const appearance = useAppearance()
   const theme = useSyncExternalStore(subscribeAppearance, shownTheme, () => '')
   const islandContext = useRef<{
@@ -321,7 +287,7 @@ export function Preview({
   const [mounter] = useState(() =>
     createIslandMounter(islands, { scroller: (body) => body.parentElement, shift: shiftScroll }),
   )
-  const [codes, setCodes] = useState<HTMLElement[]>([])
+  const [codes, setCodes] = useState<CodeBlock[]>([])
   const [opening] = useState(() => createOpening(LONG_NOTE_CHARACTERS))
 
   const render = useRef<(input: RenderInput) => void>(undefined)
@@ -375,17 +341,19 @@ export function Preview({
     const el = host.current
     if (!el) return
     const long = shown.current.length > LONG_NOTE_CHARACTERS
-    mounter.mount(el, { ...islandContext.current, eagerFirstMermaid: 'cached' }, () =>
-      scroll.current?.changed(),
+    const targets = previewTargets(pieces.current)
+    // A restored note may still have entire chunks detached until the next slice.
+    const candidates = pendingChunks.current.length
+      ? targets.islands.filter((node) => el.contains(node))
+      : targets.islands
+    mounter.mount(
+      el,
+      { ...islandContext.current, eagerFirstMermaid: 'cached' },
+      () => scroll.current?.changed(),
+      candidates,
     )
     const blocks = pieceCodeBlocks(pieces.current)
-    const blocked = Array.from(
-      new Set(
-        Array.from(el.querySelectorAll<HTMLElement>('[data-remote-image-host]'))
-          .map((node) => node.getAttribute('data-remote-image-host'))
-          .filter((site): site is string => !!site),
-      ),
-    )
+    const blocked = targets.hosts
     setBlockedImageHosts((now) => (sameItems(now, blocked) ? now : blocked))
     opening.clear('commit')
     if (hasPending(pieces.current) || pendingChunks.current.length > 0 || opening.waiting) return
@@ -393,14 +361,17 @@ export function Preview({
       'commit',
       afterPaint(() => {
         opening.clear('commit')
-        updateWideTables(el)
-        if (blocks.some((block) => !host.current?.contains(block))) return
+        updateWideTables(el, targets.tables)
+        if (blocks.some(({ block }) => !host.current?.contains(block))) return
         const release =
           opening.initial && long ? warmMermaid(shown.current, islandContext.current) : undefined
         if (release) opening.warm(release)
         try {
-          mounter.mount(el, { ...islandContext.current, eagerFirstMermaid: true }, () =>
-            scroll.current?.changed(),
+          mounter.mount(
+            el,
+            { ...islandContext.current, eagerFirstMermaid: true },
+            () => scroll.current?.changed(),
+            candidates,
           )
         } finally {
           if (release) opening.release(release)
@@ -479,6 +450,11 @@ export function Preview({
     [afterBuild, opening],
   )
   const selectAll = useCallback(() => {
+    if (pendingRestore.current) {
+      const restore = pendingRestore.current
+      pendingRestore.current = undefined
+      restore()
+    }
     const note = noteNow.current
     const source = shown.current
     const select = () => {
@@ -577,7 +553,9 @@ export function Preview({
   useEffect(() => {
     const el = host.current
     if (!el) return
-    const sync = () => updateWideTables(el)
+    const sync = () => {
+      if (!pendingChunks.current.length) updateWideTables(el, previewTargets(pieces.current).tables)
+    }
     const resize = new ResizeObserver(sync)
     resize.observe(el)
     const scope = el.closest<HTMLElement>('[data-reading-width]')
@@ -619,7 +597,7 @@ export function Preview({
 
   useEffect(() => {
     if (!pane.current) return
-    const target = previewFindTarget(pane.current, { complete: buildAll })
+    const target = previewFindTarget(pane.current, { complete: buildAll, expandCode })
     findHandle.current?.(target)
     const scrolling = previewScrollPane(pane.current, { reach: reachLine })
     scroll.current = scrolling
@@ -725,7 +703,7 @@ export function Preview({
             ofNote !== undefined && ofNote !== piecesOf.current
               ? stashed.current.get(ofNote)
               : undefined
-          const reusable = cached && cached.stamp === stamp ? cached : undefined
+          const reusable = !input.head && cached && cached.stamp === stamp ? cached : undefined
           const knownKeys =
             ofNote === piecesOf.current
               ? pieces.current.map((piece) => piece.key)
@@ -793,12 +771,12 @@ export function Preview({
             pieces.current = []
           }
           piecesOf.current = ofNote
-          setAside(false)
         } else if (pendingChunks.current.length > 0) {
           const rest = document.createDocumentFragment()
           rest.append(...pendingChunks.current.splice(0))
           host.current.appendChild(rest)
         }
+        setAside(false)
         try {
           if (!restoredDirectly) {
             pieces.current = patchPieces(host.current, pieces.current, next.pieces, { defer: true })
@@ -1005,6 +983,12 @@ export function Preview({
   // Another window or process can change a note a chip shows.
   useEffect(() => {
     const changed = (event: Event) => {
+      for (const [id, entry] of stashed.current) {
+        if (loadedAny(event, entry.links)) {
+          stashed.current.delete(id)
+          stashedChars.current -= entry.chars
+        }
+      }
       if (!loadedAny(event, shownLinks.current)) return
       linksChanged.current += 1
       render.current?.(input.current)
@@ -1015,9 +999,16 @@ export function Preview({
 
   const onClick = (event: MouseEvent) => {
     const target = event.target as Element
+    const preview = diagramAt(target)
+    if (preview) {
+      event.preventDefault()
+      setDiagram({ preview, noteId })
+      return
+    }
     const edit = blocksEditable ? target.closest(`[${EDIT_ATTRIBUTE}]`) : null
     const drawing = edit?.closest('[data-block-from]')
     if (drawing) {
+      if (piecesOf.current !== noteId || shown.current !== read()) return
       const from = noteOffset(pieces.current, drawing, 'data-block-from')
       const to = noteOffset(pieces.current, drawing, 'data-block-to')
       if (from !== undefined && to !== undefined) editPluginBlock(drawing, { from, to })
@@ -1028,7 +1019,10 @@ export function Preview({
       // The box shows what the note says: the change comes back as a render.
       event.preventDefault()
       const at = noteOffset(pieces.current, box, 'data-task-at')
-      if (at !== undefined) onToggleTask?.(at)
+      // Even a partial first paint records the full input. The same offset
+      // may already point into a replacement task or an example in a fence.
+      if (at !== undefined && piecesOf.current === noteId && shown.current === read())
+        onToggleTask?.(at, shown.current)
       return
     }
     const remote = target.closest('[data-remote-image-load]')
@@ -1049,19 +1043,30 @@ export function Preview({
     if (!link) return
     // Links never navigate the app's own page.
     event.preventDefault()
+    const request = ++linkRequest.current
     const href = link.getAttribute('href') ?? ''
+    const refused = () => ({ noteId, href, origin: new WeakRef(link) })
     if (href.startsWith('#')) {
+      let fragment: string
+      try {
+        fragment = decodeURIComponent(href.slice(1))
+      } catch {
+        setNotice(refused())
+        return
+      }
+      // Nearby jumps can use the mounted part of a long preview immediately.
+      if (
+        (opening.waiting || pendingChunks.current.length || hasPending(pieces.current)) &&
+        trail.follow(link, fragment, true)
+      ) {
+        setNotice(undefined)
+        return
+      }
       const note = noteNow.current
       const complete = buildAll()
       const jump = () => {
-        if (note !== noteNow.current) return
-        const find = (id: string) => pane.current?.querySelector(`[id="${CSS.escape(id)}"]`)
-        const footnote = link.matches('[data-footnote-ref], [data-footnote-backref]')
-        const id = fragmentId(
-          decodeURIComponent(href.slice(1)),
-          footnote ? undefined : (candidate) => !!find(candidate),
-        )
-        find(id)?.scrollIntoView({ block: 'start' })
+        if (note !== noteNow.current || request !== linkRequest.current) return
+        setNotice(trail.follow(link, fragment) ? undefined : refused())
       }
       if (complete)
         void complete.then((ready) => {
@@ -1071,15 +1076,15 @@ export function Preview({
       return
     }
     const note = NOTE_LINK.exec(href)
-    const pdfId = fileIdOf(href)
-    if (pdfId) onOpenImage?.({ pdfId })
+    const pdf = pdfLinkOf(href)
+    if (pdf) onOpenImage?.(pdf)
     else if (note?.[1]) onOpenNote(note[1])
     else if (/^https:\/\//i.test(href)) {
       invoke('open_external', { url: href }).catch(() => console.warn('W_OPEN_EXTERNAL_FAILED'))
     } else if (href !== '') {
       // Only https links leave Devot; an http: or mailto: link says so
       // rather than doing nothing at all.
-      setRefusedLink(href)
+      setNotice(refused())
     }
   }
 
@@ -1194,6 +1199,32 @@ export function Preview({
         onPointerDown={stopRestoring}
         onKeyDown={(event) => {
           stopRestoring()
+          if (
+            event.key === 'Escape' &&
+            !event.nativeEvent.isComposing &&
+            (event.target === event.currentTarget ||
+              event.target instanceof HTMLAnchorElement ||
+              event.target instanceof HTMLHeadingElement ||
+              (event.target instanceof Element && event.target.closest('.preview-notice'))) &&
+            (refusedLink || trail.back())
+          ) {
+            if (refusedLink) dismissNotice()
+            event.preventDefault()
+            event.stopPropagation()
+            return
+          }
+          if (
+            (event.key === 'Enter' || event.key === ' ') &&
+            !event.repeat &&
+            !isImeKey(event.nativeEvent)
+          ) {
+            const preview = diagramAt(event.target as Element)
+            if (preview) {
+              event.preventDefault()
+              setDiagram({ preview, noteId })
+              return
+            }
+          }
           // Select all runs after this, over a preview built whole.
           if (keyMatches('Mod+A', event)) {
             event.preventDefault()
@@ -1227,7 +1258,10 @@ export function Preview({
         {refusedLink ? (
           <div className="notice preview-notice" data-devot-part="notice">
             <span className="notice-text" role="status">
-              {format(t('preview.linkRefused'), { href: refusedLink })}
+              {format(
+                t(refusedLink.startsWith('#') ? 'preview.sectionMissing' : 'preview.linkRefused'),
+                { href: refusedLink },
+              )}
             </span>
             <button
               type="button"
@@ -1238,12 +1272,20 @@ export function Preview({
             >
               {t('preview.copyLink')}
             </button>
-            <button type="button" className="button" onClick={() => setRefusedLink(undefined)}>
+            <button type="button" className="button" onClick={dismissNotice}>
               {t('notice.dismiss')}
             </button>
           </div>
         ) : null}
       </PreviewFrameContent>
+      {refusedLink ? null : trail.control}
+      {diagram &&
+        createPortal(
+          <Suspense fallback={null}>
+            <DiagramViewer diagram={diagram.preview} close={() => setDiagram(undefined)} />
+          </Suspense>,
+          document.body,
+        )}
       <CodeCopyButtons blocks={codes} />
       {createPortal(<NoteHover pane={pane} load={previewsFor(core)} />, document.body)}
     </>

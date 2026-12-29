@@ -1,4 +1,6 @@
+mod links;
 mod ranges;
+mod tasks;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior};
 use std::ffi::c_int;
 use std::sync::Arc;
@@ -8,8 +10,33 @@ use std::time::{Duration, Instant};
 use super::notes::summary;
 use super::readable;
 use super::{
-    NoteQuery, NoteSummary, Result, SetKind, StorageError, Store, TextCondition, TextField,
+    NoteQuery, NoteSummary, Result, SetKind, StorageError, Store, TaskPosition, TextCondition,
+    TextField,
 };
+
+impl TextCondition {
+    fn task_filter(&self) -> Option<(i32, &str)> {
+        match self.field {
+            TextField::Task => Some((-1, &self.value)),
+            TextField::TaskTodo => Some((0, &self.value)),
+            TextField::TaskDone => Some((1, &self.value)),
+            TextField::TaskState => match self.value.as_str() {
+                "*" => Some((-1, "")),
+                "0" => Some((0, "")),
+                "1" => Some((1, "")),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    fn task_excerpt(&self, line: &str) -> Option<String> {
+        if self.field == TextField::TaskState {
+            return Some(line.chars().take(EXCERPT_CHARS).collect());
+        }
+        body_excerpt(line, &[&self.value])
+    }
+}
 
 impl TextField {
     pub(super) fn is_range(self) -> bool {
@@ -39,15 +66,6 @@ impl TextField {
 
     fn in_images(self) -> bool {
         matches!(self, Self::Any | Self::Body)
-    }
-
-    fn task_state(self) -> Option<i32> {
-        match self {
-            Self::Task => Some(-1),
-            Self::TaskTodo => Some(0),
-            Self::TaskDone => Some(1),
-            _ => None,
-        }
     }
 
     pub(super) fn fts(self, value: &str) -> String {
@@ -97,10 +115,44 @@ pub(super) fn fold_text(text: &str) -> String {
     }
 }
 
+pub(super) struct TaskLine<'a> {
+    body: &'a str,
+    /// Byte offset of the space or x in the original Markdown, including front matter.
+    pub at: usize,
+    pub checked: bool,
+}
+
+impl<'a> TaskLine<'a> {
+    pub fn text(&self) -> &'a str {
+        self.body[self.at + 2..]
+            .split(['\r', '\n'])
+            .next()
+            .unwrap_or_default()
+            .trim()
+    }
+}
+
+pub(super) fn task_lines(body: &str) -> impl Iterator<Item = TaskLine<'_>> {
+    use pulldown_cmark::{Event, Options, Parser};
+    let start = after_front_matter(body);
+    Parser::new_ext(
+        &body[start..],
+        Options::ENABLE_TASKLISTS | Options::ENABLE_FOOTNOTES,
+    )
+    .into_offset_iter()
+    .filter_map(move |(event, range)| match event {
+        Event::TaskListMarker(checked) => Some(TaskLine {
+            body,
+            at: start + range.start + 1,
+            checked,
+        }),
+        _ => None,
+    })
+}
+
 /// Only the text following a Markdown checkbox on its own line can match.
 /// Parser offsets keep raw Markdown searchable and exclude fenced and indented code.
-fn matching_task<'a>(body: &'a str, term: &str, state: i32) -> Option<&'a str> {
-    let body = &body[after_front_matter(body)..];
+fn matching_task<'a>(body: &'a str, term: &str, state: i32) -> Option<TaskLine<'a>> {
     if !body.contains('[') {
         return None;
     }
@@ -110,17 +162,17 @@ fn matching_task<'a>(body: &'a str, term: &str, state: i32) -> Option<&'a str> {
     if !body.split(['\r', '\n']).any(|line| {
         ((state != 1 && line.contains("[ ]"))
             || (state != 0 && (line.contains("[x]") || line.contains("[X]"))))
-            && fold_text(line).contains(&needle)
+            && (needle.is_empty() || fold_text(line).contains(&needle))
     }) {
         return None;
     }
-    task_lines(body).find_map(|(done, line, _)| {
-        ((state == -1 || i32::from(done) == state) && fold_text(line).contains(&needle))
-            .then_some(line)
-    })
+    task_lines(body)
+        .filter(|task| state == -1 || i32::from(task.checked) == state)
+        .find(|task| needle.is_empty() || fold_text(task.text()).contains(&needle))
 }
 
-fn task_lines(body: &str) -> impl Iterator<Item = (bool, &str, bool)> {
+#[cfg(any(target_os = "macos", target_os = "ios", test))]
+fn notification_task_lines(body: &str) -> impl Iterator<Item = (bool, &str, bool)> {
     use pulldown_cmark::{Event, Options, Parser};
     let parser = Parser::new_ext(
         body,
@@ -164,7 +216,7 @@ fn task_lines(body: &str) -> impl Iterator<Item = (bool, &str, bool)> {
 #[cfg(any(target_os = "macos", target_os = "ios", test))]
 pub(crate) fn timed_tasks(body: &str) -> Vec<(String, [isize; 5])> {
     use crate::time::{civil_from_days, days_from_civil};
-    task_lines(&body[after_front_matter(body)..])
+    notification_task_lines(&body[after_front_matter(body)..])
         .filter_map(|(done, line, ends_in_span)| {
             if done || ends_in_span {
                 return None;
@@ -606,13 +658,19 @@ fn build_search_sql(
         scans.push(format!("{not}devot_range({body}, {spec})"));
     }
     for t in query.text.iter().filter(|t| !t.field.is_range()) {
-        if let Some(state) = t.field.task_state() {
+        if let Some((state, needle)) = t.task_filter() {
             // Positive long terms already narrow candidates through body FTS. A
             // negative must only exclude a matching task, never ordinary prose.
             let body = t.field.column(!ranked.is_empty());
-            let value = param(t.value.clone());
+            let value = param(needle.to_owned());
             let not = if t.negate { "NOT " } else { "" };
-            scans.push(format!("{not}devot_task({body}, {value}, {state})"));
+            scans.push(format!(
+                "{not}(CASE WHEN EXISTS(SELECT 1 FROM task_pending p WHERE p.note_id=n.id)
+                THEN devot_task({body}, {value}, {state})
+                ELSE EXISTS(SELECT 1 FROM note_tasks t WHERE t.note_id=n.id
+                    AND ({state}=-1 OR t.checked={state})
+                    AND ({value}='' OR instr(devot_fold(t.line), devot_fold({value}))>0)) END)"
+            ));
         } else if scan_row.is_some() || !indexable(&t.value) {
             let value = param(t.value.clone());
             scans.push(scan_clause(t, !ranked.is_empty(), &value));
@@ -637,6 +695,10 @@ fn build_search_sql(
             (SetKind::Book, true) => format!("(n.book_id IS NULL OR n.book_id NOT IN {ids})"),
             (SetKind::Status, false) => format!("n.status IN {ids}"),
             (SetKind::Status, true) => format!("n.status NOT IN {ids}"),
+            (SetKind::Link, negate) => format!(
+                "n.id {}IN (SELECT source_id FROM links WHERE target_id IN {ids})",
+                if negate { "NOT " } else { "" }
+            ),
             (SetKind::Tag, negate) => format!(
                 "{}EXISTS (SELECT 1 FROM note_tags nt
                    WHERE nt.note_id = n.id AND nt.present = 1 AND nt.tag_id IN {ids})",
@@ -748,8 +810,16 @@ pub(super) fn catch_up_note(conn: &Connection, rowid: i64) -> rusqlite::Result<(
 pub(super) fn catch_up(conn: &Connection, budget: Option<Duration>) -> rusqlite::Result<bool> {
     let started = Instant::now();
     let mut next = conn.prepare_cached(NEXT_STALE_SQL)?;
-    while let Some(rowid) = next.query_row([], |row| row.get(0)).optional()? {
-        catch_up_note(conn, rowid)?;
+    // A large import can leave thousands of rows in one pass. Keep the statements
+    // checked out for the slice instead of touching the statement cache per row.
+    let mut statements = CATCH_UP_SQL
+        .iter()
+        .map(|sql| conn.prepare_cached(sql))
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    while let Some(rowid) = next.query_row([], |row| row.get::<_, i64>(0)).optional()? {
+        for statement in &mut statements {
+            statement.execute([rowid])?;
+        }
         if budget.is_some_and(|budget| started.elapsed() >= budget) {
             return next.exists([]);
         }
@@ -766,6 +836,8 @@ fn rebuild_checked(conn: &Connection) -> rusqlite::Result<u32> {
          DELETE FROM search_stale;
          INSERT INTO notes_fts (notes_fts) VALUES ('integrity-check');",
     )?;
+    tasks::rebuild(conn)?;
+    links::rebuild(conn)?;
     let counts_match: bool = conn.query_row(
         "SELECT (SELECT count(*) FROM notes_fts) = (SELECT count(*) FROM notes)",
         [],
@@ -822,11 +894,11 @@ pub(super) fn timed_matches(
 ) -> Result<Vec<NoteSummary>> {
     let start = Instant::now();
     let _scope = ranges::Deadline::install(start + budget);
-    let result = read_matches(conn, sql);
-    if start.elapsed() >= budget {
-        return Err(StorageError::Refused("E_STORAGE_BUSY"));
+    match read_matches(conn, sql) {
+        Ok(rows) => Ok(rows),
+        Err(_) if start.elapsed() >= budget => Err(StorageError::Refused("E_STORAGE_BUSY")),
+        Err(err) => Err(err),
     }
-    result
 }
 
 fn read_matches(
@@ -885,19 +957,30 @@ impl Store {
     /// `catch_up`). Takes the write lock only when one did, so a search with nothing to catch up
     /// never waits on another writer.
     pub fn catch_up_search_index(&self, budget: Option<Duration>) -> Result<bool> {
-        if !self.conn.prepare_cached(NEXT_STALE_SQL)?.exists([])? {
+        let full_text = self.conn.prepare_cached(NEXT_STALE_SQL)?.exists([])?;
+        let tasks = tasks::pending(&self.conn)?;
+        if !full_text && !tasks {
             return Ok(false);
         }
         let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
-        let more = catch_up(&tx, budget)?;
+        let slice = if full_text && tasks {
+            budget.map(|d| d / 2)
+        } else {
+            budget
+        };
+        let more_text = full_text && catch_up(&tx, slice)?;
+        let more_tasks = tasks && tasks::catch_up(&tx, slice)?;
         tx.commit()?;
-        Ok(more)
+        Ok(more_text || more_tasks)
     }
 
     pub(crate) fn search_matches(&self, query: &NoteQuery, limit: u32) -> Result<Vec<NoteSummary>> {
+        self.matches_page(query, limit, 0)
+    }
+
+    fn matches_page(&self, query: &NoteQuery, limit: u32, offset: u32) -> Result<Vec<NoteSummary>> {
         if query.text.iter().any(|t| {
-            (!t.negate || (t.field.task_state().is_none() && !t.field.is_range()))
-                && indexable(&t.value)
+            (!t.negate || (t.task_filter().is_none() && !t.field.is_range())) && indexable(&t.value)
         }) && self.conn.prepare_cached(NEXT_STALE_SQL)?.exists([])?
         {
             if let [term] = query.text.as_slice()
@@ -912,6 +995,9 @@ impl Store {
                     .query_row([TextField::Any.fts(&term.value)], |r| r.get(0))
                     .optional()?;
                 if let Some(row) = row {
+                    if offset != 0 {
+                        return Ok(vec![]);
+                    }
                     return bounded_matches(
                         &tx,
                         query,
@@ -919,24 +1005,51 @@ impl Store {
                     );
                 }
             }
-            self.catch_up_search_index(None)?;
+            // Only ranking requires synchronous catch-up. Task predicates can
+            // answer against pending Markdown without draining an entire import.
+            let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+            catch_up(&tx, None)?;
+            tx.commit()?;
         }
-        bounded_matches(&self.conn, query, search_sql(query, limit))
+        let mut sql = search_sql(query, limit);
+        if offset != 0 {
+            sql.0.push_str(&format!(" OFFSET {offset}"));
+        }
+        bounded_matches(&self.conn, query, sql)
     }
 
     pub fn search_notes(&self, query: &NoteQuery, limit: u32) -> Result<Vec<NoteSummary>> {
-        let mut found = self.search_matches(query, limit)?;
+        self.search_notes_page(query, limit, 0)
+    }
+
+    pub fn search_notes_page(
+        &self,
+        query: &NoteQuery,
+        limit: u32,
+        offset: u32,
+    ) -> Result<Vec<NoteSummary>> {
+        let mut found = self.matches_page(query, limit, offset)?;
         let terms: Vec<&str> = query
             .text
             .iter()
-            .filter(|t| !t.negate && t.field != TextField::Title)
+            .filter(|t| !t.negate && !matches!(t.field, TextField::Title | TextField::TaskState))
             .map(|t| t.value.as_str())
             .collect();
-        if !terms.is_empty() {
+        let targets = query
+            .sets
+            .iter()
+            .find(|s| s.kind == SetKind::Link && !s.negate)
+            .map(|s| s.ids.iter().map(String::as_str).collect());
+        let primary_task = query
+            .text
+            .iter()
+            .filter(|t| !t.negate && t.task_filter().is_some())
+            .min_by_key(|t| t.field == TextField::TaskState);
+        if !terms.is_empty() || targets.is_some() || primary_task.is_some() {
             let ranges = ranges::groups(query);
             let mut body = self
                 .conn
-                .prepare_cached("SELECT body_md FROM notes WHERE id = ?1")?;
+                .prepare_cached("SELECT body_md FROM notes WHERE id = ?1 AND body_version = ?2 AND deleted_at IS NULL")?;
             let mut images = self.conn.prepare_cached(
                 "SELECT i.text FROM notes n JOIN note_image_text i ON i.rowid = n.rowid
                   WHERE n.id = ?1",
@@ -945,17 +1058,43 @@ impl Store {
             for note in &mut found {
                 // Excerpts are optional. Keep all matching notes when the
                 // additional work would hold the library worker too long.
-                if !ranges.is_empty() && start.elapsed() >= RANGE_BUDGET {
+                if (!ranges.is_empty() || targets.is_some()) && start.elapsed() >= RANGE_BUDGET {
                     break;
                 }
-                let text: String = body.query_row([&note.id], |row| row.get(0))?;
-                note.excerpt = query
-                    .text
-                    .iter()
-                    .filter(|t| !t.negate)
-                    .find_map(|t| {
-                        let line = matching_task(&text, &t.value, t.field.task_state()?)?;
-                        body_excerpt(line, &[&t.value])
+                // The candidate and the excerpt can straddle another writer's commit.
+                // Only expose a position belonging to this exact revision.
+                if let Some(term) = primary_task
+                    && let Some((task, line)) = tasks::indexed(&self.conn, note, term)?
+                {
+                    note.task = Some(task);
+                    note.excerpt = term.task_excerpt(&line);
+                    if note.excerpt.is_some() && targets.is_none() {
+                        continue;
+                    }
+                }
+                let Some(text) = body
+                    .query_row(rusqlite::params![note.id, note.body_version], |row| {
+                        row.get::<_, String>(0)
+                    })
+                    .optional()?
+                else {
+                    continue;
+                };
+                if let Some(ids) = &targets {
+                    note.link = links::position(&text, ids);
+                }
+                if (terms.is_empty() && primary_task.is_none()) || note.excerpt.is_some() {
+                    continue;
+                }
+                note.excerpt = primary_task
+                    .and_then(|t| {
+                        let (state, needle) = t.task_filter()?;
+                        let task = matching_task(&text, needle, state)?;
+                        note.task = Some(TaskPosition {
+                            at: text[..task.at].encode_utf16().count() as i64,
+                            checked: task.checked,
+                        });
+                        t.task_excerpt(task.text())
                     })
                     .or_else(|| {
                         ranges

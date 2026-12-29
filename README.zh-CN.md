@@ -15,6 +15,8 @@
 [![devot.online](https://img.shields.io/badge/site-devot.online-black)](https://devot.online)
 [![CI](https://github.com/devot-notes/devot/actions/workflows/ci.yml/badge.svg)](https://github.com/devot-notes/devot/actions/workflows/ci.yml)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-devot-notes-devot-4d025a1f/badge.svg)](https://www.tensorblock.co/mcp/servers/github-devot-notes-devot-4d025a1f)
+
 [官网](https://devot.online) · [文档](https://devot.online/docs) · [下载](#下载) · [为什么选择 Devot](#为什么选择-devot) · [功能](#功能) · [AI 与 MCP](#claude-与其他-mcp-客户端) · [限制与边界](#限制与边界) · [参与贡献](#参与贡献)
 
 </div>
@@ -132,11 +134,17 @@ pnpm build    # 构建 src-tauri/target/release/bundle/macos/Devot.app
 </p>
 
 - 全文搜索支持查询限定词（笔记本、标签、状态、置顶、标题、正文以及 `-` 排除），并可把搜索保存到侧边栏。
+- 用 `property:owner` 查找包含该属性的笔记，用 `property:ready=false` 匹配单值，或用 `property:"owner=Bo Chen"` 匹配值或列表项。键名和值区分大小写。与表格一样，笔记开头的 YAML 属性区须在前 8,192 个字符内结束，重复的键取最后一项。用 `-property:owner` 查找缺少该属性的笔记。
+- 在 `link:` 后粘贴复制的笔记链接，即可找到引用它的笔记。也可以用 `link:ID` 查询，或用 `-link:ID` 排除引用它的笔记。已保存的搜索和关系图筛选都支持这个条件，即使目标笔记已被删除。要搜索字面原文，请给整个词加引号。
+- 在 Mac 上，从命令面板选择**显示任务**，即可逐条查看整个资料库或当前工作区的任务。可切换未完成、已完成和全部任务，点选一行跳到笔记中的对应位置。列表最多显示 200 项。
+- 保存搜索 `has:todo`，即可随时查看含未完成任务的笔记。用 `has:done` 查看含已完成任务的笔记，或用 `has:task` 查看含任意任务的笔记。两种状态都有的笔记会同时符合这两种筛选条件。还可以组合筛选，例如 `has:todo property:phase=active`。
 - 用 `task:发布` 搜索任务行，`task-todo:(设计 OR 开发)` 筛选未完成任务，`task-done:"发送报告"` 筛选已完成任务。可以叠加笔记本、标签和排除条件。已保存的搜索也会按新语法执行。要搜索字面原文，请给整个词加引号，例如 `"task-todo:release"`。
 - 用 `line:(设计 发布)`、`block:(设计 发布)` 或 `section:(设计 发布)` 要求两个词出现在同一行、同一个 Markdown 块或同一章节中。章节从标题开始，到下一个标题前结束。`line:(发布 -草稿)` 允许其他行出现“草稿”。这些筛选会跳过文档头部的属性区。
 - **意思相关**（Related by Meaning）在关键词结果下方显示语义匹配，在系统提供时使用设备端句子模型，不需要 AI 服务商或网络连接。
 - **图片文字搜索（OCR）** 可以在 Mac 和 iPhone 上按截图、收据和照片中的文字找到笔记；识别在设备上完成，不会修改笔记，也不会同步提取出的文字。
 - 用 `[[` 链接笔记，查看反向链接和未链接的提及，嵌入笔记，并在关系图中探索笔记之间的联系。
+- 在关系图的「控制面板 → 最短链接路径」中选两篇笔记。启用「跨画布查找」可以找到被当前筛选隐藏的中间笔记。展开某一步可跳到引用行，也可以把整条路径复制为 Markdown。[查找范围和限制](docs/graph.md#following-the-evidence)
+- 打开 PDF 附件，点「查找与摘录」，选中文字后点「追加摘录到笔记」，即可插入带页码链接的 Markdown 引用。在「PDF 目录」中选择摘录可重新定位原文。Mac 上遇到没有可选文字的扫描页，可以点「识别本页文字」。每次只在本机识别当前页，摘录前请核对结果。
 - 用 `devot://` 链接从其他应用打开笔记。
 - 命令面板可执行命令和搜索笔记，键盘快捷键可自定义。
 
@@ -226,11 +234,16 @@ Claude Code、Codex、Claude Desktop、Antigravity CLI（`agy`）以及其他 st
 | `list_tags`       | 列出 AI 可访问笔记上的标签                           |
 | `create_note`     | 在允许的笔记本中创建 Markdown 或 HTML 笔记           |
 | `update_note`     | 更新标题、整篇正文或精确补丁、所属笔记本、标签和状态 |
+| `propose_edits`   | 提交最多 50 篇笔记的 Markdown 补丁，等待本机审核     |
 | `append_to_note`  | 在某个标题下或笔记末尾追加或前置文本                 |
 | `trash_note`      | 把笔记移到废纸篓（可恢复）                           |
 | `create_notebook` | 创建一个已开启允许 AI 访问的笔记本                   |
 
-编辑会直接生效，Devot 在每次编辑前都会把上一个版本保存到修订历史中，你随时可以恢复。
+有写入权限时，可通过 `propose_edits` 或 `POST /v1/proposals` 提交提案，例如 `{"edits":[{"id":"NOTE_ID","patches":[{"find":"草稿","replace":"定稿"}]}]}`。每篇笔记只能出现一次，原文与修改后内容总计不超过 1 MiB。返回的待审核 ID 只表示已收到提案。用户可在五分钟内在 Mac 上查看差异并批准。Devot 逐篇检查版本和权限，跳过有改动或已撤权的笔记。结果窗口提供五分钟内撤销的选项，撤销时会跳过批准后又被修改的笔记。
+
+在 Mac 主窗口的命令面板选择**显示智能体活动**，可查看本次会话最近 100 条直接写入尝试和批量操作结果。展开一条记录即可查看相关笔记、笔记本变动和版本号。“部分已应用”表示部分步骤已保存，例如笔记正文写入成功，但随后更新标签失败。资料库工作进程重启时会清空这份列表。
+
+其他编辑工具的修改直接生效。Devot 会将之前的版本保存到修订历史中。
 
 ### 设置
 

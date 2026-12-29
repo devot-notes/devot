@@ -22,6 +22,9 @@ import { useNoteOpening } from './useNoteOpening'
 import { useOpenNote } from './useOpenNote'
 import type { useViewChanges } from './useViewChanges'
 
+const prepareEditor = vi.hoisted(() => vi.fn<() => Promise<void> | undefined>())
+vi.mock('./DeferredNoteEditor', () => ({ prepareNoteEditor: prepareEditor }))
+
 const note = (id: string, bookId: string | null = null): NoteSummary => ({
   id,
   title: id,
@@ -71,6 +74,7 @@ interface Props {
   listedIds?: string[]
   inTrash?: boolean
   workspaceIds?: ReadonlySet<string>
+  resumeTab?: string
   /** Stands in for the editor: it takes the body opened ahead for the note it shows. */
   editorTakes?: boolean
 }
@@ -115,23 +119,28 @@ function render(initial: Props) {
     const editorRef = useRef<EditorHandle | null>(null)
     const panesRef = useRef<HTMLDivElement | null>(null)
     const paletteFromEditor = useRef(false)
-    const firstNoteWanted = useRef(false)
+    const firstNoteWanted = useRef(!!props.resumeTab)
+    const firstTab = useRef(props.resumeTab)
     const opening = useNoteOpening({ selected, editorRef, panesRef })
     const modes = useMode(undefined)
     const view = {
+      liveById: new Map(props.notes.map((n) => [n.id, n])),
       setMulti,
       workspace,
       workspaceIds: workspace === null ? undefined : props.workspaceIds,
       setWorkspace,
-      libraryBook: undefined,
-      groups: { pinned: [], others: [] },
+      libraryBook: props.resumeTab ? { id: 'space' } : undefined,
+      groups: { pinned: [], others: props.notes.filter((n) => n.bookId === 'book') },
       listedIds: props.listedIds ?? props.notes.map((n) => n.id),
       inTrash: props.inTrash ?? false,
     } as unknown as ViewState
     const lists = { notes: props.notes, templates: [] } as unknown as LibraryLists
     const viewChanges = {
       firstNoteWanted,
-      firstNoteDone: () => {},
+      firstTab,
+      firstNoteDone: () => {
+        firstNoteWanted.current = false
+      },
       showLibrary,
     } as unknown as ReturnType<typeof useViewChanges>
     const open = useOpenNote({
@@ -257,6 +266,22 @@ describe('useOpenNote: select', () => {
     expect(nav.current.multi).toBeUndefined()
   })
 
+  it.each([
+    ['second', 'second'],
+    ['moved', 'first'],
+  ])('resumes a workspace tab only if still in scope (%s)', async (resumeTab, expected) => {
+    const { core } = fakeCore(['first', 'second', 'moved'])
+    const nav = render({
+      core,
+      notes: [note('first', 'book'), note('second', 'book'), note('moved', 'other')],
+      workspaceIds: new Set(['book']),
+      resumeTab,
+    })
+    await settle()
+    expect(nav.current.selected).toBe(expected)
+    expect(nav.current.workspace).toBe('space')
+  })
+
   it('leaves the workspace for a note opened outside it', async () => {
     const { core } = fakeCore(['in', 'out'])
     const nav = render({
@@ -272,6 +297,31 @@ describe('useOpenNote: select', () => {
 })
 
 describe('useOpenNote: Back and Forward', () => {
+  it('jumps to a distinct live entry, retaining the intervening forward history', async () => {
+    const { core } = fakeCore(['a', 'b', 'c', 'd'])
+    const props = { core, notes: ['a', 'b', 'c', 'd'].map((id) => note(id)) }
+    const nav = render(props)
+    for (const id of ['a', 'b', 'c', 'b', 'd']) await select(nav, id)
+    const menu = nav.current.open.history(-1)
+    expect(menu.items.map((item) => item.id)).toEqual(['b', 'c', 'a'])
+    await act(async () => {
+      await nav.current.open.jump(menu, 2)
+    })
+    expect(nav.current.selected).toBe('a')
+    expect(nav.current.open.history(1).items.map((item) => item.id)).toEqual(['b', 'c', 'd'])
+    await act(async () => {
+      await nav.current.open.jump(menu, 1)
+    })
+    expect(nav.current.selected).toBe('a')
+    const newer = nav.current.open.history(1)
+    nav.rerender({ ...props, notes: [note('a'), note('d')] })
+    await act(async () => {
+      await nav.current.open.jump(newer, 0)
+    })
+    expect(nav.current.selected).toBe('a')
+    expect(nav.current.open.history(1).items.map((item) => item.id)).toEqual(['d'])
+  })
+
   it('steps back and forward along the notes opened', async () => {
     const { core } = fakeCore(['a', 'b', 'c'])
     const nav = render({ core, notes: [note('a'), note('b'), note('c')] })
@@ -351,6 +401,46 @@ describe('useOpenNote: Back and Forward', () => {
 })
 
 describe('useOpenNote: pre-opening', () => {
+  it('fetches title and body during first editor load, then hands over the body in the selection commit', async () => {
+    let release!: () => void
+    const ready = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    prepareEditor.mockReturnValueOnce(ready)
+    const { core, calls } = fakeCore(['a'])
+    const nav = render({ core, notes: [note('a')], editorTakes: true })
+    let opened: Promise<boolean> | undefined
+    act(() => {
+      opened = nav.current.open.select('a')
+    })
+    await settle()
+    expect(calls).toContain('title a')
+    expect(calls).toContain('open a')
+    expect(nav.current.selected).toBeUndefined()
+    expect(taken).toEqual([])
+    await act(async () => {
+      release()
+      await opened
+    })
+    expect(nav.current.selected).toBe('a')
+    expect(taken).toEqual([new Uint8Array([1])])
+    expect(calls).not.toContain('unhold a')
+  })
+
+  it('releases a preopened body on editor load failure and can retry', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    prepareEditor.mockImplementationOnce(async () => {
+      throw new Error('E_EDITOR_LOAD_FAILED')
+    })
+    const { core, calls } = fakeCore(['a'])
+    const nav = render({ core, notes: [note('a')], editorTakes: true })
+    expect(await select(nav, 'a')).toBe(false)
+    expect(calls).toContain('unhold a')
+    expect(warn).toHaveBeenCalledWith('W_NOTE_OPEN_FAILED', 'a', 'E_EDITOR_LOAD_FAILED')
+    expect(await select(nav, 'a')).toBe(true)
+    expect(taken).toEqual([new Uint8Array([1])])
+  })
+
   it('asks for the body before the title and hands it to the editor that shows the note', async () => {
     const { core, calls } = fakeCore(['a'])
     const nav = render({ core, notes: [note('a')], editorTakes: true })

@@ -12,7 +12,7 @@ const burn = (iterations: number) => {
 it('records the growth it checked on its test', () => {
   const task = { meta: {} }
   expectLinearGrowth({ task } as unknown as TestContext, 4.2)
-  expect(budgetChecks(task.meta)).toEqual([{ value: 4.2, budget: 7, limit: 7 }])
+  expect(budgetChecks(task.meta)).toEqual([{ value: 4.2, budget: 9, limit: 9 }])
 })
 
 it('times async work by the CPU it uses, not the time it waits', async (context) => {

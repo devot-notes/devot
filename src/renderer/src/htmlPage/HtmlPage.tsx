@@ -52,6 +52,8 @@ export function HtmlPage({
 }) {
   const section = useRef<HTMLElement>(null)
   const frame = useRef<HTMLIFrameElement>(null)
+  const frameLoaded = useRef(false)
+  const connectFrame = useRef<(() => void) | undefined>(undefined)
   const bar = useRef<HTMLDivElement>(null)
   const [selection, setSelection] = useState<Selection | null>(null)
   const [revising, setRevising] = useState(false)
@@ -89,7 +91,8 @@ export function HtmlPage({
       element.contentWindow?.postMessage({ devot: 1, kind: 'connect' }, '*', [channel.port2])
       send()
     }
-    element.addEventListener('load', connect)
+    connectFrame.current = connect
+    if (frameLoaded.current) connect()
     // A redraw replaces the document, and the selection with it; an open field keeps its request and its answer.
     const redraw = () => {
       if (text.get() === shown) return
@@ -103,7 +106,7 @@ export function HtmlPage({
     return () => {
       clearTimeout(timer)
       unsubscribe()
-      element.removeEventListener('load', connect)
+      if (connectFrame.current === connect) connectFrame.current = undefined
       port?.close()
     }
   }, [text, isRevising])
@@ -187,6 +190,10 @@ export function HtmlPage({
         referrerPolicy="no-referrer"
         title={title || t('htmlPage.label')}
         src={webImages ? PAGE_URL : `${PAGE_URL}local`}
+        onLoad={() => {
+          frameLoaded.current = true
+          connectFrame.current?.()
+        }}
       />
       {selection ? (
         <div

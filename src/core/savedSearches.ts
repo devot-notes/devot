@@ -9,10 +9,11 @@ import { receiveStored, type Clock } from './hlc'
 import { compareKeys, keyBetween } from './order'
 import {
   excludeTemplates,
+  needsSearchIndex,
   searchPlan,
   pinTagNames,
   renameTagInQuery,
-  resolveSearch,
+  resolveSearchBranches,
   type SearchScope,
 } from './search'
 import type {
@@ -221,15 +222,7 @@ export function savedSearchBranches(
   const { branches } = searchPlan(search.query)
   if (!branches.length) return []
   const nameable = context.books.filter((b) => b.id !== TEMPLATES_BOOK_ID)
-  return branches.flatMap((clauses) => {
-    const resolved = resolveSearch(clauses, {
-      books: context.books,
-      tags: context.tags,
-      scope: context.scope,
-      nameable,
-    })
-    return resolved ? [excludeTemplates(resolved)] : []
-  })
+  return resolveSearchBranches(branches, { ...context, nameable }).map(excludeTemplates)
 }
 
 // The sidebar counts every saved search over every listed note on each change, so each set is looked up by hash, not searched.
@@ -251,9 +244,17 @@ function conditionsOf(query: NoteQuery): (note: NoteSummary) => boolean {
   }
 }
 
+// Compile once per saved group. Index-backed searches can filter the graph but
+// cannot assign reliable colours from note summaries alone.
+export function summaryMatcher(branches: NoteQuery[]) {
+  if (branches.some(needsSearchIndex)) return undefined
+  const tests = branches.map(conditionsOf)
+  return (note: NoteSummary) => tests.some((test) => test(note))
+}
+
 /**
  * How many of the listed notes a query matches, from their fields alone: null
- * when the query has text, which only storage can look for (the count then
+ * when the query has text or links, which only storage can look for (the count then
  * comes from running the search).
  */
 export function countMatches(
@@ -262,14 +263,14 @@ export function countMatches(
 ): number | null {
   if (Array.isArray(query)) {
     if (query.length < 2) return countMatches(notes, query[0] ?? null)
-    if (query.some((branch) => branch.text.length)) return null
-    const matches = query.map(conditionsOf)
+    const matches = summaryMatcher(query)
+    if (!matches) return null
     let count = 0
-    for (const note of notes) if (matches.some((match) => match(note))) count += 1
+    for (const note of notes) if (matches(note)) count += 1
     return count
   }
   if (query === null) return 0
-  if (query.text.length > 0) return null
+  if (needsSearchIndex(query)) return null
   const meets = conditionsOf(query)
   let count = 0
   for (const note of notes) if (meets(note)) count += 1

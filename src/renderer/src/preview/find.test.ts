@@ -30,6 +30,31 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
+it('brings a match far to either side of unwrapped code into view without shifting the whole preview', () => {
+  const { root, body } = preview([2])
+  const code = body.querySelector('code')!
+  const bounds = vi
+    .spyOn(code, 'getBoundingClientRect')
+    .mockReturnValue(new DOMRect(50, 0, 100, 20))
+  const own = vi
+    .spyOn(Range.prototype, 'getBoundingClientRect')
+    .mockReturnValue(new DOMRect(650, 0, 20, 20))
+  const target = previewFindTarget(root)
+  try {
+    target.search({ query: 'cat', regexp: false, caseSensitive: false })
+    expect(code.scrollLeft).toBeGreaterThanOrEqual(520)
+    const previous = code.scrollLeft
+    own.mockReturnValue(new DOMRect(-20, 0, 20, 20))
+    target.next()
+    expect(code.scrollLeft).toBeLessThanOrEqual(previous - 70)
+    expect(root.scrollLeft).toBe(0)
+  } finally {
+    target.clear()
+    own.mockRestore()
+    bounds.mockRestore()
+  }
+})
+
 type Mutation =
   | { kind: 'text'; at: number; text: string }
   | { kind: 'insert'; at: number; piece: number }

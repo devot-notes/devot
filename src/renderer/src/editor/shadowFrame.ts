@@ -43,6 +43,13 @@ const frameStyles = (() => {
           /* Not on .editor or .panes: popups beside this box must stay unmasked (app.css). */
           mask-image: linear-gradient(transparent, var(--color-ink-text) var(--scroll-edge-depth, 0px));
         }
+        /* Typing at the end can still reach the middle. Leave the first line in place. */
+        :host([data-typewriter]) .editor-scroll::after {
+          content: '';
+          display: block;
+          height: 50%;
+          pointer-events: none;
+        }
         .editor-scroll::-webkit-scrollbar {
           width: var(--size-scrollbar);
           height: var(--size-scrollbar);

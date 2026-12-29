@@ -578,3 +578,28 @@ describe('editor settings', () => {
     expect(indentText('tab')).toBe('\t')
   })
 })
+
+it('keeps remote previews and automatic downloads off in a conflicting privacy snapshot', () => {
+  const previous = {
+    loadRemoteImages: true,
+    loadRemoteEmbeds: true,
+    autoDownloadUpdates: true,
+    icloudAutoJoin: true,
+  }
+  const settings = parseEditorSettings({
+    ...previous,
+    privacyMode: true,
+    privacyPrevious: previous,
+  })
+  expect(settings).toMatchObject({
+    loadRemoteImages: false,
+    loadRemoteEmbeds: false,
+    autoDownloadUpdates: false,
+    privacyPrevious: previous,
+  })
+  expect(parseEditorSettings({ ...settings, ...previous, privacyMode: false })).toMatchObject({
+    loadRemoteImages: true,
+    loadRemoteEmbeds: true,
+    autoDownloadUpdates: true,
+  })
+})

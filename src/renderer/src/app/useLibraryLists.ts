@@ -19,7 +19,14 @@ import { errorCode } from '../../../core/errors'
 import type { Core } from '../core-client'
 import { notesLoaded } from '../externalChanges'
 import { markWrite } from '../lastWrite'
-import { changedNotes, keepUnchanged, retitled, withSummaries, withWrites } from '../listUpdates'
+import {
+  changedNotes,
+  keepUnchanged,
+  patchListed,
+  retitled,
+  withSummaries,
+  withWrites,
+} from '../listUpdates'
 import type { relayLink } from '../noteRelay'
 import type { SearchResults } from '../useSearch'
 
@@ -48,10 +55,34 @@ const sameTags = (a: readonly TagRecord[], b: readonly TagRecord[]) =>
     )
   })
 
-const rowsOf = (listed: { notes: NoteSummary[]; templates: NoteSummary[] }) => [
-  ...listed.notes,
-  ...listed.templates,
-]
+type LibraryRows = { notes: NoteSummary[]; templates: NoteSummary[] }
+function changes(before: LibraryRows, next: LibraryRows) {
+  if (before.templates === next.templates) return changedNotes(before.notes, next.notes)
+  if (before.notes === next.notes) return changedNotes(before.templates, next.templates)
+  // A move between templates and regular notes is one changed ID.
+  return changedNotes(before.notes.concat(before.templates), next.notes.concat(next.templates))
+}
+
+// Metadata records contain only scalars. Preserve their identity on a note-only
+// refresh, so notebook trees, tag indexes and resolved searches remain valid.
+function keepRecords<T extends BookRecord | TagRecord | SavedSearchRecord | TrashedNote>(
+  before: T[],
+  next: T[],
+): T[] {
+  if (before.length !== next.length) return next
+  for (let i = 0; i < next.length; i++) {
+    const old = before[i]!
+    const row = next[i]!
+    if (old === row) continue
+    const keys = Object.keys(row) as (keyof T)[]
+    if (
+      keys.length !== Object.keys(old).length ||
+      keys.some((key) => row[key] !== old[key] || !Object.hasOwn(old, key))
+    )
+      return next
+  }
+  return before
+}
 
 /** The notes, notebooks, tags, saved searches and Trash as the core last listed them, with the writes and titles shown since. */
 export function useLibraryLists({
@@ -91,28 +122,36 @@ export function useLibraryLists({
         c.listTrash(),
         c.listSavedSearches(),
       ])
-      const nextNotes = listed.notes
       const before = lastListed.current
-      const listedNow = { notes: nextNotes, templates: listed.templates, tags: nextTags }
+      // Keep one copy of unchanged summaries across reads. The displayed
+      // rows may have optimistic edits, so reconcile those independently.
+      const nextNotes = before ? keepUnchanged(before.notes, listed.notes) : listed.notes
+      const nextTemplates = before
+        ? keepUnchanged(before.templates, listed.templates)
+        : listed.templates
+      const listedNow = { notes: nextNotes, templates: nextTemplates, tags: nextTags }
       lastListed.current = listedNow
       // A tag's name or colour shows in the link chips of any note.
       const changed =
-        before && sameTags(before.tags, nextTags)
-          ? changedNotes(rowsOf(before), rowsOf(listedNow))
-          : undefined
-      setTrash(nextTrash)
+        before && sameTags(before.tags, nextTags) ? changes(before, listedNow) : undefined
+      setTrash((prev) => keepRecords(prev, nextTrash))
       setTrashRows((prev) => keepUnchanged(prev, nextTrash.map(trashRow)))
       // Notes that did not change keep their objects (and their rows their render).
-      setTemplates((prev) => keepUnchanged(prev, listed.templates))
-      setNotes((prev) => keepUnchanged(prev, nextNotes))
+      setTemplates((prev) =>
+        prev === before?.templates ? nextTemplates : keepUnchanged(prev, nextTemplates),
+      )
+      setNotes((prev) => (prev === before?.notes ? nextNotes : keepUnchanged(prev, nextNotes)))
       authorshipChanged()
-      setBooks(nextBooks)
-      setTags([...nextTags].sort((a, b) => compareNames(a.name, b.name, navigator.languages)))
-      setSavedSearches(nextSearches)
+      setBooks((prev) => keepRecords(prev, nextBooks))
+      const sortedTags = [...nextTags].sort((a, b) =>
+        compareNames(a.name, b.name, navigator.languages),
+      )
+      setTags((prev) => keepRecords(prev, sortedTags))
+      setSavedSearches((prev) => keepRecords(prev, nextSearches))
       // Results follow edits, renames, trash and restore.
       rerunSearch()
       window.dispatchEvent(notesLoaded(changed))
-      return { notes: nextNotes, templates: listed.templates, books: nextBooks, trash: nextTrash }
+      return { notes: nextNotes, templates: nextTemplates, books: nextBooks, trash: nextTrash }
     },
     [authorshipChanged, rerunSearch, listLibrary],
   )
@@ -121,16 +160,10 @@ export function useLibraryLists({
     async (c: Core, ids: readonly string[]) => {
       const found = await c.noteSummaries([...ids])
       const before = lastListed.current
-      const listedIds = new Set(before?.notes.map((n) => n.id))
-      if (
-        !before ||
-        found.length !== new Set(ids).size ||
-        found.some((n) => !listedIds.has(n.id))
-      ) {
-        return refresh(c)
-      }
-      lastListed.current = { ...before, notes: withSummaries(before.notes, found) }
-      setNotes((prev) => withSummaries(prev, found))
+      const patched = before && patchListed(before.notes, ids, found)
+      if (!before || !patched) return refresh(c)
+      lastListed.current = { ...before, notes: patched }
+      setNotes((prev) => (prev === before.notes ? patched : withSummaries(prev, found)))
       authorshipChanged()
       rerunSearch()
       window.dispatchEvent(notesLoaded(found.map((n) => n.id)))

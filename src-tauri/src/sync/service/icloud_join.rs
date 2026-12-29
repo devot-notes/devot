@@ -87,7 +87,9 @@ impl SyncService {
                 let settings = self.settings.get();
                 if !explicit && settings.icloud_declined == vault.id().to_string() {
                     ICloudJoinView::is("declined")
-                } else if (!explicit && !settings.icloud_auto_join) || notes > 0 {
+                } else if (!explicit && (!settings.icloud_auto_join || !(self.auto_join_allowed)()))
+                    || notes > 0
+                {
                     ICloudJoinView {
                         notes: Some(notes),
                         ..ICloudJoinView::is("ask")

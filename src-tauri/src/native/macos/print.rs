@@ -3,6 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::path::Path;
 
+use block2::RcBlock;
 use objc2::msg_send;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, Bool, ProtocolObject};
@@ -321,17 +322,14 @@ fn print_busy() -> bool {
 pub(super) fn cancel_preview() {
     let job = PRINT_JOBS.with_borrow(|jobs| jobs.first().cloned());
     let Some(job) = job else { return };
-    if job.ivars().target != PrintTarget::Printer {
-        return;
-    }
     if job.ivars().loading.get() {
-        job.finish(Ok(false));
+        job.finish(job.ivars().target.outcome(false));
     } else if let Some(window) = job.ivars().window.load() {
         cancel_sheets(&window);
     }
 }
 
-fn cancel_sheets(window: &NSWindow) {
+pub(super) fn cancel_sheets(window: &NSWindow) {
     for sheet in window.sheets().iter() {
         cancel_sheets(&sheet);
         window.endSheet_returnCode(&sheet, NSModalResponseCancel);
@@ -690,12 +688,7 @@ pub fn self_test_pdf_pages(path: &Path) -> Result<Vec<SelfTestPage>, &'static st
 
 /// Runs a print job that `start` begins, with an offscreen window as the
 /// parent, running the run loop until it is done.
-fn self_test_print(
-    start: impl FnOnce(MainThreadMarker, &NSWindow, PrintDone),
-) -> Result<(), &'static str> {
-    use objc2_foundation::{NSDefaultRunLoopMode, NSRunLoop};
-    let mtm = MainThreadMarker::new().ok_or("E_NATIVE_NOT_MAIN_THREAD")?;
-    let _app = NSApplication::sharedApplication(mtm);
+fn test_window(mtm: MainThreadMarker) -> Retained<NSWindow> {
     let rect = NSRect::new(
         NSPoint::new(-20_000.0, -20_000.0),
         NSSize::new(400.0, 300.0),
@@ -712,6 +705,55 @@ fn self_test_print(
     };
     // SAFETY: the window is owned here; AppKit must not release it on close.
     unsafe { window.setReleasedWhenClosed(false) };
+    window
+}
+
+#[doc(hidden)]
+pub fn self_test_cancel_sheets() -> Result<(), &'static str> {
+    use objc2_foundation::{NSDefaultRunLoopMode, NSRunLoop};
+    self_test_print(|mtm, window, done| {
+        let sheet = test_window(mtm);
+        let response = std::rc::Rc::new(Cell::new(None));
+        let recorded = response.clone();
+        let handler = RcBlock::new(move |code| recorded.set(Some(code)));
+        window.beginSheet_completionHandler(&sheet, Some(&handler));
+        if window.attachedSheet().is_none() {
+            done(Err("E_TEST_SHEET_MISSING"));
+            return;
+        }
+        cancel_sheets(window);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while (response.get().is_none() || sheet.isVisible() || window.attachedSheet().is_some())
+            && std::time::Instant::now() < deadline
+        {
+            // SAFETY: this is the main run loop and the default mode constant is valid.
+            unsafe {
+                NSRunLoop::currentRunLoop().runMode_beforeDate(
+                    NSDefaultRunLoopMode,
+                    &NSDate::dateWithTimeIntervalSinceNow(0.05),
+                );
+            }
+        }
+        done(
+            if response.get() == Some(NSModalResponseCancel)
+                && window.attachedSheet().is_none()
+                && !sheet.isVisible()
+            {
+                Ok(true)
+            } else {
+                Err("E_TEST_SHEET_NOT_CANCELLED")
+            },
+        );
+    })
+}
+
+fn self_test_print(
+    start: impl FnOnce(MainThreadMarker, &NSWindow, PrintDone),
+) -> Result<(), &'static str> {
+    use objc2_foundation::{NSDefaultRunLoopMode, NSRunLoop};
+    let mtm = MainThreadMarker::new().ok_or("E_NATIVE_NOT_MAIN_THREAD")?;
+    let _app = NSApplication::sharedApplication(mtm);
+    let window = test_window(mtm);
     let result = std::rc::Rc::new(RefCell::new(None));
     let slot = std::rc::Rc::clone(&result);
     start(

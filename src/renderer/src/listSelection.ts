@@ -7,6 +7,8 @@
 // the far end of that range (the lead); Select All takes every row. The
 // open note stays open while it is selected (see `openAfter`).
 
+import { rowIds, type RowKeys } from './listIndex'
+
 export interface ListSelection {
   ids: readonly string[]
   anchor: string
@@ -15,40 +17,74 @@ export interface ListSelection {
 
 const one = (id: string): ListSelection => ({ ids: [id], anchor: id, lead: id })
 
+const position = (keys: RowKeys, id: string) =>
+  'order' in keys ? (keys.indexOf.get(id) ?? -1) : keys.indexOf(id)
+
 function base(
   current: ListSelection | undefined,
   open: string | undefined,
-  order: readonly string[],
+  order: RowKeys,
+  needMembers = false,
 ): ListSelection | undefined {
   if (current) {
-    const listed = new Set(order)
+    const listed = 'order' in order ? order.indexOf : new Set(order)
+    // A new range replaces existing members. Only a missing anchor or
+    // lead needs the selected rows to recover a valid starting point.
+    if (!needMembers && listed.has(current.anchor) && listed.has(current.lead)) return current
     const ids = current.ids.filter((id) => listed.has(id))
     // An anchor or lead no longer listed falls back to a selected row.
     const anchor = listed.has(current.anchor) ? current.anchor : ids[0]
     const lead = listed.has(current.lead) ? current.lead : anchor
     if (anchor !== undefined && lead !== undefined) return { ids, anchor, lead }
   }
-  return open !== undefined && order.includes(open) ? one(open) : undefined
+  return open !== undefined && position(order, open) >= 0 ? one(open) : undefined
 }
 
-const inOrder = (ids: Iterable<string>, order: readonly string[]) => {
-  const set = new Set(ids)
-  return order.filter((id) => set.has(id))
+function inOrder(ids: readonly string[], order: RowKeys) {
+  const selected = new Set(ids)
+  // Use the cheaper of sorting a sparse selection and visiting the list.
+  if ('order' in order && selected.size * Math.log2(selected.size + 1) < order.order.length) {
+    const positions: number[] = []
+    for (const key of selected) {
+      const at = order.indexOf.get(key)
+      if (at !== undefined) positions.push(at)
+    }
+    return positions.sort((a, b) => a - b).map((i) => order.order[i]!)
+  }
+  return rowIds(order).filter((id) => selected.has(id))
 }
 
-const range = (a: string, b: string, order: readonly string[]) => {
-  const from = order.indexOf(a)
-  const to = order.indexOf(b)
-  return order.slice(Math.min(from, to), Math.max(from, to) + 1)
+function range(order: RowKeys, from: number, to: number) {
+  return rowIds(order).slice(Math.min(from, to), Math.max(from, to) + 1)
+}
+
+// Prefer the next listed selection even if the current IDs came from an
+// earlier sort. A sparse selection can span tens of thousands of rows.
+function nextAnchor(ids: readonly string[], order: RowKeys, id: string) {
+  const at = position(order, id)
+  if ('order' in order) {
+    let before = -1
+    let after = order.order.length
+    for (const candidate of ids) {
+      const i = order.indexOf.get(candidate)!
+      if (i > at) after = Math.min(after, i)
+      else if (i < at) before = Math.max(before, i)
+    }
+    return order.order[after] ?? order.order[before] ?? ids[0]!
+  }
+  const selected = new Set(ids)
+  for (let i = at + 1; i < order.length; i++) if (selected.has(order[i]!)) return order[i]!
+  for (let i = at - 1; i >= 0; i--) if (selected.has(order[i]!)) return order[i]!
+  return ids[0]!
 }
 
 export function selectToggle(
   current: ListSelection | undefined,
   open: string | undefined,
   id: string,
-  order: readonly string[],
+  order: RowKeys,
 ): ListSelection {
-  const from = base(current, open, order)
+  const from = base(current, open, order, true)
   if (!from) return one(id)
   if (!from.ids.includes(id)) {
     return { ids: inOrder([...from.ids, id], order), anchor: id, lead: id }
@@ -59,12 +95,7 @@ export function selectToggle(
   if (from.anchor !== id && ids.includes(from.anchor)) {
     return { ids, anchor: from.anchor, lead: from.anchor }
   }
-  // The anchor moves to the nearest selected row: below, else above.
-  const at = order.indexOf(id)
-  const anchor =
-    order.slice(at + 1).find((x) => ids.includes(x)) ??
-    order.slice(0, Math.max(at, 0)).findLast((x) => ids.includes(x)) ??
-    ids[0]!
+  const anchor = nextAnchor(ids, order, id)
   return { ids, anchor, lead: anchor }
 }
 
@@ -72,11 +103,14 @@ export function selectRange(
   current: ListSelection | undefined,
   open: string | undefined,
   id: string,
-  order: readonly string[],
+  order: RowKeys,
 ): ListSelection {
   const from = base(current, open, order)
-  if (!from || !order.includes(from.anchor) || !order.includes(id)) return one(id)
-  return { ids: range(from.anchor, id, order), anchor: from.anchor, lead: id }
+  if (!from) return one(id)
+  const first = position(order, from.anchor)
+  const last = position(order, id)
+  if (first < 0 || last < 0) return one(id)
+  return { ids: range(order, first, last), anchor: from.anchor, lead: id }
 }
 
 /**
@@ -87,24 +121,26 @@ export function selectStep(
   current: ListSelection | undefined,
   open: string | undefined,
   by: -1 | 1,
-  order: readonly string[],
+  order: RowKeys,
 ): ListSelection | undefined {
   const from = base(current, open, order)
   if (!from) return undefined
-  const lead = order[order.indexOf(from.lead) + by]
-  if (lead === undefined || !order.includes(from.anchor)) return undefined
-  return { ids: range(from.anchor, lead, order), anchor: from.anchor, lead }
+  const first = position(order, from.anchor)
+  const last = position(order, from.lead) + by
+  const lead = rowIds(order)[last]
+  if (lead === undefined || first < 0) return undefined
+  return { ids: range(order, first, last), anchor: from.anchor, lead }
 }
 
 export function selectAll(
   current: ListSelection | undefined,
   open: string | undefined,
-  order: readonly string[],
+  order: RowKeys,
 ): ListSelection | undefined {
   const from = base(current, open, order)
-  const anchor = from?.anchor ?? order[0]
+  const anchor = from?.anchor ?? rowIds(order)[0]
   if (anchor === undefined) return undefined
-  return { ids: [...order], anchor, lead: from?.lead ?? anchor }
+  return { ids: rowIds(order).slice(), anchor, lead: from?.lead ?? anchor }
 }
 
 /**

@@ -1,3 +1,5 @@
+import { MAX_BODY_IDS } from '../storage'
+import { isHtmlDocument } from '../htmlDocument'
 import * as Y from 'yjs'
 import { headline, listExcerpt, taskProgress, type TaskProgress } from '../extract'
 import { cardExcerpt } from '../preview/cardExcerpt'
@@ -22,6 +24,7 @@ export function readingMethods(
   | 'taskCounts'
   | 'cardExcerpts'
   | 'frontMatterHeads'
+  | 'properties'
 > {
   const { live, holds } = ctx
   const { bodies, heads, getStored, letGo, trim, using } = k.memory
@@ -61,7 +64,24 @@ export function readingMethods(
 
     async headlines(ids) {
       const found: Record<string, string> = {}
-      for (const note of await bodies(ids)) found[note.id] = headline(note.bodyMd)
+      // Markdown titles scan only the first 4,000 characters. Avoid shipping
+      // entire stored documents across the bridge just to label a list row.
+      const stored: string[] = []
+      const full: string[] = []
+      for (const id of new Set(ids)) {
+        const note = live.get(id)
+        if (note) found[id] = headline(note.doc.getText(BODY).toString())
+        else stored.push(id)
+      }
+      for (let i = 0; i < stored.length; i += MAX_BODY_IDS) {
+        const rows = await ctx.storage.getHeads(stored.slice(i, i + MAX_BODY_IDS), 'preview')
+        for (const { id, head } of rows) {
+          // A long HTML header can put the first heading far beyond the prefix.
+          if (isHtmlDocument(head)) full.push(id)
+          else found[id] = headline(head)
+        }
+      }
+      if (full.length) for (const note of await bodies(full)) found[note.id] = headline(note.bodyMd)
       return found
     },
 
@@ -90,6 +110,14 @@ export function readingMethods(
     },
 
     frontMatterHeads: async (ids) => Object.fromEntries(await heads(ids)),
+
+    async properties(ids) {
+      const [{ propertyIndexFor }, current] = await Promise.all([
+        import('../properties'),
+        heads(ids),
+      ])
+      return propertyIndexFor(ctx.storage).read(Object.fromEntries(current))
+    },
 
     async cardExcerpts(ids) {
       const found: Record<string, string> = {}

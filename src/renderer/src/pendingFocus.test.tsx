@@ -109,6 +109,7 @@ describe('a focus request for a note the view does not show', () => {
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600)
     const field = await escapeThenType((listed) => (
       <NoteGallery
+        preferenceView="tag:t1"
         view="tag:t1"
         title="Tag"
         onCreate={undefined}

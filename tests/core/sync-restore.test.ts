@@ -1,7 +1,7 @@
 // A backup restored on one device while sync was off, then sync turned on again (#515): the
 // engine waits for the person to choose. Merge brings the other devices' later changes back; Keep
 // gives every restored record fresh clocks, so the restored notes win everywhere.
-import { copyFileSync, readFileSync, rmSync } from 'node:fs'
+import { copyFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
@@ -9,6 +9,7 @@ import {
   createClock,
   createIdGenerator,
   createNoteService,
+  createMirrorRunner,
   createTagService,
 } from '../../src/core'
 import { createSavedSearchService } from '../../src/core/savedSearches'
@@ -19,6 +20,7 @@ import { createVault, enrolled, type RelayHost, type TestVault } from '../relay/
 import { openSqliteAdapter, type SqliteAdapter, tempSqlitePath } from '../support/sqlite-adapter'
 import { RelayTransport } from '../support/sync-relay'
 import { settle } from '../support/sync-settle'
+import { folderHost } from '../support/mirror-host'
 import { tempDir } from '../support/temp-dirs'
 
 const SECRET = 'test-relay-secret-0123456789abcdef'
@@ -244,6 +246,37 @@ describe('turning sync on after a backup was restored', () => {
     }
     expect((await a.live.storage.syncState())[RESTORED_AT] ?? '').toBe('')
   })
+
+  it.each(['keep', 'merge'] as const)(
+    'preserves an external edit while two devices %s a restored library',
+    async (choice) => {
+      const { a, b, id } = await restoredAfterAnEdit()
+      const root = tempDir('devot-restore-mirror-')
+      const storage = a.live.storage
+      const host = folderHost(storage, root)
+      const mirror = createMirrorRunner({ storage, host, untitled: 'Untitled', delayMs: 5 })
+      cleanups.push(() => mirror.stop())
+      mirror.reconcile()
+      await mirror.idle()
+      const file = join(root, 'Plan.md')
+      expect(readFileSync(file, 'utf8')).toContain('Monday')
+      writeFileSync(file, 'Unsynced outside edit\n')
+      await b.live.notes.setBody(id, 'Monday\nTuesday\nWednesday\n')
+      await b.sync()
+      expect(a.live.engine.status().code).toBe(RESTORE_CHOICE)
+      await a.live.engine.afterRestore(choice)
+      await settle(a, b)
+      mirror.reconcile()
+      await mirror.idle()
+      const expected = choice === 'merge' ? 'Monday\nTuesday\nWednesday\n' : 'Monday\n'
+      expect((await a.note(id))?.bodyMd).toBe(expected)
+      expect((await b.note(id))?.bodyMd).toBe(expected)
+      expect(host.log.kept).toHaveLength(1)
+      expect(readFileSync(join(root, host.log.kept[0]!), 'utf8')).toBe('Unsynced outside edit\n')
+      const title = choice === 'merge' ? 'Plan for the week' : 'Plan'
+      expect(readFileSync(join(root, title + '.md'), 'utf8')).toContain(expected)
+    },
+  )
 
   it('asks nothing when the restored library had never synced', async () => {
     const { a } = await pair()

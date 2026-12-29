@@ -72,24 +72,43 @@ pub(crate) fn install() {
     });
 }
 
-pub(crate) fn authorized() -> bool {
+fn authorization_status() -> Option<UNAuthorizationStatus> {
     guarded("W_TASK_SETTINGS", || {
         autoreleasepool(|_| {
             let (send, answer) = channel();
             let done = RcBlock::new(move |settings: NonNull<UNNotificationSettings>| {
                 // SAFETY: the center keeps its non-null settings alive throughout this callback.
                 let status = unsafe { settings.as_ref() }.authorizationStatus();
-                let _ = send.send(status == UNAuthorizationStatus::Authorized);
+                let _ = send.send(status);
             });
             center()?.getNotificationSettingsWithCompletionHandler(&done);
             answer.recv_timeout(WAIT).ok()
         })
     })
-    .unwrap_or(false)
+}
+
+pub(crate) fn authorized() -> bool {
+    authorization_status() == Some(UNAuthorizationStatus::Authorized)
+}
+
+fn allow(status: Option<UNAuthorizationStatus>, prompt: impl FnOnce() -> bool) -> bool {
+    match status {
+        Some(UNAuthorizationStatus::Authorized) => true,
+        Some(UNAuthorizationStatus::NotDetermined) => prompt(),
+        _ => false,
+    }
 }
 
 pub(crate) fn request() -> bool {
-    let allowed = guarded("W_TASK_PERMISSION", || {
+    let allowed = allow(authorization_status(), prompt);
+    if allowed {
+        CHECK_ACCESS.notify_one();
+    }
+    allowed
+}
+
+fn prompt() -> bool {
+    guarded("W_TASK_PERMISSION", || {
         autoreleasepool(|_| {
             let (send, answer) = channel();
             let done = RcBlock::new(move |granted: Bool, error: *mut NSError| {
@@ -102,11 +121,7 @@ pub(crate) fn request() -> bool {
             answer.recv_timeout(Duration::from_secs(120)).ok()
         })
     })
-    .unwrap_or(false);
-    if allowed {
-        CHECK_ACCESS.notify_one();
-    }
-    allowed
+    .unwrap_or(false)
 }
 
 fn components(
@@ -311,6 +326,18 @@ pub(crate) fn refresh(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saving_with_access_never_waits_for_a_permission_prompt() {
+        assert!(allow(Some(UNAuthorizationStatus::Authorized), || panic!(
+            "already granted"
+        )));
+        assert!(!allow(Some(UNAuthorizationStatus::Denied), || panic!(
+            "already denied"
+        )));
+        assert!(!allow(None, || panic!("unavailable")));
+        assert!(allow(Some(UNAuthorizationStatus::NotDetermined), || true));
+    }
 
     #[test]
     fn reopening_with_a_title_only_request_preserves_it_until_previews_are_enabled() {

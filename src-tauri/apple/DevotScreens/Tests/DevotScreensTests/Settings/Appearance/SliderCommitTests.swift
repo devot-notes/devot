@@ -11,6 +11,13 @@ final class SliderCommitTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(seconds))
     }
 
+    private func wait(until condition: () -> Bool, timeout: TimeInterval = 5) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition(), Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+    }
+
     func testADragIsWrittenOnceWhenTheFingerLifts() {
         commit.editing(true) { self.released += 1 }
         for _ in 0..<3 { commit.changed { self.released += 1 } }
@@ -26,7 +33,7 @@ final class SliderCommitTests: XCTestCase {
         commit.changed { self.released += 1 }
         commit.changed { self.released += 1 }
         XCTAssertEqual(released, 0)
-        wait()
+        wait(until: { self.released == 1 })
         XCTAssertEqual(released, 1)
     }
 
@@ -57,7 +64,7 @@ final class SliderCommitTests: XCTestCase {
         wait()
         commit.changed { self.released += 1 }
         XCTAssertEqual(released, 1)
-        wait()
+        wait(until: { self.released == 2 })
         XCTAssertEqual(released, 2)
     }
 }

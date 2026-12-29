@@ -6,12 +6,15 @@
 //   line:(x y)             x and y occur on one line of Markdown
 //   block:(x y)            within one Markdown block
 //   section:(x y)          between consecutive headings, including the opening heading
+//   has:task  has:todo  has:done   any checkbox, unchecked or checked
 //   task:word              an unchecked or checked Markdown task line contains it
 //   task-todo:  task-done: only unchecked or only checked task lines
 //   book:Name  in:Name     the note is in that notebook or one of its sub-notebooks
 //   tag:Name               the note has that tag
 //   #Name                  the note has that tag, or if no tag has that name, contains the text #Name
 //   status:Name  is:Name   the note has that status (an ID such as on_hold, or a name such as "On Hold")
+//   property:key or property:key=value   front matter presence, scalar or list membership
+//   link:ID or link:devot://note/ID   sources linking to this ID, even if unresolved
 //   bookId:ID  tagId:ID    like book: and tag:, by ID (a malformed ID is searched as text)
 //   pinned:true|false      the note is pinned (or not); yes, no, 1 and 0 also work
 //   -anything              excludes what the clause matches
@@ -23,7 +26,12 @@
 // never fails. Storage uses its trigram index for text of three characters
 // or more and scans for shorter text (common two-character Chinese words).
 
-import { bookWithDescendants, MAX_BOOK_NAME_CHARS, TEMPLATES_BOOK_ID } from './books'
+import {
+  bookWithDescendants,
+  booksWithDescendants,
+  MAX_BOOK_NAME_CHARS,
+  TEMPLATES_BOOK_ID,
+} from './books'
 import { expandGroups, type SearchToken } from './searchGroups'
 import { frontMatterEnd } from './frontMatterHead'
 import { UUID_V7 } from './ids'
@@ -34,6 +42,7 @@ import {
   type NoteQuery,
   type NoteStatus,
   type SetCondition,
+  type PropertyCondition,
   type TagRecord,
   type TextCondition,
 } from './storage'
@@ -48,13 +57,16 @@ export const MAX_TERM_CHARS = 100
 export const SEARCH_LIMIT = 200
 
 export type SearchField =
-  | TextCondition['field']
+  | Exclude<TextCondition['field'], 'task-state'>
+  | 'has'
   | 'book'
   | 'tag'
   | 'hashtag'
   | 'status'
   | 'bookId'
   | 'tagId'
+  | 'link'
+  | 'property'
   | 'pinned'
 
 export interface SearchClause {
@@ -65,6 +77,7 @@ export interface SearchClause {
 }
 
 export interface SearchScope {
+  tasksOnly?: boolean
   bookId: string | null
   filter: NoteFilter | null
 }
@@ -86,6 +99,9 @@ const NAMED_FIELDS = [
   'pinned',
   'bookId',
   'tagId',
+  'link',
+  'property',
+  'has',
 ] as const
 const QUALIFIERS = new Map<string, SearchField>([
   ...NAMED_FIELDS.map((field) => [field.toLowerCase(), field] as const),
@@ -135,13 +151,14 @@ export interface SearchSpan {
 export const parseSearch = (query: string): SearchClause[] => scanSearch(query).map((s) => s.clause)
 
 /** Keep operator boundaries for completion even before the closing parenthesis is typed. */
-export function groupedDraft(query: string) {
+export function groupedDraft(query: string, completing = false) {
   if (!query.includes('OR') && !query.includes(':(')) return null
   const tokens: SearchToken[] = []
-  const spans = tokenize(query, tokens)
-  return tokens.includes('OR') || spans.some((s) => s.clause.group !== undefined)
-    ? { tokens, spans }
-    : null
+  let scoped = false
+  const spans = tokenize(query, tokens, completing, () => {
+    scoped = true
+  })
+  return tokens.includes('OR') || scoped ? { tokens, spans } : null
 }
 
 /** Spans stay in source order for highlights, tag renames and Titles scope. */
@@ -162,12 +179,17 @@ function scanSearch(query: string): SearchSpan[] {
 
 /** Completion accepts unfinished quoted filter names and incomplete groups. */
 export function completionSpans(query: string) {
-  // Preserve every operator recognized by the running search. A pending single
-  // quote must not extend a replacement over an existing alternative.
-  return tokenize(query, groupedDraft(query) ? [] : undefined, true)
+  // Preserve every operator recognized by the running search. A pending quote
+  // must not extend a replacement over an existing alternative or scoped group.
+  return tokenize(query, groupedDraft(query, true) ? [] : undefined, true)
 }
 
-function tokenize(query: string, tokens?: SearchToken[], completing = false): SearchSpan[] {
+function tokenize(
+  query: string,
+  tokens?: SearchToken[],
+  completing = false,
+  onScoped?: () => void,
+): SearchSpan[] {
   const text = wellFormed(query)
   const clauses: SearchSpan[] = []
   let at = 0
@@ -203,7 +225,11 @@ function tokenize(query: string, tokens?: SearchToken[], completing = false): Se
     const single = text[at] === "'"
     const close = single ? closeSingle(at) : literalName ? text.indexOf('"', at + 1) : closeDouble()
     const boundary =
-      close < 0 && tokens && completing ? text.slice(at + 1).search(/\)|\s+OR(?=[\s)]|$)/) : -1
+      close < 0 && tokens && completing
+        ? text
+            .slice(at + 1)
+            .search(/\)|\s+(?:OR(?=[\s)]|$)|(?:task(?:-todo|-done)?|line|block|section):\()/i)
+        : -1
     const end = close >= 0 ? close : boundary >= 0 ? at + 1 + boundary : text.length
     const raw = text.slice(at + 1, end)
     const value =
@@ -263,6 +289,7 @@ function tokenize(query: string, tokens?: SearchToken[], completing = false): Se
           (field.startsWith('task') || isRangeField(field)) &&
           text[at] === '('
         ) {
+          onScoped?.()
           scopes.push(isRangeField(field) ? { field, group: at } : { field })
           tokens.push('(')
           at += 1
@@ -282,9 +309,16 @@ function tokenize(query: string, tokens?: SearchToken[], completing = false): Se
     if (field === 'status') {
       const status = statusFromName(clean)
       clean = status ?? ''
-    } else if (field === 'bookId' || field === 'tagId') {
+    } else if (field === 'bookId' || field === 'tagId' || field === 'link') {
       clean = clean.toLowerCase()
+      if (field === 'link' && clean.startsWith('devot://note/'))
+        clean = clean.slice('devot://note/'.length)
       if (!UUID_V7.test(clean)) clean = ''
+    } else if (field === 'has') {
+      const state = clean.toLowerCase()
+      clean = ['task', 'todo', 'done'].includes(state) ? state : ''
+    } else if (field === 'property') {
+      if (clean.startsWith('=')) clean = ''
     } else if (field === 'pinned') {
       clean = pinnedFromValue(clean) ?? ''
     }
@@ -379,9 +413,15 @@ function rewriteTags(
   spell: (clause: SearchClause, grouped: boolean) => string | undefined,
 ) {
   const { branches, spans } = searchPlan(query)
-  const grouped = branches.length > 1 || spans.some((s) => s.clause.group !== undefined)
+  const group = groupedDraft(query)
+  const grouped =
+    branches.length > 1 ||
+    (group !== null &&
+      group.tokens.length <= MAX_SEARCH_TOKENS &&
+      group.spans.length <= MAX_SEARCH_TERMS &&
+      expandGroups(group.tokens) !== null)
   // An unfinished group still needs literal parentheses protected when spelling names.
-  const protect = grouped || query.includes('OR')
+  const protect = grouped || query.includes('OR') || query.includes(':(')
   let text = wellFormed(query)
   for (const { clause, start, end } of spans.reverse()) {
     if (clause.field !== 'tag' && clause.field !== 'hashtag') continue
@@ -683,7 +723,9 @@ export function bodyExcerpt(
 }
 
 export const excerptTerms = (query: NoteQuery) =>
-  query.text.filter((t) => !t.negate && t.field !== 'title').map((t) => t.value)
+  query.text
+    .filter((t) => !t.negate && t.field !== 'title' && t.field !== 'task-state')
+    .map((t) => t.value)
 
 export interface ResolveContext {
   books: readonly Pick<BookRecord, 'id' | 'name' | 'parentId'>[]
@@ -692,30 +734,54 @@ export interface ResolveContext {
   nameable?: readonly Pick<BookRecord, 'id' | 'name' | 'parentId'>[] | undefined
 }
 
+interface BranchLookups {
+  scopeBooks?: string[]
+  names: Map<SearchClause, { clause: SettledClause; ids?: string[] }>
+}
+
+/** Group expansion shares the original clause objects. Look up each common
+ * name once, only within this search and its current notebook visibility. */
+export function resolveSearchBranches(
+  branches: readonly SearchClause[][],
+  context: ResolveContext,
+): NoteQuery[] {
+  const shared: BranchLookups | undefined = branches.length > 1 ? { names: new Map() } : undefined
+  return branches.flatMap((branch) => resolveBranch(branch, context, shared) ?? [])
+}
+
 /** Null when nothing can match: a name or ID that names nothing, or contradictory pinned clauses. */
 export function resolveSearch(
   clauses: readonly SearchClause[],
   context: ResolveContext,
 ): NoteQuery | null {
+  return resolveBranch(clauses, context)
+}
+
+function resolveBranch(
+  clauses: readonly SearchClause[],
+  context: ResolveContext,
+  shared?: BranchLookups,
+): NoteQuery | null {
   const { books, tags, scope } = context
   const nameable = context.nameable ?? books
   const text: TextCondition[] = []
   const sets: SetCondition[] = []
+  const properties: PropertyCondition[] = []
   let pinned: boolean | null = null
 
-  if (scope?.bookId)
-    sets.push({
-      kind: 'book',
-      ids: [...bookWithDescendants(books, scope.bookId)],
-      negate: false,
-    })
+  if (scope?.bookId) {
+    const ids = shared?.scopeBooks?.slice() ?? [...bookWithDescendants(books, scope.bookId)]
+    if (shared) shared.scopeBooks ??= ids
+    sets.push({ kind: 'book', ids, negate: false })
+  }
   const filter = scope?.filter
   if (filter?.kind === 'status') sets.push({ kind: 'status', ids: [filter.status], negate: false })
   if (filter?.kind === 'tag') sets.push({ kind: 'tag', ids: [filter.tagId], negate: false })
   if (filter?.kind === 'pinned') pinned = true
 
   for (const clause of clauses) {
-    const c = settleHashtag(clause, tags)
+    const lookup = shared?.names.get(clause)
+    const c = lookup?.clause ?? settleHashtag(clause, tags)
     if (
       c.field === 'any' ||
       c.field === 'title' ||
@@ -725,7 +791,27 @@ export function resolveSearch(
       c.field === 'task-done' ||
       isRangeField(c.field)
     ) {
+      if (shared && !lookup && clause.field === 'hashtag') shared.names.set(clause, { clause: c })
       text.push({ ...c, field: c.field })
+      continue
+    }
+    if (c.field === 'has') {
+      // A single character avoids sending a state name to the trigram ranker.
+      const value = c.value === 'todo' ? '0' : c.value === 'done' ? '1' : '*'
+      text.push({ field: 'task-state', value, negate: c.negate })
+      continue
+    }
+    if (c.field === 'property') {
+      const split = c.value.indexOf('=')
+      properties.push(
+        split < 0
+          ? { key: c.value, negate: c.negate }
+          : {
+              key: c.value.slice(0, split),
+              value: c.value.slice(split + 1),
+              negate: c.negate,
+            },
+      )
       continue
     }
     if (c.field === 'pinned') {
@@ -737,7 +823,8 @@ export function resolveSearch(
       continue
     }
     let ids: string[]
-    if (c.field === 'status') ids = [c.value]
+    if (lookup?.ids) ids = [...lookup.ids]
+    else if (c.field === 'status' || c.field === 'link') ids = [c.value]
     else if (c.field === 'tag') ids = tags.filter((t) => sameName(t.name, c.value)).map((t) => t.id)
     else if (c.field === 'tagId') ids = tags.some((t) => t.id === c.value) ? [c.value] : []
     else if (c.field === 'bookId') {
@@ -745,17 +832,29 @@ export function resolveSearch(
       // one by its ID), with its sub-notebooks, as `book:` does.
       ids = nameable.some((b) => b.id === c.value) ? [...bookWithDescendants(books, c.value)] : []
     } else {
-      const found = new Set<string>()
-      for (const named of nameable.filter((b) => sameName(b.name, c.value))) {
-        for (const id of bookWithDescendants(books, named.id)) found.add(id)
-      }
-      ids = [...found]
+      const named = nameable.filter((b) => sameName(b.name, c.value)).map((b) => b.id)
+      ids = [...booksWithDescendants(books, named)]
     }
+    if (shared && !lookup) shared.names.set(clause, { clause: c, ids })
     const kind = c.field === 'bookId' ? 'book' : c.field === 'tagId' ? 'tag' : c.field
     if (ids.length > 0) sets.push({ kind, ids, negate: c.negate })
     else if (!c.negate) return null
   }
-  return { text, sets, pinned }
+  // A metadata-only alternative still needs a task. Adding this after parsing
+  // keeps the user's final clause intact at the search term limit.
+  if (scope?.tasksOnly && !text.some((t) => !t.negate && t.field.startsWith('task'))) {
+    text.push({ field: 'task-state', value: '*', negate: false })
+  }
+  return { text, sets, pinned, ...(properties.length ? { properties } : {}) }
+}
+
+// These conditions cannot be evaluated from the list's summaries alone.
+export function needsSearchIndex(query: NoteQuery) {
+  return (
+    Boolean(query.properties?.length) ||
+    query.text.length > 0 ||
+    query.sets.some((set) => set.kind === 'link')
+  )
 }
 
 /** Search never finds Templates. A query a notebook narrows already excludes them; any other gets one more condition, so the longest query stays within the conditions storage accepts. */

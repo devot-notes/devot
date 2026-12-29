@@ -9,6 +9,8 @@ import { isImeKey } from './ime'
 import { useNameLimit } from './nameLimit'
 import { TagDot } from './TagDot'
 import { useModalDialog } from './modalDialog'
+import { selectionImpact } from './selectionImpact'
+import './selectionImpact.css'
 
 const optionId = (i: number) => `tag-pick-option-${i}`
 
@@ -29,17 +31,22 @@ export function TagPickDialog(props: {
   mode: 'add' | 'remove'
   tags: readonly TagRecord[]
   count: number
+  counts: ReadonlyMap<string, number>
   onPick: (pick: TagPick) => void
   onCancel: () => void
 }) {
   const dialog = useModalDialog({ onCancel: props.onCancel })
   const [query, setQuery] = useState('')
-  const [active, setActive] = useState(0)
+  // Hold the actual tag, never the index another tag might take after a refresh.
+  const [active, setActive] = useState<string | null | undefined>(props.tags[0]?.id)
 
   // The filter is a new tag's name too: it stops at a tag name's limit.
   const limit = useNameLimit(query, MAX_TAG_NAME_CHARS, (next) => {
     setQuery(next)
-    setActive(0)
+    const text = trimWhitespace(next)
+    const matches = matchingTags(props.tags, text)
+    const exact = matches.find((tag) => sameName(tag.name, text))
+    setActive(exact?.id ?? (props.mode === 'add' && text ? null : matches[0]?.id))
   })
   const typed = trimWhitespace(query)
   const found: TagPick[] = matchingTags(props.tags, typed).map((tag) => ({
@@ -49,7 +56,14 @@ export function TagPickDialog(props: {
   const fresh =
     props.mode === 'add' && typed !== '' && !props.tags.some((tag) => sameName(tag.name, typed))
   const options: TagPick[] = fresh ? [{ tagId: null, name: typed }, ...found] : found
-  const index = Math.min(active, options.length - 1)
+  const index = options.findIndex((option) => option.tagId === active)
+  const affected = (option: TagPick) => {
+    const existing = option.tagId === null ? 0 : (props.counts.get(option.tagId) ?? 0)
+    return props.mode === 'add' ? props.count - existing : existing
+  }
+  const pick = (option: TagPick) => {
+    if (affected(option) > 0) props.onPick(option)
+  }
   const colors = new Map(props.tags.map((tag) => [tag.id, tag.color]))
 
   useEffect(() => {
@@ -62,11 +76,11 @@ export function TagPickDialog(props: {
     const next = fieldStep(e.key, index, options.length)
     if (next !== undefined) {
       e.preventDefault()
-      if (next >= 0) setActive(next)
+      if (next >= 0) setActive(options[next]?.tagId)
     } else if (e.key === 'Enter') {
       e.preventDefault()
       const chosen = options[index]
-      if (chosen) props.onPick(chosen)
+      if (chosen) pick(chosen)
     }
   }
 
@@ -106,6 +120,8 @@ export function TagPickDialog(props: {
       />
       <ul id="tag-pick-options" className="pick-list" role="listbox" aria-label={t('sidebar.tags')}>
         {options.map((o, i) => {
+          const count = affected(o)
+          const impact = selectionImpact(props.mode, count)
           const color = o.tagId === null ? null : colors.get(o.tagId)
           return (
             <li
@@ -114,12 +130,17 @@ export function TagPickDialog(props: {
               className="pick-row"
               role="option"
               aria-selected={i === index}
-              onMouseMove={() => setActive(i)}
-              onClick={() => props.onPick(o)}
+              aria-disabled={count === 0 || undefined}
+              aria-description={impact}
+              onMouseMove={() => setActive(o.tagId)}
+              onClick={() => pick(o)}
             >
               {color ? <TagDot color={color} name={o.name} /> : null}
               <span className="pick-name">
                 {o.tagId === null ? format(t('tagPick.create'), { name: o.name }) : o.name}
+              </span>
+              <span className="selection-impact" aria-hidden="true">
+                {impact}
               </span>
             </li>
           )

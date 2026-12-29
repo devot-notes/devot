@@ -50,16 +50,25 @@ final class SearchScreenTests: XCTestCase {
         screen.updateSearchResults(for: screen.search)
     }
 
-    func testTheSystemSearchFieldWithTheAllAndTitlesScopesUnderALargeTitle() throws {
+    func testTheSystemSearchFieldWithAllTitlesAndTasksUnderALargeTitle() throws {
         let screen = screen()
         let search = try XCTUnwrap(screen.navigationItem.searchController)
         XCTAssertTrue(search === screen.search)
         XCTAssertFalse(search.obscuresBackgroundDuringPresentation)
         XCTAssertEqual(search.searchBar.placeholder, L10n.phoneSearchPlaceholder())
-        XCTAssertEqual(search.searchBar.scopeButtonTitles, [L10n.phoneSearchScopeAll(), L10n.phoneSearchScopeTitles()])
+        XCTAssertEqual(search.searchBar.scopeButtonTitles, [L10n.phoneSearchScopeAll(), L10n.phoneSearchScopeTitles(), L10n.phoneSearchScopeTasks()])
         XCTAssertEqual(screen.navigationItem.title, L10n.phoneTabSearch())
         XCTAssertEqual(screen.navigationItem.largeTitleDisplayMode, .always)
         XCTAssertEqual(screen.listTab, .search)
+    }
+
+    func testTaskSuggestionsWorkWithoutTypingQuerySyntax() {
+        let screen = screen()
+        screen.searchBar(screen.search.searchBar, selectedScopeButtonIndexDidChange: 2)
+        XCTAssertEqual(screen.collection.numberOfItems(inSection: 0), 3)
+        screen.collectionView(screen.collection, didSelectItemAt: IndexPath(item: 0, section: 0))
+        XCTAssertEqual(bridge.sent.last?.args["query"]?.string, "has:todo")
+        XCTAssertEqual(bridge.sent.last?.args["scope"]?.string, "tasks")
     }
 
     func testTheTitlesScopeSearchesTheQueryUnderIt() {

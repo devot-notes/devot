@@ -23,3 +23,17 @@ export function frontMatterHead(markdown: string): string | null {
 
 export const frontMatterEnd = (markdown: string): number =>
   frontMatterBoundary(markdown)?.bodyStart ?? 0
+
+/** A stored prefix can end partway through a line that looks like a fence. */
+export function storedHead({ head, continued }: { head: string; continued: boolean }) {
+  const fenced = frontMatterHead(head)
+  return continued && fenced === head ? null : fenced
+}
+
+/** A bounded read for a live document, using SQLite's code point limit. */
+export function boundedHead(markdown: string, maxChars: number): string | null {
+  if (!markdown.startsWith('---')) return null
+  const head = frontMatterHead(markdown.slice(0, 2 * maxChars + 1))
+  if (head === null || (head.length > maxChars && [...head].length > maxChars)) return null
+  return head
+}

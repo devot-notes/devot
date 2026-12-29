@@ -43,6 +43,7 @@ function searchDelay(query: string): number {
 }
 
 export function useSearch(core: Core | undefined) {
+  const [ranSearch, setRanSearch] = useState<string>()
   const [query, setQuery] = useState('')
   const [searchIn, setSearchIn] = useState<'all' | 'view'>('view')
   const [results, setResults] = useState<SearchResults>()
@@ -55,9 +56,20 @@ export function useSearch(core: Core | undefined) {
   const askSearchField = useCallback(() => setSearchRequest((n) => n + 1), [])
   const rerunSearch = useCallback(() => {
     const search = latestSearch.current
-    if (!pending.current && search.query.trim()) runSearch.current?.(search)
+    if (pending.current || !search.query.trim() || !runSearch.current) return
+    // A library refresh invalidates both in-flight answers even if the
+    // filter text stayed the same. Only the new snapshot can start ranking.
+    latestSearch.current = { ...search }
+    runSearch.current(latestSearch.current)
   }, [])
   const submitSearch = useCallback(() => pending.current?.() ?? false, [])
+  // The worker proxy is callable. Pass a thunk so React never invokes it.
+  const [owner, setOwner] = useState(() => core)
+  if (core !== owner || (!query.trim() && (results || related))) {
+    setOwner(() => core)
+    setResults(undefined)
+    setRelated(undefined)
+  }
   useEffect(() => {
     if (!core) return
     let alive = true
@@ -66,12 +78,13 @@ export function useSearch(core: Core | undefined) {
       if (!alive) return
       // Asked once a search's own results are in, so they never wait for it.
       const runRelated = latestOnly(
-        async (search: Search) => ({
-          notes: await core.searchByMeaning(search.query, search.scope),
-          search,
-        }),
+        async (search: Search) => {
+          // Ranking the previous query can outlast several exact searches.
+          if (current(search))
+            return { notes: await core.searchByMeaning(search.query, search.scope), search }
+        },
         (next) => {
-          if (!current(next.search)) return
+          if (!next || !current(next.search)) return
           setRelated((shown) =>
             shown ? { ...next, notes: keepUnchanged(shown.notes, next.notes) } : next,
           )
@@ -122,7 +135,13 @@ export function useSearch(core: Core | undefined) {
     }
   }, [core, rerunSearch])
   const typed = useCallback((search: Search) => {
+    const previous = latestSearch.current
     latestSearch.current = search
+    // Keep rows steady between keystrokes only within the same scope.
+    if (previous.scope !== search.scope && previous.query.trim()) {
+      setResults(undefined)
+      setRelated(undefined)
+    }
     if (!search.query.trim()) return
     const finish = (cancel?: true) => {
       if (pending.current !== finish) return false
@@ -145,6 +164,8 @@ export function useSearch(core: Core | undefined) {
   return {
     query,
     setQuery,
+    ranSearch,
+    setRanSearch,
     searchIn,
     setSearchIn,
     results,
@@ -172,7 +193,7 @@ export function useSearchRuns(
       countedSearch.current = ''
       return
     }
-    if (results?.search.query !== query || !!results.search.scope !== inView) return
+    if (results?.search.query !== query || results.search.scope !== searchScope) return
     const key = `${inView ? 'view' : 'all'}\n${query}`
     if (countedSearch.current === key) return
     const { found } = results
@@ -185,5 +206,5 @@ export function useSearchRuns(
       })
     }, SEARCH_SETTLED_MS)
     return () => clearTimeout(timer)
-  }, [query, results, inView])
+  }, [query, results, inView, searchScope])
 }

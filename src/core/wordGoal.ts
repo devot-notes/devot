@@ -3,6 +3,8 @@
 // footer reads it on the page after every pause in typing.
 import { frontMatterHead } from './frontMatterHead'
 
+/** Front matter must fit in the bounded prefix read by the editor footer. */
+export const GOAL_HEAD_CHARS = 16_384
 export const MAX_WORD_GOAL = 10_000_000
 
 const LINE = /^word-goal:[ \t]*(?:'([^']*)'|"([^"]*)"|([^#'"\r\n]*?))[ \t]*(?:#.*)?$/m

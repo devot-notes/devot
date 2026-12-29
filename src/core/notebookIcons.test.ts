@@ -1,25 +1,26 @@
 import { describe, expect, it } from 'vitest'
+import kubaiCatalog from '../../design/icons/notebook-kubai.json'
 import lucideCatalog from '../../design/icons/notebook-lucide.json'
 import lucideRaw from '../../design/icons/notebook-lucide.json?raw'
 import catalog from '../../design/icons/notebook-symbols.json'
 import raw from '../../design/icons/notebook-symbols.json?raw'
 import {
+  CATEGORY_ICONS,
+  CATEGORY_LUCIDE_GLYPHS,
+  NOTEBOOK_LUCIDE_ICONS,
+  NOTEBOOK_SYMBOLS,
   CATEGORY_KUBAI_GLYPHS,
   searchNotebookSymbols,
   symbolsInCategory,
 } from './notebookIconPicker'
 import {
-  CATEGORY_ICONS,
-  CATEGORY_LUCIDE_GLYPHS,
   DEFAULT_NOTEBOOK_SYMBOL,
   isNotebookIcon,
   kubaiGlyphOf,
   LUCIDE_ICON_PREFIX,
   lucideGlyphOf,
-  NOTEBOOK_LUCIDE_ICONS,
   notebookIconSet,
   NOTEBOOK_ICON_CATEGORIES,
-  NOTEBOOK_SYMBOLS,
   isNotebookSymbol,
 } from './notebookIcons'
 
@@ -137,6 +138,24 @@ describe('searchNotebookSymbols', () => {
     expect(names('   ')).toEqual([])
     expect(names('zzzz')).toEqual([])
   })
+})
+
+it('accepts every stored notebook icon in the same set as its picker entry', () => {
+  for (const [prefix, symbols, set] of [
+    ['', catalog.symbols, 'sfSymbols'],
+    ['lucide:', lucideCatalog.symbols, 'lucide'],
+    ['kubai:', kubaiCatalog.symbols, 'kubai'],
+  ] as const) {
+    for (const glyph of Object.keys(symbols)) {
+      const name = prefix + glyph
+      expect(isNotebookIcon(name)).toBe(true)
+      expect(notebookIconSet(name)).toBe(set)
+      expect(lucideGlyphOf(name)).toBe(set === 'lucide' ? glyph : null)
+      expect(kubaiGlyphOf(name)).toBe(set === 'kubai' ? glyph : null)
+    }
+    for (const missing of ['__proto__', 'constructor', '', 'not-in-the-catalog'])
+      expect(isNotebookIcon(prefix + missing)).toBe(false)
+  }
 })
 
 describe('the Kubai notebook catalog', () => {

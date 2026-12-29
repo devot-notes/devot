@@ -329,7 +329,7 @@ impl Folder {
         let mut temp = TempFile::in_folder(self.clone())?;
         io::copy(from, &mut temp.file)?;
         let written = stamp_of(&temp.file)?;
-        temp.finish(self, name, place, flush)?;
+        temp.finish(self, name, place, flush, || Ok(()))?;
         Ok(written)
     }
 
@@ -634,13 +634,31 @@ impl TempFile {
 
     /// Flushed, then put at `name` in `into`, which must be on the same volume.
     pub fn place(self, into: &Folder, name: impl AsRef<OsStr>, place: Place) -> io::Result<()> {
-        self.finish(into, name.as_ref(), place, true)
+        self.place_if(into, name, place, || Ok(()))
     }
 
-    fn finish(mut self, into: &Folder, name: &OsStr, place: Place, flush: bool) -> io::Result<()> {
+    pub fn place_if(
+        self,
+        into: &Folder,
+        name: impl AsRef<OsStr>,
+        place: Place,
+        allow: impl FnOnce() -> io::Result<()>,
+    ) -> io::Result<()> {
+        self.finish(into, name.as_ref(), place, true, allow)
+    }
+
+    fn finish(
+        mut self,
+        into: &Folder,
+        name: &OsStr,
+        place: Place,
+        flush: bool,
+        allow: impl FnOnce() -> io::Result<()>,
+    ) -> io::Result<()> {
         if flush {
             self.file.sync_all()?;
         }
+        allow()?;
         put(&self.folder, &self.name, into, plain(name)?, place)?;
         self.placed = true;
         if flush {
@@ -765,6 +783,7 @@ impl TempDir {
         Ok(())
     }
 
+    #[cfg(test)]
     pub fn copy_to(&self, name: &str, into: &Folder, to: &str, place: Place) -> io::Result<()> {
         into.write_from(to, &mut self.read_file(name)?, place)
     }
@@ -895,6 +914,22 @@ mod tests {
     }
 
     #[test]
+    fn a_refused_placement_keeps_the_old_file_and_removes_the_partial() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = Folder::open(dir.path()).unwrap();
+        folder.write("note.md", b"old", Place::New).unwrap();
+        let name = temporary_name();
+        let mut temp = folder.temporary_file(name.clone()).unwrap();
+        temp.write_all(b"new").unwrap();
+        let refused = temp.place_if(&folder, "note.md", Place::Replace, || {
+            Err(io::Error::from(io::ErrorKind::PermissionDenied))
+        });
+        assert_eq!(refused.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(std::fs::read(dir.path().join("note.md")).unwrap(), b"old");
+        assert!(!dir.path().join(name).exists());
+    }
+
+    #[test]
     fn writes_the_whole_file_and_leaves_nothing_else() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("x.json");
@@ -957,8 +992,7 @@ mod tests {
         assert_eq!(temp.name, ".devot-free.tmp");
         temp.write_all(b"mine").unwrap();
         let target = dir.path().join("note.md");
-        temp.finish(&folder, OsStr::new("note.md"), Place::Replace, true)
-            .unwrap();
+        temp.place(&folder, "note.md", Place::Replace).unwrap();
         assert_eq!(fs::read(&target).unwrap(), b"mine");
         assert_eq!(fs::read(&theirs).unwrap(), b"theirs");
         assert!(!outside.path().join("new.txt").exists());

@@ -1,0 +1,54 @@
+.sheet.desk {
+  width: min(calc(var(--size-list-width) * 2.5), 94vw);
+}
+.desk-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.desk-row .task-source,
+.desk-row .find-field {
+  flex: 1;
+  min-width: 0;
+}
+.desk-row .select {
+  max-width: 40%;
+}
+.desk-row select {
+  max-width: 100%;
+}
+.desk-row textarea.find-field {
+  resize: vertical;
+  height: auto;
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  font: inherit;
+}
+.desk-nav {
+  flex-wrap: wrap;
+  margin-block: var(--space-5);
+}
+.desk-nav [aria-pressed='true'] {
+  color: var(--color-text-primary);
+  background: var(--color-fill-track);
+  font-weight: var(--font-weight-bold);
+}
+.desk-body {
+  overflow: auto;
+  max-height: 48vh;
+  margin-block: var(--space-5);
+}
+.desk-caption {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+}
+.desk-caption[data-overdue='true'] {
+  color: var(--color-status-dropped);
+}
+.desk-body img {
+  width: var(--size-toolbar-control);
+  height: var(--size-toolbar-control);
+  object-fit: cover;
+  border-radius: var(--radius-control);
+}

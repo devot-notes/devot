@@ -1,7 +1,9 @@
 //! Help > Export Diagnostics: the logs hold codes and IDs only, so the file can be shared as is.
 
+use crate::app_lock::Access;
 use crate::atomic_file::{Folder, Place};
 use crate::logs;
+use crate::storage::{Db, LibraryHealth};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
@@ -14,7 +16,7 @@ pub struct Info {
     pub created_ms: i64,
 }
 
-pub fn bundle(info: &Info, logs_dir: &Path) -> String {
+fn bundle(info: &Info, logs_dir: &Path, health: Option<&LibraryHealth>) -> String {
     let mut out = String::new();
     let _ = writeln!(out, "Devot diagnostics");
     let _ = writeln!(out, "created: {}", logs::utc_iso(info.created_ms));
@@ -22,6 +24,15 @@ pub fn bundle(info: &Info, logs_dir: &Path) -> String {
     let _ = writeln!(out, "os: {}", info.os);
     let _ = writeln!(out, "arch: {}", info.arch);
     let _ = writeln!(out, "schema: {}", info.schema);
+    if let Some(h) = health {
+        let _ = writeln!(
+            out,
+            "queues: search={} attachments={} sync={}",
+            h.search, h.attachments, h.pending_sync
+        );
+    } else {
+        out.push_str("queues: unavailable\n");
+    }
     for path in logs::files_oldest_first(logs_dir) {
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned());
         let _ = writeln!(out, "\n--- {} ---", name.unwrap_or_default());
@@ -74,7 +85,37 @@ pub fn save(dir: &Path, created_ms: i64, text: &str) -> Result<PathBuf, &'static
     Err("E_DIAGNOSTICS_WRITE")
 }
 
-pub fn export(app: &AppHandle) -> Result<PathBuf, &'static str> {
+pub fn start_export(app: &AppHandle) {
+    let Ok(grant) = Access::grant() else { return };
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        // A stuck or unavailable database is precisely when logs may be needed.
+        let health = if let Some(db) = app.try_state::<Db>() {
+            tokio::time::timeout(
+                std::time::Duration::from_secs(2),
+                db.call_quietly(|store| store.library_health()),
+            )
+            .await
+            .ok()
+            .and_then(Result::ok)
+        } else {
+            None
+        };
+        match tauri::async_runtime::spawn_blocking(move || export(&app, grant, health.as_ref()))
+            .await
+        {
+            Ok(Ok(_)) => log::info!("I_DIAGNOSTICS_EXPORTED"),
+            Ok(Err(code)) => log::warn!("W_DIAGNOSTICS_EXPORT_FAILED {code}"),
+            Err(_) => log::warn!("W_DIAGNOSTICS_EXPORT_FAILED"),
+        }
+    });
+}
+
+fn export(
+    app: &AppHandle,
+    grant: Access,
+    health: Option<&LibraryHealth>,
+) -> Result<PathBuf, &'static str> {
     let paths = app.path();
     let logs_dir = paths
         .app_data_dir()
@@ -90,7 +131,10 @@ pub fn export(app: &AppHandle) -> Result<PathBuf, &'static str> {
         schema: crate::storage::SCHEMA_VERSION,
         created_ms: logs::now_ms(),
     };
-    let target = save(&downloads, info.created_ms, &bundle(&info, &logs_dir))?;
+    let text = bundle(&info, &logs_dir, health);
+    grant.check()?;
+    let target = save(&downloads, info.created_ms, &text)?;
+    grant.check()?;
     // `-R` selects the file in a Finder window; the path is ours, not a flag.
     let mut reveal = std::process::Command::new("/usr/bin/open");
     reveal.arg("-R").arg(&target);
@@ -115,10 +159,19 @@ mod tests {
             schema: 6,
             created_ms: 0,
         };
+        let health = LibraryHealth {
+            notes: 923457,
+            search: 3,
+            attachments: 9,
+            pending_sync: 7,
+        };
+        let report = bundle(&info, dir.path(), Some(&health));
+        assert!(report.contains("queues: search=3 attachments=9 sync=7"));
+        assert!(!report.contains("923457"));
         assert_eq!(
-            bundle(&info, dir.path()),
+            bundle(&info, dir.path(), None),
             "Devot diagnostics\ncreated: 1970-01-01T00:00:00.000Z\nversion: 1.2.3\n\
-             os: macOS 27.2\narch: aarch64\nschema: 6\n\
+             os: macOS 27.2\narch: aarch64\nschema: 6\nqueues: unavailable\n\
              \n--- devot.1.log ---\nold\n\
              \n--- devot.log ---\nnew /Users/<user>/x\n"
         );

@@ -1,10 +1,12 @@
-import { useId, useRef, useState, type RefObject } from 'react'
+import { useId, useMemo, useRef, useState, type RefObject } from 'react'
 import type { TagColorValue, TagRecord } from '../../core/storage'
 import { MAX_TAG_NAME_CHARS } from '../../core/tags'
 import { trimWhitespace } from '../../core/text'
 import { closingRef } from './closing'
 import type { MenuPoint } from './contextMenu'
-import { format, t } from './i18n'
+import { currentLocale, format, t } from './i18n'
+import { noteCount } from './format'
+import { selectionImpact } from './selectionImpact'
 import { Icon } from './icons/Icon'
 import { isImeKey } from './ime'
 import { fieldStep } from './Picker'
@@ -19,6 +21,7 @@ export const chipClass = (color: TagColorValue | null | undefined) =>
 
 export { tagRows, type TagRow } from './tagRows'
 
+const TAG_PAGE = 24
 const suggestionsRef = closingRef('scale', 'tag-suggestions')
 
 /**
@@ -35,6 +38,7 @@ export function TagEditor(props: {
   tags: readonly TagRecord[]
   value: readonly string[]
   common?: readonly string[]
+  selection?: { count: number; counts: ReadonlyMap<string, number>; canFill: boolean }
   onAdd: (name: string) => void
   /** A tag picked from the suggestions, by ID: two tags may share a name. */
   onPut?: (tagId: string) => void
@@ -62,7 +66,14 @@ export function TagEditor(props: {
   const ownField = useRef<HTMLInputElement>(null)
   const field = props.inputRef ?? ownField
   const listId = useId()
-  const onNote = props.tags.filter((tag) => props.value.includes(tag.id))
+  const { tags, value, selection } = props
+  const onNote = useMemo(() => {
+    const present = new Set(value)
+    return tags.filter((tag) => present.has(tag.id))
+  }, [tags, value])
+  const [tagLimit, setTagLimit] = useState(TAG_PAGE)
+  const visible = selection?.canFill ? onNote.slice(0, tagLimit) : onNote
+  const more = onNote.length - visible.length
   const rows = open ? tagRows(props.tags, full, draft) : []
   const changeDraft = (next: string) => {
     setDraft(next)
@@ -94,42 +105,81 @@ export function TagEditor(props: {
   const optionId = (i: number) => `${listId}-${i}`
   return (
     <div className="tag-editor" role="group" aria-label={t('note.tagsLabel')}>
-      {onNote.map((tag) => (
-        <span
-          key={tag.id}
-          className={chipClass(tag.color)}
-          style={tagColorStyle(tag.color)}
-          dir="auto"
-          data-selected={chosenChip === tag.id || undefined}
-          data-added={tag.name.toLowerCase() === added || undefined}
-          onAnimationEnd={(e) => {
-            if (e.target === e.currentTarget) setAdded(undefined)
-          }}
-          onContextMenu={
-            props.onChipMenu
-              ? (e) => {
-                  e.preventDefault()
-                  props.onChipMenu?.(tag.id, { x: e.clientX, y: e.clientY })
-                }
-              : undefined
-          }
-        >
-          {tag.color ? <TagDot color={tag.color} name={tag.name} /> : null}
-          <span className="chip-label">{tag.name}</span>
-          <button
-            type="button"
-            className="chip-remove"
-            aria-label={format(t('note.removeTagNamed'), { name: tag.name })}
-            onClick={(e) => {
-              props.onRemove(tag.id)
-              // The chip goes away with the keyboard on it: the tag field takes it.
-              if (e.detail === 0) field.current?.focus()
+      {visible.map((tag) => {
+        const applied = selection?.counts.get(tag.id) ?? 0
+        const partial = selection && selection.canFill && props.onPut && applied < selection.count
+        const fill = partial
+          ? format(t('selection.addTagTo'), {
+              name: tag.name,
+              notes: noteCount(selection.count - applied, currentLocale()),
+            })
+          : undefined
+        return (
+          <span
+            key={tag.id}
+            className={chipClass(tag.color)}
+            style={tagColorStyle(tag.color)}
+            dir="auto"
+            data-selected={chosenChip === tag.id || undefined}
+            data-added={tag.name.toLowerCase() === added || undefined}
+            onAnimationEnd={(e) => {
+              if (e.target === e.currentTarget) setAdded(undefined)
             }}
+            onContextMenu={
+              props.onChipMenu
+                ? (e) => {
+                    e.preventDefault()
+                    props.onChipMenu?.(tag.id, { x: e.clientX, y: e.clientY })
+                  }
+                : undefined
+            }
           >
-            <Icon name="tag.remove" size="xs" />
-          </button>
-        </span>
-      ))}
+            {tag.color ? <TagDot color={tag.color} name={tag.name} /> : null}
+            {fill && selection ? (
+              <button
+                className="selection-tag-add"
+                type="button"
+                title={fill}
+                aria-label={fill}
+                onClick={(event) => {
+                  props.onPut?.(tag.id)
+                  if (event.detail === 0) field.current?.focus()
+                }}
+              >
+                <Icon name="stepper.more" size="xs" />
+                <bdi>
+                  {applied}/{selection.count}
+                </bdi>
+              </button>
+            ) : null}
+            <span className="chip-label">{tag.name}</span>
+            <button
+              type="button"
+              className="chip-remove"
+              aria-label={format(t('note.removeTagNamed'), { name: tag.name })}
+              aria-description={selection ? selectionImpact('remove', applied) : undefined}
+              onClick={(e) => {
+                props.onRemove(tag.id)
+                // The chip goes away with the keyboard on it: the tag field takes it.
+                if (e.detail === 0) field.current?.focus()
+              }}
+            >
+              <Icon name="tag.remove" size="xs" />
+            </button>
+          </span>
+        )
+      })}
+      {more > 0 ? (
+        <button
+          className="selection-more-tags button"
+          type="button"
+          onClick={() => setTagLimit((n) => n + TAG_PAGE)}
+        >
+          {format(t('selection.moreTags'), {
+            count: new Intl.NumberFormat(currentLocale()).format(more),
+          })}
+        </button>
+      ) : null}
       <span className="tag-field">
         <input
           ref={field}

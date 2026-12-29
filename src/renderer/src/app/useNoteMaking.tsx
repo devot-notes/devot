@@ -16,14 +16,15 @@ import { noteLink } from '../../../core/links'
 import type { UsageProperties } from '../../../core/usage'
 import { errorCode } from '../../../core/errors'
 import type { Core } from '../core-client'
+import type { DailyChoice } from '../daily/DailyCalendar'
 import type { EditorHandle } from '../editor/handle'
 import { editorSettings } from '../editorSettings'
 import { displayTitle, displayTitles, type HeadlineLoader } from '../headlines'
 import { t } from '../i18n'
-import { MAX_LINK_NOTES } from '../linkCompletion'
-import { dropNote, linkedNoteCreate, linkedNoteDiscard } from '../linkedNotes'
+import { LICENCE_REQUIRED } from '../licence'
+import { MAX_LINK_NOTES, dropNote, linkedNoteCreate, linkedNoteDiscard } from '../linkedNotes'
 import { homeOf, viewLists, type ListView } from '../listUpdates'
-import { startEarlyKeys, takeEarlyKeys } from '../editor/earlyKeys'
+import { startEarlyKeys, takeEarlyKeys } from '../earlyInput'
 import { keyboardIsFree } from '../focus'
 import { notebookForNewNote } from '../notebookChoices'
 import { saveEdits } from '../saveGuards'
@@ -227,12 +228,24 @@ export function useNoteMaking({
     )
   }
 
-  /** Finds or makes today's note (dailyNotes.ts) and opens it; one outside the workspace leaves it. */
-  const openToday = () => {
+  /** With no calendar choice, Today reads the clock and settings after saving pending edits. */
+  const openDay = async (choice?: DailyChoice) => {
+    if (choice?.create && !editing) return
     let created = false
-    return makeAndOpen(
+    await makeAndOpen(
       async (c) => {
-        const opened = await c.openTodaysNote(dailySettings(), Date.now(), editing)
+        const opened = await c
+          .openTodaysNote(
+            choice?.settings ?? dailySettings(),
+            choice?.at ?? Date.now(),
+            editing && (choice?.create ?? true),
+          )
+          .catch((error: unknown) => {
+            // A find-only lookup reports a missing entry with the same code as a refused write.
+            if (choice?.create === false && errorCode(error) === LICENCE_REQUIRED)
+              throw new Error('E_DAILY_NOTE_MISSING')
+            throw error
+          })
         created = opened.created
         if (opened.created) trackCreated('today')
         if (workspaceIds && !(opened.bookId !== null && workspaceIds.has(opened.bookId))) {
@@ -402,6 +415,19 @@ export function useNoteMaking({
 
   const discardLinkedNote = linkedNoteDiscard(() => core, refresh)
 
+  const target = useMemo(() => {
+    const id = picking?.into
+    if (id === undefined) return undefined
+    const note = notes.find((n) => n.id === id) ?? templates.find((n) => n.id === id)
+    if (!note) return null
+    return {
+      title: note.title,
+      bookId: note.bookId,
+      status: note.status,
+      tags: note.tagIds.flatMap((tagId) => viewState.tagsById.get(tagId)?.name ?? []),
+    }
+  }, [picking?.into, notes, templates, viewState.tagsById])
+
   const templatePicker =
     core && picking ? (
       <Suspense fallback={null}>
@@ -411,9 +437,9 @@ export function useNoteMaking({
           headlines={loadHeadlines}
           recent={picking.recent}
           books={books}
-          bookId={libraryBook?.id ?? null}
+          bookId={newNoteBookId()}
           locales={viewState.locales}
-          intoOpenNote={picking.into !== undefined}
+          target={target}
           onCreate={(id) =>
             void (picking.into === undefined
               ? createFromTemplate(id)
@@ -430,7 +456,8 @@ export function useNoteMaking({
     recentTemplates,
     templatePicker,
     create,
-    openToday,
+    openToday: () => openDay(),
+    openDay,
     setNoteDates,
     editBuiltInCopy,
     pickBuiltIn,

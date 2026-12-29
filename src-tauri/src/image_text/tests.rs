@@ -232,3 +232,98 @@ fn long_text_is_clipped_on_a_character() {
     assert_eq!(clipped(&text).chars().count(), MAX_CHARS);
     assert_eq!(clipped("  short \n"), "short");
 }
+
+#[test]
+fn a_recognition_result_cannot_land_in_a_replacement_library() {
+    struct ReplaceWhileReading(Db);
+    impl Reader for ReplaceWhileReading {
+        fn read(&mut self, _: &[u8]) -> Result<String, &'static str> {
+            block_on(self.0.replace_library(|_| Ok(()))).unwrap();
+            Ok("old result".into())
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::spawn(&dir.path().join("devot.sqlite")).unwrap();
+    put_image(&db, A, "f1", b"new result");
+    let worker = Worker {
+        db: db.clone(),
+        pace: Pace {
+            quiet: Duration::ZERO,
+            ..fast()
+        },
+        changed: || {},
+    };
+    let stale = worker
+        .pass(&mut ReplaceWhileReading(db.clone()))
+        .unwrap_err();
+    assert_eq!(stale.code(), "E_STORAGE_BUSY");
+    let hash = Sha256::digest(b"new result").to_vec();
+    assert!(!block_on(db.call(move |store| store.has_image_text(&hash))).unwrap());
+    assert!(worker.pass(&mut Fake::default()).unwrap());
+    let texts = block_on(db.call(|store| store.image_texts(&[A.to_owned()]))).unwrap();
+    assert_eq!(texts[0].1, "new result");
+}
+
+#[test]
+fn cached_images_still_count_against_the_batch_budget() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::spawn(&dir.path().join("devot.sqlite")).unwrap();
+    for i in 0..7 {
+        put_image(&db, A, &format!("copy-{i}"), b"shared receipt");
+    }
+    let mut reader = Fake::default();
+    let worker = Worker {
+        db: db.clone(),
+        pace: Pace {
+            quiet: Duration::ZERO,
+            ..fast()
+        },
+        changed: || {},
+    };
+    assert!(worker.pass(&mut reader).unwrap());
+    assert_eq!(reader.count(), 1);
+    assert_eq!(stale(&db), 1);
+    for _ in 0..3 {
+        assert!(worker.pass(&mut reader).unwrap());
+    }
+    assert_eq!(stale(&db), 0);
+    assert_eq!(reader.count(), 1);
+    assert_eq!(found(&db, "receipt"), vec![A.to_owned()]);
+}
+
+#[test]
+#[ignore = "measurement; temporary attachment queue with synthetic text recognition"]
+fn measure_attachment_backlog() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::spawn(&dir.path().join("devot.sqlite")).unwrap();
+    let worker = Worker {
+        db: db.clone(),
+        pace: Pace {
+            quiet: Duration::ZERO,
+            ..Pace::default()
+        },
+        changed: || {},
+    };
+    let mut reader = Fake::default();
+    for i in 0..1000 {
+        let mut bytes = format!("invoice {:03} ", i % 100).into_bytes();
+        bytes.resize(32768, b' ');
+        put_image(&db, &format!("note-{i}"), &format!("file-{i}"), &bytes);
+    }
+    assert_eq!(
+        block_on(db.call(|s| s.library_health()))
+            .unwrap()
+            .attachments,
+        1000
+    );
+    let start = Instant::now();
+    let mut passes = 0;
+    while worker.pass(&mut reader).unwrap() {
+        passes += 1;
+    }
+    let elapsed = start.elapsed();
+    assert_eq!(reader.count(), 100);
+    assert_eq!(stale(&db), 0);
+    assert_eq!(found(&db, "invoice").len(), 10);
+    println!("1000 attachments of 32 KiB, 100 distinct, {passes} passes in {elapsed:?}");
+}

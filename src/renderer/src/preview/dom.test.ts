@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type { ElementContent, Element as HastElement } from 'hast'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createPieceRenderer, type PreviewOptions } from '../../../core'
 import { sampleNote } from '../../../../scripts/bench/fixtures'
 import { labels } from '../../../../tests/support/preview-html'
@@ -155,6 +155,26 @@ const paragraphs = (count: number, from = 0) =>
   Array.from({ length: count }, (_, i) => piece(`p${from + i}`, `P${from + i}`, from + i + 1))
 
 describe('patchPieces, in chunks', () => {
+  it('skips walking clean chunks while typing but keeps a newly marked alert with the next block', () => {
+    const host = document.createElement('div')
+    const shown = patchPieces(host, [], paragraphs(CHUNK_BLOCKS * 4))
+    const scan = vi.spyOn(host, 'firstElementChild', 'get')
+    const next = shown.map((one) => known(one.key, one.line))
+    next[CHUNK_BLOCKS - 1] = piece('typing', 'new', CHUNK_BLOCKS)
+    const edited = patchPieces(host, shown, next)
+    expect(scan).not.toHaveBeenCalled()
+    scan.mockRestore()
+    expect(blocks(host)[CHUNK_BLOCKS - 1]!.textContent).toBe('new')
+    next[CHUNK_BLOCKS - 1] = {
+      key: 'alert',
+      line: CHUNK_BLOCKS,
+      offset: 0,
+      nodes: [el('p', { className: ['alert'] })],
+    }
+    patchPieces(host, edited, next)
+    expect(host.firstElementChild!.childElementCount).toBe(CHUNK_BLOCKS + 1)
+  })
+
   it('puts the blocks in chunks of CHUNK_BLOCKS, a heading in the chunk of the block after it', () => {
     const host = document.createElement('div')
     const next = paragraphs(CHUNK_BLOCKS * 2 + 10)

@@ -1,7 +1,8 @@
 //! The listener: HTTP/1.1 on 127.0.0.1 alone, one request per connection, every guard checked
 //! before a call reaches the core. Requests are read by hand to a few small limits (no keep-alive,
-//! no chunked bodies), so nothing a client sends is held unbounded. No response ever carries a
-//! CORS header, so a web page can never read one.
+//! no chunked bodies), so nothing a client sends is held unbounded. The API listener sends no
+//! CORS header, so a web page can never read one. The clipper listener names only its paired
+//! extension, so that browser may send the pairing hint.
 
 use std::io::{ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
@@ -95,6 +96,45 @@ impl Bucket {
 struct Access {
     token: Token,
     scope: Scope,
+    lifetime: Arc<()>,
+}
+
+const ACCESS_CHANGED: Refusal = Refusal::new(403, "E_HTTP_ACCESS_CHANGED");
+
+/// Only the active configuration holds a strong reference. A request retains no copy
+/// of the token and cannot extend a grant across disable / re-enable.
+struct Grant {
+    holder: Holder,
+    scope: Scope,
+    lifetime: std::sync::Weak<()>,
+}
+
+impl Grant {
+    fn guarded<T>(&self, dispatch: impl FnOnce() -> T) -> Result<T, Refusal> {
+        if self.lifetime.strong_count() == 0 {
+            return Err(ACCESS_CHANGED);
+        }
+        let result = dispatch();
+        if self.lifetime.strong_count() == 0 {
+            return Err(ACCESS_CHANGED);
+        }
+        Ok(result)
+    }
+}
+
+fn configure(slot: &RwLock<Option<Access>>, token: Token, scope: Scope) {
+    if let Ok(mut access) = slot.write() {
+        if access.as_ref().is_some_and(|a| {
+            a.scope == scope && bool::from(a.token.as_bytes().ct_eq(token.as_bytes()))
+        }) {
+            return;
+        }
+        *access = Some(Access {
+            token,
+            scope,
+            lifetime: Arc::new(()),
+        });
+    }
 }
 
 /// Whose token a request carries. The kind a write is recorded as follows it, never the request.
@@ -135,9 +175,7 @@ impl Gate {
     }
 
     pub fn allow(&self, token: Token, scope: Scope) {
-        if let Ok(mut access) = self.access.write() {
-            *access = Some(Access { token, scope });
-        }
+        configure(&self.access, token, scope);
     }
 
     pub(super) fn with_clipper(mut self, access: super::clipper::Access) -> Self {
@@ -157,9 +195,7 @@ impl Gate {
     }
 
     pub fn allow_mcp(&self, token: Token, scope: Scope) {
-        if let Ok(mut access) = self.mcp_access.write() {
-            *access = Some(Access { token, scope });
-        }
+        configure(&self.mcp_access, token, scope);
     }
 
     pub fn close_mcp(&self) {
@@ -174,14 +210,14 @@ impl Gate {
     }
 
     /// Who holds the token a request carries in its `Authorization` header, and its scope.
-    fn admit(&self, authorization: Option<&str>) -> Result<(Holder, Scope), Refusal> {
+    fn admit(&self, authorization: Option<&str>) -> Result<Grant, Refusal> {
         let sent = authorization
             .and_then(|value| {
                 let (scheme, rest) = value.split_once(' ')?;
                 scheme.eq_ignore_ascii_case("bearer").then(|| rest.trim())
             })
             .ok_or(Refusal::new(401, "E_HTTP_TOKEN_MISSING"))?;
-        let matches = |access: &RwLock<Option<Access>>| {
+        let matches = |access: &RwLock<Option<Access>>, holder| {
             access
                 .read()
                 .map_err(|_| Refusal::new(503, "E_HTTP_API_UNAVAILABLE"))
@@ -189,16 +225,17 @@ impl Gate {
                     access
                         .as_ref()
                         .filter(|a| bool::from(a.token.as_bytes().ct_eq(sent.as_bytes())))
-                        .map(|a| a.scope)
+                        .map(|a| Grant {
+                            holder,
+                            scope: a.scope,
+                            lifetime: Arc::downgrade(&a.lifetime),
+                        })
                 })
         };
-        let http = matches(&self.access)?;
-        let mcp = matches(&self.mcp_access)?;
-        match (http, mcp) {
-            (Some(scope), _) => Ok((Holder::HttpApi, scope)),
-            (None, Some(scope)) => Ok((Holder::McpBridge, scope)),
-            (None, None) => Err(Refusal::new(401, "E_HTTP_TOKEN_INVALID")),
-        }
+        let http = matches(&self.access, Holder::HttpApi)?;
+        let mcp = matches(&self.mcp_access, Holder::McpBridge)?;
+        http.or(mcp)
+            .ok_or(Refusal::new(401, "E_HTTP_TOKEN_INVALID"))
     }
 
     fn mcp_called(&self) {
@@ -518,6 +555,8 @@ pub struct Reply {
     retry_after: Option<u64>,
     challenge: bool,
     code: Option<String>,
+    /// Paired extension origin. Only that browser is named, never `*`.
+    extension: Option<String>,
 }
 
 impl Reply {
@@ -528,6 +567,18 @@ impl Reply {
             retry_after: None,
             challenge: false,
             code: None,
+            extension: None,
+        }
+    }
+
+    fn no_content() -> Self {
+        Self {
+            status: 204,
+            body: Vec::new(),
+            retry_after: None,
+            challenge: false,
+            code: None,
+            extension: None,
         }
     }
 
@@ -538,7 +589,12 @@ impl Reply {
             retry_after: None,
             challenge: status == 401,
             code: Some(code),
+            extension: None,
         }
+    }
+
+    fn allow_extension(&mut self, origin: &str) {
+        self.extension = Some(origin.to_string());
     }
 
     fn refused(refusal: Refusal) -> Self {
@@ -558,6 +614,11 @@ impl Reply {
         if self.challenge {
             head.push_str("WWW-Authenticate: Bearer\r\n");
         }
+        if let Some(origin) = &self.extension {
+            head.push_str("Access-Control-Allow-Origin: ");
+            head.push_str(origin);
+            head.push_str("\r\nAccess-Control-Allow-Methods: POST\r\nAccess-Control-Allow-Headers: X-Clip-Nonce, X-Devot-Clip-Hint\r\nVary: Origin\r\n");
+        }
         head.push_str("\r\n");
         let mut bytes = head.into_bytes();
         bytes.extend_from_slice(&self.body);
@@ -569,6 +630,7 @@ fn reason(status: u16) -> &'static str {
     match status {
         200 => "OK",
         201 => "Created",
+        204 => "No Content",
         400 => "Bad Request",
         401 => "Unauthorized",
         403 => "Forbidden",
@@ -594,6 +656,7 @@ pub fn status_of(code: &str) -> u16 {
         "E_NOTE_NOT_FOUND" | "E_BOOK_NOT_FOUND" => 404,
         "E_BOOK_AMBIGUOUS"
         | "E_BOOK_NAME_TAKEN"
+        | "E_AI_BATCH_BUSY"
         | "E_AI_PATCH_NOT_FOUND"
         | "E_AI_PATCH_AMBIGUOUS"
         | "E_HEADING_NOT_FOUND" => 409,
@@ -809,6 +872,17 @@ fn drain(stream: &mut impl Conn) {
     }
 }
 
+/// The paired extension may read the answer, including a refusal, so it can tell
+/// "not this pairing" from a failed proof. Any other origin is left unnamed.
+fn allow_clipper_page(outcome: &mut Outcome, access: &super::clipper::Access, origin: &str) {
+    if outcome.reply.code.as_deref() == Some("E_HTTP_ORIGIN_REFUSED") || !extension_origin(origin) {
+        return;
+    }
+    if super::clipper::granted_origin(access).as_deref() == Some(origin) {
+        outcome.reply.allow_extension(origin);
+    }
+}
+
 fn log_outcome(gate: &Gate, outcome: &Outcome) {
     let status = outcome.reply.status;
     let note = outcome
@@ -866,6 +940,21 @@ fn handle(
         return Err(Refusal::new(403, "E_HTTP_HOST_REFUSED"));
     }
     if let Some(access) = &gate.clipper {
+        let origin = head.one("origin")?.unwrap_or_default().to_string();
+        if head.method == "OPTIONS" {
+            let mut outcome = Outcome {
+                reply: Reply::no_content(),
+                op: None,
+                note: None,
+            };
+            if extension_origin(&origin)
+                && super::clipper::granted_origin(access).as_deref() == Some(origin.as_str())
+            {
+                outcome.reply.allow_extension(&origin);
+                return Ok(outcome);
+            }
+            return Err(Refusal::new(403, "E_HTTP_ORIGIN_REFUSED"));
+        }
         if head.method != "POST" || head.has("transfer-encoding") || head.has("authorization") {
             return Err(BAD_REQUEST);
         }
@@ -883,23 +972,31 @@ fn handle(
         if body.len() != length {
             return Err(BAD_REQUEST);
         }
-        let (status, value) = super::clipper::exchange(
+        // Before the grant lock, so a flood of prove cannot fill the pending queue.
+        if let Err(seconds) = gate.take_rate(Holder::HttpApi) {
+            let mut outcome = Outcome::from(Refusal::new(429, "E_HTTP_RATE_LIMITED"));
+            outcome.reply.retry_after = Some(seconds);
+            allow_clipper_page(&mut outcome, access, &origin);
+            return Ok(outcome);
+        }
+        let mut outcome = match super::clipper::exchange(
             access,
-            head.one("origin")?.unwrap_or_default(),
+            &origin,
             &head.target,
             head.one("x-clip-nonce")?.ok_or(BAD_REQUEST)?,
+            head.one("x-devot-clip-hint")?,
             &body,
-            |call| {
-                gate.take_rate(Holder::HttpApi)
-                    .map_err(|_| "E_HTTP_RATE_LIMITED".to_string())?;
-                dispatch.dispatch(call)
+            |call| dispatch.dispatch(call),
+        ) {
+            Ok((status, value)) => Outcome {
+                reply: Reply::ok(status, &value),
+                op: None,
+                note: None,
             },
-        )?;
-        return Ok(Outcome {
-            reply: Reply::ok(status, &value),
-            op: None,
-            note: None,
-        });
+            Err(refusal) => Outcome::from(refusal),
+        };
+        allow_clipper_page(&mut outcome, access, &origin);
+        return Ok(outcome);
     }
     let extension = head.one("origin")?.is_some_and(|origin| {
         extension_origin(origin)
@@ -919,7 +1016,8 @@ fn handle(
     if !extension && (head.has("sec-fetch-site") || head.has("sec-fetch-dest")) {
         return Err(Refusal::new(403, "E_HTTP_BROWSER_REFUSED"));
     }
-    let (holder, scope) = gate.admit(head.one("authorization")?)?;
+    let grant = gate.admit(head.one("authorization")?)?;
+    let holder = grant.holder;
     // The bridge's token never travels over TCP, so one that does was not sent by it.
     match (via, holder) {
         (Via::Tcp(_), Holder::HttpApi) => {}
@@ -942,7 +1040,7 @@ fn handle(
         op: Some(op),
         note: note.clone(),
     };
-    if op.writes() && scope == Scope::Read {
+    if op.writes() && grant.scope == Scope::Read {
         return Ok(fail(Refusal::new(403, "E_HTTP_READ_ONLY"), &note));
     }
     if head.has("transfer-encoding") {
@@ -994,7 +1092,12 @@ fn handle(
         }
     }
     drop(body);
-    Ok(match dispatch.dispatch(&call) {
+    // Reading a body and waiting for a worker can each outlive the authorization.
+    let answer = match grant.guarded(|| dispatch.dispatch(&call)) {
+        Ok(answer) => answer,
+        Err(refusal) => return Ok(fail(refusal, &note)),
+    };
+    Ok(match answer {
         Ok(value) => {
             let made = if op.creates() {
                 value
@@ -1022,6 +1125,60 @@ fn handle(
 #[cfg(test)]
 mod probe_tests {
     use super::*;
+
+    #[test]
+    fn an_old_grant_cannot_dispatch_after_a_scope_change_or_reenable() {
+        let gate = Gate::new(Limits::DEFAULT);
+        let key = super::super::token::generate().unwrap();
+        let auth = format!("Bearer {}", key.as_str());
+        for holder in [Holder::HttpApi, Holder::McpBridge] {
+            let allow = |scope| match holder {
+                Holder::HttpApi => gate.allow(key.clone(), scope),
+                Holder::McpBridge => gate.allow_mcp(key.clone(), scope),
+            };
+            let close = || match holder {
+                Holder::HttpApi => gate.close(),
+                Holder::McpBridge => gate.close_mcp(),
+            };
+            allow(Scope::ReadWrite);
+            let grant = gate.admit(Some(&auth)).unwrap();
+            assert_eq!(grant.holder, holder);
+            allow(Scope::ReadWrite);
+            assert_eq!(grant.guarded(|| 1), Ok(1));
+            allow(Scope::Read);
+            allow(Scope::ReadWrite);
+            assert_eq!(
+                grant.guarded(|| panic!("revoked work started")),
+                Err(ACCESS_CHANGED)
+            );
+            let fresh = gate.admit(Some(&auth)).unwrap();
+            let answer = fresh.guarded(|| {
+                close();
+                allow(Scope::ReadWrite);
+                42
+            });
+            assert_eq!(answer, Err(ACCESS_CHANGED));
+            close();
+        }
+    }
+
+    #[test]
+    fn rotating_one_holder_does_not_cancel_the_other() {
+        let gate = Gate::new(Limits::DEFAULT);
+        let http = super::super::token::generate().unwrap();
+        let mcp = super::super::token::generate().unwrap();
+        gate.allow(http.clone(), Scope::Read);
+        gate.allow_mcp(mcp.clone(), Scope::Read);
+        let first = gate
+            .admit(Some(&format!("Bearer {}", http.as_str())))
+            .unwrap();
+        let second = gate
+            .admit(Some(&format!("Bearer {}", mcp.as_str())))
+            .unwrap();
+        gate.allow(super::super::token::generate().unwrap(), Scope::Read);
+        assert_eq!(first.guarded(|| 1), Err(ACCESS_CHANGED));
+        assert_eq!(second.guarded(|| 1), Ok(1));
+    }
 
     /// A peer that closed before sending: macOS then refuses the read timeout, and a read ends at once.
     struct Closed;

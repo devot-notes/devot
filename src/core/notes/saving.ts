@@ -1,7 +1,7 @@
 import * as Y from 'yjs'
 import { agentWriteRows, sameRows, type AgentWriteRow } from '../authorship'
 import { errorCode } from '../errors'
-import type { NoteFields, NoteRecord } from '../storage'
+import type { LinkReview, NoteFields, NoteRecord } from '../storage'
 import { BODY } from './body'
 import { goneError, type Live, type NoteContext } from './context'
 import type { Kernel } from './kernel'
@@ -91,6 +91,7 @@ export function createSaving(
     fields: () => NoteFields,
     body: () => Pick<NoteRecord, 'bodyMd' | 'ydoc'>,
     bodyStored: () => boolean = () => false,
+    validateRetry?: (stored: NoteRecord) => void,
   ): Promise<{ record: NoteFields; state?: Uint8Array } | undefined> =>
     untilWritten(async (retry) => {
       if (retry) {
@@ -99,6 +100,8 @@ export function createSaving(
           drop(note, 'purged')
           return undefined
         }
+        // Guarded edits must see the intervening value before a merge can replace it.
+        validateRetry?.(stored)
         const title = note.record.title
         takeIn(note, stored)
         if (note.record.title !== title) note.retitled = true
@@ -123,7 +126,7 @@ export function createSaving(
     return { rows, changed: sameRows(note.rows, rows) ? undefined : rows }
   }
 
-  const write = async (note: Live) => {
+  const write = async (note: Live, validateRetry?: (stored: NoteRecord) => void) => {
     if (!dirty(note)) return
     if (note.gone) throw goneError(note.gone)
     if (live.get(note.record.id) !== note) return
@@ -161,9 +164,22 @@ export function createSaving(
         note.storedChanges === note.changes &&
         note.doc.store.pendingStructs === null &&
         note.doc.store.pendingDs === null,
+      validateRetry,
     )
-    if (!written) return
-    const { record, state } = written
+    if (!written) {
+      if (validateRetry) throw new Error('E_NOTE_NOT_FOUND')
+      return
+    }
+    finishWrite(note, written, edits, changes, rows)
+  }
+
+  const finishWrite = (
+    note: Live,
+    { record, state }: { record: NoteFields; state?: Uint8Array },
+    edits: number,
+    changes: number,
+    rows: readonly AgentWriteRow[] | undefined,
+  ) => {
     note.storedChanges = changes
     // A note's first write here writes its rows again; none where none were known tells no one.
     const authored =
@@ -193,6 +209,69 @@ export function createSaving(
     sweep()
   }
 
+  // A suggestion applies to exactly the text the person reviewed. Stage its
+  // single edit in a replica. Only a successful compare-and-set may publish
+  // the update to the live document, its history or another window.
+  const spliceReviewed = (
+    note: Live,
+    version: number,
+    at: number,
+    before: string,
+    after: string,
+    linkReview?: LinkReview,
+  ) =>
+    exclusive(note, async () => {
+      if (
+        note.gone ||
+        live.get(note.record.id) !== note ||
+        dirty(note) ||
+        note.record.bodyVersion !== version ||
+        note.storedChanges !== note.changes ||
+        note.doc.store.pendingStructs ||
+        note.doc.store.pendingDs ||
+        !note.doc.getText(BODY).toString().startsWith(before, at)
+      )
+        throw new Error('E_MENTION_CHANGED')
+      const draft = new Y.Doc()
+      Y.applyUpdate(draft, note.state ?? Y.encodeStateAsUpdate(note.doc))
+      const text = draft.getText(BODY)
+      let delta: Uint8Array | undefined
+      draft.once('update', (change: Uint8Array) => {
+        delta = change
+      })
+      draft.transact(() => {
+        text.delete(at, before.length)
+        text.insert(at, after)
+      })
+      if (!delta) throw new Error('E_MENTION_CHANGED')
+      const update: Uint8Array = delta
+      const rows = agentWriteRows(draft, note.record.id)
+      const record: NoteRecord = {
+        ...note.record,
+        updatedAt: Math.max(now(), note.record.createdAt),
+        bodyMd: text.toString(),
+        ydoc: Y.encodeStateAsUpdate(draft),
+        ...(sameRows(note.rows, rows) ? {} : { agentWrites: rows }),
+      }
+      const { edits, changes } = note
+      await storage.putNote(linkReview ? { ...record, linkReview } : record)
+      // A simultaneous editor update remains dirty for its own queued write.
+      const current = note.changes === changes
+      k.versions.takeVersion(note)
+      k.versions.editBody(note, () => Y.applyUpdate(note.doc, update))
+      k.versions.takeVersion(note)
+      if (note.record.datesHlc === record.datesHlc)
+        note.record = { ...note.record, updatedAt: record.updatedAt }
+      finishWrite(
+        note,
+        { record, state: record.ydoc },
+        edits + 1,
+        current ? note.changes : -1,
+        rows,
+      )
+      return update
+    })
+
   const save = (note: Live): Promise<void> => {
     clearTimeout(note.timer)
     note.timer = undefined
@@ -221,13 +300,24 @@ export function createSaving(
     }, delay)
   }
 
-  return { exclusive, failed, put, rowsOf, write, save, saveAll, schedule, writable }
+  return {
+    exclusive,
+    spliceReviewed,
+    failed,
+    put,
+    rowsOf,
+    write,
+    save,
+    saveAll,
+    schedule,
+    writable,
+  }
 }
 
 export function savingMethods(
   ctx: NoteContext,
   k: Kernel,
-): Pick<NoteService, 'release' | 'flush' | 'holdCompaction' | 'resumeCompaction'> {
+): Pick<NoteService, 'release' | 'flush' | 'pendingSaves' | 'holdCompaction' | 'resumeCompaction'> {
   const { live } = ctx
   const { cancelVersion, takeVersion, settled } = k.versions
   const { drop } = k.memory
@@ -249,6 +339,7 @@ export function savingMethods(
       await settled()
     },
 
+    pendingSaves: () => writable().filter(dirty).length,
     async flush(quitting) {
       const notes = writable()
       const saved = await Promise.allSettled(notes.map(save))

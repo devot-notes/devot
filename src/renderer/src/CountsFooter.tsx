@@ -42,12 +42,21 @@ export function CountsFooter(props: { counts: EditorCounts | null; vimMode?: Vim
     <p className="editor-counts">
       {mode}
       <span
+        className="editor-word-count"
         title={
           counts.goal === undefined
             ? undefined
             : format(t('counts.goalTitle'), { goal: formatNumber(counts.goal, locale) })
         }
       >
+        {counts.goal !== undefined && !selection ? (
+          <span className="progress-bar" aria-hidden="true">
+            <span
+              className="progress-fill"
+              style={{ transform: `scaleX(${Math.min(1, counts.words / counts.goal)})` }}
+            />
+          </span>
+        ) : null}
         {t('counts.words')} {wordsText(counts, locale)}
       </span>
       <span>

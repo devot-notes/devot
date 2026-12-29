@@ -75,6 +75,7 @@ fn main() {
         println!("main_thread: images go on the pasteboard as PNG and TIFF");
         image_decode_frees_its_memory();
         print_to_pdf();
+        macos::self_test_cancel_sheets().expect("an attached sheet is dismissed with Cancel");
         print_jobs_end();
         print_with_page_setup();
         print_loads_nothing_remote();

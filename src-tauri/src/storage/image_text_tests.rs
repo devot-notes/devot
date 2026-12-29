@@ -130,6 +130,36 @@ fn an_image_marks_its_note_to_be_read_and_other_files_do_not() {
 }
 
 #[test]
+fn attachments_received_before_their_notes_are_indexed_when_the_notes_arrive() {
+    let (_dir, mut store) = store();
+    for (id, mime, data) in [
+        ("a", "application/pdf", "wetland"),
+        ("b", "image/png", "boarding"),
+        ("c", "text/plain", "unrelated"),
+    ] {
+        store
+            .conn
+            .execute(
+                "INSERT INTO files (id, note_id, name, mime, size, data, created_at)
+                 VALUES ('file-' || ?1, ?1, ?1, ?2, length(?3), ?3, 1)",
+                rusqlite::params![id, mime, data.as_bytes()],
+            )
+            .unwrap();
+    }
+    assert!(store.stale_image_notes(10).unwrap().is_empty());
+    for id in ["a", "b", "c"] {
+        store.put_note(&note(id, id, "", 1), &[]).unwrap();
+    }
+    let stale = store.stale_image_notes(10).unwrap();
+    assert_eq!(stale, vec![rowid(&store, "a"), rowid(&store, "b")]);
+    for id in stale {
+        read_images(&mut store, id, as_text);
+    }
+    assert_eq!(search(&store, &words(&["wetland"])), vec!["a"]);
+    assert_eq!(search(&store, &words(&["boarding"])), vec!["b"]);
+}
+
+#[test]
 fn a_pdf_joins_search_after_indexing_and_leaves_with_the_file() {
     let (_dir, mut store) = store();
     store.put_note(&note("a", "A", "", 1), &[]).unwrap();
@@ -478,4 +508,57 @@ fn a_note_found_by_its_images_shows_an_excerpt_of_their_text() {
         found.unwrap()[0].excerpt.as_deref(),
         Some("Boarding pass gate B12")
     );
+}
+
+#[test]
+fn retry_only_queues_missing_or_empty_attachment_text_and_survives_reopen() {
+    let (dir, mut library) = store();
+    for (id, data) in [
+        ("a", "readable"),
+        ("b", "empty"),
+        ("c", "empty"),
+        ("d", "missing"),
+    ] {
+        library.put_note(&note(id, id, "", 1), &[]).unwrap();
+        library
+            .put_file(&file(id, id, "image/png", data.as_bytes()))
+            .unwrap();
+        let row = rowid(&library, id);
+        read_images(&mut library, row, |bytes| {
+            if bytes == b"empty" {
+                String::new()
+            } else {
+                as_text(bytes)
+            }
+        });
+    }
+    library
+        .conn
+        .execute("DELETE FROM image_text WHERE hash = ?1", [hash(b"missing")])
+        .unwrap();
+    let before = library.sync_pending_count().unwrap();
+    assert_eq!(library.retry_attachment_text().unwrap(), 3);
+    // A worker that just saw the old cache entry cannot acknowledge the new work.
+    library.put_file_hash("b", &hash(b"empty")).unwrap();
+    assert_eq!(library.retry_attachment_text().unwrap(), 0);
+    assert_eq!(library.sync_pending_count().unwrap(), before);
+    drop(library);
+    let mut library = Store::open(&dir.path().join("devot.sqlite")).unwrap();
+    assert_eq!(library.library_health().unwrap().attachments, 3);
+    let mut read = 0;
+    for row in library.stale_image_notes(10).unwrap() {
+        assert_ne!(row, rowid(&library, "a"));
+        let image = library.unhashed_image(row).unwrap().unwrap();
+        let key = hash(&image.data);
+        if !library.has_image_text(&key).unwrap() {
+            library.put_image_text(&key, "rescanned").unwrap();
+            read += 1;
+        }
+        library.put_file_hash(&image.file_id, &key).unwrap();
+        library.refresh_image_text(row).unwrap();
+    }
+    assert_eq!(read, 2);
+    assert_eq!(library.library_health().unwrap().attachments, 0);
+    assert_eq!(search(&library, &words(&["readable"])), vec!["a"]);
+    assert_eq!(search(&library, &words(&["rescanned"])).len(), 3);
 }

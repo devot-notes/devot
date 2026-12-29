@@ -1,0 +1,6 @@
+.tag-search-note {
+  margin: var(--space-2) var(--space-3);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  overflow-wrap: anywhere;
+}

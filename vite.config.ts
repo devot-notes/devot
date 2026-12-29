@@ -2,6 +2,7 @@ import react from '@vitejs/plugin-react'
 import { fileURLToPath } from 'node:url'
 import { defaultClientConditions, defineConfig } from 'vite'
 import { mermaidFrame } from './scripts/vite/mermaid-frame.ts'
+import { pdfAssets } from './scripts/vite/pdf-assets.ts'
 
 /** Whether a chain of static imports leads from a matching entry to `id`, which is not an entry. */
 function loadsWithEntry(
@@ -46,7 +47,7 @@ const isExcludedFromAppStartup = (id: string) =>
 // The UI is served to Tauri's webview (see src-tauri/tauri.conf.json).
 export default defineConfig({
   root: 'src/renderer',
-  plugins: [react(), mermaidFrame()],
+  plugins: [react(), mermaidFrame(), pdfAssets()],
   clearScreen: false,
   // A phone reaches this Mac by its network address, which `tauri ios dev` passes here.
   server: { host: process.env.TAURI_DEV_HOST || false, port: 5173, strictPort: true },
@@ -75,8 +76,8 @@ export default defineConfig({
   // ES module workers, so lazy imports (math, emoji, highlighting, sync, import) become chunks.
   // No chunk may import the entry: WebKit runs the worker script a second time when one does,
   // and that copy answers with E_CORE_NOT_READY (tests/scripts/worker-chunks.build.test.ts).
-  // So the entry is a facade, everything it loads statically goes to `core-shared`, and what
-  // only lazy chunks share to `core-lazy`.
+  // Keep the entry a facade above `core-shared`. Leave lazy sharing to the
+  // bundler so starting sync doesn't pull in the Markdown rendering pipeline.
   worker: {
     format: 'es',
     rolldownOptions: {
@@ -89,7 +90,6 @@ export default defineConfig({
                 loadsWithEntry(id, (other) => ctx.getModuleInfo(other)) ? 'core-shared' : null,
               priority: 2,
             },
-            { name: 'core-lazy', minShareCount: 2, priority: 1 },
           ],
         },
       },

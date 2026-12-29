@@ -94,6 +94,31 @@ final class RouteApplyTests: XCTestCase {
         XCTAssertEqual((navigation.topViewController as? EditorScreen)?.noteId, note)
     }
 
+    func testRoutesWaitForAppUnlockAndAreReplayedOnceInOrder() throws {
+        screens.inFront = { false }
+        harness.window.overrideUserInterfaceStyle = .dark
+        let lock = screens.appLock
+        let enable = try XCTUnwrap(lock.begin(change: true))
+        lock.finish(enable, success: true)
+        XCTAssertTrue(lock.enabled)
+        lock.leave(background: false)
+        let cover = try XCTUnwrap(harness.window.windowScene?.keyWindow)
+        XCTAssertFalse(cover === harness.window)
+        XCTAssertEqual(cover.overrideUserInterfaceStyle, .dark)
+
+        harness.deliver(#"{"v":1,"notice":"route","route":"stack","tab":"library","stack":[{"kind":"trash"}]}"#)
+        harness.deliver(#"{"v":1,"notice":"route","route":"stack","tab":"notes","stack":[]}"#)
+        XCTAssertEqual(screens.root.tabs.selected, .library)
+        XCTAssertFalse(harness.navigation(.library).topViewController is TrashScreen)
+
+        let unlock = try XCTUnwrap(lock.begin())
+        lock.finish(unlock, success: true)
+        XCTAssertFalse(lock.locked)
+        XCTAssertTrue(harness.navigation(.library).topViewController is TrashScreen)
+        XCTAssertEqual(screens.root.tabs.selected, .notes)
+        XCTAssertTrue(cover.isHidden)
+    }
+
     func testTodayRefusedWhileLockedGoesToTheGateAndShowsNothing() {
         harness.deliver(#"{"v":1,"notice":"route","route":"today"}"#)
         harness.answer(.noteToday, .failed(ProGate.required))

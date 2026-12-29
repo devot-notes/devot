@@ -1,3 +1,4 @@
+import { useHistoryRefresh } from './historyChanges'
 import {
   useCallback,
   useEffect,
@@ -241,7 +242,7 @@ export function useHistoryBar(props: {
   const [passage, setPassage] = useState<{ from: number; to: number }>()
   const [busy, setBusy] = useState(false)
   const [past, setPast] = useState<Past>()
-  const [reload, setReload] = useState(0)
+  const [reload, setReload] = useHistoryRefresh(enabled ? noteId : undefined)
   const [now, setNow] = useState(() => Date.now())
   // The note a restore has just changed and whose editor is owed the keyboard.
   const restored = useRef<string | undefined>(undefined)

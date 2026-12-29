@@ -427,6 +427,11 @@ export function parseEditorSettings(value: unknown): EditorSettings {
   for (const key of KEYS) {
     if (Object.hasOwn(from, key) && VALID[key](from[key])) out[key] = from[key]
   }
+  if (out.privacyMode) {
+    out.loadRemoteImages = false
+    out.loadRemoteEmbeds = false
+    out.autoDownloadUpdates = false
+  }
   return out as unknown as EditorSettings
 }
 

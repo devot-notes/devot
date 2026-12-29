@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { previewTexts } from '../../../../tests/support/preview-html'
 import {
   cellAt,
@@ -392,4 +392,15 @@ describe('table edits', () => {
     setAlign(base, 0, 'center')
     expect(JSON.stringify(base)).toBe(before)
   })
+})
+
+it('measures each non-ASCII cell only once when printing a table', () => {
+  const measure = vi.spyOn(Intl.Segmenter.prototype, 'segment')
+  try {
+    const table = parseTable(['| a | b |', '| - | -: |', '| ' + ZHONG + ' | ' + FAMILY + ' |'])!
+    expect(printTable(table).lines[2]).toContain(FAMILY)
+    expect(measure).toHaveBeenCalledTimes(2)
+  } finally {
+    measure.mockRestore()
+  }
 })

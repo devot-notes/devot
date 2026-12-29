@@ -108,7 +108,10 @@ test.describe('Back and Forward', () => {
     await expect(backButton(page)).toBeDisabled()
     await expect(forwardButton(page)).toBeDisabled()
     await threeNotes(page)
-    await expect(backButton(page)).toHaveAttribute('title', 'Back (⌘[)')
+    await expect(backButton(page)).toHaveAttribute(
+      'title',
+      'Back (⌘[)\nRight-click or press ↓ for history',
+    )
     await expect(backButton(page)).toBeEnabled()
     await expect(forwardButton(page)).toBeDisabled()
 
@@ -420,6 +423,9 @@ test('the arrow keys move through the sidebar, and the selection follows', async
     await expect(stops).toHaveCount(1)
     await expect(focused).toHaveAttribute('tabindex', '0')
   }
+  await page.keyboard.press('ArrowDown')
+  await expect(sidebar(page).getByRole('button', { name: 'Daily Desk', exact: true })).toBeFocused()
+  await expect(header(page)).toHaveText('All Notes')
   await page.keyboard.press('ArrowDown')
   await expect(sidebar(page).getByRole('button', { name: 'Graph View', exact: true })).toBeFocused()
   await expect(header(page)).toHaveText('All Notes')

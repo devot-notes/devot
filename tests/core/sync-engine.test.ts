@@ -533,6 +533,36 @@ describe('sync between two devices', () => {
     expect(a.transport.pushes + b.transport.pushes).toBe(pushes)
   })
 
+  it('recomputes a saved task view after another device checks the box or changes the property', async () => {
+    const { a, b } = await pair()
+    const id = await a.notes.create('Shipment')
+    const markdown = '---\nphase: active\n---\n🚢\n- [ ] Review'
+    await a.notes.setBody(id, markdown)
+    await a.notes.flush()
+    const view = await a.savedSearches.create('Review', 'has:todo property:phase=active')
+    const run = async (side: Device) => {
+      const query = (await side.savedSearches.list()).find((s) => s.id === view)!.query
+      return (await side.notes.search(query)).found
+    }
+    await settle(a, b)
+    expect(await run(b)).toMatchObject([
+      { id, task: { at: markdown.indexOf('[ ]') + 1, checked: false } },
+    ])
+    await b.notes.setBody(id, markdown.replace('[ ]', '[x]'))
+    await b.notes.flush()
+    await settle(b, a)
+    expect(await run(a)).toEqual([])
+    await a.notes.setBody(id, markdown.replace('active', 'archived'))
+    await a.notes.flush()
+    await settle(a, b)
+    expect(await run(b)).toEqual([])
+    await b.notes.setBody(id, '---\nphase: active\n---\n- [ ] Review')
+    await b.notes.flush()
+    await settle(b, a)
+    await a.restart()
+    expect(await run(a)).toMatchObject([{ id, task: { at: 25, checked: false } }])
+  })
+
   it('syncs saved searches with their order, name, query and deletion', async () => {
     const { a, b } = await pair()
     const work = await a.savedSearches.create('Open work', 'is:active tag:work')

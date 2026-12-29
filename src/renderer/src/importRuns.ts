@@ -1,38 +1,67 @@
-// The core worker's imports (core.worker.ts). A quit holds the running one before its next file
-// while the windows save, so a quit called off lets it go on and a quit that goes on ends it there.
 import { trackedRuns } from './lazyStart'
 
 type Stopped = () => boolean | Promise<boolean>
+type Owner = 'quit' | 'restore'
+interface Job {
+  stopping: boolean
+  pause?: ReturnType<typeof held>
+}
 
+/** Folder and converted imports may overlap. Each must finish its current file before we save. */
 export function importRuns() {
   const runs = trackedRuns()
-  let stopping = false
-  let hold: ReturnType<typeof held> | undefined
-  const stopped: Stopped = () => {
-    if (!hold) return stopping
-    hold.reached()
-    return hold.released.then(() => stopping)
-  }
-  const resume = () => {
-    hold?.release()
-    hold = undefined
+  let draining: Promise<void> | undefined
+  const jobs = new Set<Job>()
+  const owners = new Set<Owner>()
+  const resume = (owner: Owner = 'quit') => {
+    owners.delete(owner)
+    if (owners.size) return
+    for (const job of jobs) {
+      job.pause?.reached()
+      job.pause?.release()
+      delete job.pause
+    }
   }
   return {
     run<T>(task: (stopped: Stopped) => Promise<T>): Promise<T> {
-      stopping = false
-      return runs.run(() => task(stopped))
+      if (draining) return Promise.reject(new Error('E_STORAGE_BUSY'))
+      const job: Job = { stopping: false }
+      if (owners.size) job.pause = held()
+      jobs.add(job)
+      const stopped = async () => {
+        while (job.pause) {
+          job.pause.reached()
+          await job.pause.released
+        }
+        return job.stopping
+      }
+      return runs.run(async () => {
+        try {
+          return await task(stopped)
+        } finally {
+          job.pause?.reached()
+          jobs.delete(job)
+        }
+      })
     },
-    /** Resolves once the running import waits before its next file, or has ended, or none runs. */
-    async hold(): Promise<void> {
-      hold ??= held()
-      await Promise.race([runs.settled(), hold.waiting])
+    async hold(owner: Owner = 'quit'): Promise<void> {
+      owners.add(owner)
+      await Promise.all(
+        Array.from(jobs, (job) => {
+          job.pause ??= held()
+          return job.pause.waiting
+        }),
+      )
     },
     resume,
-    /** Ends the running import before its next file, held or not; resolves once it has. */
-    async stop(): Promise<void> {
-      stopping = true
+    stop(): Promise<void> {
+      if (draining) return draining
+      for (const job of jobs) job.stopping = true
       resume()
-      await runs.settled()
+      draining = runs.settled().finally(() => {
+        draining = undefined
+      })
+      return draining
     },
   }
 }

@@ -106,14 +106,14 @@ export function usePaneTab(move: (step: 1 | -1, from: Area) => void) {
   const moveArea = useStable(move)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || isImeKey(e) || sheetOpen()) return
+      if (e.defaultPrevented || isImeKey(e)) return
       const step = commandMatches('view.nextAreaInPane', e)
         ? 1
         : commandMatches('view.previousAreaInPane', e)
           ? -1
           : 0
       const from = step === 0 ? undefined : paneOf(e)
-      if (!step || !from) return
+      if (!step || !from || sheetOpen()) return
       e.preventDefault()
       moveArea(step, from)
     }

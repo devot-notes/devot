@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { NoteSummary } from '../../../core'
 import type { BookNode } from '../../../core/books'
-import { commandEntries, libraryEntries, withTagClause } from './entries'
+import { commandEntries, libraryEntries, sourceEntries, withTagClause } from './entries'
 import { outlineEntries } from './outlineEntries'
 
 const node = (id: string, name: string, children: BookNode[] = [], depth = 0): BookNode => ({
@@ -145,6 +145,27 @@ describe('outlineEntries', () => {
       ['nested', 13, 0, 3, false],
       ['Deep', 14, 3, 2, null],
     ])
+  })
+
+  it('lists headings alone for an inspector, including nested one-symbol Setext lines', () => {
+    const markdown = doc + '\n\n> Quoted\n> = \t\n\n- Nested\n  -  \n\n## More tasks\n- [x] done'
+    const headings = outlineEntries(markdown, { headingsOnly: true })
+    expect(headings).toEqual(outlineEntries(markdown).filter((entry) => entry.level))
+    expect(headings.map((entry) => entry.label)).toEqual([
+      'Title',
+      'Part',
+      'Deep',
+      'Quoted',
+      'Nested',
+      'More tasks',
+    ])
+  })
+
+  it('skips tasks in large notes without underline headings while preserving line numbers', () => {
+    const tasks = '- [ ] read chapter\n'.repeat(10000)
+    const headings = outlineEntries(tasks + '# End', { headingsOnly: true })
+    expect(headings).toHaveLength(1)
+    expect(headings[0]).toMatchObject({ label: 'End', line: 10001 })
   })
 
   it('drops a closing #-sequence and trailing whitespace, and takes no text-less heading', () => {
@@ -305,4 +326,24 @@ describe('withTagClause', () => {
     expect(withTagClause('', tag("'quoted'"))).toBe(`tag:"'quoted'" `)
     expect(withTagClause('milk', tag(`Clients' "urgent"`))).toBe(`milk tagId:${id} `)
   })
+})
+it('shows the saved search source only when available and distinguishes duplicate names', () => {
+  expect(sourceEntries((key) => key, false).map((x) => x.id)).not.toContain('saved')
+  expect(sourceEntries((key) => key, true)).toContainEqual(
+    expect.objectContaining({ id: 'saved', shortcut: '?' }),
+  )
+  const { saved } = libraryEntries({
+    tags: [],
+    tree: [],
+    notes: [],
+    headlines: new Map(),
+    savedSearches: [
+      { id: 'a', name: 'Review', query: 'status:active' },
+      { id: 'b', name: 'Review', query: 'status:completed' },
+    ],
+  })
+  expect(saved.map((e) => [e.id, e.label, e.detail])).toEqual([
+    ['a', 'Review', 'status:active'],
+    ['b', 'Review', 'status:completed'],
+  ])
 })

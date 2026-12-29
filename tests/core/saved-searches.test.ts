@@ -1,3 +1,4 @@
+import { summaryMatcher } from '../../src/core/savedSearches'
 import { sleep } from '../../src/core/sleep'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
@@ -221,6 +222,33 @@ describe('saving a #Name that names a tag', () => {
 })
 
 describe('counting what a saved search matches', () => {
+  it('looks up a common notebook once per saved query, including after a rename', async () => {
+    const { books } = setup()
+    const id = await books.create('Work', null)
+    const [original] = await books.list()
+    let name = 'Work'
+    let reads = 0
+    const context = {
+      books: [
+        {
+          ...original!,
+          get name() {
+            reads += 1
+            return name
+          },
+        },
+      ],
+      tags: [],
+      scope: { bookId: id, filter: null },
+    }
+    const search = { query: 'in:Work (is:active OR is:on_hold OR is:dropped)' }
+    expect(savedSearchBranches(search, context)).toHaveLength(3)
+    expect(reads).toBe(1)
+    name = 'Renamed'
+    expect(savedSearchBranches(search, context)).toEqual([])
+    expect(reads).toBe(2)
+  })
+
   it('follows status and tag changes of the listed notes', async () => {
     const { notes, tags, books, storage } = setup()
     const plan = await notes.create('Plan')
@@ -232,8 +260,27 @@ describe('counting what a saved search matches', () => {
     const todo = savedSearchQuery({ query: 'task-todo:ship' }, context)
     expect(todo?.text).toEqual([{ field: 'task-todo', value: 'ship', negate: false }])
     expect(countMatches(await storage.listNotes(), todo)).toBeNull()
+    for (const query of [
+      'has:todo',
+      'has:task -has:done',
+      'property:x',
+      '-property:owner=Bo OR tag:work',
+      'link:' + plan,
+      '-link:' + plan,
+      'link:' + plan + ' OR tag:work',
+    ]) {
+      expect(
+        countMatches(await storage.listNotes(), savedSearchBranches({ query }, context)),
+      ).toBeNull()
+    }
     const grouped = savedSearchBranches({ query: '(tag:work OR is:active) pinned:false' }, context)
     expect(countMatches(await storage.listNotes(), grouped)).toBe(1)
+    expect((await storage.listNotes()).filter(summaryMatcher(grouped)!).map((n) => n.id)).toEqual([
+      plan,
+    ])
+    expect(
+      summaryMatcher(savedSearchBranches({ query: 'title:Plan OR tag:work' }, context)),
+    ).toBeUndefined()
     const active = savedSearchQuery({ query: 'is:active tag:work' }, context)
     expect(countMatches(await storage.listNotes(), active)).toBe(1)
     await notes.setStatus(plan, 'completed')

@@ -131,7 +131,7 @@ async function dropFolder(page: Page, name = 'Dropped folder') {
 test('dropped folders preview before importing a new notebook', async ({ page }) => {
   await open(page)
   await dropFolder(page)
-  await expect(dialog(page)).toContainText('Found 1 Markdown file')
+  await expect(dialog(page)).toContainText('Found 1 Markdown file', { timeout: 15_000 })
   await expect(dialog(page)).toContainText('Imported notes')
   await expect(book(page, 'Imported notes')).toHaveCount(0)
   await confirm(page)

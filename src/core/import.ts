@@ -39,7 +39,7 @@ import { canvasMarkdown } from './importCanvas'
 import { folderOf, isHtmlFile } from './importTree'
 import { MAX_BOOK_NAME_CHARS, type BookDraft, type BookService } from './books'
 import { errorCode } from './errors'
-import { checkUpload, fileUri, pdfLabel, pdfMarkdown } from './files'
+import { checkUpload, fileUri, PAGE_FRAGMENT, pdfLabel, pdfMarkdown } from './files'
 import { splitImageSize, withImageSize } from './images'
 import { clipTitle, MAX_TITLE_CHARS } from './noteLimits'
 import type { NoteService } from './notes'
@@ -837,7 +837,7 @@ export async function importMarkdown(options: ImportOptions): Promise<ImportRepo
         return files.get(target) ?? null
       }
       const edits: TextEdit[] = []
-      const linkedPdfs = new Map<number, { start: number; id: string }[]>()
+      const linkedPdfs = new Map<number, { start: number; id: string; fragment: string }[]>()
       for (const url of images.unlocated) {
         const target = resolve(path, url)
         if (target.kind === 'outside') {
@@ -857,13 +857,14 @@ export async function importMarkdown(options: ImportOptions): Promise<ImportRepo
           vaultOf(scan, path) ? (findImage(path, link.url) ?? target.path) : target.path,
         )
         if (fileId) {
+          const fragment = PAGE_FRAGMENT.exec(link.url)?.[0] ?? ''
           let replacedInline = false
           for (const { start, end, alt, after } of link.pdfEmbeds ?? []) {
             if (after !== undefined) {
               // Markdown links cannot nest. Keep the label and put the PDF beside the outer link.
               edits.push({ start, end, text: pdfLabel(oneLine(alt)) })
               const group = linkedPdfs.get(after) ?? []
-              group.push({ start, id: fileId })
+              group.push({ start, id: fileId, fragment })
               linkedPdfs.set(after, group)
               if (start <= link.start && link.end <= end) replacedInline = true
             } else {
@@ -873,7 +874,7 @@ export async function importMarkdown(options: ImportOptions): Promise<ImportRepo
           }
           if (replacedInline) continue
           const dest = pdfPath(link.url)
-            ? fileUri(fileId)
+            ? fileUri(fileId) + fragment
             : withImageSize(fileUri(fileId), splitImageSize(link.url).size)
           edits.push({ start: link.start, end: link.end, text: dest })
         }
@@ -911,7 +912,7 @@ export async function importMarkdown(options: ImportOptions): Promise<ImportRepo
       for (const [after, group] of linkedPdfs) {
         const links = group
           .sort((a, b) => a.start - b.start)
-          .map((file) => pdfMarkdown('PDF', file.id))
+          .map((file) => '[PDF](' + fileUri(file.id) + file.fragment + ')')
         edits.push({ start: after, end: after, text: ' ' + links.join(' ') })
       }
       const body = replaceRanges(text, edits)

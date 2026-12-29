@@ -4,6 +4,7 @@
 // or trashed) reaches their lists through `lists-changed`: a window that wrote tells Rust once its
 // writes settle, Rust tells the other main windows, and each loads its lists and the notes it holds
 // again as it does for a change another process made (externalChanges.ts).
+import { libraryWrites } from '../../core/libraryChanges'
 import { errorCode } from '../../core/errors'
 import { invoke } from './ipc'
 import { listenHere } from './windowEvents'
@@ -38,38 +39,28 @@ export function coalesced(
 }
 
 /** Calls `onWrote` after each write that changes what the lists show; `storage` is otherwise as it was. */
-export function reportingWrites(storage: WireStorage, onWrote: () => void): WireStorage {
-  const after =
-    <A extends unknown[]>(write: (...args: A) => Promise<void>) =>
-    async (...args: A) => {
-      await write(...args)
-      onWrote()
-    }
-  // A write that changed no row, another window having got there first, has
-  // nothing to tell the others about.
-  const afterChange =
-    <A extends unknown[]>(write: (...args: A) => Promise<number>) =>
-    async (...args: A) => {
-      const changed = await write(...args)
-      if (changed > 0) onWrote()
-      return changed
-    }
+export function reportingWrites(
+  storage: WireStorage,
+  onWrote: () => void,
+  onHistory?: (notes?: readonly string[]) => void,
+): WireStorage {
   return {
     ...storage,
-    purgeNote: after((id, at, hlc) => storage.purgeNote(id, at, hlc)),
-    putNote: after((note) => storage.putNote(note)),
-    putNoteMeta: after((note) => storage.putNoteMeta(note)),
-    putFile: after((meta, data) => storage.putFile(meta, data)),
-    copyFiles: after((noteId, copies) => storage.copyFiles(noteId, copies)),
-    putBook: after((book) => storage.putBook(book)),
-    putBooks: after((books) => storage.putBooks(books)),
-    putTag: after((tag) => storage.putTag(tag)),
-    renameTag: after((tag, searches) => storage.renameTag(tag, searches)),
-    putSavedSearch: after((search) => storage.putSavedSearch(search)),
-    putNoteTag: after((link) => storage.putNoteTag(link)),
-    markAgentWritesSeen: afterChange((noteId, writeIds) =>
-      storage.markAgentWritesSeen(noteId, writeIds),
-    ),
+    async putRevision(record) {
+      await storage.putRevision(record)
+      onHistory?.([record.noteId])
+    },
+    async deleteRevisions(noteId, ids) {
+      await storage.deleteRevisions(noteId, ids)
+      if (ids.length) onHistory?.([noteId])
+    },
+    async compactRevisions(ids, sweptAt) {
+      await storage.compactRevisions(ids, sweptAt)
+      if (ids.length) onHistory?.()
+    },
+    ...libraryWrites(storage, (change) => {
+      if (change.operation !== 'putNoteDrawings') onWrote()
+    }),
   }
 }
 

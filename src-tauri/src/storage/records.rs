@@ -1,4 +1,6 @@
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+#[cfg(test)]
 use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -36,6 +38,17 @@ pub fn valid_hlc(hlc: &str) -> bool {
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
         && (1..=32).contains(&node.len())
         && node.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'z'))
+}
+
+/// A one-write condition, never persisted with the note.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkReview {
+    pub missing_id: Option<String>,
+    pub target_id: String,
+    pub target_version: i64,
+    pub target_book_id: Option<String>,
+    pub target_title: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -383,6 +396,23 @@ pub struct AgentWriteSummary {
     pub seen: bool,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GraphWindow {
+    pub ids: Vec<String>,
+    pub direction: GraphDirection,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum GraphDirection {
+    /// Only links within the selection and unresolved links from its members.
+    Inside,
+    Incoming,
+    Outgoing,
+    Both,
+}
+
 /// The link index and live notes outside Templates, for the graph view.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -397,28 +427,67 @@ pub struct LinkGraph {
     pub unresolved: Vec<(String, String)>,
 }
 
-/// Both sets describe the same SQLite snapshot. The fingerprint is independent of row order.
+/// The selected IDs and explicit links from one SQLite snapshot. Each ID is
+/// stored once, and pairs refer to its position in the sorted list.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct GraphEligibility {
-    pub eligible_notes: HashSet<String>,
-    pub excluded_pairs: HashSet<(String, String)>,
+    pub eligible_notes: Vec<String>,
+    pub excluded_pairs: Vec<(usize, usize)>,
     pub fingerprint: u64,
 }
 
 impl GraphEligibility {
-    pub fn new(eligible_notes: HashSet<String>, excluded_pairs: HashSet<(String, String)>) -> Self {
+    pub fn from_links(
+        mut eligible_notes: Vec<String>,
+        read: impl FnOnce(&mut dyn FnMut(&str, &str)) -> super::Result<()>,
+    ) -> super::Result<Self> {
+        eligible_notes.sort_unstable();
+        eligible_notes.dedup();
+        let mut excluded_pairs = Vec::new();
+        {
+            let index: HashMap<_, _> = eligible_notes
+                .iter()
+                .enumerate()
+                .map(|(i, id)| (id.as_str(), i))
+                .collect();
+            read(&mut |a, b| {
+                if a != b
+                    && let (Some(&i), Some(&j)) = (index.get(a), index.get(b))
+                {
+                    excluded_pairs.push((i.min(j), i.max(j)));
+                }
+            })?;
+        }
+        // Reciprocal links share one exclusion. A stable order also keeps
+        // the cache key independent of row order and link direction.
+        excluded_pairs.sort_unstable();
+        excluded_pairs.dedup();
+        excluded_pairs.shrink_to_fit();
         let mut hash = DefaultHasher::new();
-        let mut notes: Vec<_> = eligible_notes.iter().collect();
-        notes.sort_unstable();
-        notes.hash(&mut hash);
-        let mut pairs: Vec<_> = excluded_pairs.iter().collect();
-        pairs.sort_unstable();
-        pairs.hash(&mut hash);
-        Self {
+        eligible_notes.hash(&mut hash);
+        excluded_pairs.hash(&mut hash);
+        Ok(Self {
             eligible_notes,
             excluded_pairs,
             fingerprint: hash.finish(),
-        }
+        })
+    }
+
+    pub fn ordinal(&self, id: &str) -> Option<usize> {
+        self.eligible_notes
+            .binary_search_by(|n| n.as_str().cmp(id))
+            .ok()
+    }
+
+    #[cfg(test)]
+    pub fn new(eligible_notes: HashSet<String>, excluded_pairs: HashSet<(String, String)>) -> Self {
+        Self::from_links(eligible_notes.into_iter().collect(), |add| {
+            for (a, b) in excluded_pairs {
+                add(&a, &b);
+            }
+            Ok(())
+        })
+        .unwrap()
     }
 }
 
@@ -447,6 +516,41 @@ pub struct NoteBody {
 pub struct NoteHead {
     pub id: String,
     pub head: String,
+    pub continued: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkPosition {
+    pub at: i64,
+    pub target_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskPosition {
+    /// UTF-16 mark offset within the summary's note ID and body version.
+    pub at: i64,
+    pub checked: bool,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TaskState {
+    Task,
+    Todo,
+    Done,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskRow {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub excerpt: Option<String>,
+    pub note_id: String,
+    pub body_version: i64,
+    pub at: i64,
+    pub checked: bool,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -466,6 +570,10 @@ pub struct NoteSummary {
     /// there, starting with an ellipsis when it starts mid-body.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub excerpt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task: Option<TaskPosition>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<LinkPosition>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -500,6 +608,8 @@ pub enum TextField {
     TaskTodo,
     #[serde(rename = "task-done")]
     TaskDone,
+    #[serde(rename = "task-state")]
+    TaskState,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -513,6 +623,7 @@ pub struct SetCondition {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SetKind {
+    Link,
     Book,
     Tag,
     Status,
@@ -520,7 +631,7 @@ pub enum SetKind {
 
 /// The core sends at most 10 clauses of a query (MAX_SEARCH_TERMS in src/core/search.ts) plus two for the current view.
 pub const MAX_SEARCH_CONDITIONS: usize = 12;
-const MAX_TERM_CHARS: usize = 100;
+pub(crate) const MAX_TERM_CHARS: usize = 100;
 pub const MAX_SEARCH_IDS: usize = 10_000;
 
 pub fn validate_query(query: &NoteQuery) -> std::result::Result<(), &'static str> {
@@ -529,13 +640,16 @@ pub fn validate_query(query: &NoteQuery) -> std::result::Result<(), &'static str
     }
     if query.text.iter().any(|t| {
         let n = t.value.chars().count();
-        n == 0 || n > MAX_TERM_CHARS || (t.group.is_some() && !t.field.is_range())
+        n == 0
+            || n > MAX_TERM_CHARS
+            || (t.group.is_some() && !t.field.is_range())
+            || (t.field == TextField::TaskState && !matches!(t.value.as_str(), "*" | "0" | "1"))
     }) {
         return Err("E_SEARCH_TERM_INVALID");
     }
     for set in &query.sets {
         let valid = |id: &String| match set.kind {
-            SetKind::Book | SetKind::Tag => valid_note_id(id),
+            SetKind::Link | SetKind::Book | SetKind::Tag => valid_note_id(id),
             SetKind::Status => NOTE_STATUSES.contains(&id.as_str()),
         };
         if set.ids.is_empty() || set.ids.len() > MAX_SEARCH_IDS || !set.ids.iter().all(valid) {
@@ -564,4 +678,14 @@ mod tests {
         let taken: Vec<&String> = stamps.invalid.iter().filter(|s| valid_hlc(s)).collect();
         assert!(taken.is_empty(), "{taken:?}");
     }
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AttachmentSummary {
+    pub id: String,
+    pub note_id: String,
+    pub name: String,
+    pub mime: String,
+    pub size: i64,
 }

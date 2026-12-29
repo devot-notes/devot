@@ -66,19 +66,85 @@ const keyOf = (pair: Pair): string | undefined => {
  * missing or not a valid YAML map.
  */
 export function readProperties(markdown: string): Properties {
+  return Object.fromEntries(propertyEntries(markdown).map(({ key, value }) => [key, value]))
+}
+
+export interface PropertyEntry {
+  key: string
+  value: PropertyValue
+  /** UTF-16 offset of the YAML key, including its opening quote when quoted. */
+  at: number
+}
+
+export function propertyEntries(markdown: string): PropertyEntry[] {
   const head = frontMatterHead(markdown)
-  if (head === null) return {}
-  const parsed = parsedMap(innerOf(head).yaml)
-  if (!parsed) return {}
-  const found: Record<string, PropertyValue> = {}
+  if (head === null) return []
+  const { yaml, start } = innerOf(head)
+  const parsed = parsedMap(yaml)
+  if (!parsed) return []
+  const found = new Map<string, PropertyEntry>()
   for (const pair of parsed.pairs) {
     const key = keyOf(pair)
-    if (key === undefined || isFieldKey(key)) continue
+    if (key === undefined || isFieldKey(key) || !isScalar(pair.key)) continue
     const value = valueOf(pair.value)
-    if (value === undefined) delete found[key]
-    else found[key] = value
+    const offset = pair.key.range?.[0]
+    if (value === undefined || offset === undefined) found.delete(key)
+    else {
+      found.set(key, { key, value, at: start + offset })
+    }
   }
-  return found
+  return [...found.values()]
+}
+
+/** Per library. Always re-read the requested heads, including unsaved edits.
+ * Body versions alone cannot distinguish two edits before the next save. */
+export function createPropertyIndex(maxUnits = 1_048_576) {
+  type Row = { head: string; values: Properties; offsets: ReadonlyMap<string, number> }
+  const rows = new Map<string, Row>()
+  let units = 0
+  function remove(id: string) {
+    const row = rows.get(id)
+    if (row) {
+      units -= row.head.length
+      rows.delete(id)
+    }
+    return row
+  }
+  function lookup(id: string, head: string): Row {
+    const prior = remove(id)
+    if (prior?.head === head) {
+      rows.set(id, prior)
+      units += head.length
+      return prior
+    }
+    // A slice can otherwise keep the entire editor document alive in the index.
+    const copy = Array.from(head).join('')
+    const entries = propertyEntries(copy)
+    const values = Object.freeze(Object.fromEntries(entries.map(({ key, value }) => [key, value])))
+    const offsets = new Map(entries.map(({ key, at }) => [key, at]))
+    const row = { head: copy, values, offsets }
+    for (const value of Object.values(values)) if (Array.isArray(value)) Object.freeze(value)
+    if (head.length <= maxUnits) {
+      while (rows.size >= 10_000 || units + head.length > maxUnits) {
+        remove(rows.keys().next().value!)
+      }
+      rows.set(id, row)
+      units += head.length
+    }
+    return row
+  }
+  return {
+    lookup,
+    read(heads: Record<string, string>): Record<string, Properties> {
+      return Object.fromEntries(
+        Object.entries(heads).map(([id, head]) => [id, lookup(id, head).values]),
+      )
+    },
+    clear() {
+      rows.clear()
+      units = 0
+    },
+  }
 }
 
 function checkValue(value: PropertyValue): void {
@@ -135,4 +201,15 @@ export function withProperty(markdown: string, key: string, value: PropertyValue
   }
   if (!parsedMap(next)) throw new Error('E_FRONT_MATTER_INVALID')
   return head.slice(0, inner.start) + next + head.slice(inner.end) + markdown.slice(head.length)
+}
+
+const indexes = new WeakMap<object, ReturnType<typeof createPropertyIndex>>()
+
+export function propertyIndexFor(library: object) {
+  let index = indexes.get(library)
+  if (!index) {
+    index = createPropertyIndex()
+    indexes.set(library, index)
+  }
+  return index
 }

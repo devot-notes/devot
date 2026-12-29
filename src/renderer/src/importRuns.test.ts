@@ -25,6 +25,51 @@ function gate() {
 }
 
 describe('importRuns', () => {
+  it.each(['hold', 'stop'] as const)('waits for every concurrent import on %s', async (action) => {
+    const runs = importRuns()
+    const first = gate()
+    const last = gate()
+    const slow = runs.run(fakeImport(2, () => first.opened).run)
+    const fast = runs.run(fakeImport(1, () => last.opened).run)
+    await settle()
+    let drained = false
+    const waiting = runs[action]().then(() => (drained = true))
+    last.open()
+    await fast
+    await settle()
+    expect(drained).toBe(false)
+    first.open()
+    await waiting
+    runs.resume()
+    expect((await slow).stopped).toBe(action === 'stop')
+  })
+
+  it('checks a replacement hold before proceeding after a release', async () => {
+    const runs = importRuns()
+    await runs.hold()
+    const job = fakeImport(1)
+    const report = runs.run(job.run)
+    runs.resume()
+    await runs.hold()
+    await settle()
+    expect(job.imported).toEqual([])
+    runs.resume()
+    expect((await report).imported).toEqual([0])
+  })
+
+  it('refuses new work while draining even if stop is requested twice', async () => {
+    const runs = importRuns()
+    const file = gate()
+    const report = runs.run(fakeImport(2, () => file.opened).run)
+    await settle()
+    const stopping = Promise.all([runs.stop(), runs.stop()])
+    await expect(runs.run(fakeImport(1).run)).rejects.toThrow('E_STORAGE_BUSY')
+    file.open()
+    await stopping
+    expect(await report).toEqual({ imported: [0], stopped: true })
+    expect((await runs.run(fakeImport(1).run)).stopped).toBe(false)
+  })
+
   it('holds the running import before its next file and lets it go on when resumed', async () => {
     const runs = importRuns()
     const first = gate()

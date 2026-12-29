@@ -43,7 +43,23 @@ pub async fn file_put(db: State<'_, Db>, request: Request<'_>) -> Result<(), Str
             .and_then(|n| percent_decode(&n))
             .unwrap_or_default(),
     };
-    store_upload(&db, upload, data.clone()).await
+    let scope = upload_scope(request.headers())?;
+    store_upload(&db, upload, data.clone(), scope).await
+}
+
+fn upload_scope(
+    headers: &tauri::http::HeaderMap,
+) -> Result<Option<crate::storage::AiWriteScope>, &'static str> {
+    let mut values = headers.get_all("x-devot-ai-scope").iter();
+    let Some(value) = values.next() else {
+        return Ok(None);
+    };
+    if values.next().is_some() || value.as_bytes().len() > 1024 {
+        return Err("E_NOTE_NOT_FOUND");
+    }
+    serde_json::from_slice(value.as_bytes())
+        .map(Some)
+        .map_err(|_| "E_NOTE_NOT_FOUND")
 }
 
 fn validate_copies(note_id: &str, copies: &[FileCopy]) -> Result<(), &'static str> {
@@ -73,12 +89,65 @@ pub(super) async fn attachment(db: &Db, id: String) -> Result<FileRecord, String
 }
 
 #[tauri::command]
+pub async fn attachment_inventory(
+    ids: Vec<String>,
+    db: State<'_, Db>,
+) -> Result<Vec<crate::storage::AttachmentSummary>, String> {
+    super::notes::validate_body_ids(&ids).map_err(String::from)?;
+    db.call(move |store| store.attachment_inventory(&ids))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+// One candidate per request so closing the panel stops further reads. Hash outside the writer.
+#[tauri::command]
+pub async fn attachment_digest(db: State<'_, Db>, id: String) -> Result<String, String> {
+    use sha2::{Digest, Sha256};
+    let file = attachment(&db, id).await?;
+    tauri::async_runtime::spawn_blocking(move || format!("{:x}", Sha256::digest(&file.data)))
+        .await
+        .map_err(|_| "E_COMMAND_FAILED".to_owned())
+}
+
+#[tauri::command]
 pub async fn file_pdf(db: State<'_, Db>, id: String) -> Result<tauri::ipc::Response, String> {
     let file = attachment(&db, id).await?;
     if file.mime != "application/pdf" {
         return Err("E_FILE_TYPE_REFUSED".into());
     }
     Ok(tauri::ipc::Response::new(file.data))
+}
+
+/// Recognize a single stored PDF page on demand. Bound work across all windows,
+/// including when a viewer closes before Vision has finished.
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub async fn file_pdf_recognize(
+    db: State<'_, Db>,
+    id: String,
+    page: u32,
+) -> Result<String, String> {
+    static SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+    if page == 0 {
+        return Err("E_PDF_PAGE".into());
+    }
+    let permit = SLOT.try_acquire().map_err(|_| "E_PDF_RECOGNITION_BUSY")?;
+    let file = attachment(&db, id).await?;
+    if file.mime != "application/pdf" || !file.data.starts_with(b"%PDF-") {
+        return Err("E_FILE_TYPE_REFUSED".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let _permit = permit;
+        crate::native::ios::text_recognition::recognize_pdf_page(&file.data, page)
+            .map(|s| {
+                s.chars()
+                    .take(crate::image_text::MAX_CHARS + 1)
+                    .collect::<String>()
+            })
+            .map_err(String::from)
+    })
+    .await
+    .map_err(|_| "E_PDF_UNREADABLE")?
 }
 
 /// Copies, not shared files: purging the source must keep them.
@@ -151,6 +220,21 @@ pub fn serve(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invalid_or_duplicate_grant_headers_never_become_ordinary_uploads() {
+        let mut headers = tauri::http::HeaderMap::new();
+        assert!(upload_scope(&headers).unwrap().is_none());
+        let name = "x-devot-ai-scope";
+        headers.insert(name, "null".parse().unwrap());
+        assert_eq!(upload_scope(&headers).unwrap_err(), "E_NOTE_NOT_FOUND");
+        let grant = serde_json::json!({"id":NOTE,"aiAccessHlc":"0000000000000001-0000-test","deletedHlc":null});
+        let value = serde_json::json!({"source":grant,"target":grant,"insert":false}).to_string();
+        headers.insert(name, value.parse().unwrap());
+        assert!(upload_scope(&headers).unwrap().is_some());
+        headers.append(name, value.parse().unwrap());
+        assert_eq!(upload_scope(&headers).unwrap_err(), "E_NOTE_NOT_FOUND");
+    }
 
     const NOTE: &str = "0192a6f0-0000-7000-8000-000000000001";
     const FILE: &str = "0192a6f0-0000-7000-8000-00000000f001";

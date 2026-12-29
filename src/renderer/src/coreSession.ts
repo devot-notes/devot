@@ -1,21 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { ListedLibrary, TakenIn } from '../../core'
 import { errorCode } from '../../core/errors'
-import { onRestoreElsewhere } from './backups'
+import { onRestoreElsewhere, pauseForPeer } from './backups'
 import { startCore, stopCore, type Core } from './core-client'
 import { listenExitCancelled } from './exitCancelled'
 import { invoke } from './ipc'
 import { resumeMirrorAfterCancelledQuit } from './mirror'
 import type { RelayLink } from './noteRelay'
 import type { QuitGuard } from './saving'
-import {
-  answerAsked,
-  listenCloseAsked,
-  quitAnswers,
-  quitRound,
-  saveEdits,
-  type AskedQuit,
-} from './saveGuards'
+import { answerAsked, listenCloseAsked, quitAnswers, quitRound, type AskedQuit } from './saveGuards'
 import { listSeeded } from './welcome/seed'
 import { libraryWrote } from './plugins/libraryTurn'
 import { loadWelcome } from './welcome/load'
@@ -83,17 +76,20 @@ export function useCoreStart(
   useEffect(() => {
     let alive = true
     let started: Core | undefined
-    void startCore(onSaveProblems, showWrites, onCoreFailure, {
-      lean: !primary,
-      onWrote: () => {
-        lists.wrote()
-        libraryWrote()
-      },
-      onAuthored: authorshipChanged,
-      onRelay: (message) => relay.link.send(message),
-      onTakenIn: takeIn,
-    })
-      .then(async (c) => {
+    // Skip an effect already cleaned up by a remount. A worker initialization can write notebook order.
+    void Promise.resolve()
+      .then(async () => {
+        if (!alive) return
+        const c = await startCore(onSaveProblems, showWrites, onCoreFailure, {
+          lean: !primary,
+          onWrote: () => {
+            lists.wrote()
+            libraryWrote()
+          },
+          onAuthored: authorshipChanged,
+          onRelay: (message) => relay.link.send(message),
+          onTakenIn: takeIn,
+        })
         started = c
         if (!alive) return stopCore(c)
         adopt(c)
@@ -281,16 +277,10 @@ export function useQuitAndClose({
 
   useEffect(
     () =>
-      onRestoreElsewhere(async () => {
+      onRestoreElsewhere(async (signal) => {
         if (!core) return
-        try {
-          await core.stopImport()
-          await saveEdits(core)
-          // In `main`: no sweep deletes from the restored notes what it chose from these.
-          await core.holdCompaction()
-        } finally {
-          stopCore(core)
-        }
+        await pauseForPeer(core, signal)
+        return () => stopCore(core)
       }),
     [core],
   )

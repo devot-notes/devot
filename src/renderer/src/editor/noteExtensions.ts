@@ -3,7 +3,7 @@ import { EditorView } from '@codemirror/view'
 import type { RefObject } from 'react'
 import { yCollab, ySyncAnnotation } from 'y-codemirror.next'
 import type * as Y from 'yjs'
-import { fileIdOf } from '../../../core/files'
+import { pdfLinkOf } from '../../../core/files'
 import type { Suggester } from '../../../core/aiSuggest'
 import type { Core } from '../core-client'
 import { setInertFormats } from '../commands/formatMenu'
@@ -66,6 +66,7 @@ import { editorSetup } from './settings'
 import { tableKeymap } from './tableCommands'
 import { tableToolbar } from './TableToolbar'
 import { tableTyping } from './tableTyping'
+import { writingExtensions, writingSlot, type WritingAids } from './writingAids'
 import { editorTheme, popupSpace } from './theme'
 import { yjsHistory } from './undo'
 import { tableDrawings, writeFocusTracking, writeMode, type WriteRenderer } from './write'
@@ -197,6 +198,7 @@ export function scrollToTop(view: EditorView, scroller: HTMLElement, top: Editor
 /** The editor's props as they are when an extension runs, not when the note was shown. */
 export interface NoteEditorRefs {
   writing: RefObject<boolean>
+  aids?: RefObject<WritingAids | undefined>
   menuOpener: RefObject<(view: EditorView, at: MenuPoint, pos: number | null) => void>
   noteOpener: RefObject<((noteId: string) => void) | undefined>
   fromSelection: RefObject<(() => void) | undefined>
@@ -253,6 +255,7 @@ export function noteExtensions(note: ShownNote, refs: NoteEditorRefs): Extension
     imeKeys(),
     editorSetup(settings),
     editorTheme,
+    writingSlot.of(writingExtensions(refs.aids?.current, scroller)),
     selectionEdges,
     // Operators in code keep one style each, so code fonts form ligatures.
     noteHighlighting(noteHighlightStyle),
@@ -276,8 +279,8 @@ export function noteExtensions(note: ShownNote, refs: NoteEditorRefs): Extension
     newFromLinkKeys(),
     lineCommands((href) => {
       const linked = /^devot:\/\/note\/([0-9a-f-]{36})$/.exec(href)
-      const pdfId = fileIdOf(href)
-      if (pdfId) refs.imageHandlers.current.open?.({ pdfId })
+      const pdf = pdfLinkOf(href)
+      if (pdf) refs.imageHandlers.current.open?.(pdf)
       else if (linked?.[1]) refs.noteOpener.current?.(linked[1])
       else if (/^https:\/\//i.test(href)) {
         invoke('open_external', { url: href }).catch(() => console.warn('W_OPEN_EXTERNAL_FAILED'))

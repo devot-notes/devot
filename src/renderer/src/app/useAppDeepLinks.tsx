@@ -1,4 +1,12 @@
-import { useEffect, useEffectEvent, useRef, useState, type RefObject, type ReactNode } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+  type ReactNode,
+} from 'react'
 import type { NoteSummary, TrashedNote } from '../../../core'
 import { isAttachment, isAttachmentType } from '../attachments'
 import { firstImported, openDestination } from '../cliOpen'
@@ -254,7 +262,7 @@ export function useAppDeepLinks({
       }
     }
   })
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!ready) return
     const over = (event: DragEvent) => handleDrag('over', event)
     const drop = (event: DragEvent) => handleDrag('drop', event)

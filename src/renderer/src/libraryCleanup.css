@@ -1,0 +1,56 @@
+.sheet.cleanup {
+  width: min(90vw, calc(var(--size-list-width) * 2.5));
+  max-height: 90vh;
+  overflow: auto;
+}
+.cleanup .cleanup-tools,
+.cleanup-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-block: var(--space-3);
+}
+.cleanup-tools {
+  flex-wrap: wrap;
+}
+.cleanup-tools .pick-filter {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.cleanup-tools .select {
+  max-width: 100%;
+}
+.cleanup-tools select {
+  max-width: 100%;
+}
+.cleanup-list {
+  max-height: 35vh;
+  overflow: auto;
+  margin-block: var(--space-4);
+}
+.cleanup-row {
+  padding-block: var(--space-2);
+  border-bottom: 1px solid var(--color-line-separator);
+}
+.cleanup-row > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cleanup-row input {
+  accent-color: var(--color-accent-fill);
+}
+.cleanup small {
+  display: block;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}
+.cleanup-open {
+  color: var(--color-accent-text);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.cleanup-open:hover {
+  text-decoration: underline;
+}

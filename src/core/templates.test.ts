@@ -129,6 +129,14 @@ describe('expandTemplate', () => {
     )
   })
 
+  it('keeps unknown and prototype names literal even beside dates and titles', () => {
+    const unknown = '{{constructor}} {{ CONSTRUCTOR : YYYY }} {{selection}} {{clipboard}}'
+    const title = '{{time}} $& $1'
+    expect(expandTemplate(unknown + ' {{title}} {{date}}', { ...clock, title })).toBe(
+      unknown + ' ' + title + ' 2026-03-03',
+    )
+  })
+
   it('leaves {{title}} as text when no title is known', () => {
     expect(expandTemplate('# {{title}}', clock)).toBe('# {{title}}')
   })

@@ -1,6 +1,6 @@
 // Templates are ordinary notes in a reserved notebook with the same ID on every device; they
 // stay out of the library and AI tools.
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as Y from 'yjs'
 import {
   BODY,
@@ -464,6 +464,120 @@ describe('applying a template to a note', () => {
     failing.clear()
   })
 
+  it('previews what filling a titled note will keep and add without changing either note', async () => {
+    const d = device(freshPath())
+    const source = await template(
+      d,
+      'Daily',
+      '---\ntitle: Daily {{date}}\nnotebook: Elsewhere\nstatus: active\ntags: [shared, next]\n---\n# {{title}}\n{{time}}',
+    )
+    const other = await d.books.create('Elsewhere', null)
+    const bookId = await d.books.create('Home', null)
+    const title = 'My {{date}} $&'
+    const id = await d.notes.create(title, bookId)
+    await d.notes.setStatus(id, 'completed')
+    await d.tags.addToNote(id, 'Shared')
+    await d.notes.flush()
+    const preview = await d.templates.draft(source, CLOCK, other, {
+      title,
+      bookId,
+      status: 'completed',
+      tags: ['Shared'],
+    })
+    expect(preview).toEqual({
+      title,
+      body: '# My {{date}} $&\n09:05',
+      bookId,
+      notebook: null,
+      tags: ['Shared', 'next'],
+      status: 'completed',
+    })
+    expect((await d.notes.read(id)).bodyMd).toBe('')
+    expect(
+      await d.templates.draft(source, CLOCK, other, {
+        title: '',
+        bookId: null,
+        status: 'none',
+        tags: [],
+      }),
+    ).toMatchObject({
+      title: 'Daily 2026-03-03',
+      body: '# Daily 2026-03-03\n09:05',
+      bookId: null,
+      notebook: null,
+      status: 'active',
+    })
+    expect((await d.templates.draft(source, CLOCK, bookId)).bookId).toBe(other)
+    await d.templates.applyTo(source, id, CLOCK)
+    await d.notes.flush()
+    const saved = await d.notes.read(id)
+    expect(saved).toMatchObject({
+      title: preview.title,
+      bodyMd: preview.body,
+      bookId: preview.bookId,
+    })
+    const [summary] = await d.storage.getSummaries([id])
+    expect(summary?.status).toBe(preview.status)
+    const tags = await d.tags.list()
+    expect(
+      tags
+        .filter((tag) => summary?.tagIds.includes(tag.id))
+        .map((tag) => tag.name)
+        .sort(),
+    ).toEqual([...preview.tags].sort())
+  })
+
+  it.each([false, true])(
+    'stops before changing a live target another window has trashed (has image: %s)',
+    async (hasImage) => {
+      const path = freshPath()
+      const d = device(path)
+      const other = device(path, 'mac2')
+      const source = await template(d, 'Plan', 'From template')
+      if (hasImage) {
+        await d.storage.putFile({ id: FILE_ID, noteId: source, name: 'shot.png' }, PNG)
+        await d.notes.setBody(source, `From template ![](devot://file/${FILE_ID})`)
+      }
+      const target = await d.notes.create('Report', null)
+      await d.notes.setBody(target, 'Mine')
+      await d.notes.flush()
+      const fill = vi.spyOn(d.notes, 'fill')
+      const copies = vi.spyOn(d.storage, 'copyFiles')
+      const summaries = d.storage.getSummaries.bind(d.storage)
+      vi.spyOn(d.storage, 'getSummaries').mockImplementationOnce(async (ids) => {
+        await other.notes.trash(target)
+        return summaries(ids)
+      })
+
+      await expect(d.templates.applyTo(source, target, CLOCK)).rejects.toThrow('E_NOTE_NOT_FOUND')
+      expect(copies).not.toHaveBeenCalled()
+      expect(fill).not.toHaveBeenCalled()
+      expect(await d.storage.getNote(target, { trashed: true })).toMatchObject({ bodyMd: 'Mine' })
+    },
+  )
+
+  it('fills just the target without listing the library or resolving an unused notebook', async () => {
+    const d = device(freshPath())
+    const id = await template(d, 'Plan', '---\nnotebook: Other\nstatus: active\n---\n# {{title}}')
+    const bookId = await d.books.create('Work', null)
+    const target = await d.notes.create('Report', bookId)
+    await d.notes.setStatus(target, 'completed')
+    await d.notes.flush()
+    const listBooks = vi.spyOn(d.books, 'list')
+    const listNotes = vi.spyOn(d.storage, 'listNotes')
+    const summaries = vi.spyOn(d.storage, 'getSummaries')
+    await d.templates.applyTo(id, target, CLOCK)
+    expect(listNotes).not.toHaveBeenCalled()
+    expect(listBooks).not.toHaveBeenCalled()
+    expect(summaries).toHaveBeenCalledWith([target])
+    expect(await d.notes.read(target)).toMatchObject({
+      title: 'Report',
+      bodyMd: '# Report',
+      bookId,
+    })
+    expect((await d.storage.getSummaries([target]))[0]?.status).toBe('completed')
+  })
+
   it('names a titled note in {{title}}, not the template', async () => {
     const d = device(freshPath())
     const t = await template(d, 'Brainstorming', '# {{title}}\n\nIdeas\n')
@@ -480,15 +594,15 @@ describe('applying a template to a note', () => {
     const t = await template(d, 'Daily', '# {{title}}\n\nPlan\n')
     const note = await d.notes.create('', null)
     // The user types between the fill's read and its write.
-    const listNotes = d.storage.listNotes.bind(d.storage)
+    const getSummaries = d.storage.getSummaries.bind(d.storage)
     let typed = false
-    d.storage.listNotes = async (...args: Parameters<typeof listNotes>) => {
+    d.storage.getSummaries = async (...args: Parameters<typeof getSummaries>) => {
       if (!typed) {
         typed = true
         await d.notes.setBody(note, 'Typed')
         await d.notes.setTitle(note, 'Mine')
       }
-      return listNotes(...args)
+      return getSummaries(...args)
     }
     await d.templates.applyTo(t, note, CLOCK)
     await d.notes.flush()

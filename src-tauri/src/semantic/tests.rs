@@ -457,3 +457,137 @@ fn the_text_in_a_notes_images_is_indexed_with_it_and_new_text_indexes_it_again()
         "only the note with images, once a change"
     );
 }
+
+#[test]
+fn a_restore_with_matching_note_ids_and_versions_invalidates_semantic_passages() {
+    use tauri::async_runtime::block_on;
+    for restart in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("devot.sqlite");
+        let db = Db::spawn(&path).unwrap();
+        put(&db, record(A, "Garden", "Tomatoes need water.", 10));
+        let start = |db: Db| {
+            Semantic::start(
+                db,
+                dir.path().join(FILE),
+                Box::new(|| Some(Box::new(Hashed::default()))),
+                Gate::open(),
+                fast(),
+            )
+        };
+        let mut semantic = Some(start(db.clone()));
+        wait_until("the original index", || {
+            semantic.as_ref().unwrap().status() == Status::Ready { notes: 1 }
+        });
+        if restart {
+            drop(semantic.take());
+        }
+        let other = dir.path().join("other.sqlite");
+        let source = Db::spawn(&other).unwrap();
+        put(&source, record(A, "Tax", "Invoice payment forms.", 10));
+        let snapshot = dir.path().join("snapshot.sqlite");
+        crate::storage::snapshot(&other, &snapshot).unwrap();
+        let staging = dir.path().join("staging.sqlite");
+        block_on(
+            db.replace_library(move |s| s.restore_marked(&snapshot, &staging, "restoredAt", "123")),
+        )
+        .unwrap();
+        let db = if restart {
+            drop(db);
+            Db::spawn(&path).unwrap()
+        } else {
+            db
+        };
+        let semantic = semantic.unwrap_or_else(|| start(db.clone()));
+        let old = block_on(search(&semantic, &db, query("Tomatoes water"))).unwrap();
+        assert!(
+            old.is_empty(),
+            "pre-restore excerpt survived, restart={restart}"
+        );
+        wait_until("the restored index", || {
+            !block_on(search(&semantic, &db, query("Invoice payment")))
+                .unwrap()
+                .is_empty()
+        });
+    }
+}
+
+#[test]
+fn an_edit_hides_old_passages_until_the_next_indexing_pass() {
+    let library = library_paced(
+        &[record(A, "Garden", "Tomatoes need water.", 10)],
+        Pace {
+            poll: Duration::from_secs(300),
+            ..fast()
+        },
+    );
+    ready(&library, 1);
+    assert_eq!(found(&library, query("Tomatoes water")), vec![A]);
+    put(&library.db, record(A, "Tax", "Invoice payment forms.", 20));
+    assert!(
+        found(
+            &library,
+            SemanticQuery {
+                passages: true,
+                ..query("Tomatoes water")
+            }
+        )
+        .is_empty()
+    );
+}
+
+#[test]
+fn a_failed_batch_never_reports_ready_and_recovers_without_another_edit() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::spawn(&dir.path().join("devot.sqlite")).unwrap();
+    put(&db, record(A, "Garden", "Tomatoes need water.", 10));
+    let path = dir.path().join(FILE);
+    drop(Index::open(&path).unwrap());
+    let fault = rusqlite::Connection::open(&path).unwrap();
+    fault
+        .execute_batch(
+            "CREATE TRIGGER fail BEFORE INSERT ON notes BEGIN SELECT RAISE(ABORT,'test'); END;",
+        )
+        .unwrap();
+    let semantic = Semantic::start(
+        db.clone(),
+        path,
+        Box::new(|| Some(Box::new(Hashed::default()))),
+        Gate::open(),
+        fast(),
+    );
+    wait_until("failed batch", || semantic.status() == Status::Unavailable);
+    fault.execute_batch("DROP TRIGGER fail").unwrap();
+    wait_until("retry", || semantic.status() == Status::Ready { notes: 1 });
+    assert_eq!(
+        tauri::async_runtime::block_on(search(&semantic, &db, query("Tomatoes water")))
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn deleting_an_attachment_hides_its_passage_before_recognition_catches_up() {
+    let library = library(&[record(A, "Trip", "Packing list.", 10)]);
+    read_image(&library.db, A, "f1", "boarding pass gate twelve");
+    wait_until("the attachment", || {
+        found(&library, query("boarding gate")) == vec![A.to_owned()]
+    });
+    tauri::async_runtime::block_on(
+        library
+            .db
+            .write(Write::Content, |store| store.sync_file_delete("f1")),
+    )
+    .unwrap();
+    assert!(
+        found(
+            &library,
+            SemanticQuery {
+                passages: true,
+                ..query("boarding gate")
+            }
+        )
+        .is_empty()
+    );
+}

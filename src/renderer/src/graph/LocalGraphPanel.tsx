@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { OpenGraphNote } from './LinkInspection'
+import { useEffect, useRef, useState } from 'react'
 import { errorCode } from '../../../core/errors'
 import {
   MAX_LOCAL_GRAPH_DEPTH,
@@ -9,147 +10,138 @@ import type { Core } from '../core-client'
 import { DB_CHANGED } from '../externalChanges'
 import { countOf } from '../format'
 import { currentLocale, format, t } from '../i18n'
+import { GraphConnections } from './GraphConnections'
+import { shareGraphData } from './graphData'
+import { graphReads, readGraph, useGraphOwner, useGraphSemantic } from './graphReads'
 import { GraphCanvas } from './GraphCanvas'
 import { loadLocalGraphSettings, saveLocalGraphSettings, type LocalGraphSettings } from './settings'
 
 type LoadState =
-  | { kind: 'loading'; generation: number }
-  | { kind: 'ready'; generation: number; noteId: string; view: GraphData }
-  | { kind: 'failed'; generation: number }
+  | { kind: 'loading' }
+  | { kind: 'ready'; core: Core; noteId: string; view: GraphData }
+  | { kind: 'failed' }
 
-type SemanticAvail = 'unknown' | 'unavailable' | 'locked' | 'starting' | 'indexing' | 'ready'
-
-const SEMANTIC_POLL_MS = 2000
-
-interface DirectConnection {
-  id: string
-  title: string
-  direction: 'in' | 'out' | 'both' | 'semantic'
-}
-
+const REFRESH_DELAY_MS = 120
 export function LocalGraphPanel(props: {
   core: Core | undefined
   noteId: string
   updatedAt?: number | undefined
   shown: boolean
-  onOpenNote: (id: string, options?: { newWindow?: boolean }) => void
+  onOpenNote: OpenGraphNote
   onExpand?: ((noteId: string) => void) | undefined
 }) {
   const { core, noteId, updatedAt, shown, onOpenNote, onExpand } = props
-  const generationRef = useRef(0)
-  const lastUpdatedRef = useRef<number | undefined>(updatedAt)
+  const owner = useGraphOwner(shown ? core : undefined)
+  const ready = useRef<{ core: Core; key: string } | undefined>(undefined)
+  const lastInput = useRef<
+    { noteId: string; depth: number; updatedAt: number | undefined } | undefined
+  >(undefined)
+  const retry = useRef<(() => void) | undefined>(undefined)
   const [settings, setSettings] = useState<LocalGraphSettings>(() => loadLocalGraphSettings())
-  const [load, setLoad] = useState<LoadState>({ kind: 'loading', generation: 0 })
-  const [semanticState, setSemanticState] = useState<SemanticAvail>('unknown')
-  const semanticAvailable = semanticState === 'ready' || semanticState === 'indexing'
+  const [load, setLoad] = useState<LoadState>({ kind: 'loading' })
+  const { available: semanticAvailable, phase: semanticPhase } = useGraphSemantic(
+    shown ? core : undefined,
+    settings.showSemantic,
+  )
   const locale = currentLocale()
 
   useEffect(() => {
     saveLocalGraphSettings(settings)
   }, [settings])
 
-  const checkSemanticStatus = useCallback(() => {
-    if (!core || !shown) return
-    void core
-      .semanticStatus()
-      .then((st) => setSemanticState(st.state))
-      .catch(() => setSemanticState('unavailable'))
-  }, [core, shown])
-
   useEffect(() => {
-    if (!core || !shown) return
-    checkSemanticStatus()
-    window.addEventListener(DB_CHANGED, checkSemanticStatus)
-    window.addEventListener('focus', checkSemanticStatus)
-    return () => {
-      window.removeEventListener(DB_CHANGED, checkSemanticStatus)
-      window.removeEventListener('focus', checkSemanticStatus)
+    if (!core || !shown || semanticPhase === 'unknown') {
+      ready.current = undefined
+      lastInput.current = undefined
+      return
     }
-  }, [core, shown, checkSemanticStatus])
-
-  useEffect(() => {
-    if (!core || !shown || (semanticState !== 'starting' && semanticState !== 'indexing')) return
-    const timer = window.setInterval(checkSemanticStatus, SEMANTIC_POLL_MS)
-    return () => window.clearInterval(timer)
-  }, [core, shown, semanticState, checkSemanticStatus])
-
-  useEffect(() => {
-    if (!core || !shown || semanticState === 'unknown') return
-    lastUpdatedRef.current = updatedAt
-    const loadGraph = () => {
-      const generation = ++generationRef.current
-      void core
-        .linkGraph({
+    const key = JSON.stringify([
+      noteId,
+      updatedAt,
+      settings.depth,
+      settings.incoming,
+      settings.outgoing,
+      settings.neighborLinks,
+      semanticPhase,
+    ])
+    const previous = lastInput.current
+    lastInput.current = { noteId, depth: settings.depth, updatedAt }
+    const reads = graphReads(
+      (forceFresh) => {
+        const reuseSnapshot =
+          !forceFresh && ready.current?.core === core && ready.current.key === key
+        ready.current = undefined
+        return readGraph(core, {
+          snapshotOwner: owner.current,
           focus: noteId,
+          reuseSnapshot,
           depth: settings.depth,
           incoming: settings.incoming,
           outgoing: settings.outgoing,
           neighborLinks: settings.neighborLinks,
-          showSemantic: settings.showSemantic && semanticAvailable,
+          showSemantic: semanticPhase !== 'off',
           showTags: settings.showTags,
           colorMode: settings.colorMode,
         })
-        .then(
-          (view) => {
-            if (generationRef.current === generation) {
-              setLoad({ kind: 'ready', generation, noteId, view })
-            }
-          },
-          (e: unknown) => {
-            console.warn('W_LOCAL_GRAPH_FAILED', errorCode(e))
-            if (generationRef.current === generation) setLoad({ kind: 'failed', generation })
-          },
-        )
+      },
+      (view) => {
+        ready.current = { core, key }
+        setLoad((last) => ({
+          kind: 'ready',
+          core,
+          noteId,
+          view: shareGraphData(
+            last.kind === 'ready' && last.core === core && last.noteId === noteId
+              ? last.view
+              : undefined,
+            view,
+          ),
+        }))
+      },
+      (error) => {
+        console.warn('W_LOCAL_GRAPH_FAILED', errorCode(error))
+        setLoad({ kind: 'failed' })
+      },
+    )
+    const editing =
+      previous?.noteId === noteId &&
+      (previous.depth !== settings.depth || previous.updatedAt !== updatedAt)
+    const pending = editing ? window.setTimeout(reads.start, REFRESH_DELAY_MS) : undefined
+    if (!editing) reads.start()
+    const changed = () => {
+      window.clearTimeout(pending)
+      ready.current = undefined
+      reads.changed()
     }
-    loadGraph()
-    window.addEventListener(DB_CHANGED, loadGraph)
+    retry.current = () => {
+      window.clearTimeout(pending)
+      reads.retry()
+    }
+    window.addEventListener(DB_CHANGED, changed)
     return () => {
-      generationRef.current += 1
-      window.removeEventListener(DB_CHANGED, loadGraph)
+      reads.dispose()
+      retry.current = undefined
+      window.clearTimeout(pending)
+      window.removeEventListener(DB_CHANGED, changed)
     }
   }, [
     core,
     noteId,
     updatedAt,
     shown,
-    semanticState,
+    owner,
+    semanticPhase,
     settings.depth,
     settings.incoming,
     settings.outgoing,
     settings.neighborLinks,
-    settings.showSemantic,
     settings.showTags,
     settings.colorMode,
-    semanticAvailable,
   ])
 
-  const view = load.kind === 'ready' && load.noteId === noteId ? load.view : undefined
-
-  const connections = useMemo<DirectConnection[]>(() => {
-    if (!view) return []
-    const focusIdx = view.notes.findIndex((n) => n.id === noteId)
-    if (focusIdx < 0) return []
-    const seen = new Map<string, DirectConnection>()
-    for (const edge of view.edges) {
-      if (edge.source !== focusIdx && edge.target !== focusIdx) continue
-      const otherIdx = edge.source === focusIdx ? edge.target : edge.source
-      const other = view.notes[otherIdx]
-      if (!other || other.kind !== 'note') continue
-      const dir: DirectConnection['direction'] =
-        edge.kind === 'semantic'
-          ? 'semantic'
-          : edge.bidirectional
-            ? 'both'
-            : edge.source === focusIdx
-              ? 'out'
-              : 'in'
-      const prev = seen.get(other.id)
-      if (!prev || prev.direction === 'semantic') {
-        seen.set(other.id, { id: other.id, title: other.title, direction: dir })
-      }
-    }
-    return [...seen.values()]
-  }, [view, noteId])
+  if ((!shown || !core) && load.kind !== 'loading') setLoad({ kind: 'loading' })
+  const view =
+    load.kind === 'ready' && load.core === core && load.noteId === noteId ? load.view : undefined
 
   const update = <K extends keyof LocalGraphSettings>(key: K, value: LocalGraphSettings[K]) =>
     setSettings((prev) => ({ ...prev, [key]: value }))
@@ -165,7 +157,13 @@ export function LocalGraphPanel(props: {
   const linksText = view
     ? countOf(view.linkCount, locale, 'graph.linksOne', 'graph.linksOther')
     : ''
-  const lonely = view !== undefined && view.edges.length === 0
+  const lonely = view !== undefined && !view.capped && view.edges.length === 0
+
+  const depthText =
+    settings.depth === 1
+      ? t('graph.hopOne')
+      : format(t('graph.depthHops'), { count: String(settings.depth) })
+  if (!shown) return null
 
   return (
     <div className="local-graph" data-devot-part="local-graph">
@@ -200,23 +198,50 @@ export function LocalGraphPanel(props: {
           </button>
         ) : null}
         {load.kind === 'failed' ? (
-          <p role="alert" className="local-graph-empty">
+          <div role="alert" className="local-graph-empty">
             {t('graph.failed')}
-          </p>
+            <button
+              type="button"
+              className="graph-capped"
+              onClick={() => {
+                setLoad({ kind: 'loading' })
+                retry.current?.()
+              }}
+            >
+              {t('graph.retry')}
+            </button>
+          </div>
         ) : lonely ? (
-          <p className="local-graph-empty">{t('graph.alone')}</p>
+          <p className="local-graph-empty">
+            {t(settings.incoming && settings.outgoing ? 'graph.alone' : 'graph.noVisibleLinks')}
+          </p>
         ) : null}
       </div>
+
+      {view?.capped && (
+        <div className="local-graph-partial" role="status">
+          <span>{t('graph.partialLocal')}</span>
+          {settings.depth > 1 ? (
+            <button type="button" className="graph-capped" onClick={() => update('depth', 1)}>
+              {t('graph.oneHop')}
+            </button>
+          ) : (
+            <span>{t('graph.narrowLocal')}</span>
+          )}
+        </div>
+      )}
 
       <div className="local-graph-controls">
         <label className="graph-slider-row">
           <span className="graph-slider-label">
             <span>{t('graph.depth')}</span>
-            <span>{format(t('graph.depthHops'), { count: String(settings.depth) })}</span>
+            <span>{depthText}</span>
           </span>
           <input
             type="range"
             className="graph-slider"
+            aria-label={t('graph.depth')}
+            aria-valuetext={depthText}
             min={MIN_LOCAL_GRAPH_DEPTH}
             max={MAX_LOCAL_GRAPH_DEPTH}
             step={1}
@@ -280,41 +305,26 @@ export function LocalGraphPanel(props: {
             />
             <span className="graph-switch" aria-hidden />
           </label>
+          <label className="graph-toggle-row">
+            <span>{t('graph.layerArrows')}</span>
+            <input
+              type="checkbox"
+              className="graph-switch-input"
+              checked={settings.showArrows}
+              onChange={(e) => update('showArrows', e.target.checked)}
+            />
+            <span className="graph-switch" aria-hidden />
+          </label>
         </div>
       </div>
 
-      {connections.length > 0 ? (
-        <div className="local-graph-list">
-          <div className="local-graph-list-head">
-            <span>{t('graph.connections')}</span>
-            <span>{connections.length}</span>
-          </div>
-          <ul>
-            {connections.map((item) => (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  className="local-graph-item"
-                  onClick={(e) => onOpenNote(item.id, { newWindow: e.shiftKey })}
-                >
-                  <span className="local-graph-item-title">{item.title || t('note.untitled')}</span>
-                  <span className="local-graph-item-dir">
-                    {t(
-                      item.direction === 'both'
-                        ? 'graph.dirBoth'
-                        : item.direction === 'out'
-                          ? 'graph.dirOutgoing'
-                          : item.direction === 'in'
-                            ? 'graph.dirIncoming'
-                            : 'graph.dirSemantic',
-                    )}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+      <GraphConnections
+        core={core}
+        key={noteId}
+        view={view}
+        noteId={noteId}
+        onOpenNote={onOpenNote}
+      />
     </div>
   )
 }

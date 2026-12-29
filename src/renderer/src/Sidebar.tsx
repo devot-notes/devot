@@ -1,5 +1,13 @@
-import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { flattenBookTree } from '../../core/books'
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react'
+import { findBookNode, workspaceParents } from '../../core/workspace'
 import { t } from './i18n'
 import { useKeymap } from './commands/shortcutSettings'
 import { orderTagsWithPinned, PINNED_TAGS_KEY, readPinnedTags, togglePinnedTag } from './pinnedTags'
@@ -24,6 +32,7 @@ import {
 } from './sidebar/model'
 import { savedSearchesSection } from './sidebar/savedSearches'
 import { sectionHeader } from './sidebar/sectionHeader'
+import { SidebarFinder, type FinderHandle } from './sidebar/SidebarFinder'
 import { useDrops } from './sidebar/useDrops'
 import { useFolds } from './sidebar/useFolds'
 import { keepFocusOnMenu, useMenus } from './sidebar/useMenus'
@@ -36,15 +45,19 @@ export { agentFilter, STATUSES } from './sidebar/model'
 export type { Selection, SidebarMenus, SidebarSavedSearch, SidebarWorkspace } from './sidebar/model'
 export { stepSidebarRow } from './sidebar/useRowKeys'
 
+// More than two full 4K-height screens of standard sidebar rows.
+const MAX_ANIMATED_ROWS = 256
+
 /** Renders again only when its props change: its owner keeps them the same while nothing it shows changes (typing in a note renders no sidebar). */
 export const Sidebar = memo(function Sidebar(props: SidebarProps) {
-  useLocale()
+  const locale = useLocale()
   useKeymap()
   const { width: sidebarWidth, edge: resizeEdge } = usePaneResize(SIDEBAR_PANE)
   const { tree, selection, renaming } = props
   const ws = props.workspace
   const allSelection: Selection = ws ? { kind: 'book', id: ws.book.id } : { kind: 'all' }
   const allKey = libraryRow(allSelection).key
+  const finder = useRef<FinderHandle>(null)
   const nav = useRef<HTMLElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   useEffect(() => (scroller.current ? watchScrollEdges(scroller.current) : undefined), [])
@@ -77,16 +90,6 @@ export const Sidebar = memo(function Sidebar(props: SidebarProps) {
     [props.tags, pinnedTags],
   )
   const onTogglePinTag = (id: string) => setPinnedTagList(togglePinnedTag(id, props.pinnedTagStore))
-  const motionKeys = useMemo(
-    () => [
-      ...flattenBookTree(tree).map((n) => `book:${n.id}`),
-      ...(props.savedSearches ?? []).map((s) => `search:${s.id}`),
-      ...orderedTags.map((tag) => `tag:${tag.id}`),
-    ],
-    [tree, props.savedSearches, orderedTags],
-  )
-  const sidebarElement = () => nav.current
-  useRowMotion(sidebarElement, 'data-motion-key', motionKeys, ws?.book.id ?? '', 'slide')
   const sections = useMemo(() => props.sectionStore ?? currentSectionStore(), [props.sectionStore])
   const folds = useFolds(sections)
   const { folded, revealed } = folds
@@ -105,10 +108,23 @@ export const Sidebar = memo(function Sidebar(props: SidebarProps) {
   const { editing, rowMenuTarget, openAllNotesMenu, openTrashMenu } = menus
   const trashDrop = drops.noteTarget('trash', props.onTrashNotes, true)
   const selectedBook = selection?.kind === 'book' ? selection.id : undefined
-  // A notebook being named shows in a folded Notebooks section too: its name field is there.
   const nameEditing = editing ?? renaming
-  const booksShown =
-    !folded.has('books') || (nameEditing !== undefined && nameEditing !== ws?.book.id)
+  const booksShown = !folded.has('books')
+  // The list header can start a rename even when the sidebar branch is
+  // folded. Mount the field before paint, only if it belongs to this workspace.
+  useLayoutEffect(() => {
+    if (
+      nameEditing === undefined ||
+      nameEditing === ws?.book.id ||
+      elements.rows.current.has(nameEditing)
+    )
+      return
+    if (!findBookNode(tree, nameEditing)) return
+    folds.revealPath(
+      'books',
+      workspaceParents(tree, nameEditing).map((parent) => parent.id),
+    )
+  }, [nameEditing, ws?.book.id, tree, elements.rows, folds])
   const keys = useRowKeys({
     props,
     folds,
@@ -119,8 +135,30 @@ export const Sidebar = memo(function Sidebar(props: SidebarProps) {
     allKey,
     orderedTags,
   })
-  const { rowProps, onRowsKey } = keys
+  const { rowProps, onRowsKey, bookRows } = keys
+  // Row reordering reads every mounted row twice. Bound that work to small
+  // sidebars; individual disclosure and selection feedback stay independent.
+  const motionKeys = useMemo(() => {
+    const tags = folded.has('tags') ? [] : orderedTags
+    const searches = folded.has('searches') ? [] : (props.savedSearches ?? [])
+    if (bookRows.length + tags.length + searches.length > MAX_ANIMATED_ROWS) return []
+    return [
+      ...bookRows.map((n) => `book:${n.id}`),
+      ...searches.map((s) => `search:${s.id}`),
+      ...tags.map((tag) => `tag:${tag.id}`),
+    ]
+  }, [bookRows, orderedTags, props.savedSearches, folded])
+  // A change of visible rows due to a fold already has its own animation.
+  const motionScope = JSON.stringify([
+    ws?.book.id,
+    booksShown,
+    folded.has('tags'),
+    folded.has('searches'),
+    folds.collapsed.size,
+  ])
+  useRowMotion(() => nav.current, 'data-motion-key', motionKeys, motionScope, 'slide')
   const view: SidebarView = {
+    locale,
     props,
     folds,
     drops,
@@ -141,13 +179,18 @@ export const Sidebar = memo(function Sidebar(props: SidebarProps) {
       data-workspace={ws ? '' : undefined}
       aria-label={t('sidebar.label')}
       style={{ '--sidebar-width': `${sidebarWidth}px` } as CSSProperties}
-      onKeyDown={onRowsKey}
+      onKeyDown={(event) => {
+        onRowsKey(event)
+        if (!event.defaultPrevented) finder.current?.onKey(event)
+      }}
     >
       {/* The traffic lights sit here; the bar drags the window. */}
       <div className="titlebar" data-devot-part="sidebar-titlebar" data-tauri-drag-region>
         {props.headerAction}
       </div>
       {ws ? workspaceTitle(view, ws) : null}
+      {/* Changing workspace or naming a notebook must uncover the normal rows before focus moves. */}
+      <SidebarFinder key={JSON.stringify([ws?.book.id, nameEditing])} ref={finder} view={view} />
       <ul className="sources">
         <li>
           <button
@@ -173,6 +216,16 @@ export const Sidebar = memo(function Sidebar(props: SidebarProps) {
             <span className="source-count">{format(props.total)}</span>
           </button>
         </li>
+        {props.onDesk && (
+          <li>
+            <button type="button" {...rowProps('desk')} className="source" onClick={props.onDesk}>
+              <Icon name="phone.book.inbox" size="md" />
+              <span className="source-label" dir="auto">
+                {t('desk.title')}
+              </span>
+            </button>
+          </li>
+        )}
         {props.onOpenGraph ? (
           <li>
             <button
@@ -215,7 +268,7 @@ export const Sidebar = memo(function Sidebar(props: SidebarProps) {
         {ws ? null : (
           <>
             {props.onOpenToday ? (
-              <li>
+              <li className="daily-source">
                 <button
                   type="button"
                   {...rowProps('today')}
@@ -227,6 +280,18 @@ export const Sidebar = memo(function Sidebar(props: SidebarProps) {
                     {t('sidebar.today')}
                   </span>
                 </button>
+                {props.onOpenDailyCalendar ? (
+                  <button
+                    type="button"
+                    className="tool tool-small"
+                    aria-label={t('sidebar.dailyCalendar')}
+                    aria-haspopup="dialog"
+                    title={t('sidebar.dailyCalendar')}
+                    onClick={props.onOpenDailyCalendar}
+                  >
+                    <Icon name="popup.chevron" size="xs" />
+                  </button>
+                ) : null}
               </li>
             ) : null}
             <li>
@@ -294,7 +359,7 @@ export const Sidebar = memo(function Sidebar(props: SidebarProps) {
             aria-labelledby="notebooks-heading"
             ref={revealed('section:books')}
           >
-            {tree.map((node) => bookNode(view, node))}
+            {tree.map((node, index) => bookNode(view, node, index, tree.length))}
           </ul>
         ) : null}
         {sectionHeader(

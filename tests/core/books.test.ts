@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   TEMPLATES_BOOK_ID,
   buildBookTree,
+  bookWithDescendants,
+  flattenBookTree,
   bookCounts,
   createBookService,
   createClock,
@@ -386,6 +388,77 @@ describe('tree building is safe against bad data from sync', () => {
     iconHlc: '',
     sortKey: 'a0',
     sortKeyHlc: '',
+  })
+
+  it('visits parents a bounded number of times when a single old notebook needs a key', async () => {
+    let reads = 0
+    const records = Array.from({ length: 200 }, (_, i) => {
+      const entry = book('book' + i, null)
+      return {
+        ...entry,
+        sortKey: i === 199 ? '' : 'a0',
+        get parentId() {
+          reads++
+          return i % 2 === 0 ? null : 'book' + (i - 1)
+        },
+      }
+    })
+    const written: BookRecord[] = []
+    const { storage } = setup()
+    const service = createBookService({
+      storage: {
+        ...storage,
+        listBooks: async () => records,
+        putBook: async (record) => {
+          written.push(record)
+        },
+        putBooks: async (batch) => {
+          written.push(...batch)
+        },
+      },
+      clock: createClock('mac'),
+      newId: createIdGenerator(),
+    })
+    await service.settleOrder()
+    expect(written.map((b) => b.id)).toEqual(['book199'])
+    expect(reads).toBeLessThan(records.length * 8)
+  })
+
+  it('keeps nested totals and descendants stable for overlapping paths, cycles and missing parents', () => {
+    const books = [
+      book('a', 'z'),
+      book('z', 'y'),
+      book('y', 'x'),
+      book('x', 'z'),
+      book('b', 'y'),
+      book('c', 'gone'),
+      book('d', 'd'),
+    ]
+    const notes = ['a', 'z', 'b', 'a', 'c', 'gone', 'd', null].map((bookId) => ({ bookId }))
+    for (const ordered of [books, [...books].reverse()]) {
+      expect(buildBookTree(ordered).map((row) => row.id)).toEqual(['c', 'd', 'x'])
+      expect(bookWithDescendants(ordered, 'y')).toEqual(new Set(['y', 'b', 'z', 'a']))
+      expect(Object.fromEntries(bookCounts(notes, ordered))).toEqual({
+        a: 2,
+        b: 1,
+        c: 1,
+        d: 1,
+        x: 4,
+        y: 4,
+        z: 3,
+      })
+    }
+  })
+
+  it('flattens a very deep import without using the call stack', () => {
+    const roots = buildBookTree([book('0', null)])
+    let parent = roots[0]!
+    for (let i = 1; i < 12_000; i++) {
+      const child = { ...roots[0]!, id: String(i), parentId: parent.id, depth: i, children: [] }
+      parent.children.push(child)
+      parent = child
+    }
+    expect(flattenBookTree(roots).at(-1)?.id).toBe('11999')
   })
 
   it('shows notebooks with a missing parent at the top level', () => {

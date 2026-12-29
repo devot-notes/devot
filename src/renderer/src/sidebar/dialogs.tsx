@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { flattenBookTree } from '../../../core/books'
+import { findBookNode } from '../../../core/workspace'
 import { MoveBookDialog } from '../MoveBookDialog'
 import { TagMenu } from '../TagMenuPanel'
 import { TagSettingsDialog } from '../TagSettingsDialog'
@@ -27,12 +27,11 @@ export function sidebarDialogs(v: SidebarView) {
     tagTarget,
     runTagAction,
   } = v.menus
-  const settingsTag = props.tags.find((tag) => tag.id === tagSettings)
+  const settingsTag =
+    tagSettings === undefined ? undefined : props.tags.find((tag) => tag.id === tagSettings)
   // Closed when the notebook goes (deleted on another device).
   const iconBook =
-    iconBookId === undefined
-      ? undefined
-      : flattenBookTree(ws?.library ?? tree).find((n) => n.id === iconBookId)
+    iconBookId === undefined ? undefined : findBookNode(ws?.library ?? tree, iconBookId)
   return (
     <>
       {movingBook ? (

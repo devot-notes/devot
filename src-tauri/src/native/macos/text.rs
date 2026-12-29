@@ -244,6 +244,9 @@ pub fn speak(
     start: bool,
     text: Option<&str>,
 ) -> Result<(), &'static str> {
+    if start && super::app_lock::locked() {
+        return Err("E_APP_LOCKED");
+    }
     let web_view: *mut AnyObject = webview.inner().cast();
     guarded("W_NATIVE_SPEECH_FAILED", || {
         // SAFETY: `inner()` is the live WKWebView owned by the window; the
@@ -268,9 +271,7 @@ unsafe fn speak_in(
             SpeechStep::StopWebView => {
                 // SAFETY: `speech_steps` names this step only when the
                 // selector was checked; a nil sender is allowed.
-                unsafe {
-                    let _: () = msg_send![web_view, stopSpeaking: nothing];
-                }
+                unsafe { stop_web_view(web_view) };
             }
             SpeechStep::StartWebView => {
                 // SAFETY: `speech_steps` names this step only when the
@@ -314,7 +315,24 @@ fn speech_steps(
     Ok(stop_web_view.into_iter().chain([then]).collect())
 }
 
-fn stop_synthesizer() {
+pub(super) fn stop_web_view_speech(web: &WKWebView) {
+    let object = std::ptr::from_ref(web).cast::<AnyObject>().cast_mut();
+    // SAFETY: the view is live on the main thread; the selector is checked before use.
+    unsafe {
+        if responds(object, sel!(stopSpeaking:)) {
+            stop_web_view(object);
+        }
+    }
+}
+
+unsafe fn stop_web_view(web: *mut AnyObject) {
+    // SAFETY: the caller checked the selector on a live WKWebView; a nil sender is allowed.
+    unsafe {
+        let _: () = msg_send![web, stopSpeaking: std::ptr::null::<AnyObject>()];
+    }
+}
+
+pub(super) fn stop_synthesizer() {
     SYNTHESIZER.with(|cell| {
         if let Some(synthesizer) = cell.borrow().as_ref() {
             let object = Retained::as_ptr(synthesizer).cast_mut();
@@ -383,6 +401,7 @@ pub fn self_test_look_up_speech() -> Result<(), &'static str> {
     if !services.start_speaking || !services.stop_speaking {
         return Err("E_SPEECH_SELECTORS_MISSING");
     }
+    stop_web_view_speech(&web_view);
     let style = look_up_style(None, |_| None);
     // A point outside the view is refused before anything shows.
     // SAFETY: `object` is the live web view retained above.

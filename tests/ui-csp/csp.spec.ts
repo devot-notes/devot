@@ -549,12 +549,14 @@ test('code blocks get a styled copy button and split mode scrolls together under
 }) => {
   await start(page)
   const sections = Array.from({ length: 80 }, (_, i) => `## Part ${i + 1}\n\nText ${i + 1}.`)
-  // A bare fence has its button in the block's corner; otherwise a header holds it.
+  // Bare fences anchor the entire toolbar in the corner, including the copy action.
   await newNote(page, '```\nconst x = 1\n```\n\n' + sections.join('\n\n'))
   const preview = page.getByRole('article', { name: 'Preview' })
-  const copy = preview.getByRole('button', { name: 'Copy Code' })
+  const toolbar = preview.locator('pre .code-tools')
+  const copy = toolbar.getByRole('button', { name: 'Copy Code' })
   await preview.locator('pre').hover()
-  await expect(copy).toHaveCSS('position', 'absolute')
+  await expect(toolbar).toHaveCSS('position', 'absolute')
+  await expect(toolbar).toHaveCSS('display', 'flex')
   await expect(copy).toHaveCSS('opacity', '1')
   await copy.click()
   await expect(preview.getByRole('button', { name: 'Copied' })).toBeVisible()
@@ -818,8 +820,8 @@ test('local PlantUML and Markmap diagrams render under the production policy', a
 test('Kubai icons paint their shading under the policy', async ({ page }) => {
   await start(page)
   await changeEditorSettingsElsewhere(page, { iconStyle: 'kubai' })
-  const glyph = page.locator('svg[data-kubai]').first()
+  const glyph = page.locator('svg[data-kubai]:has(linearGradient)').first()
   await expect(glyph).toBeVisible()
-  await expect(glyph.locator('path.ki-fill').first()).not.toHaveCSS('fill', 'rgb(0, 0, 0)')
+  await expect(glyph.locator('stop[class]').first()).not.toHaveCSS('stop-color', 'rgb(0, 0, 0)')
   expect(await violations(page)).toEqual([])
 })

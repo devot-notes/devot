@@ -16,7 +16,7 @@ export interface SummaryFacts {
  * Task progress, properties and backlinks where the note has them, then the words; a note with none
  * of the first three says when it was last updated instead. An HTML document says so last.
  */
-export function summaryText(facts: SummaryFacts, locale: string, now: number): string {
+export function summaryParts(facts: SummaryFacts, locale: string, now: number) {
   const parts: string[] = []
   if (facts.tasks.total > 0) {
     parts.push(
@@ -43,7 +43,13 @@ export function summaryText(facts: SummaryFacts, locale: string, now: number): s
           }),
     )
   }
-  parts.push(countOf(facts.words, locale, 'noteInfo.wordsOne', 'noteInfo.wordsOther'))
-  if (facts.html) parts.push(t('noteInfo.summaryHtml'))
-  return parts.join(t('noteInfo.summarySeparator'))
+  const separator = t('noteInfo.summarySeparator')
+  const details = parts.join(separator)
+  const words = separator + countOf(facts.words, locale, 'noteInfo.wordsOne', 'noteInfo.wordsOther')
+  const suffix = facts.html ? separator + t('noteInfo.summaryHtml') : ''
+  return { details, words, suffix, text: details + words + suffix }
+}
+
+export function summaryText(facts: SummaryFacts, locale: string, now: number): string {
+  return summaryParts(facts, locale, now).text
 }

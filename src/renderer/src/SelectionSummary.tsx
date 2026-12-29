@@ -1,12 +1,23 @@
 import { useMemo } from 'react'
 import type { NoteStatus, NoteSummary, TagRecord } from '../../core'
+import { statusCounts, tagCounts } from '../../core/tags'
 import { countOf } from './format'
+import { selectionImpact } from './selectionImpact'
+import './selectionImpact.css'
 import { useHeadlines, type HeadlineLoader } from './headlines'
 import { currentLocale, format, t } from './i18n'
 import { StatusPicker } from './StatusPicker'
 import { TagEditor } from './TagEditor'
 
 const SHOWN_TITLES = 8
+
+function selectionCounts(notes: readonly NoteSummary[]) {
+  const pinCount = notes.reduce((total, n) => total + Number(n.pinned), 0)
+  const counts = tagCounts(notes)
+  const tagIds = [...counts.keys()]
+  const common = tagIds.filter((id) => counts.get(id) === notes.length)
+  return { pinCount, statuses: statusCounts(notes), counts, tagIds, common }
+}
 
 /**
  * The editor pane while several notes are selected: how many, their titles,
@@ -37,11 +48,14 @@ export function SelectionSummary(props: {
 }) {
   const { notes, view, readOnly } = props
   const locale = currentLocale()
-  const pinned = notes.every((n) => n.pinned)
+  const { pinCount, statuses, counts, tagIds, common } = useMemo(
+    () => selectionCounts(notes),
+    [notes],
+  )
   const status = notes[0]?.status ?? 'none'
-  const mixed = notes.some((n) => n.status !== status)
-  const tagIds = [...new Set(notes.flatMap((n) => n.tagIds))]
-  const common = tagIds.filter((id) => notes.every((n) => n.tagIds.includes(id)))
+  const pinned = pinCount === notes.length
+  const pinChange = pinned ? notes.length : notes.length - pinCount
+  const pinHint = selectionImpact(pinned ? 'unpin' : 'pin', pinChange)
   const more = notes.length - SHOWN_TITLES
   const listed = useMemo(() => notes.slice(0, SHOWN_TITLES), [notes])
   const headlines = useHeadlines(props.headlines, listed)
@@ -85,9 +99,16 @@ export function SelectionSummary(props: {
               type="button"
               className="button"
               disabled={readOnly}
+              aria-description={pinHint}
+              title={pinHint}
               onClick={() => props.onPin(!pinned)}
             >
               {t(pinned ? 'note.unpin' : 'note.pin')}
+              {pinChange < notes.length ? (
+                <span className="selection-impact" aria-hidden="true">
+                  {new Intl.NumberFormat(locale).format(pinChange)}
+                </span>
+              ) : null}
             </button>
             <button type="button" className="button" onClick={props.onCopyLinks}>
               {t('batch.copyLinks')}
@@ -98,12 +119,19 @@ export function SelectionSummary(props: {
           </div>
           {view === 'notes' ? (
             <div className="note-meta selection-meta" inert={readOnly}>
-              <StatusPicker value={status} mixed={mixed} onChange={props.onStatus} />
+              <StatusPicker
+                value={status}
+                mixed={statuses.size > 1}
+                selection={{ count: notes.length, statuses }}
+                disabled={!!readOnly}
+                onChange={props.onStatus}
+              />
               <span className="meta-divider" aria-hidden="true" />
               <TagEditor
                 tags={props.tags}
                 value={tagIds}
                 common={common}
+                selection={{ count: notes.length, counts, canFill: !readOnly }}
                 onAdd={props.onAddTag}
                 onPut={props.onPutTag}
                 onRemove={props.onRemoveTag}

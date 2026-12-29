@@ -12,15 +12,11 @@ import {
   type Ref,
 } from 'react'
 import type { NoteSummary, TagRecord } from '../../core'
+import { clamp } from '../../core/clamp'
 import { errorCode } from '../../core/errors'
-import {
-  validPropertyKey,
-  type Properties,
-  type PropertyType,
-  type PropertyValue,
-} from '../../core/propertyTypes'
+import { validPropertyKey, type PropertyType, type PropertyValue } from '../../core/propertyTypes'
 import { compareNames } from '../../core/sort'
-import { commandMatches } from './commands/registry'
+import { commandMatches, heldCommandKey } from './commands/registry'
 import { useContextMenu, type MenuGroups, type MenuPoint } from './contextMenu'
 import { useEditorSetting } from './editorSettings'
 import { localStore } from './localStore'
@@ -28,6 +24,13 @@ import { fullDate, rowDate } from './format'
 import { displayTitle, useHeadlines, type HeadlineLoader } from './headlines'
 import { currentLocale, format, t, type MessageKey } from './i18n'
 import { Icon } from './icons/Icon'
+import {
+  selectAll,
+  selectRange,
+  selectStep,
+  selectToggle,
+  type ListSelection,
+} from './listSelection'
 import { listEmpty, type ListEmptyKind } from './listEmpty'
 import { ListEmptyContent } from './ListEmptyContent'
 import { ListHeader } from './ListHeader'
@@ -39,21 +42,39 @@ import { useStable } from './stable'
 import { tagColorClass, tagColorStyle } from './tagColorStyle'
 import { TagDot } from './TagDot'
 import {
+  NO_SETTINGS,
+  STATUS_FILTERS,
+  withTableFields,
+  applyColumnLayout,
+  arrangeTableColumns,
   editText,
+  moveTableColumn,
   parseCell,
   propertyColumnId,
   tableColumns,
   tableRows,
   tableSettingsStore,
+  tableValue,
+  withFilteredProperties,
   withFilter,
   type TableColumn,
   type TableFilter,
   type TableSettings,
 } from './table'
-import { sizes } from './theme/tokens'
+import { TableOptions, TableConditions, columnName, filterLabel, typeLabel } from './TableOptions'
+import {
+  ROW_HEIGHT,
+  columnOffset,
+  nextTableCell,
+  sameTableView,
+  tableSlots,
+  tableView,
+  type TableCell as Cell,
+} from './tableWindow'
 import { useLocale } from './liveLocale'
+import { useTableProperties, PROPERTY_BATCH, type PropertyLoader } from './useTableProperties'
 
-export type PropertyLoader = (ids: string[]) => Promise<Record<string, Properties>>
+export type { PropertyLoader } from './useTableProperties'
 
 export interface NoteTableProps {
   view: string
@@ -70,10 +91,14 @@ export interface NoteTableProps {
   /** The notes the view lists, in its order (pinned first). */
   notes: readonly NoteSummary[]
   tags: ReadonlyMap<string, TagRecord>
+  books?: readonly { id: string; name: string }[]
   fittedWidth: number
   selected: string | undefined
   opening?: string | undefined
   onSelect: (id: string) => void
+  selection?: ListSelection | undefined
+  onSelection?: (next: ListSelection | undefined) => void
+  onRows?: (ids: string[], complete: boolean) => void
   onMenu?: (id: string, at?: MenuPoint) => void
   onFind?: () => void
   headlines?: HeadlineLoader | undefined
@@ -86,97 +111,21 @@ export interface NoteTableProps {
   capped?: boolean | undefined
 }
 
-const px = (value: string) => Number.parseFloat(value)
-const ROW_HEIGHT = px(sizes['size.table-row-height'])
-const OVERSCAN_ROWS = 12
-/** One storage read a batch, as many as one heads call takes. */
-const BATCH = 500
-const NO_PROPERTIES: Properties = {}
-
-interface Cached {
-  version: number
-  properties: Properties
-}
-
-/**
- * The properties of `notes`, read in batches as their bodies change (`bodyVersion`). An answer is
- * kept for the version it was asked for, so one that lands after a newer save is read again.
- */
-function useTableProperties(load: PropertyLoader | undefined, notes: readonly NoteSummary[]) {
-  const [cache, setCache] = useState<ReadonlyMap<string, Cached>>(() => new Map())
-  const latest = useRef(cache)
-  useLayoutEffect(() => {
-    latest.current = cache
-  }, [cache])
-  useEffect(() => {
-    if (!load) return
-    const wanted = notes.filter((n) => latest.current.get(n.id)?.version !== n.bodyVersion)
-    if (wanted.length === 0) return
-    const run = { live: true }
-    void (async () => {
-      for (let at = 0; at < wanted.length && run.live; at += BATCH) {
-        const batch = wanted.slice(at, at + BATCH)
-        let found: Record<string, Properties>
-        try {
-          found = await load(batch.map((n) => n.id))
-        } catch (e) {
-          console.warn('W_TABLE_PROPERTIES_FAILED', errorCode(e))
-          return
-        }
-        if (!run.live) return
-        setCache((was) => {
-          const next = new Map(was)
-          for (const n of batch) {
-            next.set(n.id, { version: n.bodyVersion, properties: found[n.id] ?? NO_PROPERTIES })
-          }
-          if (next.size > notes.length * 2 + BATCH) {
-            const listed = new Set(notes.map((n) => n.id))
-            for (const id of next.keys()) if (!listed.has(id)) next.delete(id)
-          }
-          return next
-        })
-      }
-    })()
-    return () => {
-      run.live = false
-    }
-  }, [load, notes])
-  const properties = useMemo(
-    () => new Map([...cache].map(([id, entry]) => [id, entry.properties])),
-    [cache],
-  )
-  /** Shows a write at once; `undo` puts back what was there when the write fails. */
-  const patch = useCallback((note: NoteSummary, key: string, value: PropertyValue) => {
-    const before = latest.current.get(note.id)
-    setCache((was) => {
-      const next = new Map(was)
-      const own = was.get(note.id)?.properties ?? NO_PROPERTIES
-      next.set(note.id, { version: note.bodyVersion, properties: { ...own, [key]: value } })
-      return next
-    })
-    return () =>
-      setCache((was) => {
-        const next = new Map(was)
-        if (before) next.set(note.id, before)
-        else next.delete(note.id)
-        return next
-      })
-  }, [])
-  return { properties, patch }
-}
-
 type MenuAction =
   | 'sortAscending'
   | 'sortDescending'
   | 'clearSort'
   | TableFilter
   | 'clearFilter'
+  | 'first'
   | 'hide'
   | 'showAll'
 
 interface MenuTarget {
+  view: string
   column: TableColumn
   settings: TableSettings
+  canMove: boolean
 }
 
 const sortedAs = (target: MenuTarget, descending: boolean) =>
@@ -185,7 +134,8 @@ const sortedAs = (target: MenuTarget, descending: boolean) =>
 const filteredAs = (target: MenuTarget, filter: TableFilter) =>
   target.settings.filters[target.column.id] === filter
 const isCheckbox = (target: MenuTarget) =>
-  'type' in target.column && target.column.type === 'checkbox'
+  target.column.id === 'field:pinned' ||
+  ('type' in target.column && target.column.type === 'checkbox')
 
 const COLUMN_MENU: MenuGroups<MenuAction, MenuTarget> = [
   [
@@ -214,22 +164,28 @@ const COLUMN_MENU: MenuGroups<MenuAction, MenuTarget> = [
     },
     {
       action: 'empty',
-      label: 'table.filterEmpty',
+      label: (target) => filterLabel(target.column, 'empty'),
       shown: (target) => !isCheckbox(target),
       checked: (target) => filteredAs(target, 'empty'),
     },
     {
       action: 'checked',
-      label: 'table.filterChecked',
+      label: (target) => filterLabel(target.column, 'checked'),
       shown: isCheckbox,
       checked: (target) => filteredAs(target, 'checked'),
     },
     {
       action: 'unchecked',
-      label: 'table.filterUnchecked',
+      label: (target) => filterLabel(target.column, 'unchecked'),
       shown: isCheckbox,
       checked: (target) => filteredAs(target, 'unchecked'),
     },
+    ...STATUS_FILTERS.map((action) => ({
+      action,
+      label: (target: MenuTarget) => filterLabel(target.column, action),
+      shown: (target: MenuTarget) => target.column.id === 'field:status',
+      checked: (target: MenuTarget) => filteredAs(target, action),
+    })),
     {
       action: 'clearFilter',
       label: 'table.clearFilter',
@@ -237,6 +193,7 @@ const COLUMN_MENU: MenuGroups<MenuAction, MenuTarget> = [
     },
   ],
   [
+    { action: 'first', label: 'table.first', shown: (target) => target.canMove },
     {
       action: 'hide',
       label: 'table.hideColumn',
@@ -250,39 +207,21 @@ const COLUMN_MENU: MenuGroups<MenuAction, MenuTarget> = [
   ],
 ]
 
-const FIELD_LABELS: Readonly<Record<string, MessageKey>> = {
-  'field:title': 'table.title',
-  'field:status': 'table.status',
-  'field:tags': 'table.tags',
-  'field:updated': 'table.updated',
-}
-
-const columnName = (column: TableColumn) =>
-  'field' in column ? t(FIELD_LABELS[column.id]!) : column.key
-
-const typeLabel = (type: PropertyType) => t(`table.type.${type}`)
-
 const writeMessage = (e: unknown): MessageKey =>
   errorCode(e) === 'E_FRONT_MATTER_INVALID' ? 'table.frontMatterInvalid' : 'table.writeFailed'
 
 /** A YYYY-MM-DD date as the UI's locale writes it, read as a calendar day (no time zone). */
-function dayText(value: string, locale: string): string {
+function dayText(value: string, formatter: Intl.DateTimeFormat): string {
   const [year, month, day] = value.split('-').map(Number)
   try {
-    return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(
-      Date.UTC(year!, month! - 1, day!),
-    )
+    return formatter.format(Date.UTC(year!, month! - 1, day!))
   } catch {
     return value
   }
 }
 
-interface Cell {
-  row: number
-  column: number
-}
-
 interface Editing {
+  initialText: string
   id: string
   key: string
   type: PropertyType
@@ -296,23 +235,30 @@ interface Editing {
  */
 export const NoteTable = memo(function NoteTable(props: NoteTableProps) {
   useLocale()
-  const { notes, selected, onSelect, onWrite } = props
+  const { notes, selected, onSelect, onWrite, selection, onSelection, onRows } = props
   const locale = currentLocale()
+  const dateFormatter = useMemo(
+    () => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }),
+    [locale],
+  )
   const collator = useMemo(
     () => ({ compare: (a: string, b: string) => compareNames(a, b, locale) }),
     [locale],
   )
   const store = useMemo(() => tableSettingsStore(localStore()), [])
-  const [settingsOf, setSettingsOf] = useState(() => ({
-    view: props.view,
-    settings: store.load(props.view),
-  }))
-  const settings = settingsOf.view === props.view ? settingsOf.settings : store.load(props.view)
+  useEffect(() => store.forgetSearches(), [store])
+  const initial = useMemo(() => withTableFields(store.load(props.view)), [store, props.view])
+  const [settingsOf, setSettingsOf] = useState<{ view: string; settings: TableSettings }>()
+  const settings = settingsOf?.view === props.view ? settingsOf.settings : initial
   const changeSettings = useStable((next: TableSettings) => {
     store.save(props.view, next)
     setSettingsOf({ view: props.view, settings: next })
   })
-  const { properties, patch } = useTableProperties(props.properties, notes)
+  const { properties, patch, ready, loaded, failed, retry } = useTableProperties(
+    props.properties,
+    notes,
+  )
+  const loading = !failed && loaded < notes.length
   const noteTags = useCallback(
     (note: NoteSummary) =>
       note.tagIds
@@ -327,25 +273,64 @@ export const NoteTable = memo(function NoteTable(props: NoteTableProps) {
     (note: NoteSummary) => noteTags(note).map((tag) => tag.name),
     [noteTags],
   )
+  const books = useMemo(
+    () => new Map(props.books?.map((book) => [book.id, book.name])),
+    [props.books],
+  )
+  const available = useMemo(
+    () =>
+      tableColumns(
+        notes,
+        properties,
+        { ...NO_SETTINGS, added: settings.added, extraFields: settings.extraFields },
+        collator,
+      ),
+    [notes, properties, settings.added, settings.extraFields, collator],
+  )
+  const allColumns = useMemo(
+    () => withFilteredProperties(available, settings.filters),
+    [available, settings.filters],
+  )
   const columns = useMemo(
-    () => tableColumns(notes, properties, settings, collator),
-    [notes, properties, settings, collator],
+    () => arrangeTableColumns(allColumns, { hidden: settings.hidden, order: settings.order }),
+    [allColumns, settings.hidden, settings.order],
   )
-  const rows = useMemo(
-    () => tableRows(notes, columns, properties, settings, tagNames, collator),
-    [notes, columns, properties, settings, tagNames, collator],
+  const readsProperty = useMemo(
+    () => Object.keys(settings.filters).some((id) => id.startsWith('property:')),
+    [settings.filters],
   )
+  const rows = useMemo(() => {
+    const candidates = readsProperty && loaded < notes.length ? notes.filter(ready) : notes
+    return tableRows(candidates, columns, properties, settings, tagNames, collator, books)
+  }, [
+    notes,
+    columns,
+    properties,
+    settings,
+    tagNames,
+    collator,
+    books,
+    ready,
+    loaded,
+    readsProperty,
+  ])
+  const order = useMemo(() => rows.map((note) => note.id), [rows])
+  const chosen = useMemo(() => (selection ? new Set(selection.ids) : undefined), [selection])
+  const complete = !readsProperty || loaded === notes.length
+  useLayoutEffect(() => {
+    onRows?.(order, complete)
+  }, [order, complete, onRows])
   const now = useNow()
   const dates = useEditorSetting('listDates')
   const { width, edge } = usePaneResize(BOARD_PANE, props.fittedWidth)
 
   const scroller = useRef<HTMLDivElement>(null)
-  const [view, setView] = useState({ top: 0, height: 0 })
+  const [view, setView] = useState(() => tableView(width, 0, 0, 0))
   const measure = useStable(() => {
     const el = scroller.current
     if (!el) return
-    const next = { top: el.scrollTop, height: el.clientHeight }
-    setView((was) => (was.top === next.top && was.height === next.height ? was : next))
+    const next = tableView(el.clientWidth || width, el.clientHeight, el.scrollLeft, el.scrollTop)
+    setView((was) => (sameTableView(was, next) ? was : next))
   })
   const observeScroller = useCallback(
     (el: HTMLDivElement | null) => {
@@ -367,49 +352,61 @@ export const NoteTable = memo(function NoteTable(props: NoteTableProps) {
     row: Math.min(active.row, rows.length - 1),
     column: Math.min(active.column, columns.length - 1),
   }
-  const first = Math.max(0, Math.floor(view.top / ROW_HEIGHT) - OVERSCAN_ROWS)
-  const last = Math.min(
-    rows.length,
-    Math.ceil((view.top + (view.height || ROW_HEIGHT * 30)) / ROW_HEIGHT) + OVERSCAN_ROWS,
+  const [editing, setEditingState] = useState<Editing | null>(null)
+  const editingKey = editing?.key
+  const editingId = editing?.id
+  const editingColumn = useMemo(
+    () => (editingKey ? columns.findIndex((c) => c.id === propertyColumnId(editingKey)) : -1),
+    [columns, editingKey],
   )
+  const editingRow = useMemo(
+    () => (editingId ? rows.findIndex((n) => n.id === editingId) : -1),
+    [rows, editingId],
+  )
+  const first = clamp(rows.length - (view.lastRow - view.firstRow), 0, view.firstRow)
+  const last = Math.min(rows.length, view.lastRow)
   const shown = useMemo(() => {
     const indexes: number[] = []
     for (let i = first; i < last; i++) indexes.push(i)
-    if (shownActive.row >= 0 && (shownActive.row < first || shownActive.row >= last)) {
-      indexes.push(shownActive.row)
+    for (const row of [shownActive.row, editingRow]) {
+      if (row >= 0 && (row < first || row >= last) && !indexes.includes(row)) indexes.push(row)
     }
-    return indexes
-  }, [first, last, shownActive.row])
+    return indexes.sort((a, b) => a - b)
+  }, [first, last, shownActive.row, editingRow])
   const rendered = useMemo(() => shown.map((i) => rows[i]!), [shown, rows])
   const headlines = useHeadlines(props.headlines, rendered)
 
-  const cells = useRef(new Map<string, HTMLElement>())
-  const cellKey = (row: number, column: number) => `${row}:${column}`
   const pendingFocus = useRef<Cell | null>(null)
-  const reveal = (row: number) => {
+  const reveal = (row: number, column?: number) => {
     const el = scroller.current
     if (!el) return
-    const top = row * ROW_HEIGHT
-    const head = ROW_HEIGHT
-    if (top < el.scrollTop) el.scrollTop = top
-    else if (top + ROW_HEIGHT + head > el.scrollTop + el.clientHeight) {
-      el.scrollTop = top + ROW_HEIGHT + head - el.clientHeight
+    if (row >= 0) {
+      const top = row * ROW_HEIGHT
+      if (top < el.scrollTop) el.scrollTop = top
+      else if (top + ROW_HEIGHT * 2 > el.scrollTop + el.clientHeight) {
+        el.scrollTop = top + ROW_HEIGHT * 2 - el.clientHeight
+      }
     }
+    if (column !== undefined) {
+      const offset = columnOffset(view, Math.abs(el.scrollLeft), column)
+      el.scrollLeft = getComputedStyle(el).direction === 'rtl' ? -offset : offset
+    }
+    measure()
   }
   const focusCell = (cell: Cell) => {
+    pendingFocus.current = cell
     setActive(cell)
-    if (cell.row >= 0) reveal(cell.row)
-    const el = cells.current.get(cellKey(cell.row, cell.column))
-    if (el) el.focus({ preventScroll: true })
-    else pendingFocus.current = cell
+    reveal(cell.row, cell.column)
   }
+  // Resolve focus against the committed window, never detached cells from a previous scroll.
   useLayoutEffect(() => {
     const cell = pendingFocus.current
     if (!cell) return
-    const el = cells.current.get(cellKey(cell.row, cell.column))
-    if (!el) return
     pendingFocus.current = null
-    el.focus({ preventScroll: true })
+    const selector = `[aria-rowindex="${cell.row + 2}"] [aria-colindex="${cell.column + 1}"]`
+    const el = scroller.current?.querySelector<HTMLElement>(selector)
+    const target = cell.row === -1 ? el?.querySelector('button') : el
+    target?.focus({ preventScroll: true })
   })
 
   // A note opened from elsewhere scrolls into view.
@@ -421,7 +418,6 @@ export const NoteTable = memo(function NoteTable(props: NoteTableProps) {
     if (at >= 0) reveal(at)
   })
 
-  const [editing, setEditingState] = useState<Editing | null>(null)
   // What the open editor holds, read by its blur, which can come after Return or Escape closed it.
   const editingNow = useRef<Editing | null>(null)
   const setEditing = (next: Editing | null) => {
@@ -437,29 +433,32 @@ export const NoteTable = memo(function NoteTable(props: NoteTableProps) {
 
   const write = useStable(async (note: NoteSummary, key: string, value: PropertyValue) => {
     if (!onWrite) return
-    const before = properties.get(note.id)?.[key]
+    const before = tableValue(properties, note.id, key)
     if (JSON.stringify(before ?? null) === JSON.stringify(value) && before !== undefined) return
-    const undo = patch(note, key, value)
+    const finish = patch(note, key, value)
     try {
       await onWrite(note.id, key, value)
+      finish(true)
     } catch (e) {
-      undo()
+      finish(false)
       console.warn('W_TABLE_WRITE_FAILED', errorCode(e), note.id)
       setNotice(writeMessage(e))
     }
   })
 
   const startEditing = (note: NoteSummary, column: TableColumn) => {
-    if (!onWrite || !('key' in column)) return
+    if (!onWrite || !ready(note) || !('key' in column)) return
     if (column.type === 'checkbox') {
-      void write(note, column.key, properties.get(note.id)?.[column.key] !== true)
+      void write(note, column.key, tableValue(properties, note.id, column.key) !== true)
       return
     }
+    const initialText = editText(tableValue(properties, note.id, column.key))
     setEditing({
+      initialText,
       id: note.id,
       key: column.key,
       type: column.type,
-      text: editText(properties.get(note.id)?.[column.key]),
+      text: initialText,
     })
   }
   /** Closes the cell's editor once, writing what it holds when `keep`; `then` takes the keyboard, none on a blur. */
@@ -467,7 +466,8 @@ export const NoteTable = memo(function NoteTable(props: NoteTableProps) {
     const was = editingNow.current
     if (!was) return
     setEditing(null)
-    if (keep) {
+    // Opening a mixed column must not turn a number into text or add an absent property.
+    if (keep && was.text !== was.initialText) {
       const note = notes.find((n) => n.id === was.id)
       if (note) void write(note, was.key, parseCell(was.type, was.text))
     }
@@ -475,6 +475,7 @@ export const NoteTable = memo(function NoteTable(props: NoteTableProps) {
   }
 
   const showMenu = useContextMenu('tableColumn', COLUMN_MENU, (action, target) => {
+    if (target.view !== props.view) return
     const id = target.column.id
     const was = target.settings
     if (action === 'sortAscending')
@@ -483,15 +484,17 @@ export const NoteTable = memo(function NoteTable(props: NoteTableProps) {
       changeSettings({ ...was, sort: { column: id, descending: true } })
     else if (action === 'clearSort') changeSettings({ ...was, sort: undefined })
     else if (action === 'clearFilter') changeSettings(withFilter(was, id, undefined))
+    else if (action === 'first') changeSettings(moveTableColumn(allColumns, was, id, 'first'))
     else if (action === 'hide') {
-      const hidden = [...was.hidden.filter((h) => h !== id), id]
-      changeSettings(withFilter({ ...was, hidden }, id, undefined))
+      const hidden = [...was.hidden, id]
+      changeSettings(applyColumnLayout(was, { ...was, hidden }))
     } else if (action === 'showAll') changeSettings({ ...was, hidden: [] })
     else changeSettings(withFilter(was, id, filteredAs(target, action) ? undefined : action))
   })
   const openColumnMenu = (column: TableColumn, anchor: HTMLElement) => {
     const box = anchor.getBoundingClientRect()
-    void showMenu({ column, settings }, { x: box.left, y: box.bottom })
+    const canMove = column.id !== 'field:title' && columns[1]?.id !== column.id
+    void showMenu({ view: props.view, column, settings, canMove }, { x: box.left, y: box.bottom })
   }
 
   const [adding, setAdding] = useState<{ text: string; invalid: boolean } | null>(null)
@@ -511,7 +514,16 @@ export const NoteTable = memo(function NoteTable(props: NoteTableProps) {
   }
 
   const moveKey = (event: KeyboardEvent, cell: Cell): boolean => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return false
+    if (event.altKey) return false
+    if (event.ctrlKey || event.metaKey) {
+      if (event.key !== 'Home' && event.key !== 'End') return false
+      event.preventDefault()
+      if (event.key === 'Home') {
+        if (scroller.current) scroller.current.scrollTop = 0
+        focusCell({ row: -1, column: 0 })
+      } else focusCell({ row: rows.length - 1, column: columns.length - 1 })
+      return true
+    }
     const page = Math.max(1, Math.floor((scroller.current?.clientHeight ?? 0) / ROW_HEIGHT) - 1)
     const rtl = scroller.current ? getComputedStyle(scroller.current).direction === 'rtl' : false
     const across = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
@@ -527,15 +539,54 @@ export const NoteTable = memo(function NoteTable(props: NoteTableProps) {
       next = { row: Math.max(0, cell.row - page), column: cell.column }
     if (!next) return false
     event.preventDefault()
-    const row = Math.max(-1, Math.min(rows.length - 1, next.row))
-    const column = Math.max(0, Math.min(columns.length - 1, next.column))
+    const row = clamp(next.row, -1, rows.length - 1)
+    const column = clamp(next.column, 0, columns.length - 1)
     focusCell({ row, column })
     return true
   }
 
+  const selectionKey = (event: KeyboardEvent<HTMLElement>, cell: Cell) => {
+    if (!onSelection) return false
+    if (heldCommandKey(event)) {
+      event.preventDefault()
+      return true
+    }
+    const focused = order[cell.row]
+    if (commandMatches('list.selectAll', event)) {
+      event.preventDefault()
+      const next = selectAll(selection, selected ?? focused, order)
+      if (next) onSelection(next)
+      return true
+    }
+    if (selection && commandMatches('list.clearSelection', event)) {
+      event.preventDefault()
+      onSelection(undefined)
+      const open = selected === undefined ? -1 : order.indexOf(selected)
+      if (open >= 0) focusCell({ ...cell, row: open })
+      return true
+    }
+    const by = commandMatches('list.extendDown', event, true)
+      ? 1
+      : commandMatches('list.extendUp', event, true)
+        ? -1
+        : 0
+    if (!by || !focused) return false
+    event.preventDefault()
+    const next = selectStep(selection, focused, by, order)
+    if (next) {
+      focusCell({ ...cell, row: order.indexOf(next.lead) })
+      onSelection(next)
+    }
+    return true
+  }
   const cellKeyDown = (event: KeyboardEvent<HTMLElement>, cell: Cell) => {
-    if (event.target !== event.currentTarget) return
-    if (moveKey(event, cell)) return
+    if (event.target !== event.currentTarget) {
+      if (event.target instanceof HTMLInputElement && event.target.type === 'checkbox') {
+        if (!selectionKey(event, cell)) moveKey(event, cell)
+      }
+      return
+    }
+    if (selectionKey(event, cell) || moveKey(event, cell)) return
     const note = rows[cell.row]
     const column = columns[cell.column]
     if (!column) return
@@ -550,7 +601,7 @@ export const NoteTable = memo(function NoteTable(props: NoteTableProps) {
       return props.onMenu(note.id, { x: box.left, y: box.bottom })
     }
     if (event.metaKey || event.ctrlKey || event.altKey) return
-    const editable = onWrite && 'key' in column
+    const editable = onWrite && ready(note) && 'key' in column
     if (event.key === 'Enter') {
       event.preventDefault()
       if ('field' in column) return onSelect(note.id)
@@ -572,14 +623,20 @@ export const NoteTable = memo(function NoteTable(props: NoteTableProps) {
       : undefined
   const filtered = Object.keys(settings.filters).length > 0
   const tabStop = rows.length === 0 ? { row: -1, column: 0 } : shownActive
-  const template = columns
-    .map((c) =>
-      c.id === 'field:title' ? 'var(--size-table-title-width)' : 'var(--size-table-column-width)',
-    )
-    .join(' ')
+  const slots = tableSlots(view, columns.length, shownActive.column, editingColumn)
   const gridStyle = {
-    '--table-columns': `${template} var(--size-table-column-width)`,
+    '--table-columns': [...slots.map((slot) => slot.width), view.columnWidth]
+      .map((size) => `${size}px`)
+      .join(' '),
   } as CSSProperties
+  const cells = (render: (column: TableColumn, index: number) => ReactNode) =>
+    slots.map(({ index }, slot) =>
+      index === undefined ? (
+        <div key={'gap:' + slot} role="presentation" aria-hidden="true" />
+      ) : (
+        render(columns[index]!, index)
+      ),
+    )
 
   const headCell = (column: TableColumn, index: number) => {
     const sorted = settings.sort?.column === column.id ? settings.sort : undefined
@@ -593,11 +650,6 @@ export const NoteTable = memo(function NoteTable(props: NoteTableProps) {
         aria-sort={sorted ? (sorted.descending ? 'descending' : 'ascending') : undefined}
       >
         <button
-          ref={(el) => {
-            const key = cellKey(-1, index)
-            if (el) cells.current.set(key, el)
-            else cells.current.delete(key)
-          }}
           type="button"
           className="table-head-button"
           tabIndex={tabStop.row === -1 && tabStop.column === index ? 0 : -1}
@@ -657,13 +709,26 @@ export const NoteTable = memo(function NoteTable(props: NoteTableProps) {
           </span>
         )
       }
-      if (column.field === 'updated') {
+      if (column.field === 'pinned')
+        return note.pinned ? (
+          <span className="table-status">
+            <Icon name="note.pinned" size="sm" />
+            <span className="table-text">{t('table.pinned')}</span>
+          </span>
+        ) : null
+      if (column.field === 'book') {
+        const name = note.bookId && books.get(note.bookId)
+        return name ? (
+          <span className="table-text" dir="auto" title={name}>
+            {name}
+          </span>
+        ) : null
+      }
+      if (column.field === 'created' || column.field === 'updated') {
+        const time = column.field === 'created' ? note.createdAt : note.updatedAt
         return (
-          <time
-            dateTime={new Date(note.updatedAt).toISOString()}
-            title={fullDate(note.updatedAt, locale)}
-          >
-            {rowDate(note.updatedAt, now, locale, dates)}
+          <time dateTime={new Date(time).toISOString()} title={fullDate(time, locale)}>
+            {rowDate(time, now, locale, dates)}
           </time>
         )
       }
@@ -685,7 +750,7 @@ export const NoteTable = memo(function NoteTable(props: NoteTableProps) {
         </span>
       )
     }
-    const value = properties.get(note.id)?.[column.key]
+    const value = tableValue(properties, note.id, column.key)
     if (value === undefined || value === null) return null
     if (column.type === 'checkbox' || typeof value === 'boolean') {
       return (
@@ -695,7 +760,7 @@ export const NoteTable = memo(function NoteTable(props: NoteTableProps) {
           tabIndex={-1}
           aria-label={column.key}
           checked={value === true}
-          disabled={!onWrite}
+          disabled={!onWrite || !ready(note)}
           onChange={() => void write(note, column.key, value !== true)}
         />
       )
@@ -712,7 +777,9 @@ export const NoteTable = memo(function NoteTable(props: NoteTableProps) {
       )
     }
     const text =
-      column.type === 'date' && typeof value === 'string' ? dayText(value, locale) : String(value)
+      column.type === 'date' && typeof value === 'string'
+        ? dayText(value, dateFormatter)
+        : String(value)
     return (
       <span className="table-text" dir="auto">
         {text}
@@ -728,25 +795,31 @@ export const NoteTable = memo(function NoteTable(props: NoteTableProps) {
     return (
       <div
         key={column.id}
-        ref={(el) => {
-          const key = cellKey(rowIndex, index)
-          if (el) cells.current.set(key, el)
-          else if (cells.current.get(key)?.isConnected === false) cells.current.delete(key)
-        }}
         role={index === 0 ? 'rowheader' : 'gridcell'}
         className={`table-cell${index === 0 ? ' table-sticky' : ''}${numeric ? ' is-number' : ''}`}
         aria-colindex={index + 1}
-        aria-readonly={'key' in column && onWrite ? undefined : true}
+        aria-readonly={'key' in column && onWrite && ready(note) ? undefined : true}
         tabIndex={tabbable && !isEditing ? 0 : -1}
         onFocus={(e) => {
           if (e.target === e.currentTarget) setActive({ row: rowIndex, column: index })
         }}
-        onMouseDown={() => setActive({ row: rowIndex, column: index })}
-        onClick={(e) => {
-          if (index === 0) onSelect(note.id)
-          else if ((e.target as HTMLElement).tagName !== 'INPUT') e.currentTarget.focus()
+        onMouseDown={(e) => {
+          if (onSelection && e.shiftKey && !(e.target instanceof HTMLInputElement))
+            e.preventDefault()
+          setActive({ row: rowIndex, column: index })
         }}
-        onDoubleClick={() => {
+        onClick={(e) => {
+          if (e.target instanceof HTMLInputElement) return
+          if (onSelection && (e.shiftKey || e.metaKey)) {
+            e.currentTarget.focus()
+            const gesture = e.metaKey ? selectToggle : selectRange
+            return onSelection(gesture(selection, selected, note.id, order))
+          }
+          if (index === 0) onSelect(note.id)
+          else e.currentTarget.focus()
+        }}
+        onDoubleClick={(e) => {
+          if (e.shiftKey || e.metaKey) return
           if ('key' in column && column.type !== 'checkbox') startEditing(note, column)
         }}
         onKeyDown={(e) => cellKeyDown(e, { row: rowIndex, column: index })}
@@ -772,9 +845,15 @@ export const NoteTable = memo(function NoteTable(props: NoteTableProps) {
                 e.preventDefault()
                 finishEditing(true, { row: rowIndex, column: index })
               } else if (e.key === 'Tab') {
+                const to = nextTableCell(
+                  { row: rowIndex, column: index },
+                  rows.length,
+                  columns.length,
+                  e.shiftKey,
+                )
+                if (!to) return
                 e.preventDefault()
-                const to = Math.max(0, Math.min(columns.length - 1, index + (e.shiftKey ? -1 : 1)))
-                finishEditing(true, { row: rowIndex, column: to })
+                finishEditing(true, to)
               }
             }}
           />
@@ -804,15 +883,48 @@ export const NoteTable = memo(function NoteTable(props: NoteTableProps) {
         filter={props.filter}
         sort={props.sort}
         sortButtonRef={props.sortButtonRef}
-        layout={props.layout}
+        layout={
+          <div className="table-tools">
+            <TableOptions
+              key={props.view}
+              columns={allColumns}
+              settings={settings}
+              onChange={changeSettings}
+            />
+            {props.layout}
+          </div>
+        }
         onFilterDone={() => focusCell(tabStop)}
       />
+      <TableConditions columns={columns} settings={settings} onChange={changeSettings} />
+      {failed ? (
+        <div className="table-load-error" role="alert">
+          {t('table.loadFailed')}
+          <button className="button" type="button" onClick={retry}>
+            {t('table.retry')}
+          </button>
+        </div>
+      ) : loading && notes.length > PROPERTY_BATCH ? (
+        <progress
+          className="table-progress"
+          aria-label={t('table.loading')}
+          max={notes.length}
+          value={loaded}
+        />
+      ) : null}
       {emptyText ? (
         <ListEmptyContent text={emptyText} onSearchAll={props.onSearchAll} />
       ) : (
-        <div ref={observeScroller} className="table-scroll" onScroll={measure}>
+        <div
+          ref={observeScroller}
+          className="table-scroll"
+          style={{ scrollPaddingInlineStart: view.titleWidth }}
+          onScroll={measure}
+        >
           <div
             role="grid"
+            aria-multiselectable={onSelection ? true : undefined}
+            aria-busy={loading || undefined}
             className="table-grid"
             aria-label={t('noteList.label')}
             aria-rowcount={rows.length + 1}
@@ -820,7 +932,7 @@ export const NoteTable = memo(function NoteTable(props: NoteTableProps) {
             style={gridStyle}
           >
             <div role="row" className="table-row table-head" aria-rowindex={1}>
-              {columns.map(headCell)}
+              {cells(headCell)}
               <div role="presentation" className="table-head-cell table-add">
                 {adding ? (
                   <input
@@ -864,7 +976,7 @@ export const NoteTable = memo(function NoteTable(props: NoteTableProps) {
                 {t('table.propertyInvalid')}
               </div>
             ) : null}
-            {rows.length === 0 && filtered ? (
+            {rows.length === 0 && filtered && !loading && !failed ? (
               <div className="table-none">
                 <ListEmptyContent
                   text={{ message: 'table.noMatches', action: 'table.clearFilters' }}
@@ -875,7 +987,9 @@ export const NoteTable = memo(function NoteTable(props: NoteTableProps) {
               <div className="table-body" style={{ height: rows.length * ROW_HEIGHT }}>
                 {shown.map((rowIndex) => {
                   const note = rows[rowIndex]!
-                  const isSelected = note.id === (props.opening ?? selected)
+                  const isSelected = chosen
+                    ? chosen.has(note.id)
+                    : note.id === (props.opening ?? selected)
                   return (
                     <div
                       key={note.id}
@@ -894,7 +1008,7 @@ export const NoteTable = memo(function NoteTable(props: NoteTableProps) {
                           : undefined
                       }
                     >
-                      {columns.map((column, index) => bodyCell(note, rowIndex, column, index))}
+                      {cells((column, index) => bodyCell(note, rowIndex, column, index))}
                       <div
                         role="presentation"
                         className="table-cell table-cell-spacer"

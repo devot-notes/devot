@@ -6,7 +6,7 @@
 // them and follows changes (a `storage` event). A view preference only: it
 // holds nothing that needs to survive, and storage that is off means an
 // empty list.
-import type { BookNode } from '../../core/books'
+import { flattenBookTree, type BookNode } from '../../core/books'
 import { localStore } from './localStore'
 
 export interface NotebookChoice {
@@ -29,15 +29,7 @@ interface KeyValue {
 }
 
 export function choicesFromTree(tree: readonly BookNode[]): NotebookChoice[] {
-  const out: NotebookChoice[] = []
-  const walk = (nodes: readonly BookNode[]) => {
-    for (const node of nodes) {
-      out.push({ id: node.id, name: node.name, depth: node.depth })
-      walk(node.children)
-    }
-  }
-  walk(tree)
-  return out
+  return flattenBookTree(tree).map(({ id, name, depth }) => ({ id, name, depth }))
 }
 
 function publish(key: string, choices: readonly unknown[], storage: KeyValue | undefined): void {

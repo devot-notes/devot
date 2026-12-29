@@ -41,6 +41,8 @@ pub(super) const MIGRATIONS: &[&str] = &[
     include_str!("../../migrations/0031_note_drawings.sql"),
     include_str!("../../migrations/0032_search_contentless_delete.sql"),
     include_str!("../../migrations/0033_pdf_text.sql"),
+    include_str!("../../migrations/0034_attachment_text_catch_up.sql"),
+    include_str!("../../migrations/0035_task_index.sql"),
 ];
 
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
@@ -210,7 +212,34 @@ impl Store {
         Ok(())
     }
 
-    pub fn restore_from(&mut self, path: &Path) -> Result<()> {
+    /// Build and migrate a private copy first. The final backup step commits the library
+    /// and the sync decision marker together, even if Devot exits immediately afterwards.
+    pub(crate) fn restore_marked(
+        &mut self,
+        path: &Path,
+        staging: &Path,
+        key: &str,
+        value: &str,
+    ) -> Result<()> {
+        let conn = Connection::open(staging)?;
+        register_fold(&conn)?;
+        conn.pragma_update(None, "foreign_keys", "ON")?;
+        conn.pragma_update(None, "secure_delete", "ON")?;
+        let mut prepared = Self { conn };
+        prepared.restore_from(path)?;
+        prepared.sync_set_state(key, value)?;
+        let marked: bool = prepared.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sync_state WHERE key = ?1 AND value = ?2)",
+            [key, value],
+            |row| row.get(0),
+        )?;
+        if !marked {
+            return Err(StorageError::SnapshotCheckFailed);
+        }
+        copy_pages(&prepared.conn, &mut self.conn, COPY_PATIENCE)
+    }
+
+    pub(super) fn restore_from(&mut self, path: &Path) -> Result<()> {
         let source = open_read_only(path)?;
         check_backup_intact(&source)?;
         let version: u32 = source.pragma_query_value(None, "user_version", |row| row.get(0))?;

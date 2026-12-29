@@ -121,17 +121,24 @@ impl<F: Fn()> Worker<F> {
 
     /// Reads up to a batch of images: whether any may be left.
     fn pass(&self, reader: &mut dyn Reader) -> crate::storage::Result<bool> {
+        let output = self.db.derived_writer()?;
         let notes = block_on(self.db.call(|store| store.stale_image_notes(8)))?;
         if notes.is_empty() {
             return Ok(false);
         }
         let mut read = 0;
         for note in notes {
-            while let Some(image) = block_on(self.db.call(move |store| store.unhashed_image(note)))?
-            {
-                if read == self.pace.batch || self.quiet_left().is_some() {
+            loop {
+                // A cache hit still reads and hashes all bytes. Yield before loading the
+                // next attachment so a full batch never reads one large file twice.
+                if read >= self.pace.batch || self.quiet_left().is_some() {
                     return Ok(true);
                 }
+                let Some(image) = block_on(self.db.call(move |store| store.unhashed_image(note)))?
+                else {
+                    break;
+                };
+                read += 1;
                 let hash: Vec<u8> = Sha256::digest(&image.data).to_vec();
                 let key = hash.clone();
                 if !block_on(self.db.call(move |store| store.has_image_text(&key)))? {
@@ -143,22 +150,12 @@ impl<F: Fn()> Worker<F> {
                         |text| clipped(&text),
                     );
                     let key = hash.clone();
-                    block_on(
-                        self.db
-                            .write_derived(move |store| store.put_image_text(&key, &text)),
-                    )?;
-                    read += 1;
+                    block_on(output.write(move |store| store.put_image_text(&key, &text)))?;
                 }
                 let file = image.file_id;
-                block_on(
-                    self.db
-                        .write_derived(move |store| store.put_file_hash(&file, &hash)),
-                )?;
+                block_on(output.write(move |store| store.put_file_hash(&file, &hash)))?;
             }
-            if block_on(
-                self.db
-                    .write_derived(move |store| store.refresh_image_text(note)),
-            )? {
+            if block_on(output.write(move |store| store.refresh_image_text(note)))? {
                 (self.changed)();
             }
         }

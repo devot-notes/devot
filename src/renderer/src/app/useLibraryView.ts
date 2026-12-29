@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { sameItems } from '../../../core/arrays'
 import type { NoteStatus, NoteSummary } from '../../../core'
 // Imported directly, not via the core index, to keep the preview pipeline out of the main bundle.
 import {
@@ -7,7 +8,7 @@ import {
   buildBookTree,
   TEMPLATES_BOOK_ID,
 } from '../../../core/books'
-import { countMatches, savedSearchBranches } from '../../../core/savedSearches'
+import { savedSearchBranches } from '../../../core/savedSearches'
 import { highlightTerms, parseSearch, searchPattern, type SearchScope } from '../../../core/search'
 import { noteGroups, statusCounts, tagCounts, type NoteFilter } from '../../../core/tags'
 import { findBookNode, workspaceParents, workspaceTree } from '../../../core/workspace'
@@ -26,10 +27,12 @@ import {
   type ListLayout,
   type ViewLayouts,
 } from '../lastState'
+import { createListOrder, createRowLookup, listLookup } from '../listIndex'
 import type { ListSelection } from '../listSelection'
 import { sameCounts, sameSearchRows } from '../listUpdates'
 import { applyOrder, orderChip, orderLabel, sortLocales, sortView, useListOrder } from '../noteSort'
 import { choicesFromTree, publishNotebooks, publishTemplates } from '../notebookChoices'
+import { createSavedSearchCounter } from '../savedSearchCounts'
 import { agentFilter, type Selection, type SidebarWorkspace } from '../Sidebar'
 import { UNSEEN_AGENT_WRITER, unseenAgentsFilter } from '../sidebar/model'
 import { useKept } from '../stable'
@@ -71,6 +74,7 @@ export function useLibraryView({
   selected: string | undefined
 }) {
   const { notes, books, tags, savedSearches, trash, trashRows, templates, authorship } = lists
+  const { listsLoaded } = lists
   const { results, searchIn } = searchState
   const searching = searchState.query.trim() !== '' && results !== undefined
   const [library, setLibrary] = useState<Selection>(() => lastState?.view ?? { kind: 'all' })
@@ -93,11 +97,14 @@ export function useLibraryView({
     tables: lastState?.tables ?? [],
   }))
   const tree = useMemo(() => buildBookTree(books), [books])
-  useEffect(() => publishNotebooks(choicesFromTree(tree)), [tree])
-  useEffect(
-    () => publishTemplates(templates.map((n) => ({ id: n.id, title: n.title }))),
-    [templates],
-  )
+  // The empty arrays before the first list arrives are placeholders. Keep
+  // Settings' last choices until the window has the actual library.
+  useEffect(() => {
+    if (listsLoaded) publishNotebooks(choicesFromTree(tree))
+  }, [tree, listsLoaded])
+  useEffect(() => {
+    if (listsLoaded) publishTemplates(templates.map((n) => ({ id: n.id, title: n.title })))
+  }, [templates, listsLoaded])
   const counted = useCountedNotes(notes)
   const counts = useKept(
     useMemo(() => bookCounts(counted, books), [counted, books]),
@@ -118,17 +125,25 @@ export function useLibraryView({
       : undefined
   const inTrash = library.kind === 'trash'
   const inTemplates = library.kind === 'templates'
-  const agentWrites = useAgentWrites(core, authorship)
-  // In a workspace the Agents section counts only its notes, and choosing an agent lists only those.
-  const workspaceNoteIds = useMemo(
+  // The first refresh changes authorship. Waiting for it avoids loading both
+  // agent indexes once at core adoption and again as the first rows land.
+  const agentWrites = useAgentWrites(listsLoaded ? core : undefined, authorship)
+  const sidebarNotes = useMemo(
     () =>
       workspaceNode && workspaceIds
-        ? new Set(
-            counted.filter((n) => n.bookId !== null && workspaceIds.has(n.bookId)).map((n) => n.id),
-          )
-        : undefined,
+        ? counted.filter(({ bookId }) => bookId !== null && workspaceIds.has(bookId))
+        : counted,
     [counted, workspaceNode, workspaceIds],
   )
+  // The Agents section only needs the workspace's IDs when there are
+  // writes to scope. Reuse the counted rows, even as agent records reload.
+  const hasWrites = agentWrites.view.byNote.size > 0 || agentWrites.view.authored.size > 0
+  const workspaceNoteIds = useMemo(() => {
+    if (!workspaceNode || !hasWrites) return
+    const ids = new Set<string>()
+    for (const note of sidebarNotes) ids.add(note.id)
+    return ids
+  }, [sidebarNotes, workspaceNode, hasWrites])
   const scopedWrites = useMemo(
     () => (workspaceNoteIds ? inNotes(agentWrites.view, workspaceNoteIds) : agentWrites.view),
     [agentWrites.view, workspaceNoteIds],
@@ -169,23 +184,52 @@ export function useLibraryView({
   ) {
     setFilter(null)
   }
+  const inView = searchIn === 'view' && !inTrash && !inTemplates
+  // A search over every note shows nothing selected in the sidebar; the view returns when the search clears, and a row pressed meanwhile shows its own view.
+  const searchingAll = searching && !inView
+  const viewBookId = libraryBook?.id ?? null
+  // The field runs a saved search when it holds its query over what that one searches: every note, or the workspace.
+  const searchesSaved = !inView
+    ? !workspaceNode
+    : !activeFilter && viewBookId === (workspaceNode?.id ?? null)
+  // The row clicked, while the field still holds its query; else the first row with that query.
+  const typedQuery = searchState.query.trim()
+  // During debounce, results may still belong to another query or workspace.
+  const answered = results?.search
+  const activeSearch =
+    searching &&
+    searchesSaved &&
+    answered?.query.trim() === typedQuery &&
+    !answered.scope?.filter &&
+    (answered.scope?.bookId ?? null) === (workspaceNode?.id ?? null)
+      ? (
+          savedSearches.find((s) => s.id === searchState.ranSearch && s.query === typedQuery) ??
+          savedSearches.find((s) => s.query === typedQuery)
+        )?.id
+      : undefined
+  // Persist only the saved id. Quick searches never put query text in preferences.
+  const savedView = activeSearch ? 'saved:' + activeSearch : undefined
   const listOrder = useListOrder(
-    sortView({
-      search: searching,
-      bookId: inTemplates ? TEMPLATES_BOOK_ID : (libraryBook?.id ?? null),
-      filter: activeFilter,
-    }),
+    savedView ??
+      sortView({
+        search: searching,
+        bookId: inTemplates ? TEMPLATES_BOOK_ID : (libraryBook?.id ?? null),
+        filter: activeFilter,
+      }),
   )
   const order = listOrder.order
-  const libraryView = `${sortView({ search: false, bookId: null, filter: activeFilter })}|${libraryBook?.id ?? ''}`
+  const libraryView =
+    savedView ??
+    `${sortView({ search: false, bookId: null, filter: activeFilter })}|${libraryBook?.id ?? ''}`
   const listView = searching
-    ? `search|${JSON.stringify(results.search)}`
+    ? `search|${activeSearch ?? ''}|${JSON.stringify(results.search)}`
     : inTrash
       ? 'trash'
       : inTemplates
         ? 'templates'
         : libraryView
-  const canBoard = !searching && !inTrash && !inTemplates && isBoardView(listView)
+  const canBoard =
+    (!searching || savedView !== undefined) && !inTrash && !inTemplates && isBoardView(libraryView)
   const libraryLayout = layoutOf(layouts, libraryView)
   const boardShown = canBoard && libraryLayout === 'board'
   // A search within a view shown as a gallery shows its results as one.
@@ -193,7 +237,7 @@ export function useLibraryView({
     !inTrash &&
     !inTemplates &&
     isGalleryView(libraryView) &&
-    (!searching || (searchIn === 'view' && libraryLayout !== 'board'))
+    (savedView !== undefined || !searching || (searchIn === 'view' && libraryLayout !== 'board'))
   const galleryShown = canGallery && libraryLayout === 'gallery'
   const tableShown = canGallery && libraryLayout === 'table'
   const shownLayout: ListLayout = boardShown
@@ -222,20 +266,6 @@ export function useLibraryView({
   const groups = useNoteGroups(notes, books, libraryBook?.id ?? null, activeFilter, order, locales)
   // A card moved shows in its new column at once, until the lists have the change.
   const [movedTo, setMovedTo] = useState<ReadonlyMap<string, NoteStatus>>(() => new Map())
-  const boardNotes = useMemo(() => {
-    if (!canBoard) return NO_NOTES
-    const listed =
-      activeFilter?.kind === 'pinned'
-        ? groups.pinned
-        : groups.pinned.length === 0
-          ? groups.others
-          : [...groups.pinned, ...groups.others]
-    if (movedTo.size === 0) return listed
-    return listed.map((n) => {
-      const status = movedTo.get(n.id)
-      return status === undefined || status === n.status ? n : { ...n, status }
-    })
-  }, [canBoard, groups, activeFilter, movedTo])
   const templateRows = useMemo(
     () => noteGroups(applyOrder(templates, order, locales)),
     [templates, order, locales],
@@ -251,10 +281,16 @@ export function useLibraryView({
       locales,
     )
   }, [results, order, locales, activeFilter])
-  // In score order, under the search's own results and never again among them; a gallery shows none.
+  // Related notes supplement the list only. Other layouts show exact matches.
   const related = searchState.related
   const shownRelated = useMemo(() => {
-    if (!results || galleryShown || tableShown || related?.search !== results.search) {
+    if (
+      !results ||
+      boardShown ||
+      galleryShown ||
+      tableShown ||
+      related?.search !== results.search
+    ) {
       return NO_RELATED
     }
     const listed = new Set(shownResults.map((n) => n.id))
@@ -264,9 +300,9 @@ export function useLibraryView({
       (n) => !listed.has(n.id) && (!agentNotes || agentNotes.has(n.id)),
     )
     return kept.length > 0 ? kept : NO_RELATED
-  }, [results, related, shownResults, galleryShown, tableShown, activeFilter])
-  const galleryNotes = useMemo(() => {
-    if (!galleryShown && !tableShown) return NO_NOTES
+  }, [results, related, shownResults, boardShown, galleryShown, tableShown, activeFilter])
+  const layoutNotes = useMemo(() => {
+    if (!canBoard && !galleryShown && !tableShown) return NO_NOTES
     return searching
       ? shownResults
       : activeFilter?.kind === 'pinned'
@@ -274,15 +310,17 @@ export function useLibraryView({
         : groups.pinned.length === 0
           ? groups.others
           : [...groups.pinned, ...groups.others]
-  }, [galleryShown, tableShown, searching, shownResults, activeFilter, groups])
+  }, [canBoard, galleryShown, tableShown, searching, shownResults, activeFilter, groups])
+  const galleryNotes = galleryShown || tableShown ? layoutNotes : NO_NOTES
+  const boardNotes = useMemo(() => {
+    if (!canBoard) return NO_NOTES
+    if (movedTo.size === 0) return layoutNotes
+    return layoutNotes.map((n) => {
+      const status = movedTo.get(n.id)
+      return status === undefined || status === n.status ? n : { ...n, status }
+    })
+  }, [canBoard, layoutNotes, movedTo])
   const tagsById = useMemo(() => new Map(tags.map((tag) => [tag.id, tag])), [tags])
-  const sidebarNotes = useMemo(
-    () =>
-      workspaceNode && workspaceIds
-        ? counted.filter((n) => n.bookId !== null && workspaceIds.has(n.bookId))
-        : counted,
-    [counted, workspaceNode, workspaceIds],
-  )
   const statuses = useKept(
     useMemo(() => statusCounts(sidebarNotes), [sidebarNotes]),
     sameCounts,
@@ -299,15 +337,11 @@ export function useLibraryView({
       resolved: savedSearchBranches(search, { books, tags, scope }),
     }))
   }, [savedSearches, books, tags, workspaceNode])
+  const [countSavedSearches] = useState(createSavedSearchCounter)
   const savedSearchRows = useKept(
     useMemo(
-      () =>
-        savedSearchQueries.map(({ search, resolved }) => ({
-          id: search.id,
-          name: search.name,
-          count: countMatches(sidebarNotes, resolved),
-        })),
-      [savedSearchQueries, sidebarNotes],
+      () => countSavedSearches(sidebarNotes, savedSearchQueries),
+      [countSavedSearches, savedSearchQueries, sidebarNotes],
     ),
     sameSearchRows,
   )
@@ -335,18 +369,27 @@ export function useLibraryView({
     for (const n of counted) if (n.pinned) count += 1
     return count
   }, [counted])
-  const liveById = useMemo(() => {
+  const [lookup] = useState(createRowLookup<NoteSummary>)
+  const liveById = useMemo(() => lookup(notes, templates), [lookup, notes, templates])
+  const trashById = useMemo(() => {
+    if (!trashRows.length) return
     const map = new Map<string, NoteSummary>()
-    for (const n of notes) map.set(n.id, n)
-    for (const n of templates) map.set(n.id, n)
-    return map
-  }, [notes, templates])
-  const noteById = useMemo(() => {
-    if (trashRows.length === 0) return liveById
-    const map = new Map(liveById)
     for (const n of trashRows) map.set(n.id, n)
     return map
-  }, [liveById, trashRows])
+  }, [trashRows])
+  const noteById = useMemo(() => {
+    if (!trashById) return liveById
+    // The current selection and cross-window updates need only get/has.
+    // Copying every live row for a single trashed note doubles the index.
+    return listLookup(
+      (id) => trashById.get(id) ?? liveById.get(id),
+      () => {
+        const all = new Map(liveById)
+        for (const [id, row] of trashById) all.set(id, row)
+        return all
+      },
+    )
+  }, [liveById, trashById])
   const filterLabel =
     activeFilter === null
       ? undefined
@@ -371,10 +414,6 @@ export function useLibraryView({
           book: libraryBook.name,
         })
       : (filterLabel ?? libraryBook?.name ?? t('sidebar.allNotes'))
-  const inView = searchIn === 'view' && !inTrash && !inTemplates
-  // A search over every note shows nothing selected in the sidebar; the view returns when the search clears, and a row pressed meanwhile shows its own view.
-  const searchingAll = searching && !inView
-  const viewBookId = libraryBook?.id ?? null
   const searchScope = useMemo<SearchScope | undefined>(
     () =>
       inView
@@ -391,27 +430,44 @@ export function useLibraryView({
     }
   }, [resultsQuery, tags])
 
+  // A table can narrow and reorder this view locally. Until it publishes its
+  // rows, the window must not run Select All against the unfiltered source.
+  const [tableListing, setTableListing] = useState<{
+    view: string
+    ids: string[]
+    complete: boolean
+  }>()
+  const reportTableRows = useCallback(
+    (ids: string[], complete: boolean) => {
+      setTableListing((previous) =>
+        previous?.view === listView &&
+        previous.complete === complete &&
+        sameItems(previous.ids, ids)
+          ? previous
+          : { view: listView, ids, complete },
+      )
+    },
+    [listView],
+  )
+  const published = tableShown && tableListing?.view === listView ? tableListing : undefined
+  if (tableListing && !published) setTableListing(undefined)
+  const [orderedIds] = useState(createListOrder)
   const listedIds = useMemo(() => {
+    if (tableShown) return published?.ids ?? []
+    if (boardShown) return boardOrder(boardColumns(boardNotes, boardStatusList))
     if (searching) {
       const out: string[] = []
       for (const n of shownResults) out.push(n.id)
       for (const n of shownRelated) out.push(n.id)
       return out
     }
-    if (inTrash) return trash.map((n) => n.id)
-    if (inTemplates) {
-      const out: string[] = []
-      for (const n of templateRows.pinned) out.push(n.id)
-      for (const n of templateRows.others) out.push(n.id)
-      return out
-    }
-    if (boardShown) return boardOrder(boardColumns(boardNotes, boardStatusList))
-    if (activeFilter?.kind === 'pinned') return groups.pinned.map((n) => n.id)
-    const out: string[] = []
-    for (const n of groups.pinned) out.push(n.id)
-    for (const n of groups.others) out.push(n.id)
-    return out
+    if (inTrash) return orderedIds([trash])
+    if (inTemplates) return orderedIds([templateRows.pinned, templateRows.others])
+    return orderedIds(
+      activeFilter?.kind === 'pinned' ? [groups.pinned] : [groups.pinned, groups.others],
+    )
   }, [
+    orderedIds,
     searching,
     shownResults,
     shownRelated,
@@ -424,6 +480,8 @@ export function useLibraryView({
     boardShown,
     boardNotes,
     boardStatusList,
+    tableShown,
+    published,
   ])
   // Multi selection is kept to the listed notes: fewer than two is none.
   const setMulti = (selection: ListSelection | undefined) =>
@@ -431,21 +489,39 @@ export function useLibraryView({
   const listedSet = useMemo(() => lazySet(listedIds), [listedIds])
   const shownSelection = useMemo(() => {
     if (!multi || multi.view !== listView) return undefined
-    const ids = multi.selection.ids.filter((id) => listedSet.has(id))
-    return ids.length > 1 ? { ...multi.selection, ids } : undefined
-  }, [multi, listView, listedSet])
+    // Select All already carries the visible sequence. Check it directly
+    // instead of building a second index and another full array of IDs.
+    const all = sameItems(multi.selection.ids, listedIds)
+    const ids = all ? listedIds : multi.selection.ids.filter((id) => listedSet.has(id))
+    if (ids.length < 2) return
+    const has = (id: string) => (all ? listedIds.includes(id) : listedSet.has(id))
+    const anchor = has(multi.selection.anchor) ? multi.selection.anchor : ids[0]!
+    const lead = has(multi.selection.lead) ? multi.selection.lead : anchor
+    return { ids, anchor, lead }
+  }, [multi, listView, listedSet, listedIds])
   const multiIds = shownSelection?.ids
   // Another view starts without a selection, also when this one comes back.
   if (multi && multi.view !== listView) setMultiIn(undefined)
+  // Do not re-select rows hidden by an applied filter when the filter is
+  // cleared. While property batches load, more selected rows can still arrive.
+  else if (multi && published?.complete && multi.selection.ids.length !== (multiIds?.length ?? 0))
+    setMulti(shownSelection)
   const knownNotes = useRef(noteById)
   // oxlint-disable-next-line react/refs -- Callbacks made in this render look notes up in its lists.
   knownNotes.current = noteById
-  const selectedNotes = useMemo(
-    () => multiIds?.flatMap((id) => noteById.get(id) ?? []) ?? [],
-    [multiIds, noteById],
-  )
+  const selectedNotes = useMemo(() => {
+    const rows: NoteSummary[] = []
+    if (multiIds) {
+      for (const id of multiIds) {
+        const row = noteById.get(id)
+        if (row) rows.push(row)
+      }
+    }
+    return rows
+  }, [multiIds, noteById])
 
   return {
+    activeSearch,
     searching,
     library,
     setLibrary,
@@ -458,6 +534,7 @@ export function useLibraryView({
     setMultiIn,
     setMulti,
     setMovedTo,
+    movedTo,
     tree,
     counts,
     libraryBook,
@@ -492,6 +569,8 @@ export function useLibraryView({
     tagsById,
     statuses,
     sidebarTagged,
+    liveById,
+    savedSearchQueries,
     savedSearchRows,
     sidebarTags,
     sidebarTree,
@@ -506,6 +585,7 @@ export function useLibraryView({
     searchScope,
     highlight,
     listedIds,
+    reportTableRows,
     listedSet,
     shownSelection,
     multiIds,

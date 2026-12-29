@@ -1,5 +1,6 @@
 // New Note from Selection: selected text moves into a note of its own, titled after its first line (see NoteService.extract).
 
+import type { Tree } from '@lezer/common'
 import { parser as markdownParser } from '@lezer/markdown'
 import { clipTitle } from './noteLimits'
 import { readFence, type Fence } from './fences'
@@ -130,14 +131,28 @@ export const footnoteParser = markdownParser.configure({
   ],
 })
 
-function excludedRanges(text: string, searching: boolean): { from: number; to: number }[] {
+type ParseTasks = (normalized: string) => Tree
+
+function excludedRanges(
+  text: string,
+  searching: boolean,
+  parse?: ParseTasks,
+): { from: number; to: number }[] {
   const ranges: { from: number; to: number }[] = []
-  footnoteParser.parse(text.replace(/\r(?!\n)/g, '\n')).iterate({
+  const normalized = text.replace(/\r(?!\n)/g, '\n')
+  const tree = parse ? parse(normalized) : footnoteParser.parse(normalized)
+  tree.iterate({
     enter(node) {
       if (node.name === 'FencedCode') {
         if (!searching) {
           let parent = node.node.parent
-          while (parent && parent.name !== 'FootnoteDefinition') parent = parent.parent
+          while (
+            parent &&
+            parent.name !== 'FootnoteDefinition' &&
+            parent.name !== 'ListItem' &&
+            parent.name !== 'Blockquote'
+          )
+            parent = parent.parent
           if (!parent) return false
         }
       } else if (
@@ -166,18 +181,21 @@ export interface TaskProgress {
 
 /**
  * The task items in `text`, which starts at the start of a line, read with the code fence
- * `fence` open; and the fence open at its end.
+ * `fence` open; and the fence open at its end. When the live preview has
+ * already found ambiguous indentation, `parse` reuses the preceding task tree.
  */
 export function tasksIn(
   text: string,
   fence?: Fence,
   visit?: (from: number, checked: boolean) => boolean,
+  parse?: ParseTasks,
 ): TaskProgress & { fence: Fence | undefined } {
   let done = 0
   let total = 0
   const lines = new RegExp(TASK_LINES)
   const searching = !!visit
-  const code = hasIndentedTask(text) || searching ? excludedRanges(text, searching) : []
+  const code =
+    parse || hasIndentedTask(text) || searching ? excludedRanges(text, searching, parse) : []
   let range = 0
   const quotedCode = new RegExp(EVERY_LINE)
   let scan = fence?.depth ? quotedCode : lines

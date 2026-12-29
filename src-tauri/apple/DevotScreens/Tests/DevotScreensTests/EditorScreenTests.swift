@@ -217,15 +217,16 @@ final class EditorScreenTests: XCTestCase {
         XCTAssertTrue(screen.cover.waiting, "another note's paint")
         screen.ready(first)
         XCTAssertFalse(screen.cover.waiting)
-        settle(0.4)
+        settle(until: { screen.cover.isHidden })
         XCTAssertTrue(screen.cover.isHidden)
     }
 
     func testTheCoverFadesAnywayWhenThePageIsSlow() {
         let screen = editor(first, coverTimeout: 0.2)
         push(screen)
+        settle(until: { !screen.cover.waiting })
         XCTAssertFalse(screen.cover.waiting)
-        settle(0.4)
+        settle(until: { screen.cover.isHidden })
         XCTAssertTrue(screen.cover.isHidden)
     }
 

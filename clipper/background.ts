@@ -1,4 +1,5 @@
 import { ApiClient, pairedSettings, type Note, type Saved, type Settings } from './client'
+import { ApprovalRequired } from './paired'
 import { check } from './setup'
 import { extension as chrome } from './platform'
 
@@ -15,6 +16,21 @@ export type SaveUpdate =
   | { kind: 'failed'; code: string }
 
 const code = (error: unknown) => (error instanceof Error ? error.message : 'E_CLIP_API')
+
+const PAIRING_CODES = new Set([
+  'E_CLIP_UNVERIFIED',
+  'E_HTTP_CLIP_REFUSED',
+  'E_HTTP_ORIGIN_REFUSED',
+  'E_HTTP_TOKEN_INVALID',
+])
+
+function pairedFailure(error: unknown): never {
+  if (error instanceof ApprovalRequired || PAIRING_CODES.has(code(error))) {
+    throw new Error('E_CLIP_RECONNECT', { cause: error })
+  }
+  if (code(error) === 'E_CLIP_CONNECTION') throw new Error('E_CLIP_OFFLINE', { cause: error })
+  throw error
+}
 
 async function client() {
   const stored = await chrome.storage.local.get(['port', 'token', 'pairedKey'])
@@ -45,10 +61,7 @@ chrome.runtime.onMessage.addListener((request: Request, sender, respond) => {
       const books = await api.notebooks()
       return [{ id: 'unfiled', name: chrome.i18n.getMessage('unfiled') }, ...books]
     } catch (error) {
-      if (code(error) === 'E_CLIP_UNVERIFIED') throw error
-      throw new Error(code(error) === 'E_CLIP_CONNECTION' ? 'E_CLIP_OFFLINE' : 'E_CLIP_RECONNECT', {
-        cause: error,
-      })
+      pairedFailure(error)
     }
   })().then(
     (value) => respond({ value }),
@@ -74,10 +87,8 @@ chrome.runtime.onConnect.addListener((port) => {
           post({ kind: 'images', done, total }),
         )
         .catch((error: unknown) => {
-          if (paired && code(error) === 'E_CLIP_CONNECTION') throw new Error('E_CLIP_OFFLINE')
-          if (paired && ['E_HTTP_ORIGIN_REFUSED', 'E_HTTP_TOKEN_INVALID'].includes(code(error)))
-            throw new Error('E_CLIP_RECONNECT')
-          throw error
+          if (!paired) throw error
+          pairedFailure(error)
         })
     })().then(
       (saved) => post({ kind: 'saved', saved }),

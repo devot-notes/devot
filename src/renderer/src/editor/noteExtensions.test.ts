@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { undo } from '@codemirror/commands'
 import { EditorSelection, EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -231,6 +232,51 @@ describe('New Note pause', () => {
     view.state.facet(EditorView.editable) &&
     !view.state.readOnly &&
     view.contentDOM.getAttribute('aria-hidden') === null
+
+  it('appends a citation in one undo step without taking the selection or editing a stale window', () => {
+    const { view, handle, shown } = shownNote()
+    view.dispatch({ selection: { anchor: 1, head: 3 } })
+    expect(handle.appendBlock!('Wrong', 'abc')).toBe(false)
+    expect(handle.appendBlock!('Target', '\n\n> Text')).toBe(true)
+    expect(view.state.doc.toString()).toBe('Target\n\n> Text')
+    expect(view.state.selection.main.to).toBe(3)
+    expect(undo(view)).toBe(true)
+    expect(view.state.doc.toString()).toBe('Target')
+    const release = handle.pauseForNewNote()
+    expect(handle.appendBlock!('Target', 'abc')).toBe(false)
+    release()
+    shown.now = false
+    expect(handle.appendBlock!('Target', 'abc')).toBe(false)
+  })
+  it('keeps the caret in the body when inserting properties ahead of it', () => {
+    const { view, handle } = shownNote()
+    const prefix = '---\ntitle: Plan\n---\n'
+    view.dispatch({ selection: { anchor: 0 } })
+    expect(handle.replacePrefix!('', prefix)).toBe(true)
+    expect(view.state.selection.main.head).toBe(prefix.length)
+    view.dispatch({ selection: { anchor: prefix.length + 1, head: prefix.length + 4 } })
+    expect(handle.replacePrefix!(prefix, '')).toBe(true)
+    expect(view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to)).toBe(
+      'arg',
+    )
+    expect(view.hasFocus).toBe(false)
+  })
+
+  it('protects a paused note, an intervening header, an unclosed fence and HTML', () => {
+    const { view, handle } = shownNote()
+    const prefix = '---\ntitle: Plan\n---\n'
+    const end = handle.pauseForNewNote()
+    expect(handle.replacePrefix!('', prefix)).toBe(false)
+    end()
+    for (const insert of [prefix, '--- \n', '<!doctype html>']) {
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert } })
+      expect(handle.replacePrefix!('', prefix)).toBe(false)
+      expect(view.state.doc.toString()).toBe(insert)
+    }
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: prefix + 'Body' } })
+    expect(handle.replacePrefix!(prefix.trimEnd(), '')).toBe(false)
+    expect(view.state.doc.toString()).toBe(prefix + 'Body')
+  })
 
   it('takes no typing and hides the body until it ends', () => {
     const { view, handle } = shownNote()

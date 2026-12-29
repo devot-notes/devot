@@ -90,6 +90,7 @@ function scan(
   from: number,
   line: number,
   stop: (offset: number, line: number) => boolean,
+  prefer?: (start: number, at: number) => boolean,
 ): { blocks: Block[]; stopped: boolean } {
   const blocks: Block[] = []
   let start = from
@@ -132,7 +133,7 @@ function scan(
     } else {
       if (
         afterBlank &&
-        at - start >= minLength &&
+        (prefer ? prefer(start, at) : at - start >= minLength) &&
         depth === 0 &&
         text[0] !== ' ' &&
         text[0] !== '\t' &&
@@ -180,11 +181,38 @@ const textAt = (markdown: string, text: string, at: number) =>
   markdown.slice(at, at + text.length) === text
 
 /**
+ * A live edit inside a single piece can keep both old edges, even if the
+ * edited piece is a character shorter than the usual cut length. Between
+ * those edges, isolate the edited paragraph with at most two more cuts.
+ * The scanner still decides which cuts are safe (including the old edges).
+ */
+function editCuts(markdown: string, before: string, from: number, to: number, minLength: number) {
+  const near = Math.ceil(minLength / 8)
+  // A paste, a very long unbroken piece, or an edit spanning many pieces
+  // uses the ordinary splitter. Bound the prefix scan to two normal pieces.
+  if (Math.abs(markdown.length - before.length) > near || to - from > minLength * 2) return
+  let edit = from
+  while (edit < to && markdown.charCodeAt(edit) === before.charCodeAt(edit)) edit++
+  return (start: number, at: number) => {
+    if (at <= from) return at === from
+    if (at >= to) return at === to || at - start >= minLength
+    // Keep some context on both sides and avoid making slivers at the edges.
+    if (to - from <= near * 2 || at - start < near / 2 || to - at < near / 2) return false
+    if (at <= edit) return start <= from && at >= edit - near
+    return start <= edit
+  }
+}
+
+/**
  * `splitBlocks` for a note that changes a little at a time: each split cuts again only from the
  * block before the first that changed, until a cut meets a block whose text runs unchanged to the
  * end. Every cut starts a scan afresh, so the blocks after it are the ones the split before had.
+ * With `localEdits`, the live preview also keeps smaller pieces near the cursor between edits.
  */
-export function createBlockSplitter(minLength = 1): (markdown: string) => NoteSplit {
+export function createBlockSplitter(
+  minLength = 1,
+  { localEdits = false }: { localEdits?: boolean } = {},
+): (markdown: string) => NoteSplit {
   let last: { markdown: string; split: NoteSplit } | undefined
 
   const splitAfresh = (markdown: string): NoteSplit => {
@@ -208,6 +236,16 @@ export function createBlockSplitter(minLength = 1): (markdown: string) => NoteSp
       same -= 1
     const resumes = new Map<number, number>()
     for (let i = same; i < old.length; i += 1) resumes.set(old[i]!.offset + delta, i)
+    const prefer =
+      localEdits && old.length > 1 && same === changed + 1
+        ? editCuts(
+            markdown,
+            before,
+            old[changed]!.offset,
+            old[same] ? old[same]!.offset + delta : markdown.length,
+            minLength,
+          )
+        : undefined
     let resumed = -1
     let lines = 0
     const { blocks: middle } = scan(
@@ -222,6 +260,7 @@ export function createBlockSplitter(minLength = 1): (markdown: string) => NoteSp
         lines = line - old[at]!.line
         return true
       },
+      prefer,
     )
     const blocks: Block[] = []
     const was: number[] = []

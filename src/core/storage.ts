@@ -61,6 +61,33 @@ export interface TrashedNote {
 export const NOTE_STATUSES = ['none', 'active', 'on_hold', 'completed', 'dropped'] as const
 export type NoteStatus = (typeof NOTE_STATUSES)[number]
 
+/** UTF-16 checkbox mark in a particular summary's note ID and body version. */
+export interface TaskPosition {
+  at: number
+  checked: boolean
+}
+
+export type TaskState = 'task' | 'todo' | 'done'
+
+export interface TaskRow extends TaskPosition {
+  /** The displayed match when distant from the label used to verify a jump. */
+  excerpt?: string
+  noteId: string
+  bodyVersion: number
+  text: string
+}
+
+export interface LibraryTask extends TaskRow {
+  title: string
+  bookId: string | null
+}
+
+/** Start of the first matching note URI, in UTF-16 units of this body version. */
+export interface LinkPosition {
+  at: number
+  targetId: string
+}
+
 export interface NoteSummary {
   id: string
   title: string
@@ -74,6 +101,9 @@ export interface NoteSummary {
   tagIds: string[]
   /** Search results only: the body around the first searched word, if any is found. */
   excerpt?: string
+  task?: TaskPosition
+  link?: LinkPosition
+  property?: { key: string; at: number }
 }
 
 export interface TextCondition {
@@ -84,6 +114,7 @@ export interface TextCondition {
     | 'task'
     | 'task-todo'
     | 'task-done'
+    | 'task-state'
     | 'line'
     | 'block'
     | 'section'
@@ -94,7 +125,7 @@ export interface TextCondition {
 }
 
 export interface SetCondition {
-  kind: 'book' | 'tag' | 'status'
+  kind: 'book' | 'tag' | 'status' | 'link'
   /** Never empty. */
   ids: string[]
   negate: boolean
@@ -108,6 +139,13 @@ export interface LinkGraphNote {
   pinned?: boolean
   updatedAt?: number
   tagIds?: string[]
+}
+
+/** An indexed read around at most MAX_GRAPH_NOTES live notes. "inside" includes unresolved
+ * targets from those notes, but never another live note outside the selection. */
+export interface GraphWindow {
+  ids: readonly string[]
+  direction: 'inside' | 'incoming' | 'outgoing' | 'both'
 }
 
 export interface LinkGraph {
@@ -137,7 +175,15 @@ export interface SemanticGraphEdge {
   score: number
 }
 
+export interface PropertyCondition {
+  key: string
+  value?: string
+  negate: boolean
+}
+
 export interface NoteQuery {
+  /** Applied by the core over scoped, ranked storage pages before taking the requested limit. */
+  properties?: PropertyCondition[]
   text: TextCondition[]
   sets: SetCondition[]
   /** null: either. */
@@ -272,11 +318,13 @@ export interface NoteBody {
   bodyMd: string
 }
 
-/** The start of a note whose body opens with a front matter fence, for reading its properties. */
+/** A bounded prefix for properties or preview warm-up. Never a complete body for editing. */
 export interface NoteHead {
   id: string
   /** At most MAX_HEAD_CHARS characters of the body. */
   head: string
+  /** More text follows on the same line. A partial line cannot close the fence. */
+  continued: boolean
 }
 
 /** How much of a note `getHeads` reads: front matter longer than this has no properties in the table layout. */
@@ -296,6 +344,27 @@ export const MAX_BODY_IDS = 500
 /** A note as its editor opens it: the body is left out, as the Yjs state holds it. */
 export type OpenedRecord = Omit<NoteRecord, 'bodyMd' | 'agentWrites'>
 
+type NotebookGrant = Pick<BookRecord, 'id' | 'aiAccessHlc' | 'deletedHlc'>
+
+/** Preconditions for an external write only. Kept off stored records and sync payloads. */
+export interface AiWriteScope {
+  source: NotebookGrant
+  target: NotebookGrant
+  insert: boolean
+}
+
+export interface LinkReview {
+  missingId?: string
+  targetId: string
+  targetVersion: number
+  targetBookId: string | null
+  targetTitle: string
+}
+
+interface ScopedWrite {
+  aiScope?: AiWriteScope
+}
+
 export interface StorageAdapter {
   /** Notes not in the trash, most recently updated first; outside `excludeBookId` and at most `limit` when given. */
   listNotes(page?: ListPage): Promise<NoteSummary[]>
@@ -307,10 +376,16 @@ export interface StorageAdapter {
   openNote(id: string): Promise<OpenedRecord | null>
   /** One read for many notes (at most MAX_BODY_IDS), trashed ones included; purged and unknown IDs are left out. */
   getBodies(ids: readonly string[]): Promise<NoteBody[]>
-  /** The heads of `ids` (at most MAX_BODY_IDS) whose body opens with `---`, in their order, trashed notes included; purged and unknown IDs are left out. */
-  getHeads(ids: readonly string[]): Promise<NoteHead[]>
+  /** Heads of `ids` (at most MAX_BODY_IDS) in order, including trashed notes and skipping purged and unknown IDs. Only notes opening with `---` unless warming a preview. */
+  getHeads(ids: readonly string[], mode?: 'preview'): Promise<NoteHead[]>
+  getTaskRows(
+    ids: readonly string[],
+    filter: TaskState,
+    limit: number,
+    term?: string,
+  ): Promise<TaskRow[]>
   /** Live notes meeting every condition, best matches first, each with its excerpt; at most `limit`. */
-  searchNotes(query: NoteQuery, limit: number): Promise<NoteSummary[]>
+  searchNotes(query: NoteQuery, limit: number, offset?: number): Promise<NoteSummary[]>
   /**
    * Live notes meeting `query.filter` whose passages read most like `query.text`, best first
    * (semantic.ts). Rejects with E_SEMANTIC_UNAVAILABLE where the system has no sentence model;
@@ -327,7 +402,7 @@ export interface StorageAdapter {
   /** Live notes outside `excludeBookId` whose body links to `id` (the link index), the note itself left out, most recently updated first (then by ID, descending); at most `limit` (MAX_BACKLINKS), without excerpts. */
   listBacklinks(id: string, excludeBookId: string, limit: number): Promise<NoteSummary[]>
   /** The link index between two different live notes outside `excludeBookId`, at most `limit` links in index order, with the title of each note they name. */
-  listLinkGraph(excludeBookId: string, limit: number): Promise<LinkGraph>
+  listLinkGraph(excludeBookId: string, limit: number, selection?: GraphWindow): Promise<LinkGraph>
   /** Not purged, most recently deleted first. */
   listTrash(): Promise<TrashedNote[]>
   /** Final: no later write restores it. An attachment another non-purged note still shows passes to that note, a live one before one in the Trash, then the smallest ID. */
@@ -335,17 +410,17 @@ export interface StorageAdapter {
   /** As purgeNote, atomically for every ID, compacting the search index once. */
   purgeNotes(ids: readonly string[], at: number, hlc: string): Promise<void>
   /** A compare-and-set on the body: written only while the stored body is at `note.bodyVersion`, then moved to the next version. Otherwise refused with E_NOTE_BODY_STALE; the writer merges the stored body (Yjs) and writes again. Metadata merges per field (newer HLC wins). Records outside the limits are refused (checkNote in noteLimits.ts). A purged note is left alone. */
-  putNote(note: NoteRecord): Promise<void>
+  putNote(note: NoteRecord & ScopedWrite & { linkReview?: LinkReview }): Promise<void>
   /** putNote for a note whose body and Yjs state are the ones stored at `note.bodyVersion`: the fields alone are written, merged and compared as putNote does, and the version moves on (another process reads a moved version as a write to take in). The body, its state and its links stay as stored. E_NOTE_NOT_FOUND for a note storage does not have. */
-  putNoteMeta(note: NoteFields): Promise<void>
+  putNoteMeta(note: NoteFields & ScopedWrite): Promise<void>
   /** For a note not in the trash. Throws an error code for an unknown note, a refused format or a size out of range. */
-  putFile(meta: FileMeta, data: Uint8Array): Promise<void>
+  putFile(meta: FileMeta & ScopedWrite, data: Uint8Array): Promise<void>
   /** A file that does not exist is skipped. Throws E_NOTE_NOT_FOUND for an unknown or trashed note. */
   copyFiles(noteId: string, copies: readonly FileCopy[]): Promise<void>
   listBooks(): Promise<BookRecord[]>
   /** Whether `listBooks` holds it, without reading every notebook. */
   isLiveBook(id: string): Promise<boolean>
-  putBook(book: BookRecord): Promise<void>
+  putBook(book: BookRecord & ScopedWrite): Promise<void>
   /** Each as `putBook`, in order, in one transaction: all of them or none. At most MAX_PUT_BOOKS. */
   putBooks(books: readonly BookRecord[]): Promise<void>
   /** Writes the first-launch notes into a library that has never held anything (see welcome.ts) and answers whether it did. The app's store takes only the seed's stamps and writes its own bundled copy, whatever the licence: a caller can write no other content through it. */
@@ -357,7 +432,7 @@ export interface StorageAdapter {
   /** Live ones, in key order (then by ID). */
   listSavedSearches(): Promise<SavedSearchRecord[]>
   putSavedSearch(search: SavedSearchRecord): Promise<void>
-  putNoteTag(link: NoteTagRecord): Promise<void>
+  putNoteTag(link: NoteTagRecord & ScopedWrite): Promise<void>
   /** On or off, with its HLC; null when never written. */
   getNoteTag(noteId: string, tagId: string): Promise<NoteTagRecord | null>
   /** The plugin drawings a note keeps; null for a note that never kept one. */

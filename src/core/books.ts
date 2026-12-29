@@ -94,31 +94,67 @@ function cleanName(name: string): string {
 function effectiveParents(
   books: readonly Pick<BookRecord, 'id' | 'parentId'>[],
 ): Map<string, string | null> {
-  const byId = new Map(books.map((b) => [b.id, b]))
+  const ids = new Set(books.map((b) => b.id))
   const parents = new Map<string, string | null>()
-  for (const book of books) {
-    parents.set(book.id, book.parentId !== null && byId.has(book.parentId) ? book.parentId : null)
-  }
-  for (const book of books) {
-    const path: string[] = []
-    let at: string | null = book.id
-    while (at !== null && !path.includes(at)) {
-      path.push(at)
+  for (const { id, parentId } of books)
+    parents.set(id, parentId !== null && ids.has(parentId) ? parentId : null)
+  // Walk each edge once. A chain can join an already resolved chain or
+  // return to a node reached by this walk, in which case only the loop counts.
+  const reached = new Map<string, string>()
+  for (const { id } of books) {
+    if (reached.has(id)) continue
+    let at: string | null = id
+    while (at !== null && !reached.has(at)) {
+      reached.set(at, id)
       at = parents.get(at) ?? null
     }
-    if (at !== null) {
-      const cycle = path.slice(path.indexOf(at))
-      const root = [...cycle].sort()[0]!
-      parents.set(root, null)
+    if (at === null || reached.get(at) !== id) continue
+    let root = at
+    for (let next = parents.get(at)!; next !== at; next = parents.get(next)!) {
+      if (next < root) root = next
     }
+    parents.set(root, null)
   }
   return parents
 }
 
-const nameOrder =
-  (locale?: string) =>
-  (a: Pick<BookRecord, 'name'>, b: Pick<BookRecord, 'name'>): number =>
-    a.name.localeCompare(b.name, locale, { sensitivity: 'base' })
+function siblingGroups<T extends { id: string }>(
+  books: readonly T[],
+  parents: ReadonlyMap<string, string | null>,
+) {
+  const groups = new Map<string | null, T[]>()
+  for (const book of books) {
+    const parent = parents.get(book.id) ?? null
+    const siblings = groups.get(parent)
+    if (siblings) siblings.push(book)
+    else groups.set(parent, [book])
+  }
+  return groups
+}
+
+/** Breadth first, so every parent precedes its children, even for a deep import. */
+function descendants<T extends { id: string }>(
+  groups: ReadonlyMap<string | null, readonly T[]>,
+  root: string | null,
+) {
+  const ordered = [...(groups.get(root) ?? [])]
+  for (const parent of ordered) {
+    const children = groups.get(parent.id)
+    if (children) for (const child of children) ordered.push(child)
+  }
+  return ordered
+}
+
+// Old notebooks used localeCompare with base sensitivity and no numeric ordering.
+// Keep one comparator for a whole migration, including its separate sibling groups.
+let legacyOrder: { locale: string | undefined; compare: Intl.Collator['compare'] } | undefined
+
+function nameOrder(a: string, b: string, locale?: string): number {
+  if (!legacyOrder || legacyOrder.locale !== locale) {
+    legacyOrder = { locale, compare: new Intl.Collator(locale, { sensitivity: 'base' }).compare }
+  }
+  return legacyOrder.compare(a, b)
+}
 
 const unkeyed = (book: Pick<BookRecord, 'sortKey' | 'sortKeyHlc'>) =>
   book.sortKey === '' && book.sortKeyHlc === ''
@@ -128,7 +164,7 @@ type Ordered = Pick<BookRecord, 'id' | 'name' | 'sortKey' | 'sortKeyHlc'>
 export const bookOrder = (a: Ordered, b: Ordered, locale?: string): number =>
   compareKeys(a.sortKey, b.sortKey) ||
   Number(unkeyed(b)) - Number(unkeyed(a)) ||
-  (unkeyed(a) ? nameOrder(locale)(a, b) : 0) ||
+  (unkeyed(a) ? nameOrder(a.name, b.name, locale) : 0) ||
   compareKeys(a.id, b.id)
 
 export function buildBookTree(books: readonly BookRecord[]): BookNode[] {
@@ -156,18 +192,25 @@ export function buildBookTree(books: readonly BookRecord[]): BookNode[] {
     if (parentId === null) roots.push(node)
     else nodes.get(parentId)!.children.push(node)
   }
-  const settle = (list: BookNode[], depth: number) => {
-    for (const node of list) {
-      node.depth = depth
-      settle(node.children, depth + 1)
+  const pending = [...roots]
+  for (const node of pending) {
+    for (const child of node.children) {
+      child.depth = node.depth + 1
+      pending.push(child)
     }
   }
-  settle(roots, 0)
   return roots
 }
 
 export function flattenBookTree(nodes: readonly BookNode[]): BookNode[] {
-  return nodes.flatMap((n) => [n, ...flattenBookTree(n.children)])
+  const stack = [...nodes].reverse()
+  const rows: BookNode[] = []
+  while (stack.length) {
+    const node = stack.pop()!
+    rows.push(node)
+    for (let i = node.children.length - 1; i >= 0; i--) stack.push(node.children[i]!)
+  }
+  return rows
 }
 
 export interface MoveTarget {
@@ -226,15 +269,35 @@ export function bookWithDescendants(
   books: readonly Pick<BookRecord, 'id' | 'parentId'>[],
   id: string,
 ): Set<string> {
-  const parents = effectiveParents(books)
+  const groups = siblingGroups(books, effectiveParents(books))
   const ids = new Set([id])
-  let grew = true
-  while (grew) {
-    grew = false
-    for (const [child, parent] of parents) {
-      if (parent !== null && ids.has(parent) && !ids.has(child)) {
-        ids.add(child)
-        grew = true
+  for (const book of descendants(groups, id)) ids.add(book.id)
+  return ids
+}
+
+/** The ordered union of several notebook subtrees, e.g. a search for a
+ * name shared by many notebooks. Resolve missing parents and cycles once. */
+export function booksWithDescendants(
+  books: readonly Pick<BookRecord, 'id' | 'parentId'>[],
+  roots: readonly string[],
+): Set<string> {
+  if (roots.length === 1) return bookWithDescendants(books, roots[0]!)
+  const ids = new Set<string>()
+  if (!roots.length) return ids
+  const groups = siblingGroups(books, effectiveParents(books))
+  // Finish each root breadth-first before the next. A previously visited
+  // child already contributed its entire subtree in an earlier traversal.
+  for (const id of roots) {
+    if (ids.has(id)) continue
+    ids.add(id)
+    const pending = [id]
+    for (const parent of pending) {
+      const children = groups.get(parent)
+      if (!children) continue
+      for (const child of children) {
+        if (ids.has(child.id)) continue
+        ids.add(child.id)
+        pending.push(child.id)
       }
     }
   }
@@ -260,12 +323,17 @@ export function bookCounts(
 ): Map<string, number> {
   const parents = effectiveParents(books)
   const counts = new Map<string, number>(books.map((b) => [b.id, 0]))
-  for (const note of notes) {
-    let at = note.bookId !== null && counts.has(note.bookId) ? note.bookId : null
-    while (at !== null) {
-      counts.set(at, (counts.get(at) ?? 0) + 1)
-      at = parents.get(at) ?? null
-    }
+  // Count each note once and roll the subtotals up once per notebook,
+  // independent of the number of ancestors a note has.
+  for (const { bookId } of notes) {
+    if (bookId !== null && counts.has(bookId)) counts.set(bookId, counts.get(bookId)! + 1)
+  }
+  const ordered = descendants(siblingGroups(books, parents), null)
+  for (let i = ordered.length - 1; i >= 0; i--) {
+    const { id } = ordered[i]!
+    const parent = parents.get(id)
+    if (parent !== null && parent !== undefined)
+      counts.set(parent, counts.get(parent)! + counts.get(id)!)
   }
   return counts
 }
@@ -528,20 +596,29 @@ export function createBookService(options: BookServiceOptions): BookService {
 
     async settleOrder() {
       const books = await listBooks()
-      const parents = effectiveParents(books)
-      for (const parentId of new Set(parents.values())) {
-        const siblings = siblingsOf(books, parentId)
+      if (!books.some(unkeyed)) return
+      let batch: BookRecord[] = []
+      for (const siblings of siblingGroups(books, effectiveParents(books)).values()) {
+        if (!siblings.some(unkeyed)) continue
+        siblings.sort((a, b) => bookOrder(a, b, options.locale))
         const waiting = siblings.filter(unkeyed)
-        if (waiting.length === 0) continue
         // Counting down from the first keyed sibling, or up from the first key.
         const first = siblings.find((b) => isSortKey(b.sortKey))?.sortKey ?? null
-        const keys = first === null ? sequentialKeys(waiting.length) : []
-        while (keys.length < waiting.length) keys.unshift(keyBetween(null, keys[0] ?? first))
-        // Not a change by the user: the clocks and the update time stay.
-        for (const [i, book] of waiting.entries()) {
-          await storage.putBook({ ...book, sortKey: keys[i]!, sortKeyHlc: '' })
+        const keys = first === null ? sequentialKeys(waiting.length) : undefined
+        // Commit each group from the end. After an interrupted batch, unkeyed siblings
+        // still belong before the committed suffix when the next start resumes.
+        let before = first
+        for (let i = waiting.length - 1; i >= 0; i--) {
+          before = keys?.[i] ?? keyBetween(null, before)
+          // Not a user edit: keep every clock and update time.
+          batch.push({ ...waiting[i]!, sortKey: before })
+          if (batch.length === MAX_PUT_BOOKS) {
+            await storage.putBooks(batch)
+            batch = []
+          }
         }
       }
+      if (batch.length) await storage.putBooks(batch)
     },
   }
 }

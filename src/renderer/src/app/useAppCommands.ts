@@ -54,6 +54,7 @@ export function useAppCommands({
   open,
   viewChanges,
   making,
+  openDailyCalendar,
   libraryChanges,
   board,
   trashActions,
@@ -66,6 +67,11 @@ export function useAppCommands({
   changeLayout,
   startSearch,
   saveSearch,
+  runSavedSearch,
+  editSavedSearch,
+  showAgentHistory,
+  showDesk,
+  showTasks,
   askNotes,
   showBackups,
   exportAll,
@@ -101,6 +107,7 @@ export function useAppCommands({
   open: ReturnType<typeof useOpenNote>
   viewChanges: ReturnType<typeof useViewChanges>
   making: ReturnType<typeof useNoteMaking>
+  openDailyCalendar: (() => void) | undefined
   libraryChanges: LibraryChanges
   board: ReturnType<typeof useBoardMoves>
   trashActions: ReturnType<typeof useTrash>
@@ -113,6 +120,11 @@ export function useAppCommands({
   changeLayout: (layout: ListLayout) => void
   startSearch: (where: 'all' | 'view') => void
   saveSearch: () => void
+  runSavedSearch: (id: string) => void
+  editSavedSearch: (id: string) => void
+  showAgentHistory: (() => void) | undefined
+  showDesk: (page: 'home' | 'files') => void
+  showTasks: () => void
   askNotes: () => void
   showBackups: () => void
   exportAll: (action: 'exportMarkdown' | 'exportHtml') => Promise<void>
@@ -213,6 +225,9 @@ export function useAppCommands({
         startSearch(where)
       },
       saveSearch,
+      showAgentHistory,
+      showDesk,
+      showTasks,
       askNotes,
       toggleFocus: () => {
         leaveGraph()
@@ -260,6 +275,7 @@ export function useAppCommands({
         leaveGraph()
         setPicking({ recent: recentTemplates.load() })
       },
+      openDailyCalendar,
       openToday: () => {
         leaveGraph()
         return openToday()
@@ -295,6 +311,11 @@ export function useAppCommands({
         showLibrary(next)
       },
       openWorkspace: stableOpenWorkspace,
+      runSavedSearch: (id) => {
+        leaveGraph()
+        runSavedSearch(id)
+      },
+      editSavedSearch,
       moveNote,
       showFilter: (next) => {
         leaveGraph()

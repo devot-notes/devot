@@ -1,5 +1,6 @@
 import { useImperativeHandle, useMemo, useState, type RefObject } from 'react'
-import { flattenBookTree, type BookNode } from '../../../core/books'
+import type { BookNode } from '../../../core/books'
+import { findBookNode } from '../../../core/workspace'
 import { errorCode } from '../../../core/errors'
 import type { TagRecord } from '../../../core/storage'
 import { BOOK_COMMANDS, BOOK_MENU, WORKSPACE_MENU, type BookAction } from '../bookMenu'
@@ -24,6 +25,7 @@ import {
 import type { TagAction, TagMenuTarget } from '../tagMenu'
 import {
   below,
+  filterRowOf,
   neighbours,
   sameFilter,
   searchRow,
@@ -40,6 +42,16 @@ export const keepFocusOnMenu = (e: {
   preventDefault(): void
 }) => {
   if (e.button === 2 || e.ctrlKey) e.preventDefault()
+}
+
+// A closed menu needs no sibling information, even in a large library.
+// Build the map on the first notebook command and reuse it until the tree changes.
+function placementIn(tree: BookNode[]) {
+  let siblings: ReturnType<typeof neighbours> | undefined
+  return (node: BookNode): PlacedNode => {
+    siblings ??= neighbours(tree)
+    return { ...node, ...(siblings.get(node.id) ?? { previousId: null, nextId: null }) }
+  }
 }
 
 /** The sidebar's menus and what they start: renaming in place, the Move, icon and tag settings dialogs, and the rest of their actions. */
@@ -72,11 +84,7 @@ export function useMenus({
   const [tagMenu, setTagMenu] = useState<{ id: string; at: MenuPoint }>()
   const [rowMenuTarget, setRowMenuTarget] = useState<string>()
 
-  const siblings = useMemo(() => neighbours(tree), [tree])
-  const placed = (node: BookNode): PlacedNode => ({
-    ...node,
-    ...(siblings.get(node.id) ?? { previousId: null, nextId: null }),
-  })
+  const placed = useMemo(() => placementIn(tree), [tree])
 
   const runAction = (action: BookAction, node: PlacedNode) => {
     if (props.readOnly && action !== 'import' && action !== 'export') {
@@ -160,11 +168,11 @@ export function useMenus({
     inWorkspace: ws !== undefined,
   })
   const openTagMenu = (tag: TagRecord, at?: MenuPoint) => {
-    const row = document.querySelector(`[data-motion-key="tag:${tag.id}"]`)
-    const place = at ?? below(row) ?? { x: 0, y: 0 }
+    const key = filterRowOf({ kind: 'tag', tagId: tag.id }).key
+    const place = at ?? below(rowElements.current.get(key)) ?? { x: 0, y: 0 }
     setTagMenu({ id: tag.id, at: place })
   }
-  const shownTagMenu = props.tags.find((tag) => tag.id === tagMenu?.id)
+  const shownTagMenu = tagMenu && props.tags.find((tag) => tag.id === tagMenu.id)
 
   const withRowOutline = async (key: string, show: () => Promise<void>) => {
     setRowMenuTarget(key)
@@ -217,7 +225,7 @@ export function useMenus({
   useImperativeHandle(props.menus, () => ({
     book: (id, at) => {
       if (ws?.book.id === id) return void openWorkspaceMenu(at)
-      const node = flattenBookTree(tree).find((n) => n.id === id)
+      const node = findBookNode(tree, id)
       if (node) void openMenu(node, at)
     },
     tag: (id, at) => {

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { act } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CLI_APPEND_EVENT } from './cliAppend'
 import type { Core } from './core-client'
@@ -8,6 +9,7 @@ import { QUICK_CAPTURE_EVENT } from './quickCaptureHost'
 import { renderHook, settle, unmountAll } from '../../../tests/support/render-hook'
 import { mockTauri } from '../../../tests/support/tauri-events'
 
+vi.mock('./licence', () => ({ editingAllowed: () => true }))
 vi.hoisted(() => vi.stubGlobal('DEVOT_UI_TEST', false))
 
 let tauri: ReturnType<typeof mockTauri>
@@ -67,4 +69,39 @@ describe('host calls', () => {
     expect(tauri.listening(CLI_APPEND_EVENT)).toBe(1)
     expect(tauri.invoked).toContain('cli_append_take')
   })
+})
+
+it('keeps proposal contents in the main window and refuses a second review until dismissal', async () => {
+  tauri = mockTauri(answer)
+  const preview = { id: 'one', items: [{ title: 'Private title' }] }
+  const httpApi = vi
+    .fn<() => Promise<unknown>>()
+    .mockResolvedValue({ id: 'one', status: 'pending' })
+  const cancelAgentBatch = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+  const worker = {
+    httpApi,
+    pendingAgentBatch: async () => preview,
+    cancelAgentBatch,
+  } as unknown as Core
+  const apply = () => {}
+  const hook = renderHook(() => useHttpApi(worker, apply), { props: undefined })
+  await settle()
+  const proposal = { id: 1, op: 'notes.propose', note: null, args: { edits: [] } }
+  tauri.emit(HTTP_API_EVENT, proposal)
+  await settle()
+  expect(hook.current?.preview).toEqual(preview)
+  expect(tauri.calls).toContainEqual([
+    'http_api_done',
+    { id: 1, result: { id: 'one', status: 'pending' }, error: null },
+  ])
+  tauri.emit(HTTP_API_EVENT, { ...proposal, id: 2 })
+  await settle()
+  expect(httpApi).toHaveBeenCalledTimes(1)
+  expect(tauri.calls).toContainEqual([
+    'http_api_done',
+    { id: 2, result: null, error: 'E_AI_BATCH_BUSY' },
+  ])
+  act(() => hook.current?.close())
+  expect(cancelAgentBatch).toHaveBeenCalledWith('one')
+  expect(hook.current).toBeUndefined()
 })

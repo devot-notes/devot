@@ -1,0 +1,137 @@
+.local-graph-partial,
+.local-graph-zero {
+  margin: 0;
+  padding-inline: var(--space-3);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+}
+
+.local-graph-partial {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.local-graph-partial .graph-capped {
+  margin: 0;
+}
+
+.local-graph-empty button {
+  pointer-events: auto;
+}
+
+.local-graph-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  margin-block: var(--space-2);
+  border-radius: var(--radius-capsule);
+  color: var(--color-text-tertiary);
+  background: var(--color-fill-card);
+}
+
+.local-graph-more {
+  padding: var(--space-3);
+  border: none;
+  border-radius: var(--radius-card);
+  font: inherit;
+  font-size: var(--font-size-footnote);
+  cursor: pointer;
+  color: var(--color-accent-text);
+  background: transparent;
+}
+
+.local-graph-more:hover {
+  background: var(--color-fill-tool-hover);
+}
+
+.local-graph-search:focus-within,
+.local-graph-more:focus-visible {
+  outline: var(--size-focus-ring) solid var(--color-focus-ring);
+}
+
+.graph-focus-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.graph-focus-panel strong {
+  font-size: var(--font-size-footnote);
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.graph-focus-hint {
+  margin: 0;
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+
+.graph-focus-panel .local-graph-list ul {
+  max-height: calc(var(--size-toolbar-control) * 6);
+  overflow: auto;
+}
+
+.graph-inspect-row {
+  display: flex;
+  align-items: center;
+}
+.graph-inspect-row .local-graph-item {
+  min-width: 0;
+}
+.graph-inspect-row .graph-inspect,
+.graph-path-results li .graph-inspect {
+  display: grid;
+  place-items: center;
+  padding: var(--space-2);
+  width: var(--size-toolbar-control);
+  height: var(--size-toolbar-control);
+  flex: none;
+  border-radius: var(--radius-card);
+  cursor: pointer;
+}
+.graph-inspect:hover,
+.graph-inspect[aria-expanded='true'] {
+  background: var(--color-fill-tool-hover);
+}
+.graph-inspect:focus-visible,
+.graph-source button:focus-visible {
+  outline: var(--size-focus-ring) solid var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--size-focus-ring));
+}
+.graph-source {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  margin-block: var(--space-2);
+  background: var(--color-fill-card);
+  border-radius: var(--radius-card);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  overflow-wrap: anywhere;
+}
+.graph-source strong {
+  color: var(--color-text-primary);
+}
+.graph-source blockquote {
+  margin: 0;
+  padding-inline-start: var(--space-3);
+  border-inline-start: var(--size-focus-ring) solid var(--color-line-separator);
+  white-space: pre-wrap;
+}
+.graph-source mark {
+  color: var(--color-text-primary);
+  background: var(--color-fill-track);
+}
+.graph-source button {
+  cursor: pointer;
+  font: inherit;
+  color: var(--color-text-primary);
+  text-align: start;
+  text-decoration: underline;
+}

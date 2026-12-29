@@ -568,6 +568,48 @@ fn a_device_with_an_empty_library_asks_before_joining_by_default() {
 }
 
 #[test]
+fn privacy_requires_confirmation_even_with_a_stale_auto_join_preference() {
+    let kit = Arc::new(Fake::new());
+    let keychain = Arc::new(Secrets::default());
+    let mac = device_with(&kit, &keychain);
+    mac.service.use_icloud(None, 0).unwrap();
+    let mut phone = device_with(&kit, &keychain);
+    let dir = tempfile::tempdir().unwrap();
+    let privacy = Arc::new(crate::editor_settings::EditorSettingsStore::new(
+        &dir.path().join("settings.json"),
+    ));
+    phone.service = phone.service.with_auto_join_policy({
+        let privacy = privacy.clone();
+        move || privacy.allows_automatic(|_| true)
+    });
+    phone
+        .service
+        .set(super::service::SettingsPatch {
+            icloud_auto_join: Some(true),
+            ..super::service::SettingsPatch::default()
+        })
+        .unwrap();
+    let set = |on: bool| {
+        privacy
+            .update(
+                &[("privacyMode".to_owned(), serde_json::Value::Bool(on))]
+                    .into_iter()
+                    .collect(),
+            )
+            .unwrap();
+    };
+    set(true);
+    let asked = phone.service.icloud_look(0).unwrap();
+    assert_eq!(join_state(&asked), Some("ask"));
+    assert!(held(&phone).is_none());
+    set(false);
+    assert_eq!(
+        join_state(&phone.service.icloud_look(0).unwrap()),
+        Some("joined")
+    );
+}
+
+#[test]
 fn a_device_with_an_empty_library_joins_when_auto_join_is_enabled() {
     let kit = Arc::new(Fake::new());
     let keychain = Arc::new(Secrets::default());

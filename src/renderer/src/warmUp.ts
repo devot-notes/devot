@@ -1,10 +1,8 @@
-import { LanguageDescription } from '@codemirror/language'
 import { useEffect, useInsertionEffect, useRef } from 'react'
-import { languages as editorLanguages } from '@codemirror/language-data'
-import type { WarmFeatures } from '../../core/preview/warmFeatures'
+import { WARM_NOTES, warmText, type WarmFeatures } from '../../core/preview/warmFeatures'
 import type { Core } from './core-client'
-import { patchPieces } from './preview/dom'
-import { previewLabels } from './preview/Preview'
+import { previewWarmed } from './preview/preparation'
+import { previewLabels } from './preview/labels'
 
 const blocks = (math: boolean) =>
   [
@@ -48,19 +46,25 @@ export function warmUp(core: Core, source: WarmSource, schedule: Idle = idle): v
     () => {
       const { text, listed } = source()
       void core
-        .warmFeatures(text, [...listed])
+        .warmFeatures(warmText(text), listed.slice(0, WARM_NOTES))
         .then((features) => {
-          for (const name of features.languages) {
-            void LanguageDescription.matchLanguageName(editorLanguages, name)
-              ?.load()
+          if (features.languages.length) {
+            void import('./warmLanguages')
+              .then(({ warmLanguages }) => warmLanguages(features.languages))
               .catch(() => {})
           }
-          return core.warmPreviewPieces(warmSample(features), {
-            labels: previewLabels(),
-            loadedEmbeds: [],
-          })
+          return Promise.all([
+            import('./preview/dom'),
+            core.warmPreviewPieces(warmSample(features), {
+              labels: previewLabels(),
+              loadedEmbeds: [],
+            }),
+          ])
         })
-        .then((pieces) => patchPieces(document.createElement('div'), [], pieces))
+        .then(([{ patchPieces }, pieces]) => {
+          previewWarmed(core)
+          patchPieces(document.createElement('div'), [], pieces)
+        })
         .catch(() => {})
     },
     { timeout: 3000 },

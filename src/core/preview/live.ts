@@ -1,7 +1,8 @@
 // The open note's live preview as the core worker renders it: the pieces, and what the page
 // shows beside them (task progress, line count, linked notes), all read from the text off the
 // page's thread, which then only posts the text and patches the result in.
-import { frontMatterEnd, hasIndentedTask, taskProgress, tasksIn } from '../extract'
+import { TreeFragment, type Tree } from '@lezer/common'
+import { frontMatterEnd, hasIndentedTask, footnoteParser, tasksIn } from '../extract'
 import { sameFence, type Fence } from '../fences'
 import { noteEmbeds, noteLinks } from '../links'
 import type { TaskProgress } from '../tasks'
@@ -48,6 +49,38 @@ function newlines(text: string): number {
   return count
 }
 
+interface TaskSyntax {
+  start: number
+  blocks: number
+  tree: Tree
+}
+
+const TASK_SYNTAX_IDLE_MS = 1500
+
+/** Reuse only a contiguous prefix and suffix of the previous note. The parser
+ * works on the whole body without front matter, so all positions are relative
+ * to the body start. Lezer decides whether each subtree's context still fits. */
+function taskFragments(
+  previous: TaskSyntax | undefined,
+  { blocks, was }: NoteSplit,
+  start: number,
+  length: number,
+) {
+  if (!previous || previous.start !== start) return
+  let first = 0
+  let end = blocks.length
+  while (first < end && was[first] === first) first++
+  const delta = blocks.length - previous.blocks
+  while (end > first && end > delta && was[end - 1] === end - 1 - delta) end--
+  const from = Math.max(0, blocks[first] ? blocks[first]!.offset - start : length)
+  const toB = blocks[end] ? blocks[end]!.offset - start : length
+  const toA = toB + previous.tree.length - length
+  if (from > toA || from > toB || (from === 0 && toB === length)) return
+  return TreeFragment.applyChanges(TreeFragment.addTree(previous.tree), [
+    { fromA: from, fromB: from, toA, toB },
+  ])
+}
+
 type BlockTasks = TaskProgress & { fence: Fence | undefined; after: Fence | undefined }
 
 /**
@@ -58,16 +91,23 @@ export function createSplitFacts(
   split: (markdown: string) => NoteSplit,
 ): (markdown: string) => { tasks: TaskProgress; lines: number } {
   let before: (BlockTasks | undefined)[] = []
+  let syntax: TaskSyntax | undefined
+  let release: ReturnType<typeof setTimeout> | undefined
+  const forget = () => {
+    syntax = undefined
+    release = undefined
+  }
   return (markdown) => {
-    const { blocks, was } = split(markdown)
+    const previous = syntax
+    if (release !== undefined) {
+      clearTimeout(release)
+      forget()
+    }
+    const current = split(markdown)
+    const { blocks, was } = current
     const start = frontMatterEnd(markdown)
     const last = blocks.at(-1)!
     const lines = last.line + newlines(last.text)
-    // List and code indentation can depend on containers started before a piece.
-    if (hasIndentedTask(markdown)) {
-      before = []
-      return { tasks: taskProgress(markdown), lines }
-    }
     const counted: (BlockTasks | undefined)[] = []
     let fence: Fence | undefined
     let done = 0
@@ -81,7 +121,25 @@ export function createSplitFacts(
       const kept = start <= offset ? before[was[i]!] : undefined
       let found = kept && sameFence(kept.fence, fence) ? kept : undefined
       if (!found) {
-        const read = tasksIn(start > offset ? text.slice(start - offset) : text, fence)
+        const body = start > offset ? text.slice(start - offset) : text
+        // Cuts fall on line boundaries. Only pieces without ambiguous indentation
+        // are cached, since a nested list may need context from an earlier piece.
+        if (hasIndentedTask(body)) {
+          before = []
+          // Keep only the latest tree during a burst of typing. A long idle
+          // note (or a closed preview) should not retain a second syntax tree.
+          const read = tasksIn(markdown.slice(start), undefined, undefined, (normalized) => {
+            const tree = footnoteParser.parse(
+              normalized,
+              taskFragments(previous, current, start, normalized.length),
+            )
+            syntax = { start, blocks: blocks.length, tree }
+            release = setTimeout(forget, TASK_SYNTAX_IDLE_MS)
+            return tree
+          })
+          return { tasks: { done: read.done, total: read.total }, lines }
+        }
+        const read = tasksIn(body, fence)
         found = { done: read.done, total: read.total, fence, after: read.fence }
       }
       counted.push(start <= offset ? found : undefined)

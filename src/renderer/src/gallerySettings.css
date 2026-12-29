@@ -1,0 +1,33 @@
+.gallery .list-filter-tools {
+  container: gallery-tools / inline-size;
+}
+
+.gallery-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: min-content;
+}
+
+@container gallery-tools (width < 400px) {
+  .gallery-options .sort-chip-label {
+    display: none;
+  }
+}
+
+.gallery .gallery-sheet.gallery-heading {
+  justify-content: center;
+  padding-bottom: var(--space-4);
+}
+
+.gallery-heading > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-body);
+  line-height: var(--font-size-headline);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+}

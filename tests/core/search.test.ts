@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import * as Y from 'yjs'
 import {
   BODY,
@@ -24,6 +24,7 @@ import {
   type SearchScope,
   type TagRecord,
 } from '../../src/core'
+import { pinTagNames, resolveSearchBranches } from '../../src/core/search'
 import { expectWithinBudget } from '../support/budget'
 import { coreServices } from '../support/core-services'
 import { tempSqliteAdapter } from '../support/sqlite-adapter'
@@ -275,6 +276,57 @@ describe('resolveSearch', () => {
     })
   })
 
+  it('finishes each namesake level before deeper children, including nested roots', () => {
+    const rows = [0, 0, 0, 0, 0, 2, 5, 2].map((parent, i) =>
+      book(String(i), i === 2 || i === 5 ? 'Inbox' : 'Archive', String(parent)),
+    )
+    // 5 and 7 are siblings, while 5 has its own child. Its duplicate
+    // appearance as a root must not move 6 ahead of the shallower 7.
+    const query = resolveSearch(parseSearch('in:Inbox'), {
+      books: rows,
+      tags,
+      nameable: [rows[2]!, rows[5]!],
+    })
+    expect(query?.sets[0]?.ids).toEqual(['2', '5', '7', '6'])
+    const nestedFirst = resolveSearch(parseSearch('in:Inbox'), {
+      books: rows,
+      tags,
+      nameable: [rows[5]!, rows[2]!],
+    })
+    expect(nestedFirst?.sets[0]?.ids).toEqual(['5', '6', '2', '7'])
+  })
+
+  it('expands all namesakes in a large library within one search budget', (context) => {
+    const many = Array.from({ length: 10_000 }, (_, i) =>
+      book(String(i), i % 50 === 0 ? 'Inbox' : 'Notes', i % 50 === 1 ? String(i - 1) : null),
+    )
+    const clauses = parseSearch('in:Inbox')
+    const timings: number[] = []
+    for (let i = 0; i < 5; i += 1) {
+      const start = performance.now()
+      const query = resolveSearch(clauses, { books: many, tags })
+      timings.push(performance.now() - start)
+      expect(query?.sets[0]?.ids).toHaveLength(400)
+    }
+    expectWithinBudget(context, timings.sort((a, b) => a - b)[2]!, 50)
+  })
+
+  it('preserves branch order and keeps scope and name visibility local to one query', () => {
+    const { branches } = searchPlan('#sync -#unknown in:Work (red OR blue) (pear OR apple)')
+    const scope = { bookId: 'w', filter: null }
+    const queries = resolveSearchBranches(branches, { books, tags, scope })
+    expect(queries).toHaveLength(4)
+    expect(queries).toEqual(branches.map((branch) => resolveSearch(branch, { books, tags, scope })))
+    expect(resolveSearchBranches(branches, { books, tags, scope, nameable: [] })).toEqual([])
+    const plain = resolveSearchBranches(branches, { books, tags: [] })
+    expect(plain[0]?.text[0]?.value).toBe('#sync')
+    expect(plain[0]?.sets).toHaveLength(1)
+    queries[0]!.sets[0]!.ids.length = 0
+    queries[0]!.sets[1]!.ids.length = 0
+    expect(queries[1]!.sets[0]!.ids).toEqual(['w', 'p'])
+    expect(queries[1]!.sets[1]!.ids).toEqual(['s'])
+  })
+
   it('matches nothing for an unknown name, and excludes nothing for an excluded one', () => {
     expect(resolveSearch(parseSearch('book:Nowhere plan'), { books, tags })).toBeNull()
     expect(resolveSearch(parseSearch('-tag:nowhere plan'), { books, tags })).toEqual({
@@ -490,6 +542,21 @@ describe('full-text search on SQLite', () => {
     expect(parseSearch('"line:red"')).toEqual([any('line:red')])
   })
 
+  it('locates every task marker in the shared Markdown using editor offsets', async () => {
+    const { visitTaskLines } = await import('../../src/core/taskSearch')
+    const cases = JSON.parse(
+      readFileSync(join(import.meta.dirname, '../support/task-search.json'), 'utf8'),
+    ) as { body: string; tasks: unknown[] }[]
+    for (const { body, tasks } of cases) {
+      const rows: unknown[] = []
+      visitTaskLines(body, (row) => {
+        rows.push(row)
+        return false
+      })
+      expect({ body, tasks: rows }).toEqual({ body, tasks })
+    }
+  })
+
   it('agrees with the native task search fixtures', async () => {
     const cases = JSON.parse(
       readFileSync(join(import.meta.dirname, '../support/task-search.json'), 'utf8'),
@@ -525,10 +592,58 @@ describe('full-text search on SQLite', () => {
       'Open',
     ])
     expect((await notes.search('task-todo:release')).found[0]?.excerpt).toBe('Release \u65b0\u7248')
+    expect((await notes.search('task-todo:release')).found[0]?.task).toEqual({
+      at: 20,
+      checked: false,
+    })
+    expect((await notes.search('task-done:release')).found[0]?.task).toEqual({
+      at: 6,
+      checked: true,
+    })
+    expect((await notes.search('-task:release')).found[0]?.task).toBeUndefined()
     expect(await titles(notes, 'task-todo:review')).toEqual([])
     expect(await titles(notes, 'task:"\u65b0\u7248 review"')).toEqual([])
     expect(parseSearch('"task-todo:release"')).toEqual([any('task-todo:release')])
     expect(parseSearch('task:')).toEqual([any('task:')])
+  })
+
+  it('looks up shared filters once for a group without retaining them for the next search', async () => {
+    const { notes, storage } = setup()
+    const name = vi.fn<() => string>(() => 'Work')
+    const tags = vi.spyOn(storage, 'listTags').mockResolvedValue([
+      {
+        id: '01950000-0000-7000-8000-000000000001',
+        get name() {
+          return name()
+        },
+      } as TagRecord,
+    ])
+    const reads = vi.spyOn(storage, 'searchNotes').mockResolvedValue([])
+    const query = 'tag:Work (red OR blue) (pear OR apple)'
+    await notes.search(query)
+    expect(tags).toHaveBeenCalledOnce()
+    expect(name).toHaveBeenCalledOnce()
+    expect(reads).toHaveBeenCalledTimes(4)
+    name.mockReturnValue('Renamed')
+    await notes.search(query)
+    expect(name).toHaveBeenCalledTimes(2)
+    expect(reads).toHaveBeenCalledTimes(4)
+  })
+
+  it('queries equivalent alternatives once without collapsing different scopes or terms', async () => {
+    const { notes, storage } = setup()
+    const reads = vi.spyOn(storage, 'searchNotes').mockResolvedValue([])
+    const query =
+      'title:report is:active OR title:report status:active OR body:report status:active OR title:report is:dropped'
+    await notes.search(query)
+    expect(reads).toHaveBeenCalledTimes(3)
+    expect(reads.mock.calls.map(([q]) => [q.text[0]!.field, q.sets[0]!.ids[0]])).toEqual([
+      ['title', 'active'],
+      ['body', 'active'],
+      ['title', 'dropped'],
+    ])
+    await notes.search('title:report is:active')
+    expect(reads).toHaveBeenCalledTimes(4)
   })
 
   it('binds adjacent terms before OR, respects nested groups and deduplicates overlaps', async () => {
@@ -809,6 +924,68 @@ describe('qualifiers combined with full-text search on SQLite', () => {
     ).toEqual(['Relay plan'])
   })
 
+  it('finds tasks by state without a keyword and follows live checkbox edits', async () => {
+    const { notes } = setup()
+    const a = await note(notes, 'A', '🚢\n- [ ] Review\n- [x] Ship')
+    await note(notes, 'B', '- [X] Done')
+    await note(notes, 'C', '~~~\n- [ ] code\n~~~\n0 1 *')
+    expect(await titles(notes, 'has:task')).toEqual(['A', 'B'])
+    expect(await titles(notes, 'has:done')).toEqual(['A', 'B'])
+    expect(await titles(notes, 'has:todo -has:done')).toEqual([])
+    expect(await titles(notes, '-has:todo')).toEqual(['B', 'C'])
+    expect((await notes.search('has:TODO')).found).toMatchObject([
+      { id: a, excerpt: 'Review', task: { at: 6, checked: false } },
+    ])
+    expect(await titles(notes, 'task:*')).toEqual([])
+    expect(parseSearch('has:other')).toEqual([any('has:other')])
+    await notes.setBody(a, '🚢\n- [x] Review\n- [x] Ship')
+    expect(await titles(notes, 'has:todo')).toEqual([])
+    expect(await titles(notes, 'has:done -title:B')).toEqual(['A'])
+  })
+
+  it('matches typed properties and their last key, with scope, alternatives and exclusions', async () => {
+    const { notes, books } = setup()
+    const book = await books.create('Allowed', null)
+    const body =
+      '---\ntitle: 🚢\nx: 1\nx: 2\nready: false\nowner: [A, Bo]\nstart date: 2026-01-01\nempty:\n---\n- [ ] Plan'
+    const id = await note(notes, 'One', body, book)
+    await note(notes, 'Two', '---\nx: 2\n---\n')
+    await note(notes, 'Three', 'x: 2\n')
+    const found = await notes.search('property:x=2 task-todo:plan')
+    expect(found.found).toMatchObject([
+      { id, property: { key: 'x', at: body.lastIndexOf('x:') }, task: { checked: false } },
+    ])
+    expect(await titles(notes, 'property:ready=false property:owner=Bo property:empty')).toEqual([
+      'One',
+    ])
+    expect(await titles(notes, 'property:"start date=2026-01-01" OR title:Three')).toEqual([
+      'One',
+      'Three',
+    ])
+    expect(await titles(notes, 'property:x -property:owner')).toEqual(['Two'])
+    expect(await titles(notes, '-property:x')).toEqual(['Three'])
+    expect(await titles(notes, 'property:x=1 OR property:title')).toEqual([])
+    expect(await titles(notes, 'property:x', { bookId: book, filter: null })).toEqual(['One'])
+    await notes.setBody(id, '---\nx: 3\n---')
+    expect(await titles(notes, 'property:x=2')).toEqual(['Two'])
+    expect(parseSearch('property:=bad')).toEqual([any('property:=bad')])
+  })
+
+  it('drops a source changed between reading its properties and checking the revision', async () => {
+    const { notes, storage } = setup()
+    const id = await note(notes, 'Plan', '---\nx: old\n---')
+    const heads = storage.getHeads.bind(storage)
+    storage.getHeads = async (ids) => {
+      const result = await heads(ids)
+      await notes.setBody(id, '---\nx: new\n---')
+      await notes.flush()
+      return result
+    }
+    expect(await titles(notes, 'property:x=old')).toEqual([])
+    storage.getHeads = heads
+    expect(await titles(notes, 'property:x=new')).toEqual(['Plan'])
+  })
+
   it('applies qualifiers before the result limit, so no match is dropped', async () => {
     const { notes, storage, books } = await world()
     // More notes than the limit match "plan"; only the qualifier tells them apart.
@@ -824,6 +1001,12 @@ describe('qualifiers combined with full-text search on SQLite', () => {
       }
     })
     insert()
+    const oldest = await note(notes, 'Rare', '---\npriority: high\n---\nplan')
+    expect((await notes.search('property:priority=high')).found.map((n) => n.id)).toEqual([oldest])
+    expect((await notes.search('plan property:priority=high')).found.map((n) => n.id)).toEqual([
+      oldest,
+    ])
+    expect((await notes.search('-property:priority')).capped).toBe(true)
     const capped = await notes.search('plan')
     expect(capped.found).toHaveLength(SEARCH_LIMIT)
     expect(capped.capped).toBe(true)
@@ -1009,5 +1192,22 @@ describe('the phone search syntax on SQLite', () => {
     expect(await titles(notes, bookQuery({ id: book, name }))).toEqual(['In the book'])
     expect(await titles(notes, `${tagQuery(tag)} plain`)).toEqual(['Tagged'])
     expect(await titles(notes, `${bookQuery({ id: book, name })} plain`)).toEqual(['In the book'])
+  })
+
+  it('parses conjunctive task groups without OR and protects ) before unfinished range groups', () => {
+    expect(searchPlan('task-todo:(alpha beta)').branches).toEqual([
+      [
+        { field: 'task-todo', value: 'alpha', negate: false },
+        { field: 'task-todo', value: 'beta', negate: false },
+      ],
+    ])
+    expect(searchPlan('task:(alpha -beta)').branches).toEqual([
+      [
+        { field: 'task', value: 'alpha', negate: false },
+        { field: 'task', value: 'beta', negate: true },
+      ],
+    ])
+    const pinned = pinTagNames('#"foo)" line:(a', [{ id: '1', name: 'foo)' }])
+    expect(pinned).toBe('tag:"foo)" line:(a')
   })
 })

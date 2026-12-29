@@ -6,7 +6,6 @@ import { visible, type Area } from '../areas'
 import { bookOptions, currentBookOption, NO_BOOK } from '../BookPicker'
 import { changeEditorSettings, editorSettings, stepEditorFontSize } from '../editorSettings'
 import type { EditorHandle } from '../editor/handle'
-import { LINE_COMMANDS } from '../editor/lineCommands'
 import {
   IMAGE_COMMANDS,
   imageActionApplies,
@@ -36,6 +35,16 @@ import { STATUS_COMMANDS } from '../statusKeys'
 import { restartNow } from '../UpdateNotice'
 import { checkForUpdates } from '../updates'
 import { COMMANDS, formatOf, insertOf, tableOf, type CommandHandlers } from './registry'
+
+// The editor owns the implementations. Its context menu and paste handlers have their own dispatch.
+const LINE_COMMANDS = COMMANDS.filter(
+  ({ id, scope }) =>
+    scope === 'editor' &&
+    id.startsWith('edit.') &&
+    id !== 'edit.contextMenu' &&
+    id !== 'edit.pastePlain' &&
+    id !== 'edit.pasteUrlAs',
+).map(({ id }) => id)
 
 type Run = void | Promise<unknown>
 type ExportAll = 'exportMarkdown' | 'exportHtml'
@@ -94,6 +103,9 @@ export interface AppCommandActions {
   openPalette: (scope?: PaletteSource) => Run
   startSearch: (where: 'all' | 'view') => Run
   saveSearch: () => Run
+  showAgentHistory: (() => Run) | undefined
+  showDesk: (page: 'home' | 'files') => Run
+  showTasks: () => Run
   askNotes: () => Run
   toggleFocus: () => Run
   showInspectorTab: (tab: InspectorTab) => Run
@@ -128,6 +140,7 @@ export interface AppCommandActions {
   openListed: (by: -1 | 1) => Run
   pickTemplate: () => Run
   openToday: () => Run
+  openDailyCalendar: (() => Run) | undefined
   quickTag: (id: string) => Run
   setStatus: (id: string, status: NoteStatus) => Run
   setMode: (mode: Mode) => Run
@@ -277,11 +290,13 @@ export function appHandlers(at: AppCommandState, act: AppCommandActions): Comman
       label: at.tableShown ? 'command.showList' : 'command.showTable',
     }
   }
-  const boardTargets =
-    multiIds ?? (selected !== undefined && at.listedSet.has(selected) ? [selected] : undefined)
-  if (at.boardShown && boardTargets) {
-    handlers['status.next'] = { run: () => act.stepCards(boardTargets, 1) }
-    handlers['status.previous'] = { run: () => act.stepCards(boardTargets, -1) }
+  if (at.boardShown) {
+    const boardTargets =
+      multiIds ?? (selected !== undefined && at.listedSet.has(selected) ? [selected] : undefined)
+    if (boardTargets) {
+      handlers['status.next'] = { run: () => act.stepCards(boardTargets, 1) }
+      handlers['status.previous'] = { run: () => act.stepCards(boardTargets, -1) }
+    }
   }
   if (at.coreReady) {
     handlers['note.new'] = {
@@ -299,6 +314,7 @@ export function appHandlers(at: AppCommandState, act: AppCommandActions): Comman
     if (at.hasPrevious) handlers['note.previous'] = { run: () => act.openListed(-1) }
     handlers['note.newFromTemplate'] = { run: act.pickTemplate }
     handlers['note.today'] = { run: act.openToday }
+    if (act.openDailyCalendar) handlers['note.dailyCalendar'] = { run: act.openDailyCalendar }
   }
   const { openNote } = at
   if (openNote && !at.selectedIsTemplate && editingAllowed()) {
@@ -309,6 +325,13 @@ export function appHandlers(at: AppCommandState, act: AppCommandActions): Comman
   if ((openNote && !at.selectedIsTemplate) || trashedOne) {
     handlers['view.noteInfo'] = { run: requestNoteInfo }
   }
+  if (at.coreReady && act.showAgentHistory)
+    handlers['view.agentHistory'] = { run: act.showAgentHistory }
+  if (at.coreReady) {
+    handlers['view.desk'] = { run: () => act.showDesk('home') }
+    handlers['view.attachments'] = { run: () => act.showDesk('files') }
+  }
+  if (at.coreReady) handlers['view.tasks'] = { run: act.showTasks }
   if (at.coreReady) handlers['view.graph'] = { run: requestGraph }
   // Find works while a note is open; its keys run ahead of the editor's (useFind).
   Object.assign(handlers, at.findCommands)
@@ -325,7 +348,7 @@ function addNoteHandlers(
   const id = openNote.id
   for (const [action, commandId] of Object.entries(NOTE_COMMANDS)) {
     if (SELECTION_ONLY.has(action as NoteAction)) continue
-    if (action === 'openWindow' && at.selectedIsTemplate) continue
+    if (['openWindow', 'openTab', 'openBeside'].includes(action) && at.selectedIsTemplate) continue
     handlers[commandId] = { run: () => act.runNoteAction(action as NoteAction, id) }
   }
   handlers['note.pin'] = {

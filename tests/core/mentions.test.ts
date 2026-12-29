@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import * as Y from 'yjs'
 import { BODY, createTemplateService, findMention, mentionExcerpt, noteLink } from '../../src/core'
 import { coreServices } from '../support/core-services'
@@ -59,7 +59,7 @@ function setup() {
   const storage = tempSqliteAdapter('devot-mentions-')
   const { clock, newId, notes, books, tags } = coreServices(storage)
   const templates = createTemplateService({ storage, notes, books, tags, clock, newId })
-  return { notes, templates }
+  return { notes, templates, storage }
 }
 
 async function write(notes: ReturnType<typeof setup>['notes'], id: string, text: string) {
@@ -114,4 +114,177 @@ describe('unlinked mentions of a note', () => {
     expect(await notes.mentions(target)).toEqual([])
     await expect(notes.linkMention(naming, target)).rejects.toThrow('E_MENTION_NOT_FOUND')
   })
+})
+
+async function mentioned() {
+  const core = setup()
+  const target = await core.notes.create('Garden plan')
+  const naming = await core.notes.create('Naming')
+  const text = 'See `Garden plan`, then the garden PLAN twice. Garden plan.'
+  await write(core.notes, naming, text)
+  const [row] = await core.notes.mentions(target)
+  return { ...core, target, naming, text, row: row! }
+}
+it('marks the exact match and restores the original spelling without rolling back a whole note', async () => {
+  const { notes, target, naming, text, row } = await mentioned()
+  expect(row.check).toEqual({
+    targetId: target,
+    bodyVersion: row.bodyVersion,
+    at: text.indexOf('garden PLAN'),
+    title: 'Garden plan',
+  })
+  expect(row.excerpt.slice(row.highlight.from, row.highlight.to)).toBe('garden PLAN')
+  const update = await notes.linkMention(naming, target, row.check)
+  expect(update.byteLength).toBeGreaterThan(0)
+  expect((await notes.backlinks(target)).map((n) => n.id)).toEqual([naming])
+  await notes.undoMention(naming, target, row.bodyVersion)
+  expect(await bodyOf(notes, naming)).toBe(text)
+  expect(await notes.backlinks(target)).toHaveLength(0)
+  await expect(notes.undoMention(naming, target, row.bodyVersion)).rejects.toThrow(
+    'E_MENTION_CHANGED',
+  )
+})
+it('ignores an obsolete suggestion after an edit, even with the same title still present', async () => {
+  const { notes, target, naming, text, row } = await mentioned()
+  await write(notes, naming, 'More. ')
+  await expect(notes.linkMention(naming, target, row.check)).rejects.toThrow('E_MENTION_CHANGED')
+  expect(await bodyOf(notes, naming)).toBe('More. ' + text)
+  const [fresh] = await notes.mentions(target)
+  await notes.setTitle(target, 'Garden')
+  await expect(notes.linkMention(naming, target, fresh!.check)).rejects.toThrow('E_MENTION_CHANGED')
+})
+it('leaves a newer edit intact when undoing a mention', async () => {
+  const { notes, target, naming, row } = await mentioned()
+  await notes.linkMention(naming, target, row.check)
+  await write(notes, naming, 'Other edits. ')
+  const expected = await bodyOf(notes, naming)
+  await expect(notes.undoMention(naming, target, row.bodyVersion)).rejects.toThrow(
+    'E_MENTION_CHANGED',
+  )
+  expect(await bodyOf(notes, naming)).toBe(expected)
+})
+it('does not publish or retry an edit rejected by the storage version check', async () => {
+  const { storage, notes, target, naming, row, text } = await mentioned()
+  const put = vi.spyOn(storage, 'putNote').mockRejectedValueOnce(new Error('E_NOTE_BODY_STALE'))
+  try {
+    await expect(notes.linkMention(naming, target, row.check)).rejects.toThrow('E_NOTE_BODY_STALE')
+    await notes.flush()
+    expect(put).toHaveBeenCalledOnce()
+    expect(await bodyOf(notes, naming)).toBe(text)
+    expect(await notes.backlinks(target)).toHaveLength(0)
+  } finally {
+    put.mockRestore()
+  }
+})
+it('does not undo another link or accept a stale undo after a fresh attempt', async () => {
+  const { notes, target, naming, row } = await mentioned()
+  await notes.linkMention(naming, target, row.check)
+  await expect(notes.undoMention(naming, naming, row.bodyVersion)).rejects.toThrow(
+    'E_MENTION_CHANGED',
+  )
+  await notes.undoMention(naming, target, row.bodyVersion)
+  const [fresh] = await notes.mentions(target)
+  await notes.linkMention(naming, target, fresh!.check)
+  await expect(notes.undoMention(naming, target, row.bodyVersion)).rejects.toThrow(
+    'E_MENTION_CHANGED',
+  )
+  expect(await notes.backlinks(target)).toHaveLength(1)
+})
+
+it('preserves local typing during the storage operation and saves it separately', async () => {
+  const { storage, notes, target, naming, row, text } = await mentioned()
+  const original = storage.putNote.bind(storage)
+  const put = vi.spyOn(storage, 'putNote').mockImplementationOnce(async (record) => {
+    await notes.setBody(naming, 'Introduction. ' + text)
+    await original(record)
+  })
+  try {
+    await notes.linkMention(naming, target, row.check)
+    await notes.flush()
+    const merged = 'Introduction. ' + text.replace('garden PLAN', noteLink('garden PLAN', target))
+    expect(await bodyOf(notes, naming)).toBe(merged)
+    expect((await storage.getNote(naming))?.bodyMd).toBe(merged)
+    await expect(notes.undoMention(naming, target, row.bodyVersion)).rejects.toThrow(
+      'E_MENTION_CHANGED',
+    )
+  } finally {
+    put.mockRestore()
+  }
+})
+
+it('leaves another window’s write in place when a storage race prevents undo', async () => {
+  const { storage, notes, target, naming, row } = await mentioned()
+  await notes.linkMention(naming, target, row.check)
+  const other = coreServices(storage).notes
+  const otherText = 'Replaced in a second window'
+  const original = storage.putNote.bind(storage)
+  const put = vi.spyOn(storage, 'putNote').mockImplementationOnce(async (record) => {
+    await other.setBody(naming, otherText)
+    await other.flush()
+    await original(record)
+  })
+  try {
+    await expect(notes.undoMention(naming, target, row.bodyVersion)).rejects.toThrow(
+      'E_NOTE_BODY_STALE',
+    )
+    await notes.mergeStored()
+    await notes.flush()
+    expect(await bodyOf(notes, naming)).toBe(otherText)
+    expect((await storage.getNote(naming))?.bodyMd).toBe(otherText)
+  } finally {
+    put.mockRestore()
+  }
+})
+
+it('stops fetching source bodies after the first page of actionable mentions', async () => {
+  const { storage, notes, target, row } = await mentioned()
+  const hits = Array.from({ length: 200 }, (_, i) => ({ ...row, id: 'source-' + i }))
+  const search = vi.spyOn(storage, 'searchNotes').mockResolvedValue(hits)
+  const read = vi
+    .spyOn(storage, 'getBodies')
+    .mockImplementation(async (ids) =>
+      ids.map((id) => ({ id, title: id, bodyMd: 'the Garden plan' })),
+    )
+  try {
+    const matches = await notes.mentions(target)
+    expect(matches.map((n) => n.id)).toEqual(hits.slice(0, 50).map((n) => n.id))
+    expect(read.mock.calls.flatMap(([ids]) => ids)).toHaveLength(50)
+  } finally {
+    search.mockRestore()
+    read.mockRestore()
+  }
+})
+
+it('never splits a surrogate pair at either end of a long mention excerpt', () => {
+  const text = '🦢'.repeat(30) + ' Garden ' + '🦢'.repeat(70)
+  const excerpt = mentionExcerpt(text, findMention(text, 'Garden')!)
+  expect(excerpt).toContain('Garden')
+  expect(excerpt).not.toMatch(/[\uD800-\uDFFF]/u)
+})
+
+it('uses a titleless target’s visible headline and checks it again before editing', async () => {
+  const { notes } = setup()
+  const target = await notes.create('')
+  const source = await notes.create('Weather')
+  await write(notes, target, '# Wetland project\nRecords')
+  await write(notes, source, 'A wetland project record')
+  const [row] = await notes.mentions(target)
+  expect(row?.check.title).toBe('Wetland project')
+  await notes.setBody(target, 'Changed heading')
+  await expect(notes.linkMention(source, target, row!.check)).rejects.toThrow('E_MENTION_CHANGED')
+  await notes.setBody(target, '# Wetland project\nUpdated records')
+  await notes.flush()
+  await notes.linkMention(source, target, row!.check)
+  expect(await bodyOf(notes, source)).toBe('A ' + noteLink('wetland project', target) + ' record')
+})
+
+it('never inserts Markdown links into a full HTML document', async () => {
+  const { notes } = setup()
+  const target = await notes.create('Garden plan')
+  const page = await notes.create('HTML')
+  const html = '<!doctype html><html><body>Garden plan</body></html>'
+  await write(notes, page, html)
+  expect(await notes.mentions(target)).toHaveLength(0)
+  await expect(notes.linkMention(page, target)).rejects.toThrow('E_MENTION_NOT_FOUND')
+  expect(await bodyOf(notes, page)).toBe(html)
 })

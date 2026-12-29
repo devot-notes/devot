@@ -4,6 +4,7 @@
 // the core runs it through the AI service, so the API sees and changes only
 // what AI may (notebooks with Allow AI Access on), and writes like an outside
 // edit: bodies as Yjs operations, metadata by HLC.
+import type { BatchProposal } from './aiBatch'
 import type { AiNote, AiNoteAppend, AiNoteUpdate, AiPatch, AiService } from './ai'
 import {
   APPEND_POSITIONS,
@@ -11,10 +12,10 @@ import {
   type AppendPosition,
   type AppendSeparator,
 } from './append'
-import { AUTHORSHIP_ID, cleanWriterName, newWriter, type Writer } from './authorship'
+import { AUTHORSHIP_ID, cleanWriterName, newWriter, type Writer } from './writers'
 import { fromBase64, toBase64 } from './base64'
 import { NOTE_STATUSES, type NoteStatus } from './storage'
-import type { StorageAdapter } from './storage'
+import type { AiWriteScope, StorageAdapter } from './storage'
 import { checkUpload, fileUri } from './files'
 
 export const HTTP_API_OPS = [
@@ -25,6 +26,7 @@ export const HTTP_API_OPS = [
   'notes.create',
   'notes.read',
   'notes.update',
+  'notes.propose',
   'notes.append',
   'notes.trash',
   'notes.files.create',
@@ -36,6 +38,7 @@ export const HTTP_API_WRITES: readonly HttpApiOp[] = [
   'notebooks.create',
   'notes.create',
   'notes.update',
+  'notes.propose',
   'notes.append',
   'notes.trash',
   'notes.files.create',
@@ -100,10 +103,11 @@ function readClient(value: unknown): HttpApiClient | null {
 
 /** Who a call writes as: the bridge's client as MCP, anything else as the HTTP API. */
 export function writerOfCall(call: HttpApiCall, http: Writer): Writer {
-  if (!call.client) return http
+  const { client } = call
+  if (!client) return http
   return {
-    ...newWriter('mcp', call.client.name, http.process),
-    session: call.client.session,
+    ...newWriter('mcp', client.name, http.process),
+    session: client.session,
   }
 }
 
@@ -194,7 +198,12 @@ const noteJson = (note: AiNote) => ({
 
 export type UploadTarget = { storage: Pick<StorageAdapter, 'putFile'>; newId: () => string }
 
-export async function saveUpload(files: UploadTarget, note: string, args: HttpApiCall['args']) {
+export async function saveUpload(
+  files: UploadTarget,
+  note: string,
+  args: HttpApiCall['args'],
+  aiScope?: AiWriteScope,
+) {
   if (new TextEncoder().encode(JSON.stringify(args)).length > 2 * 1024 * 1024)
     throw new Error('E_HTTP_BODY_TOO_LARGE')
   const encoded = text(args, 'data')
@@ -209,7 +218,7 @@ export async function saveUpload(files: UploadTarget, note: string, args: HttpAp
   if (toBase64(data) !== encoded) throw new Error('E_FILE_BODY_INVALID')
   const meta = { id: files.newId(), noteId: note, name: text(args, 'name') }
   if (checkUpload(meta, data) !== text(args, 'type')) throw new Error('E_FILE_TYPE_REFUSED')
-  await files.storage.putFile(meta, data)
+  await files.storage.putFile(aiScope ? { ...meta, aiScope } : meta, data)
   return { id: meta.id, url: fileUri(meta.id) }
 }
 
@@ -218,15 +227,16 @@ export async function runHttpApiCall(
   ai: AiService,
   call: HttpApiCall,
   files?: UploadTarget,
+  stage?: (prepare: () => Promise<BatchProposal>) => Promise<BatchProposal['preview']>,
 ): Promise<unknown> {
   if (call.clipper !== undefined) throw invalid()
   const { args } = call
   switch (call.op) {
     case 'notes.files.create': {
       const note = noteId(call)
-      await ai.read(note)
+      const scope = await ai.attachmentScope(note)
       if (!files) throw new Error('E_HTTP_API_UNAVAILABLE')
-      return saveUpload(files, note, args)
+      return saveUpload(files, note, args, scope)
     }
     case 'notebooks.list':
       return { notebooks: await ai.notebooks() }
@@ -256,6 +266,26 @@ export async function runHttpApiCall(
     }
     case 'notes.read':
       return noteJson(await ai.read(noteId(call)))
+    case 'notes.propose': {
+      const edits = args['edits']
+      if (
+        call.note !== null ||
+        Object.keys(args).length !== 1 ||
+        !Array.isArray(edits) ||
+        !edits.length ||
+        edits.length > 50
+      )
+        throw invalid()
+      const batch = edits.map((item: unknown) => {
+        if (!item || typeof item !== 'object' || Object.keys(item).length !== 2) throw invalid()
+        const { id, patches } = item as Record<string, unknown>
+        if (typeof id !== 'string') throw invalid()
+        return { id, patches: patchesOf(patches) }
+      })
+      if (!stage) throw new Error('E_HTTP_API_UNAVAILABLE')
+      const { id } = await stage(() => ai.previewBatch(batch))
+      return { id, status: 'pending' }
+    }
     case 'notes.update':
       return noteJson(await ai.update(updateOf(call)))
     case 'notes.append':

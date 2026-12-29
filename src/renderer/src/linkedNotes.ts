@@ -1,3 +1,6 @@
+/** Maximum link suggestions, shared by the lookup and its editor menu. */
+export const MAX_LINK_NOTES = 20
+
 interface Dropping {
   trash: (id: string) => Promise<unknown>
   purge: (id: string) => Promise<void>

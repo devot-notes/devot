@@ -40,7 +40,11 @@ export function adjacentNote(
   current: string | undefined,
   step: -1 | 1,
 ): string | undefined {
+  const pair = adjacentNotes(ids, current)
+  return step > 0 ? pair.nextId : pair.previousId
+}
+
+export function adjacentNotes(ids: readonly string[], current: string | undefined) {
   const at = current === undefined ? -1 : ids.indexOf(current)
-  if (at < 0) return step > 0 ? ids[0] : ids[ids.length - 1]
-  return ids[at + step]
+  return { nextId: ids[at + 1], previousId: ids[at < 0 ? ids.length - 1 : at - 1] }
 }

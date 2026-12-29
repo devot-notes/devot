@@ -10,6 +10,198 @@ private let catalog = Bundle(for: CatalogAnchor.self)
 #endif
 
 public enum L10n {
+  public static func agentReviewAllActivity() -> String {
+    text("agentReview.allActivity", "All activity")
+  }
+
+  public static func agentReviewIssues() -> String {
+    text("agentReview.issues", "Needs attention")
+  }
+
+  public static func agentReviewDirect() -> String {
+    text("agentReview.direct", "Direct writes")
+  }
+
+  public static func agentReviewApproved() -> String {
+    text("agentReview.approved", "Approvals")
+  }
+
+  public static func agentReviewUndoActivity() -> String {
+    text("agentReview.undoActivity", "Undos")
+  }
+
+  public static func agentReviewOneIssue(count p0: String, total p1: String) -> String {
+    fill(text("agentReview.oneIssue", "{count} of {total} needs attention"), ["count": p0, "total": p1])
+  }
+
+  public static func agentReviewManyIssues(count p0: String, total p1: String) -> String {
+    fill(text("agentReview.manyIssues", "{count} of {total} need attention"), ["count": p0, "total": p1])
+  }
+
+  public static func agentReviewShowing(count p0: String, total p1: String) -> String {
+    fill(text("agentReview.showing", "Showing {count} of {total}"), ["count": p0, "total": p1])
+  }
+
+  public static func agentReviewFilterActivity() -> String {
+    text("agentReview.filterActivity", "Filter by agent, note or error")
+  }
+
+  public static func agentReviewNoActivityMatches() -> String {
+    text("agentReview.noActivityMatches", "No matching activity.")
+  }
+
+  public static func agentReviewRefresh() -> String {
+    text("agentReview.refresh", "Refresh")
+  }
+
+  public static func agentReviewHistory() -> String {
+    text("agentReview.history", "Agent Activity")
+  }
+
+  public static func agentReviewShowHistory() -> String {
+    text("agentReview.showHistory", "Show Agent Activity")
+  }
+
+  public static func agentReviewHistoryDetail() -> String {
+    text("agentReview.historyDetail", "Up to 100 recent writes and review results from this session. Note and notebook names reflect the current library.")
+  }
+
+  public static func agentReviewHistoryEmpty() -> String {
+    text("agentReview.historyEmpty", "No agent activity this session.")
+  }
+
+  public static func agentReviewHistoryError() -> String {
+    text("agentReview.historyError", "Could not load agent activity.")
+  }
+
+  public static func agentReviewLoading() -> String {
+    text("agentReview.loading", "Loading activity…")
+  }
+
+  public static func agentReviewPartial() -> String {
+    text("agentReview.partial", "Partly applied")
+  }
+
+  public static func agentReviewUnchanged() -> String {
+    text("agentReview.unchanged", "No changes")
+  }
+
+  public static func agentReviewCreate() -> String {
+    text("agentReview.create", "Create note")
+  }
+
+  public static func agentReviewUpdate() -> String {
+    text("agentReview.update", "Update note")
+  }
+
+  public static func agentReviewAppend() -> String {
+    text("agentReview.append", "Append text")
+  }
+
+  public static func agentReviewTrash() -> String {
+    text("agentReview.trash", "Move to Trash")
+  }
+
+  public static func agentReviewFile() -> String {
+    text("agentReview.file", "Add attachment")
+  }
+
+  public static func agentReviewBook() -> String {
+    text("agentReview.book", "Create notebook")
+  }
+
+  public static func agentReviewTag() -> String {
+    text("agentReview.tag", "Create tag")
+  }
+
+  public static func agentReviewPurge() -> String {
+    text("agentReview.purge", "Remove note")
+  }
+
+  public static func agentReviewAddTag() -> String {
+    text("agentReview.addTag", "Add tag")
+  }
+
+  public static func agentReviewRemoveTag() -> String {
+    text("agentReview.removeTag", "Remove tag")
+  }
+
+  public static func agentReviewTitle() -> String {
+    text("agentReview.title", "Review proposed edits")
+  }
+
+  public static func agentReviewMany(actor p0: String, count p1: String) -> String {
+    fill(text("agentReview.many", "{actor} proposed changes to {count} notes. Notes changed since the preview will be skipped. Approval expires in five minutes."), ["actor": p0, "count": p1])
+  }
+
+  public static func agentReviewOne(actor p0: String) -> String {
+    fill(text("agentReview.one", "{actor} proposed a change to one note. Approval expires in five minutes."), ["actor": p0])
+  }
+
+  public static func agentReviewHttp() -> String {
+    text("agentReview.http", "Local HTTP API")
+  }
+
+  public static func agentReviewNote() -> String {
+    text("agentReview.note", "Note")
+  }
+
+  public static func agentReviewPrevious() -> String {
+    text("agentReview.previous", "Previous lines")
+  }
+
+  public static func agentReviewNext() -> String {
+    text("agentReview.next", "Next lines")
+  }
+
+  public static func agentReviewCancel() -> String {
+    text("agentReview.cancel", "Cancel")
+  }
+
+  public static func agentReviewClose() -> String {
+    text("agentReview.close", "Close")
+  }
+
+  public static func agentReviewApprove() -> String {
+    text("agentReview.approve", "Approve edits")
+  }
+
+  public static func agentReviewUndo() -> String {
+    text("agentReview.undo", "Undo edits")
+  }
+
+  public static func agentReviewApplied() -> String {
+    text("agentReview.applied", "Applied")
+  }
+
+  public static func agentReviewUndone() -> String {
+    text("agentReview.undone", "Undone")
+  }
+
+  public static func agentReviewConflict() -> String {
+    text("agentReview.conflict", "Changed since review")
+  }
+
+  public static func agentReviewDenied() -> String {
+    text("agentReview.denied", "Access changed")
+  }
+
+  public static func agentReviewFailed() -> String {
+    text("agentReview.failed", "Could not save")
+  }
+
+  public static func agentReviewExpired() -> String {
+    text("agentReview.expired", "The review expired. Request a new proposal.")
+  }
+
+  public static func agentReviewError() -> String {
+    text("agentReview.error", "Could not save changes. Check the library and try again.")
+  }
+
+  public static func agentReviewBusy() -> String {
+    text("agentReview.busy", "Waiting for access to the library. Try again shortly.")
+  }
+
   public static func aiAccessTitle() -> String {
     text("aiAccess.title", "Allow AI Access")
   }
@@ -826,6 +1018,110 @@ public enum L10n {
     text("askNotes.reason.other", "The question could not be answered.")
   }
 
+  public static func deskTitle() -> String {
+    text("desk.title", "Daily Desk")
+  }
+
+  public static func deskToday() -> String {
+    text("desk.today", "Today")
+  }
+
+  public static func deskInbox() -> String {
+    text("desk.inbox", "Inbox")
+  }
+
+  public static func deskRecent() -> String {
+    text("desk.recent", "Recent")
+  }
+
+  public static func deskRevisit() -> String {
+    text("desk.revisit", "Revisit")
+  }
+
+  public static func deskFiles() -> String {
+    text("desk.files", "Attachments")
+  }
+
+  public static func deskSearch() -> String {
+    text("desk.search", "Search files and note titles")
+  }
+
+  public static func deskKind() -> String {
+    text("desk.kind", "Attachment type")
+  }
+
+  public static func deskAll() -> String {
+    text("desk.all", "All files")
+  }
+
+  public static func deskImages() -> String {
+    text("desk.images", "Images")
+  }
+
+  public static func deskPdf() -> String {
+    text("desk.pdf", "PDF")
+  }
+
+  public static func deskDuplicates() -> String {
+    text("desk.duplicates", "Find identical files")
+  }
+
+  public static func deskChecking() -> String {
+    text("desk.checking", "Checking files…")
+  }
+
+  public static func deskSame() -> String {
+    text("desk.same", "Identical copies grouped together. Open a note to review its files.")
+  }
+
+  public static func deskBySize() -> String {
+    text("desk.bySize", "Largest first. Select a file to open its note.")
+  }
+
+  public static func deskMore() -> String {
+    text("desk.more", "Show more")
+  }
+
+  public static func deskCapture() -> String {
+    text("desk.capture", "Quick capture")
+  }
+
+  public static func deskPrompt() -> String {
+    text("desk.prompt", "First line for the title, then your note. ⌘↩ to save.")
+  }
+
+  public static func deskFailed() -> String {
+    text("desk.failed", "Could not finish. Check the note before retrying.")
+  }
+
+  public static func deskClear() -> String {
+    text("desk.clear", "No overdue tasks or tasks due today.")
+  }
+
+  public static func deskComplete() -> String {
+    text("desk.complete", "Complete task")
+  }
+
+  public static func deskUnfiled() -> String {
+    text("desk.unfiled", "Notes without a notebook appear here automatically.")
+  }
+
+  public static func deskOldest() -> String {
+    text("desk.oldest", "Least recently updated first")
+  }
+
+  public static func deskEmpty() -> String {
+    text("desk.empty", "No notes here yet.")
+  }
+
+  public static func deskFile() -> String {
+    text("desk.file", "Move to notebook")
+  }
+
+  public static func deskDefault() -> String {
+    text("desk.default", "Open this section first in Daily Desk")
+  }
+
   public static func dialogCancel() -> String {
     text("dialog.cancel", "Cancel")
   }
@@ -1082,6 +1378,146 @@ public enum L10n {
     text("command.noteInfo", "Note Info")
   }
 
+  public static func commandTasks() -> String {
+    text("command.tasks", "Tasks")
+  }
+
+  public static func commandTaskFind() -> String {
+    text("command.taskFind", "Search task text")
+  }
+
+  public static func commandTaskState() -> String {
+    text("command.taskState", "Task status")
+  }
+
+  public static func commandTaskTodo() -> String {
+    text("command.taskTodo", "Open")
+  }
+
+  public static func commandTaskDone() -> String {
+    text("command.taskDone", "Completed")
+  }
+
+  public static func commandTaskAll() -> String {
+    text("command.taskAll", "All tasks")
+  }
+
+  public static func commandTaskFailed() -> String {
+    text("command.taskFailed", "Could not load tasks.")
+  }
+
+  public static func commandTaskRetry() -> String {
+    text("command.taskRetry", "Try Again")
+  }
+
+  public static func commandTaskToday() -> String {
+    text("command.taskToday", "Due today")
+  }
+
+  public static func commandTaskOverdue() -> String {
+    text("command.taskOverdue", "Overdue")
+  }
+
+  public static func commandTaskScheduled() -> String {
+    text("command.taskScheduled", "Scheduled")
+  }
+
+  public static func commandTaskReminder() -> String {
+    text("command.taskReminder", "Task reminder")
+  }
+
+  public static func commandTaskRemind() -> String {
+    text("command.taskRemind", "In-app reminder")
+  }
+
+  public static func commandTaskSchedule() -> String {
+    text("command.taskSchedule", "Schedule task")
+  }
+
+  public static func commandTaskDue() -> String {
+    text("command.taskDue", "Due date")
+  }
+
+  public static func commandTaskRepeat() -> String {
+    text("command.taskRepeat", "Repeat")
+  }
+
+  public static func commandTaskDaily() -> String {
+    text("command.taskDaily", "Daily")
+  }
+
+  public static func commandTaskWeekly() -> String {
+    text("command.taskWeekly", "Weekly")
+  }
+
+  public static func commandTaskMonthly() -> String {
+    text("command.taskMonthly", "Monthly")
+  }
+
+  public static func commandTaskOnce() -> String {
+    text("command.taskOnce", "Never")
+  }
+
+  public static func commandTaskSave() -> String {
+    text("command.taskSave", "Save")
+  }
+
+  public static func commandTaskClear() -> String {
+    text("command.taskClear", "Clear date")
+  }
+
+  public static func commandTaskToggle() -> String {
+    text("command.taskToggle", "Mark complete")
+  }
+
+  public static func commandTaskReopen() -> String {
+    text("command.taskReopen", "Reopen task")
+  }
+
+  public static func commandTaskNext() -> String {
+    text("command.taskNext", "Advance to next occurrence")
+  }
+
+  public static func commandTaskChanged() -> String {
+    text("command.taskChanged", "Could not update this task. Check the source note and try again.")
+  }
+
+  public static func commandTaskHint() -> String {
+    text("command.taskHint", "Space to toggle · Enter to open")
+  }
+
+  public static func commandTaskRepeatHint() -> String {
+    text("command.taskRepeatHint", "Completing advances the due date and keeps this task open.")
+  }
+
+  public static func commandTaskEmptyHint() -> String {
+    text("command.taskEmptyHint", "Start a line with - [ ] in a note to create a task.")
+  }
+
+  public static func commandTaskEmpty() -> String {
+    text("command.taskEmpty", "No matching tasks.")
+  }
+
+  public static func commandTaskLoading() -> String {
+    text("command.taskLoading", "Loading tasks…")
+  }
+
+  public static func commandTaskBlank() -> String {
+    text("command.taskBlank", "Untitled task")
+  }
+
+  public static func commandTaskLimit(limit p0: String) -> String {
+    fill(text("command.taskLimit", "Showing the first {limit} tasks."), ["limit": p0])
+  }
+
+  public static func commandTaskClose() -> String {
+    text("command.taskClose", "Close")
+  }
+
+  public static func commandShowTasks() -> String {
+    text("command.showTasks", "Show Tasks")
+  }
+
   public static func commandShowGraph() -> String {
     text("command.showGraph", "Show Graph")
   }
@@ -1244,6 +1680,10 @@ public enum L10n {
 
   public static func commandBack() -> String {
     text("command.back", "Back")
+  }
+
+  public static func commandHistoryHint() -> String {
+    text("command.historyHint", "Right-click or press ↓ for history")
   }
 
   public static func commandBackTitle() -> String {
@@ -1906,6 +2346,14 @@ public enum L10n {
     text("palette.placeholder.book", "Search notebooks...")
   }
 
+  public static func paletteRunSaved() -> String {
+    text("palette.runSaved", "Open Saved Search")
+  }
+
+  public static func palettePlaceholderSaved() -> String {
+    text("palette.placeholder.saved", "Find a saved search...")
+  }
+
   public static func palettePlaceholderTag() -> String {
     text("palette.placeholder.tag", "Search tags...")
   }
@@ -1960,6 +2408,26 @@ public enum L10n {
 
   public static func paletteBack() -> String {
     text("palette.back", "Back")
+  }
+
+  public static func palettePinned() -> String {
+    text("palette.pinned", "Pinned Commands")
+  }
+
+  public static func paletteMovePin() -> String {
+    text("palette.movePin", "Move pin")
+  }
+
+  public static func palettePin() -> String {
+    text("palette.pin", "Pin command")
+  }
+
+  public static func paletteUnpin() -> String {
+    text("palette.unpin", "Unpin command")
+  }
+
+  public static func palettePinUnavailable() -> String {
+    text("palette.pinUnavailable", "Could not save pins on this device.")
   }
 
   public static func paletteOpenSource() -> String {
@@ -2334,6 +2802,26 @@ public enum L10n {
     text("revise.promptToolsHtml", "Read it with read_note, then write the whole new page back with update_note. Keep it one self-contained HTML file.")
   }
 
+  public static func previewWrapShort() -> String {
+    text("preview.wrapShort", "Wrap")
+  }
+
+  public static func previewWrapCode() -> String {
+    text("preview.wrapCode", "Wrap Long Lines")
+  }
+
+  public static func previewWrapNumberedCode() -> String {
+    text("preview.wrapNumberedCode", "Wrap Long Lines (hides line numbers)")
+  }
+
+  public static func previewCollapseCode() -> String {
+    text("preview.collapseCode", "Collapse Code")
+  }
+
+  public static func previewExpandCode() -> String {
+    text("preview.expandCode", "Expand Code")
+  }
+
   public static func previewCopyCode() -> String {
     text("preview.copyCode", "Copy Code")
   }
@@ -2368,6 +2856,14 @@ public enum L10n {
 
   public static func previewLinkRefused(href p0: String) -> String {
     fill(text("preview.linkRefused", "Only https links open from the preview: {href}"), ["href": p0])
+  }
+
+  public static func previewBackToLink() -> String {
+    text("preview.backToLink", "Back to link")
+  }
+
+  public static func previewSectionMissing(href p0: String) -> String {
+    fill(text("preview.sectionMissing", "Section not found: {href}"), ["href": p0])
   }
 
   public static func previewCopyLink() -> String {
@@ -2498,6 +2994,26 @@ public enum L10n {
     fill(text("noteInfo.open", "Note info: {summary}"), ["summary": p0])
   }
 
+  public static func noteInfoAddProperties() -> String {
+    text("noteInfo.addProperties", "Add Properties")
+  }
+
+  public static func noteInfoRemoveProperties() -> String {
+    text("noteInfo.removeProperties", "Remove Properties")
+  }
+
+  public static func noteInfoPropertyExample() -> String {
+    text("noteInfo.propertyExample", "owner: Sam")
+  }
+
+  public static func noteInfoInvalidProperties() -> String {
+    text("noteInfo.invalidProperties", "Use unique YAML keys and values without the surrounding fences.")
+  }
+
+  public static func noteInfoPropertiesChanged() -> String {
+    text("noteInfo.propertiesChanged", "Could not save. Copy your draft, then cancel and reopen to see the latest properties.")
+  }
+
   public static func noteInfoEditProperties() -> String {
     text("noteInfo.editProperties", "Edit Properties")
   }
@@ -2506,12 +3022,84 @@ public enum L10n {
     text("noteInfo.properties", "Properties")
   }
 
+  public static func noteInfoWordGoal() -> String {
+    text("noteInfo.wordGoal", "Word goal")
+  }
+
+  public static func noteInfoSetGoal() -> String {
+    text("noteInfo.setGoal", "Set goal…")
+  }
+
+  public static func noteInfoRemoveGoal() -> String {
+    text("noteInfo.removeGoal", "Remove word goal")
+  }
+
+  public static func noteInfoGoalRange(max p0: String) -> String {
+    fill(text("noteInfo.goalRange", "Enter a whole number from 1 to {max}."), ["max": p0])
+  }
+
+  public static func noteInfoGoalFailed() -> String {
+    text("noteInfo.goalFailed", "Could not update the goal. Check the note properties and try again.")
+  }
+
   public static func noteInfoReadingWidth() -> String {
     text("noteInfo.readingWidth", "Reading Width")
   }
 
+  public static func noteInfoReadingWidthFailed() -> String {
+    text("noteInfo.readingWidthFailed", "Could not save the reading width. Check the width property and try again.")
+  }
+
   public static func noteInfoReadingWidthDefault() -> String {
     text("noteInfo.readingWidthDefault", "Default")
+  }
+
+  public static func noteInfoFilterMentions() -> String {
+    text("noteInfo.filterMentions", "Filter mentions")
+  }
+
+  public static func noteInfoFilterBacklinks() -> String {
+    text("noteInfo.filterBacklinks", "Filter backlinks")
+  }
+
+  public static func noteInfoFindingBacklinks() -> String {
+    text("noteInfo.findingBacklinks", "Looking for backlinks…")
+  }
+
+  public static func noteInfoBacklinksFailed() -> String {
+    text("noteInfo.backlinksFailed", "Could not load backlinks.")
+  }
+
+  public static func noteInfoMentionsFailed() -> String {
+    text("noteInfo.mentionsFailed", "Could not load mentions.")
+  }
+
+  public static func noteInfoRetry() -> String {
+    text("noteInfo.retry", "Try Again")
+  }
+
+  public static func noteInfoLinkedIn(note p0: String) -> String {
+    fill(text("noteInfo.linkedIn", "Linked in {note}"), ["note": p0])
+  }
+
+  public static func noteInfoUndoMentionFailed() -> String {
+    text("noteInfo.undoMentionFailed", "Could not undo the link. Check the source note for changes.")
+  }
+
+  public static func noteInfoLinkFailed() -> String {
+    text("noteInfo.linkFailed", "Could not link this mention. Check the source note and try again.")
+  }
+
+  public static func noteInfoLinking() -> String {
+    text("noteInfo.linking", "Linking…")
+  }
+
+  public static func noteInfoNoResults() -> String {
+    text("noteInfo.noResults", "No results")
+  }
+
+  public static func noteInfoShowMore() -> String {
+    text("noteInfo.showMore", "Show more")
   }
 
   public static func noteInfoBacklinks() -> String {
@@ -2642,6 +3230,10 @@ public enum L10n {
     text("image.loadAll", "Load images")
   }
 
+  public static func mermaidCopySource() -> String {
+    text("mermaid.copySource", "Copy Source")
+  }
+
   public static func mermaidLabel() -> String {
     text("mermaid.label", "Diagram")
   }
@@ -2670,6 +3262,26 @@ public enum L10n {
     text("stepper.more", "More")
   }
 
+  public static func writingTools() -> String {
+    text("writing.tools", "Writing tools")
+  }
+
+  public static func writingCenter() -> String {
+    text("writing.center", "Typewriter")
+  }
+
+  public static func writingParagraph() -> String {
+    text("writing.paragraph", "Paragraph focus")
+  }
+
+  public static func writingCenterTip() -> String {
+    text("writing.centerTip", "Keep the current line near the middle while typing")
+  }
+
+  public static func writingParagraphTip() -> String {
+    text("writing.paragraphTip", "Dim text outside the current paragraph while writing")
+  }
+
   public static func outlineResize() -> String {
     text("outline.resize", "Resize Inspector")
   }
@@ -2696,6 +3308,38 @@ public enum L10n {
 
   public static func outlineLabel() -> String {
     text("outline.label", "Outline")
+  }
+
+  public static func outlineScope() -> String {
+    text("outline.scope", "Outline contents")
+  }
+
+  public static func outlineHeadings() -> String {
+    text("outline.headings", "Headings")
+  }
+
+  public static func outlineOpenTasks() -> String {
+    text("outline.openTasks", "Open tasks")
+  }
+
+  public static func outlineDoneTasks() -> String {
+    text("outline.doneTasks", "Completed tasks")
+  }
+
+  public static func outlineTaskFilter() -> String {
+    text("outline.taskFilter", "Find a task or section")
+  }
+
+  public static func outlineFilter() -> String {
+    text("outline.filter", "Find a heading")
+  }
+
+  public static func outlineNoMatches() -> String {
+    text("outline.noMatches", "No matching headings")
+  }
+
+  public static func outlineLoading() -> String {
+    text("outline.loading", "Finding headings…")
   }
 
   public static func outlineEmpty() -> String {
@@ -3134,6 +3778,50 @@ public enum L10n {
     fill(text("image.failedNamed", "{alt}: image could not be loaded"), ["alt": p0])
   }
 
+  public static func pdfOutline() -> String {
+    text("pdf.outline", "PDF Contents")
+  }
+
+  public static func pdfFilterChapters() -> String {
+    text("pdf.filterChapters", "Filter contents")
+  }
+
+  public static func pdfOutlineFailed() -> String {
+    text("pdf.outlineFailed", "Could not load the table of contents.")
+  }
+
+  public static func pdfNoChapters() -> String {
+    text("pdf.noChapters", "This PDF has no internal chapter links.")
+  }
+
+  public static func pdfNoChapterMatch() -> String {
+    text("pdf.noChapterMatch", "No matching entries.")
+  }
+
+  public static func pdfDestinationFailed() -> String {
+    text("pdf.destinationFailed", "This chapter has no valid page.")
+  }
+
+  public static func pdfPartialChapters() -> String {
+    text("pdf.partialChapters", "Only the first part of the contents is shown.")
+  }
+
+  public static func pdfAppend() -> String {
+    text("pdf.append", "Append Quote to Note")
+  }
+
+  public static func pdfAdded() -> String {
+    text("pdf.added", "Quote and page link added to the end of this note.")
+  }
+
+  public static func pdfAddFailed() -> String {
+    text("pdf.addFailed", "Could not append this quote. Check the note or copy the quote instead.")
+  }
+
+  public static func pdfInNote(page p0: String, label p1: String) -> String {
+    fill(text("pdf.inNote", "In note · p. {page} · {label}"), ["page": p0, "label": p1])
+  }
+
   public static func pdfLabel() -> String {
     text("pdf.label", "PDF Preview")
   }
@@ -3144,6 +3832,98 @@ public enum L10n {
 
   public static func pdfNext() -> String {
     text("pdf.next", "Next Page")
+  }
+
+  public static func pdfRead() -> String {
+    text("pdf.read", "Find and Quote")
+  }
+
+  public static func pdfFind() -> String {
+    text("pdf.find", "Find in PDF")
+  }
+
+  public static func pdfSearching() -> String {
+    text("pdf.searching", "Searching pages…")
+  }
+
+  public static func pdfPosition(current p0: String, total p1: String) -> String {
+    fill(text("pdf.position", "{current} of {total} on this page"), ["current": p0, "total": p1])
+  }
+
+  public static func pdfSearchNext() -> String {
+    text("pdf.searchNext", "Press Return to search other pages.")
+  }
+
+  public static func pdfCited() -> String {
+    text("pdf.cited", "Quoted in this note")
+  }
+
+  public static func pdfSelectHint() -> String {
+    text("pdf.selectHint", "Select text to copy it with a page link.")
+  }
+
+  public static func pdfCopyQuote() -> String {
+    text("pdf.copyQuote", "Copy Quote with Page Link")
+  }
+
+  public static func pdfTruncated() -> String {
+    text("pdf.truncated", "Only part of this page is shown.")
+  }
+
+  public static func pdfIncomplete() -> String {
+    text("pdf.incomplete", "No match in the text we could read.")
+  }
+
+  public static func pdfScan() -> String {
+    text("pdf.scan", "Recognize this page")
+  }
+
+  public static func pdfScanning() -> String {
+    text("pdf.scanning", "Reading this page on your Mac…")
+  }
+
+  public static func pdfScanFailed() -> String {
+    text("pdf.scanFailed", "Could not recognize this page. Try again.")
+  }
+
+  public static func pdfScanned() -> String {
+    text("pdf.scanned", "Recognized on this Mac. Check the text before quoting.")
+  }
+
+  public static func pdfScanBlank() -> String {
+    text("pdf.scanBlank", "No words recognized on this page.")
+  }
+
+  public static func pdfNoText() -> String {
+    text("pdf.noText", "This page has no selectable text.")
+  }
+
+  public static func pdfTextFailed() -> String {
+    text("pdf.textFailed", "Could not read text from this page.")
+  }
+
+  public static func pdfGoTo() -> String {
+    text("pdf.goTo", "Go to Page")
+  }
+
+  public static func pdfZoomIn() -> String {
+    text("pdf.zoomIn", "Zoom In")
+  }
+
+  public static func pdfZoomOut() -> String {
+    text("pdf.zoomOut", "Zoom Out")
+  }
+
+  public static func pdfPageLinkCopied() -> String {
+    text("pdf.pageLinkCopied", "Page link copied")
+  }
+
+  public static func pdfQuoteCopied() -> String {
+    text("pdf.quoteCopied", "Quote and page link copied")
+  }
+
+  public static func pdfCopyPage() -> String {
+    text("pdf.copyPage", "Copy Markdown link to this page")
   }
 
   public static func pdfSave() -> String {
@@ -3166,12 +3946,20 @@ public enum L10n {
     fill(text("imageViewer.labelNamed", "Image Viewer: {alt}"), ["alt": p0])
   }
 
+  public static func imageViewerControls() -> String {
+    text("imageViewer.controls", "Press + or − to zoom, 0 to fit, or 1 for a detailed view. Pinch or hold Command and scroll to zoom. Drag or use the arrow keys to move.")
+  }
+
   public static func imageViewerZoom() -> String {
     text("imageViewer.zoom", "Zoom")
   }
 
   public static func imageViewerFit() -> String {
     text("imageViewer.fit", "Fit to Window")
+  }
+
+  public static func imageViewerMaximum() -> String {
+    text("imageViewer.maximum", "Maximum Zoom")
   }
 
   public static func imageViewerActual() -> String {
@@ -3268,6 +4056,22 @@ public enum L10n {
 
   public static func editorChooseTemplate() -> String {
     text("editor.chooseTemplate", "Choose a template")
+  }
+
+  public static func editorCodeLanguage() -> String {
+    text("editor.codeLanguage", "Change Code Language")
+  }
+
+  public static func editorCodeSearch() -> String {
+    text("editor.codeSearch", "Search by language or alias")
+  }
+
+  public static func editorNoLanguage() -> String {
+    text("editor.noLanguage", "No Language")
+  }
+
+  public static func editorCodeChanged() -> String {
+    text("editor.codeChanged", "The note changed. Reopen the language picker to try again.")
   }
 
   public static func editorCopyCodeBlock() -> String {
@@ -3438,6 +4242,22 @@ public enum L10n {
     text("templates.editCopy", "Edit a Copy")
   }
 
+  public static func templatesTargetUnavailable() -> String {
+    text("templates.targetUnavailable", "This note is no longer available.")
+  }
+
+  public static func templatesUnavailable() -> String {
+    text("templates.unavailable", "This template is no longer available. Choose another template.")
+  }
+
+  public static func templatesPreviewFailed() -> String {
+    text("templates.previewFailed", "Could not load the template preview.")
+  }
+
+  public static func templatesRetry() -> String {
+    text("templates.retry", "Try Again")
+  }
+
   public static func templatesNoMatches() -> String {
     text("templates.noMatches", "No templates match.")
   }
@@ -3578,6 +4398,274 @@ public enum L10n {
     fill(text("mirror.keptMore", "{count} more"), ["count": p0])
   }
 
+  public static func backupsMergeTags() -> String {
+    text("backups.mergeTags", "Merge tags")
+  }
+
+  public static func backupsMergeFrom() -> String {
+    text("backups.mergeFrom", "Source tag")
+  }
+
+  public static func backupsMergeTo() -> String {
+    text("backups.mergeTo", "Destination tag")
+  }
+
+  public static func backupsMergeHint() -> String {
+    text("backups.mergeHint", "Move all notes with the source tag in this workspace to the destination tag. Both tags remain available. Notes outside this workspace stay unchanged.")
+  }
+
+  public static func backupsAlreadyTagged() -> String {
+    text("backups.alreadyTagged", "Already tagged. Only remove the source tag.")
+  }
+
+  public static func backupsBothTags(count p0: String) -> String {
+    fill(text("backups.bothTags", "Both tags remain on {count} partially changed notes (!)."), ["count": p0])
+  }
+
+  public static func backupsNeedTags() -> String {
+    text("backups.needTags", "Create at least two tags before merging.")
+  }
+
+  public static func backupsStopMerge() -> String {
+    text("backups.stopMerge", "Stop")
+  }
+
+  public static func backupsOrganize() -> String {
+    text("backups.organize", "Organize Notes")
+  }
+
+  public static func backupsCategory() -> String {
+    text("backups.category", "Choose a collection")
+  }
+
+  public static func backupsSameTitles() -> String {
+    text("backups.sameTitles", "Same title")
+  }
+
+  public static func backupsDuplicates() -> String {
+    text("backups.duplicates", "Same content")
+  }
+
+  public static func backupsIsolated() -> String {
+    text("backups.isolated", "Unlinked")
+  }
+
+  public static func backupsBroken() -> String {
+    text("backups.broken", "Broken links")
+  }
+
+  public static func backupsAllNotes() -> String {
+    text("backups.allNotes", "All notes")
+  }
+
+  public static func backupsScan() -> String {
+    text("backups.scan", "Compare saved text")
+  }
+
+  public static func backupsScanHint() -> String {
+    text("backups.scanHint", "Compare nonempty Markdown locally, eight notes at a time. Titles and tags are ignored.")
+  }
+
+  public static func backupsPartial() -> String {
+    text("backups.partial", "Link results are incomplete. Notes in incomplete batches are excluded from Unlinked.")
+  }
+
+  public static func backupsSearchNotes() -> String {
+    text("backups.searchNotes", "Filter by title, notebook or tag")
+  }
+
+  public static func backupsSelectPage() -> String {
+    text("backups.selectPage", "Select page")
+  }
+
+  public static func backupsClearPage() -> String {
+    text("backups.clearPage", "Deselect page")
+  }
+
+  public static func backupsPrevious() -> String {
+    text("backups.previous", "Previous")
+  }
+
+  public static func backupsNext() -> String {
+    text("backups.next", "Next")
+  }
+
+  public static func backupsPosition(from p0: String, to p1: String, count p2: String) -> String {
+    fill(text("backups.position", "{from}–{to} of {count}"), ["from": p0, "to": p1, "count": p2])
+  }
+
+  public static func backupsSelectTag() -> String {
+    text("backups.selectTag", "Choose a tag")
+  }
+
+  public static func backupsTagAction() -> String {
+    text("backups.tagAction", "Tag action")
+  }
+
+  public static func backupsPut() -> String {
+    text("backups.put", "Add tag")
+  }
+
+  public static func backupsRemove() -> String {
+    text("backups.remove", "Remove tag")
+  }
+
+  public static func backupsDestination() -> String {
+    text("backups.destination", "Find a replacement by title")
+  }
+
+  public static func backupsTarget() -> String {
+    text("backups.target", "Choose destination")
+  }
+
+  public static func backupsLinkHint() -> String {
+    text("backups.linkHint", "Choose a common destination. Only the first editable Markdown link per source will change. Labels stay the same.")
+  }
+
+  public static func backupsPreview() -> String {
+    text("backups.preview", "Preview changes")
+  }
+
+  public static func backupsApply() -> String {
+    text("backups.apply", "Apply changes")
+  }
+
+  public static func backupsReview(count p0: String) -> String {
+    fill(text("backups.review", "Review changes ({count})"), ["count": p0])
+  }
+
+  public static func backupsSkipped(count p0: String) -> String {
+    fill(text("backups.skipped", "Skipped {count} unchanged or unavailable selections."), ["count": p0])
+  }
+
+  public static func backupsNone() -> String {
+    text("backups.none", "No matching notes.")
+  }
+
+  public static func backupsLoading() -> String {
+    text("backups.loading", "Checking notes…")
+  }
+
+  public static func backupsWriting() -> String {
+    text("backups.writing", "Saving changes…")
+  }
+
+  public static func backupsCheckFailed() -> String {
+    text("backups.checkFailed", "Could not check the notes. Please try again.")
+  }
+
+  public static func backupsRescan() -> String {
+    text("backups.rescan", "Check again")
+  }
+
+  public static func backupsResult(count p0: String, failed p1: String) -> String {
+    fill(text("backups.result", "Changed {count}. Skipped or failed {failed}."), ["count": p0, "failed": p1])
+  }
+
+  public static func backupsUndone(count p0: String, failed p1: String) -> String {
+    fill(text("backups.undone", "Undone {count}. Skipped or failed {failed}."), ["count": p0, "failed": p1])
+  }
+
+  public static func backupsGroup(count p0: String) -> String {
+    fill(text("backups.group", "Group {count}"), ["count": p0])
+  }
+
+  public static func backupsUnfiled() -> String {
+    text("backups.unfiled", "No notebook")
+  }
+
+  public static func backupsUndoHint() -> String {
+    text("backups.undoHint", "Undo is available until you leave this result.")
+  }
+
+  public static func backupsHealth() -> String {
+    text("backups.health", "Library Health")
+  }
+
+  public static func backupsNotes() -> String {
+    text("backups.notes", "Active notes")
+  }
+
+  public static func backupsSaves() -> String {
+    text("backups.saves", "Saves in this window")
+  }
+
+  public static func backupsSaveErrors(count p0: String) -> String {
+    fill(text("backups.saveErrors", "Failed saves: {count}"), ["count": p0])
+  }
+
+  public static func backupsLatestVerified() -> String {
+    text("backups.latestVerified", "Last verified backup")
+  }
+
+  public static func backupsSyncAttention() -> String {
+    text("backups.syncAttention", "Check sync settings")
+  }
+
+  public static func backupsRetryText() -> String {
+    text("backups.retryText", "Retry Image and PDF Text")
+  }
+
+  public static func backupsRetryFailed() -> String {
+    text("backups.retryFailed", "Could not queue text recognition.")
+  }
+
+  public static func backupsRetrying() -> String {
+    text("backups.retrying", "Checking attachments…")
+  }
+
+  public static func backupsQueued(count p0: String) -> String {
+    fill(text("backups.queued", "Notes added to the recognition queue: {count}"), ["count": p0])
+  }
+
+  public static func backupsSearch() -> String {
+    text("backups.search", "Full-text search")
+  }
+
+  public static func backupsOcr() -> String {
+    text("backups.ocr", "Image and PDF text")
+  }
+
+  public static func backupsSemantic() -> String {
+    text("backups.semantic", "Semantic index")
+  }
+
+  public static func backupsSync() -> String {
+    text("backups.sync", "Sync")
+  }
+
+  public static func backupsMirror() -> String {
+    text("backups.mirror", "Markdown mirror")
+  }
+
+  public static func backupsPending(count p0: String) -> String {
+    fill(text("backups.pending", "{count} pending"), ["count": p0])
+  }
+
+  public static func backupsUnavailable() -> String {
+    text("backups.unavailable", "Unavailable")
+  }
+
+  public static func backupsReady() -> String {
+    text("backups.ready", "Ready")
+  }
+
+  public static func backupsLocked() -> String {
+    text("backups.locked", "Locked")
+  }
+
+  public static func backupsStarting() -> String {
+    text("backups.starting", "Starting…")
+  }
+
+  public static func backupsKept(count p0: String) -> String {
+    fill(text("backups.kept", "Files kept separately: {count}"), ["count": p0])
+  }
+
+  public static func backupsEnabled() -> String {
+    text("backups.enabled", "On")
+  }
+
   public static func backupsTitle() -> String {
     text("backups.title", "Backups")
   }
@@ -3632,6 +4720,10 @@ public enum L10n {
 
   public static func backupsRestoreFailed() -> String {
     text("backups.restoreFailed", "The backup could not be restored.")
+  }
+
+  public static func backupsRestoreSaveFailed() -> String {
+    text("backups.restoreSaveFailed", "Restore canceled. Some edits could not be saved. Retry after saving them.")
   }
 
   public static func backupsRestoreWindows() -> String {
@@ -4266,6 +5358,54 @@ public enum L10n {
     text("usage.event.import.finished", "Import finished")
   }
 
+  public static func historyType() -> String {
+    text("history.type", "Type of change")
+  }
+
+  public static func historyFilter() -> String {
+    text("history.filter", "Filter by date or change")
+  }
+
+  public static func historyAll() -> String {
+    text("history.all", "All changes")
+  }
+
+  public static func historyBody() -> String {
+    text("history.body", "Text versions")
+  }
+
+  public static func historyDetails() -> String {
+    text("history.details", "Note details")
+  }
+
+  public static func historyAi() -> String {
+    text("history.ai", "AI edits")
+  }
+
+  public static func historyMerge() -> String {
+    text("history.merge", "Before a merge")
+  }
+
+  public static func historyEmptyFilter() -> String {
+    text("history.emptyFilter", "No matching changes.")
+  }
+
+  public static func historyPage(index p0: String, total p1: String) -> String {
+    fill(text("history.page", "Page {index} of {total}"), ["index": p0, "total": p1])
+  }
+
+  public static func historyNewer() -> String {
+    text("history.newer", "Newer entries")
+  }
+
+  public static func historyOlder() -> String {
+    text("history.older", "Older entries")
+  }
+
+  public static func historyRetry() -> String {
+    text("history.retry", "Try Again")
+  }
+
   public static func historyTitle() -> String {
     text("history.title", "Revision History")
   }
@@ -4348,6 +5488,50 @@ public enum L10n {
 
   public static func historyAiEdit(change p0: String) -> String {
     fill(text("history.aiEdit", "Edited with AI · {change}"), ["change": p0])
+  }
+
+  public static func historyChangeIndex(index p0: String, total p1: String) -> String {
+    fill(text("history.changeIndex", "Change {index} of {total}"), ["index": p0, "total": p1])
+  }
+
+  public static func historyNextChange() -> String {
+    text("history.nextChange", "Next change")
+  }
+
+  public static func historyPreviousChange() -> String {
+    text("history.previousChange", "Previous change")
+  }
+
+  public static func historyNextPage() -> String {
+    text("history.nextPage", "Next page of changes")
+  }
+
+  public static func historyPreviousPage() -> String {
+    text("history.previousPage", "Previous page of changes")
+  }
+
+  public static func historyCopyOriginal() -> String {
+    text("history.copyOriginal", "Copy Original Lines")
+  }
+
+  public static func historyCopyVersion() -> String {
+    text("history.copyVersion", "Copy Version")
+  }
+
+  public static func historyCopied() -> String {
+    text("history.copied", "Copied")
+  }
+
+  public static func historyCopyFailed() -> String {
+    text("history.copyFailed", "Could not copy the text.")
+  }
+
+  public static func historyVersionLines(range p0: String) -> String {
+    fill(text("history.versionLines", "Version L{range}"), ["range": p0])
+  }
+
+  public static func historyCurrentLines(range p0: String) -> String {
+    fill(text("history.currentLines", "Now L{range}"), ["range": p0])
   }
 
   public static func historySince() -> String {
@@ -4706,6 +5890,18 @@ public enum L10n {
     fill(text("graph.semanticOther", "{count} semantic"), ["count": p0])
   }
 
+  public static func graphRefine() -> String {
+    text("graph.refine", "Partial graph · Filter")
+  }
+
+  public static func graphLoading() -> String {
+    text("graph.loading", "Loading graph…")
+  }
+
+  public static func graphRetry() -> String {
+    text("graph.retry", "Retry")
+  }
+
   public static func graphCapped(count p0: String) -> String {
     fill(text("graph.capped", "Showing the {count} most linked notes."), ["count": p0])
   }
@@ -4732,6 +5928,22 @@ public enum L10n {
 
   public static func graphFilterPlaceholder() -> String {
     text("graph.filterPlaceholder", "Filter: book: tag: #tag status: -exclude")
+  }
+
+  public static func graphPeekStats(incoming p0: String, outgoing p1: String, semantic p2: String) -> String {
+    fill(text("graph.peekStats", "{incoming} incoming · {outgoing} outgoing · {semantic} semantic"), ["incoming": p0, "outgoing": p1, "semantic": p2])
+  }
+
+  public static func graphGroups() -> String {
+    text("graph.groups", "Saved searches")
+  }
+
+  public static func graphNoOverride() -> String {
+    text("graph.noOverride", "Default")
+  }
+
+  public static func graphGroupsHint() -> String {
+    text("graph.groupsHint", "Select a name to filter. For metadata searches, the first matching color wins.")
   }
 
   public static func graphFilterLabel() -> String {
@@ -4810,6 +6022,42 @@ public enum L10n {
     text("graph.layerTags", "Tag nodes")
   }
 
+  public static func graphReviewMissing() -> String {
+    text("graph.reviewMissing", "Review unresolved links")
+  }
+
+  public static func graphMissingFrom() -> String {
+    text("graph.missingFrom", "Source note and missing ID")
+  }
+
+  public static func graphReplaceWith() -> String {
+    text("graph.replaceWith", "Replacement note")
+  }
+
+  public static func graphRepair() -> String {
+    text("graph.repair", "Replace destination")
+  }
+
+  public static func graphRepairPlan(target p0: String) -> String {
+    fill(text("graph.repairPlan", "Only the link shown here will point to “{target}”. Its text will stay the same."), ["target": p0])
+  }
+
+  public static func graphRepairDone(target p0: String) -> String {
+    fill(text("graph.repairDone", "The link now points to “{target}”."), ["target": p0])
+  }
+
+  public static func graphRepairUndo() -> String {
+    text("graph.repairUndo", "Original destination restored.")
+  }
+
+  public static func graphRepairFailed() -> String {
+    text("graph.repairFailed", "Could not replace this link. Check the notes and try again.")
+  }
+
+  public static func graphMissingUnavailable() -> String {
+    text("graph.missingUnavailable", "No matching Markdown link is available. Open the source note to check it.")
+  }
+
   public static func graphLayerUnresolved() -> String {
     text("graph.layerUnresolved", "Unresolved links")
   }
@@ -4860,6 +6108,238 @@ public enum L10n {
 
   public static func graphNeighborLinks() -> String {
     text("graph.neighborLinks", "Neighbor links")
+  }
+
+  public static func graphNoVisibleLinks() -> String {
+    text("graph.noVisibleLinks", "No links match the current directions.")
+  }
+
+  public static func graphPartialLocal() -> String {
+    text("graph.partialLocal", "Partial graph")
+  }
+
+  public static func graphNarrowLocal() -> String {
+    text("graph.narrowLocal", "Try one link direction.")
+  }
+
+  public static func graphOneHop() -> String {
+    text("graph.oneHop", "Show one hop")
+  }
+
+  public static func graphHopOne() -> String {
+    text("graph.hopOne", "1 hop")
+  }
+
+  public static func graphFilterConnections() -> String {
+    text("graph.filterConnections", "Filter connections")
+  }
+
+  public static func graphNoConnections() -> String {
+    text("graph.noConnections", "No matching connections.")
+  }
+
+  public static func graphMoreConnections() -> String {
+    text("graph.moreConnections", "Show more connections")
+  }
+
+  public static func graphFocused() -> String {
+    text("graph.focused", "Focused note")
+  }
+
+  public static func graphClearFocus() -> String {
+    text("graph.clearFocus", "Clear focus")
+  }
+
+  public static func graphFocusOutside() -> String {
+    text("graph.focusOutside", "Focus outside this view")
+  }
+
+  public static func graphFocusHint() -> String {
+    text("graph.focusHint", "⌘-click a note or press F in the note list to inspect its connections.")
+  }
+
+  public static func graphSuggestions() -> String {
+    text("graph.suggestions", "Suggested links")
+  }
+
+  public static func graphMutual(count p0: String) -> String {
+    fill(text("graph.mutual", "Mutual links · {count}"), ["count": p0])
+  }
+
+  public static func graphTagsShared(count p0: String) -> String {
+    fill(text("graph.tagsShared", "Shared tags · {count}"), ["count": p0])
+  }
+
+  public static func graphTitleShared() -> String {
+    text("graph.titleShared", "Similar title")
+  }
+
+  public static func graphVisibleConnections() -> String {
+    text("graph.visibleConnections", "Visible connections")
+  }
+
+  public static func graphNoVisibleConnections() -> String {
+    text("graph.noVisibleConnections", "No visible connections.")
+  }
+
+  public static func graphSimilarity(score p0: String) -> String {
+    fill(text("graph.similarity", "Related {score}"), ["score": p0])
+  }
+
+  public static func graphTimeline() -> String {
+    text("graph.timeline", "Note timeline")
+  }
+
+  public static func graphTimeBy() -> String {
+    text("graph.timeBy", "Highlight notes by")
+  }
+
+  public static func graphTimePlay() -> String {
+    text("graph.timePlay", "Play")
+  }
+
+  public static func graphTimePause() -> String {
+    text("graph.timePause", "Pause")
+  }
+
+  public static func graphTimeEmpty() -> String {
+    text("graph.timeEmpty", "No dated notes on this canvas.")
+  }
+
+  public static func graphTimeHint() -> String {
+    text("graph.timeHint", "Highlights notes through this date. Links reflect the current graph.")
+  }
+
+  public static func graphReviewLink() -> String {
+    text("graph.reviewLink", "Review direct link")
+  }
+
+  public static func graphLinkPlan(target p0: String, source p1: String) -> String {
+    fill(text("graph.linkPlan", "Add a link to “{target}” at the end of “{source}”?"), ["target": p0, "source": p1])
+  }
+
+  public static func graphAppendLink() -> String {
+    text("graph.appendLink", "Append link")
+  }
+
+  public static func graphLinkSaved(source p0: String, target p1: String) -> String {
+    fill(text("graph.linkSaved", "Added a link from “{source}” to “{target}”."), ["source": p0, "target": p1])
+  }
+
+  public static func graphLinkRemoved() -> String {
+    text("graph.linkRemoved", "Link removed.")
+  }
+
+  public static func graphCannotLink() -> String {
+    text("graph.cannotLink", "This link already exists or cannot be added safely. Try the other direction.")
+  }
+
+  public static func graphLinkFailed() -> String {
+    text("graph.linkFailed", "Could not add the link. Check both notes and review again.")
+  }
+
+  public static func graphLinkDone() -> String {
+    text("graph.linkDone", "Done")
+  }
+
+  public static func graphComparePair(from p0: String, to p1: String) -> String {
+    fill(text("graph.comparePair", "Compare {from} and {to}"), ["from": p0, "to": p1])
+  }
+
+  public static func graphPairHint() -> String {
+    text("graph.pairHint", "Suggested by on-device similarity. These previews show the start of each note.")
+  }
+
+  public static func graphPairMissing() -> String {
+    text("graph.pairMissing", "One of these notes is no longer available here.")
+  }
+
+  public static func graphCopyPair() -> String {
+    text("graph.copyPair", "Copy both Markdown links")
+  }
+
+  public static func graphSourceInspect(from p0: String, to p1: String) -> String {
+    fill(text("graph.sourceInspect", "Inspect link from {from} to {to}"), ["from": p0, "to": p1])
+  }
+
+  public static func graphSourceLoading() -> String {
+    text("graph.sourceLoading", "Finding the link…")
+  }
+
+  public static func graphSourceMissing() -> String {
+    text("graph.sourceMissing", "This link is no longer available.")
+  }
+
+  public static func graphSourceJump() -> String {
+    text("graph.sourceJump", "Go to source line")
+  }
+
+  public static func graphBeyond() -> String {
+    text("graph.beyond", "Search beyond the canvas")
+  }
+
+  public static func graphBeyondHint() -> String {
+    text("graph.beyondHint", "Search up to 12 links apart in the active scope, ignoring canvas filters. A match temporarily replaces the graph.")
+  }
+
+  public static func graphRouteLimit() -> String {
+    text("graph.routeLimit", "Incomplete search. The link budget was reached or the notes changed.")
+  }
+
+  public static func graphRouteNone() -> String {
+    text("graph.routeNone", "No connecting path in this scope.")
+  }
+
+  public static func graphPathTitle() -> String {
+    text("graph.pathTitle", "Shortest link path")
+  }
+
+  public static func graphPathScope() -> String {
+    text("graph.pathScope", "Only visible links between notes count. Filters and workspace boundaries can hide paths.")
+  }
+
+  public static func graphPathStart() -> String {
+    text("graph.pathStart", "Start note")
+  }
+
+  public static func graphPathEnd() -> String {
+    text("graph.pathEnd", "End note")
+  }
+
+  public static func graphFindNote() -> String {
+    text("graph.findNote", "Find a note")
+  }
+
+  public static func graphPathNoNotes() -> String {
+    text("graph.pathNoNotes", "No matching notes.")
+  }
+
+  public static func graphPathDirected() -> String {
+    text("graph.pathDirected", "Follow arrows")
+  }
+
+  public static func graphPathSwap() -> String {
+    text("graph.pathSwap", "Swap ends")
+  }
+
+  public static func graphCopyPath() -> String {
+    text("graph.copyPath", "Copy path as Markdown")
+  }
+
+  public static func graphPathFit() -> String {
+    text("graph.pathFit", "Fit path")
+  }
+
+  public static func graphPathMissing() -> String {
+    text("graph.pathMissing", "No path among the visible notes.")
+  }
+
+  public static func graphPathOutside() -> String {
+    text("graph.pathOutside", "One of the notes is outside this view.")
+  }
+
+  public static func graphPathPartial() -> String {
+    text("graph.pathPartial", "This graph is partial. A path may exist beyond the displayed notes or links.")
   }
 
   public static func graphConnections() -> String {
@@ -6246,6 +7726,10 @@ public enum L10n {
     fill(text("search.removeFilter", "Remove filter {filter}"), ["filter": p0])
   }
 
+  public static func searchNewSaved() -> String {
+    text("search.newSaved", "New Saved Search")
+  }
+
   public static func searchHelp() -> String {
     text("search.help", "Search Syntax")
   }
@@ -6256,6 +7740,114 @@ public enum L10n {
 
   public static func searchHelpIntro() -> String {
     text("search.help.intro", "Spaces require all terms. Use uppercase OR for alternatives, as in plan (work OR home). Names ignore case.")
+  }
+
+  public static func searchRuleBook() -> String {
+    text("search.rule.book", "Notebook")
+  }
+
+  public static func searchRuleTag() -> String {
+    text("search.rule.tag", "Tag")
+  }
+
+  public static func searchRulePin() -> String {
+    text("search.rule.pin", "Pinning")
+  }
+
+  public static func searchRuleChecklist() -> String {
+    text("search.rule.checklist", "Task state")
+  }
+
+  public static func searchRuleTitle() -> String {
+    text("search.rule.title", "Title contains")
+  }
+
+  public static func searchRuleBody() -> String {
+    text("search.rule.body", "Body contains")
+  }
+
+  public static func searchRuleTask() -> String {
+    text("search.rule.task", "Task contains")
+  }
+
+  public static func searchRuleProperty() -> String {
+    text("search.rule.property", "Property")
+  }
+
+  public static func searchRulePath(parent p0: String, name p1: String) -> String {
+    fill(text("search.rule.path", "{parent} › {name}"), ["parent": p0, "name": p1])
+  }
+
+  public static func searchRulePinned() -> String {
+    text("search.rule.pinned", "Pinned")
+  }
+
+  public static func searchRuleNotPinned() -> String {
+    text("search.rule.notPinned", "Not pinned")
+  }
+
+  public static func searchRuleOpen() -> String {
+    text("search.rule.open", "Unchecked")
+  }
+
+  public static func searchRuleDone() -> String {
+    text("search.rule.done", "Checked")
+  }
+
+  public static func searchRuleAny() -> String {
+    text("search.rule.any", "Any task")
+  }
+
+  public static func searchRuleAdd() -> String {
+    text("search.rule.add", "Add Condition")
+  }
+
+  public static func searchRuleRelation() -> String {
+    text("search.rule.relation", "Combine with query")
+  }
+
+  public static func searchRuleAnd() -> String {
+    text("search.rule.and", "And")
+  }
+
+  public static func searchRuleOr() -> String {
+    text("search.rule.or", "Or")
+  }
+
+  public static func searchRuleExclude() -> String {
+    text("search.rule.exclude", "And not")
+  }
+
+  public static func searchRuleField() -> String {
+    text("search.rule.field", "Condition field")
+  }
+
+  public static func searchRuleValue() -> String {
+    text("search.rule.value", "Value")
+  }
+
+  public static func searchRuleKey() -> String {
+    text("search.rule.key", "Key or key=value")
+  }
+
+  public static func searchRuleApply() -> String {
+    text("search.rule.apply", "Add")
+  }
+
+  public static func searchRuleInvalid() -> String {
+    text("search.rule.invalid", "Check the value or shorten the query before adding this condition.")
+  }
+
+  public static func searchRuleUndo() -> String {
+    text("search.rule.undo", "Undo Last Condition")
+  }
+
+  public static func searchRuleChecking() -> String {
+    text("search.rule.checking", "Counting matches…")
+  }
+
+  public static func searchRuleFailed() -> String {
+    text("search.rule.failed", "Match count unavailable")
   }
 
   public static func searchOptions() -> String {
@@ -6308,6 +7900,50 @@ public enum L10n {
 
   public static func noteMenuMove() -> String {
     text("noteMenu.move", "Move to Notebook…")
+  }
+
+  public static func noteMenuOpenTab() -> String {
+    text("noteMenu.openTab", "Open in New Tab")
+  }
+
+  public static func noteMenuOpenBeside() -> String {
+    text("noteMenu.openBeside", "Open Beside")
+  }
+
+  public static func noteMenuTabs() -> String {
+    text("noteMenu.tabs", "Note tabs")
+  }
+
+  public static func noteMenuKeepTab(name p0: String) -> String {
+    fill(text("noteMenu.keepTab", "{name} — Double-click to keep this tab"), ["name": p0])
+  }
+
+  public static func noteMenuCloseTab(name p0: String) -> String {
+    fill(text("noteMenu.closeTab", "Close tab for {name}"), ["name": p0])
+  }
+
+  public static func noteMenuReference() -> String {
+    text("noteMenu.reference", "Read beside the editor")
+  }
+
+  public static func noteMenuCloseReference() -> String {
+    text("noteMenu.closeReference", "Close reference")
+  }
+
+  public static func noteMenuSwap() -> String {
+    text("noteMenu.swap", "Switch to this note")
+  }
+
+  public static func noteMenuResize() -> String {
+    text("noteMenu.resize", "Resize reference")
+  }
+
+  public static func noteMenuChooseAnother() -> String {
+    text("noteMenu.chooseAnother", "Select another note to read these notes side by side.")
+  }
+
+  public static func noteMenuDropBeside() -> String {
+    text("noteMenu.dropBeside", "Drag a tab here to read beside the editor")
   }
 
   public static func noteMenuOpenInWindow() -> String {
@@ -6478,6 +8114,42 @@ public enum L10n {
     fill(text("moveNote.detailMany", "Choose a notebook for {notes}."), ["notes": p0])
   }
 
+  public static func selectionMove(notes p0: String) -> String {
+    fill(text("selection.move", "Move {notes}"), ["notes": p0])
+  }
+
+  public static func selectionAdd(notes p0: String) -> String {
+    fill(text("selection.add", "Add to {notes}"), ["notes": p0])
+  }
+
+  public static func selectionRemove(notes p0: String) -> String {
+    fill(text("selection.remove", "Remove from {notes}"), ["notes": p0])
+  }
+
+  public static func selectionNoChange() -> String {
+    text("selection.noChange", "No change")
+  }
+
+  public static func selectionPin(notes p0: String) -> String {
+    fill(text("selection.pin", "Pin {notes}"), ["notes": p0])
+  }
+
+  public static func selectionUnpin(notes p0: String) -> String {
+    fill(text("selection.unpin", "Unpin {notes}"), ["notes": p0])
+  }
+
+  public static func selectionChange(notes p0: String) -> String {
+    fill(text("selection.change", "Change {notes}"), ["notes": p0])
+  }
+
+  public static func selectionAddTagTo(name p0: String, notes p1: String) -> String {
+    fill(text("selection.addTagTo", "Add {name} to {notes}"), ["name": p0, "notes": p1])
+  }
+
+  public static func selectionMoreTags(count p0: String) -> String {
+    fill(text("selection.moreTags", "More tags ({count})"), ["count": p0])
+  }
+
   public static func selectionLabel() -> String {
     text("selection.label", "Selected Notes")
   }
@@ -6532,6 +8204,18 @@ public enum L10n {
 
   public static func batchRemoveTag() -> String {
     text("batch.removeTag", "Remove Tag from Selected Notes…")
+  }
+
+  public static func batchConflictOne(count p0: String) -> String {
+    fill(text("batch.conflictOne", "Skipped {count} note because its status changed."), ["count": p0])
+  }
+
+  public static func batchConflictOther(count p0: String) -> String {
+    fill(text("batch.conflictOther", "Skipped {count} notes because their statuses changed."), ["count": p0])
+  }
+
+  public static func batchPartial(completed p0: String, total p1: String, failure p2: String) -> String {
+    fill(text("batch.partial", "Completed {completed} of {total}. {failure}"), ["completed": p0, "total": p1, "failure": p2])
   }
 
   public static func batchFailedOne(count p0: String) -> String {
@@ -6758,6 +8442,18 @@ public enum L10n {
     text("noteList.resize", "Resize Note List")
   }
 
+  public static func boardUndoMove() -> String {
+    text("board.undoMove", "Undo Move")
+  }
+
+  public static func boardRedoMove() -> String {
+    text("board.redoMove", "Redo Move")
+  }
+
+  public static func boardRedo() -> String {
+    text("board.redo", "Redo")
+  }
+
   public static func boardResize() -> String {
     text("board.resize", "Resize Board")
   }
@@ -6802,6 +8498,30 @@ public enum L10n {
     text("layout.table", "Table")
   }
 
+  public static func galleryOptions() -> String {
+    text("gallery.options", "Gallery Options")
+  }
+
+  public static func galleryCompact() -> String {
+    text("gallery.compact", "Small Cards")
+  }
+
+  public static func galleryRegular() -> String {
+    text("gallery.regular", "Medium Cards")
+  }
+
+  public static func galleryLarge() -> String {
+    text("gallery.large", "Large Cards")
+  }
+
+  public static func galleryPreviews() -> String {
+    text("gallery.previews", "Show Page Previews")
+  }
+
+  public static func galleryTitles() -> String {
+    text("gallery.titles", "Titles Only")
+  }
+
   public static func galleryResize() -> String {
     text("gallery.resize", "Resize Gallery")
   }
@@ -6836,6 +8556,18 @@ public enum L10n {
 
   public static func tableTags() -> String {
     text("table.tags", "Tags")
+  }
+
+  public static func tableBook() -> String {
+    text("table.book", "Notebook")
+  }
+
+  public static func tableCreated() -> String {
+    text("table.created", "Date Created")
+  }
+
+  public static func tablePinned() -> String {
+    text("table.pinned", "Pinned")
   }
 
   public static func tableUpdated() -> String {
@@ -6910,6 +8642,78 @@ public enum L10n {
     text("table.clearFilter", "Clear Filter")
   }
 
+  public static func tableColumns() -> String {
+    text("table.columns", "Columns")
+  }
+
+  public static func tableManageColumns() -> String {
+    text("table.manageColumns", "Manage Columns")
+  }
+
+  public static func tableColumnHint() -> String {
+    text("table.columnHint", "Choose the columns for this view. The title stays first.")
+  }
+
+  public static func tablePreviousColumns() -> String {
+    text("table.previousColumns", "Previous columns")
+  }
+
+  public static func tableNextColumns() -> String {
+    text("table.nextColumns", "Next columns")
+  }
+
+  public static func tableColumnRange(first p0: String, last p1: String, total p2: String) -> String {
+    fill(text("table.columnRange", "{first}–{last} of {total}"), ["first": p0, "last": p1, "total": p2])
+  }
+
+  public static func tableFirstNamed(column p0: String) -> String {
+    fill(text("table.firstNamed", "Move {column} next to Title"), ["column": p0])
+  }
+
+  public static func tableShowMatchingOnly() -> String {
+    text("table.showMatchingOnly", "Show matching columns only")
+  }
+
+  public static func tableFindColumn() -> String {
+    text("table.findColumn", "Find a column")
+  }
+
+  public static func tableNoColumns() -> String {
+    text("table.noColumns", "No matching columns")
+  }
+
+  public static func tableEarlier(column p0: String) -> String {
+    fill(text("table.earlier", "Move {column} up"), ["column": p0])
+  }
+
+  public static func tableLater(column p0: String) -> String {
+    fill(text("table.later", "Move {column} down"), ["column": p0])
+  }
+
+  public static func tableFirst() -> String {
+    text("table.first", "Move Next to Title")
+  }
+
+  public static func tableResetOrder() -> String {
+    text("table.resetOrder", "Reset Order")
+  }
+
+  public static func tableClearColumnFilter(column p0: String) -> String {
+    fill(text("table.clearColumnFilter", "Clear filter for {column}"), ["column": p0])
+  }
+
+  public static func tableClearColumnSort(column p0: String) -> String {
+    fill(text("table.clearColumnSort", "Clear sort for {column}"), ["column": p0])
+  }
+
+  public static func tableCondition(column p0: String, condition p1: String) -> String {
+    fill(text("table.condition", "{column} · {condition}"), ["column": p0, "condition": p1])
+  }
+
+  public static func tableConditions() -> String {
+    text("table.conditions", "Table sort and filters")
+  }
+
   public static func tableHideColumn() -> String {
     text("table.hideColumn", "Hide Column")
   }
@@ -6940,6 +8744,18 @@ public enum L10n {
 
   public static func tableClearFilters() -> String {
     text("table.clearFilters", "Clear Filters")
+  }
+
+  public static func tableLoading() -> String {
+    text("table.loading", "Loading properties")
+  }
+
+  public static func tableLoadFailed() -> String {
+    text("table.loadFailed", "Some properties could not be loaded.")
+  }
+
+  public static func tableRetry() -> String {
+    text("table.retry", "Try Again")
   }
 
   public static func tableWriteFailed() -> String {
@@ -7264,6 +9080,38 @@ public enum L10n {
 
   public static func phoneSearchHint() -> String {
     text("phone.search.hint", "Try fewer words, or search a tag with #")
+  }
+
+  public static func phoneSearchScopeTasks() -> String {
+    text("phone.search.scopeTasks", "Tasks")
+  }
+
+  public static func phoneSearchFailed() -> String {
+    text("phone.search.failed", "Could not search notes")
+  }
+
+  public static func phoneSearchRetry() -> String {
+    text("phone.search.retry", "Try Again")
+  }
+
+  public static func phoneSearchRemoveRecent() -> String {
+    text("phone.search.removeRecent", "Remove from Recents")
+  }
+
+  public static func phoneSearchClearRecent() -> String {
+    text("phone.search.clearRecent", "Clear Recent Searches")
+  }
+
+  public static func phoneSearchOpenTasks() -> String {
+    text("phone.search.openTasks", "Open tasks")
+  }
+
+  public static func phoneSearchCompletedTasks() -> String {
+    text("phone.search.completedTasks", "Completed tasks")
+  }
+
+  public static func phoneSearchAllTasks() -> String {
+    text("phone.search.allTasks", "All tasks")
   }
 
   public static func phoneSearchScopeAll() -> String {
@@ -8998,6 +10846,42 @@ public enum L10n {
     text("sidebar.today", "Today’s Note")
   }
 
+  public static func sidebarDailyCalendar() -> String {
+    text("sidebar.dailyCalendar", "Daily Notes Calendar")
+  }
+
+  public static func sidebarDailyLegend() -> String {
+    text("sidebar.dailyLegend", "Has a note")
+  }
+
+  public static func sidebarDailyMarked(date p0: String) -> String {
+    fill(text("sidebar.dailyMarked", "{date}. Has a note."), ["date": p0])
+  }
+
+  public static func sidebarDailyMissing() -> String {
+    text("sidebar.dailyMissing", "This note is no longer available. Open the calendar to choose another date.")
+  }
+
+  public static func sidebarDailyCreate() -> String {
+    text("sidebar.dailyCreate", "Create Note")
+  }
+
+  public static func sidebarDailyPrevious() -> String {
+    text("sidebar.dailyPrevious", "Previous Entry")
+  }
+
+  public static func sidebarDailyNext() -> String {
+    text("sidebar.dailyNext", "Next Entry")
+  }
+
+  public static func sidebarDailyDuplicates(count p0: String) -> String {
+    fill(text("sidebar.dailyDuplicates", "{count} matches. The first listed note opens."), ["count": p0])
+  }
+
+  public static func sidebarDailyLeaves() -> String {
+    text("sidebar.dailyLeaves", "Continuing will leave the current workspace.")
+  }
+
   public static func sidebarWorkspaceLabel(name p0: String) -> String {
     fill(text("sidebar.workspaceLabel", "Workspace {name}"), ["name": p0])
   }
@@ -9026,6 +10910,18 @@ public enum L10n {
     text("sidebar.tags", "Tags")
   }
 
+  public static func sidebarMatchTags() -> String {
+    text("sidebar.matchTags", "Command-click to add or remove tags. Notes must match all selected tags.")
+  }
+
+  public static func sidebarTagKeys() -> String {
+    text("sidebar.tagKeys", "Shift and the arrow keys move between tags. Shift-Space adds or removes a tag.")
+  }
+
+  public static func sidebarTagLimit(terms p0: String, chars p1: String) -> String {
+    fill(text("sidebar.tagLimit", "Couldn’t combine tags. Shorten the search or remove a condition. Limit of {terms} terms and {chars} characters."), ["terms": p0, "chars": p1])
+  }
+
   public static func sidebarSavedSearches() -> String {
     text("sidebar.savedSearches", "Saved Searches")
   }
@@ -9036,6 +10932,26 @@ public enum L10n {
 
   public static func sidebarTemplates() -> String {
     text("sidebar.templates", "Templates")
+  }
+
+  public static func sidebarFind() -> String {
+    text("sidebar.find", "Find in Sidebar")
+  }
+
+  public static func sidebarFindPlaceholder() -> String {
+    text("sidebar.findPlaceholder", "Notebook or #tag")
+  }
+
+  public static func sidebarFindPrevious() -> String {
+    text("sidebar.findPrevious", "Previous Results")
+  }
+
+  public static func sidebarFindNext() -> String {
+    text("sidebar.findNext", "Next Results")
+  }
+
+  public static func sidebarFindClose() -> String {
+    text("sidebar.findClose", "Close Sidebar Search")
   }
 
   public static func sidebarSearchNotebooks() -> String {
@@ -10780,6 +12696,26 @@ public enum L10n {
 
   public static func widgetTodayTitle() -> String {
     text("widget.today.title", "Open Today's Note")
+  }
+
+  public static func widgetNoteTitle() -> String {
+    text("widget.note.title", "Note Shortcut")
+  }
+
+  public static func widgetNoteDescription() -> String {
+    text("widget.note.description", "Open a note using its Devot link.")
+  }
+
+  public static func widgetNoteLink() -> String {
+    text("widget.note.link", "Note link (devot://note/…)")
+  }
+
+  public static func widgetNoteCaption() -> String {
+    text("widget.note.caption", "Display name")
+  }
+
+  public static func widgetNoteSetup() -> String {
+    text("widget.note.setup", "Edit this widget to paste a note link.")
   }
 
   /// Set once at launch on an iPad, whose messages name the iPad, as the page's do.

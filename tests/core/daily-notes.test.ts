@@ -1,9 +1,11 @@
 // Today's note (issue #478) on real SQLite: found by title in the daily notebook, else made from the daily template with its
 // variables filled, so running it twice in a day gives the same note; a notebook or template that is gone counts as none.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   createTemplateService,
   dailyTitle,
+  dailyNotebookId,
+  dailyEntries,
   DAILY_TITLE_FORMATS,
   findTodaysNote,
   openTodaysNote,
@@ -42,6 +44,42 @@ describe("the day's title", () => {
     ])
     // Just before midnight east of UTC is already the next day there.
     expect(dailyTitle('iso', Date.UTC(2026, 10, 2, 23), { offsetAt: () => 120 })).toBe('2026-11-03')
+  })
+
+  it('marks only requested titles in a single pass and keeps the same first match as opening', () => {
+    let reads = 0
+    const notes = [
+      { id: '1', title: '2026-11-02', bookId: 'other' },
+      { id: '2', title: '2026-11-02', bookId: 'journal' },
+      { id: '3', title: '2026-11-02', bookId: 'journal' },
+      { id: '4', title: '2026-11-03 extra', bookId: 'journal' },
+      { id: '5', title: '2026-11-04', bookId: 'journal' },
+      { id: '6', title: 'Cafe\u0301', bookId: 'journal' },
+      ...Array.from({ length: 1000 }, (_, i) => ({
+        id: 'outside-' + i,
+        bookId: 'journal',
+        get title() {
+          reads++
+          return 'outside' + i
+        },
+      })),
+    ]
+    const titles = ['2026-11-02', '2026-11-03', 'Caf\u00e9']
+    const book = dailyNotebookId('journal', [{ id: 'journal' }])
+    const found = dailyEntries(notes, book, titles)
+    expect(reads).toBe(1000)
+    expect(found.size).toBe(2)
+    expect(found.get(titles[0]!)).toEqual({ note: notes[1], count: 2 })
+    expect(found.get(titles[2]!)?.note.id).toBe('6')
+    const missing = dailyNotebookId('journal', [])
+    expect(missing).toBeNull()
+    for (const id of [book, missing]) {
+      const entries = dailyEntries(notes, id, titles)
+      for (const title of titles) {
+        expect(entries.get(title)?.note).toBe(findTodaysNote(notes, title, id))
+      }
+    }
+    expect(dailyEntries(notes, missing, titles).get(titles[0]!)?.count).toBe(3)
   })
 
   it('finds the note by exact title, in the daily notebook when one is set', () => {
@@ -110,6 +148,84 @@ describe("opening today's note", () => {
     const plain = await today({ dailyNotebook: journal, dailyTemplate: template })
     expect(plain.created).toBe(true)
     expect(await notes.read(plain.id)).toMatchObject({ title: '2026-11-02', bodyMd: '' })
+  })
+
+  it.each([false, true])(
+    'creates a templated day in its final destination on the first write (journal: %s)',
+    async (journal) => {
+      const { notes, books, templates, storage, today } = world()
+      const dailyNotebook = journal ? await books.create('Journal', null) : null
+      await books.create('Other', null)
+      const dailyTemplate = await templates.create('Prompt')
+      await notes.setBody(
+        dailyTemplate,
+        '---\ntitle: Other title\nnotebook: Other\nstatus: active\ntags: [daily]\n---\n# {{title}}\n{{date}} at {{time}}',
+      )
+      await notes.flush()
+      const create = vi.spyOn(notes, 'create')
+      const list = vi.spyOn(storage, 'listNotes')
+      const retitle = vi.spyOn(notes, 'setTitle')
+      const move = vi.spyOn(notes, 'setBook')
+      const settings = { dailyTemplate, dailyNotebook, dailyTitleFormat: 'dayMonthYear' as const }
+      const made = await today(settings)
+      expect(create).toHaveBeenCalledExactlyOnceWith('02 Nov 2026', dailyNotebook)
+      expect(list).toHaveBeenCalledOnce()
+      expect(retitle).not.toHaveBeenCalled()
+      expect(move).not.toHaveBeenCalled()
+      expect(await storage.getNote(made.id)).toMatchObject({
+        bookId: dailyNotebook,
+        title: '02 Nov 2026',
+        bodyMd: '# 02 Nov 2026\n2026-11-02 at 10:00',
+        status: 'active',
+      })
+      expect((await storage.getSummaries([made.id]))[0]?.tagIds).toHaveLength(1)
+      expect(await today(settings)).toEqual({ ...made, created: false })
+      expect(create).toHaveBeenCalledOnce()
+      expect(list).toHaveBeenCalledTimes(2)
+    },
+  )
+
+  it('uses a single library listing when the configured template has vanished', async () => {
+    const { templates, notes, storage, today } = world()
+    const dailyTemplate = await templates.create('Gone')
+    await notes.trash(dailyTemplate)
+    const list = vi.spyOn(storage, 'listNotes')
+    const made = await today({ dailyTemplate })
+    expect(list).toHaveBeenCalledOnce()
+    expect(await notes.read(made.id)).toMatchObject({ title: '2026-11-02', bodyMd: '' })
+  })
+
+  it('fills a calendar entry from the selected date, including the offset on that date', async () => {
+    const { notes, books, templates } = world()
+    const dailyTemplate = await templates.create('Journal')
+    await notes.setBody(dailyTemplate, '{{date}} {{time}} {{time:Z}}')
+    const settings = { dailyTemplate, dailyNotebook: null, dailyTitleFormat: 'iso' } as const
+    const spring = Date.UTC(2024, 2, 10, 7)
+    const clock = { offsetAt: (at: number) => (at < spring ? -300 : -240) }
+    const open = (at: number) => openTodaysNote({ notes, books, templates, settings, clock, at })
+    const before = await open(Date.UTC(2024, 2, 10, 4, 30))
+    const after = await open(Date.UTC(2024, 2, 11, 3, 30))
+    expect(await notes.read(before.id)).toMatchObject({
+      title: '2024-03-09',
+      bodyMd: '2024-03-09 23:30 -05:00',
+    })
+    expect(await notes.read(after.id)).toMatchObject({
+      title: '2024-03-10',
+      bodyMd: '2024-03-10 23:30 -04:00',
+    })
+    await notes.trash(after.id)
+    await expect(
+      openTodaysNote({
+        notes,
+        books,
+        templates,
+        settings,
+        clock,
+        at: Date.UTC(2024, 2, 11, 3, 30),
+        create: false,
+      }),
+    ).rejects.toThrow('E_LICENCE_REQUIRED')
+    expect(await notes.list()).toHaveLength(1)
   })
 
   it('makes one note when it is opened twice at once', async () => {

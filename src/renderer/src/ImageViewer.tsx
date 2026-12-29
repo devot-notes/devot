@@ -1,6 +1,8 @@
-import { lazy, Suspense, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { lazy, Suspense, useId, useRef } from 'react'
+import type { PdfNote } from './useImageViewer'
 import { format, t } from './i18n'
-import { resizeFrom } from './resizeMotion'
+import { useImageViewport } from './imageViewport'
+import { ViewerZoom } from './ViewerZoom'
 import { useSegmentSlide } from './segmentSlide'
 import { useModalDialog } from './modalDialog'
 
@@ -11,64 +13,38 @@ interface RasterImage {
   alt: string
 }
 
-export type ViewedImage = RasterImage | { pdfId: string }
+export type ViewedImage = RasterImage | { pdfId: string; page?: number; note?: PdfNote }
 
 export function ImageViewer({ image, onClose }: { image: ViewedImage; onClose: () => void }) {
   if ('pdfId' in image)
     return (
       <Suspense fallback={null}>
-        <PdfViewer key={image.pdfId} id={image.pdfId} onClose={onClose} />
+        <PdfViewer
+          key={image.pdfId + ':' + (image.page ?? 1)}
+          id={image.pdfId}
+          note={image.note}
+          initialPage={image.page}
+          onClose={onClose}
+        />
       </Suspense>
     )
   return <RasterViewer image={image} onClose={onClose} />
 }
 
-/**
- * The image viewer: a modal over the whole window showing one image, fitted
- * to the window or at its actual size (scrolling when larger). The modal
- * keeps the keyboard inside it; Escape or Close dismisses it, and focus
- * returns to whatever had it before. Clicking the image also switches
- * between the two sizes.
- */
 function RasterViewer({ image, onClose }: { image: RasterImage; onClose: () => void }) {
   const close = useRef<HTMLButtonElement>(null)
-  const [actual, setActual] = useState(false)
-  const zoomGroup = useRef<HTMLDivElement>(null)
-  useSegmentSlide(zoomGroup, actual ? 1 : 0)
-  const shown = useRef<HTMLImageElement>(null)
-  const zoomedFrom = useRef<DOMRect | null>(null)
-  const zoom = (next: (was: boolean) => boolean) => {
-    zoomedFrom.current = shown.current?.getBoundingClientRect() ?? null
-    setActual(next)
-  }
-  useLayoutEffect(() => {
-    const from = zoomedFrom.current
-    zoomedFrom.current = null
-    if (from && shown.current) resizeFrom(shown.current, from)
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Each zoom plays the move from the size before it.
-  }, [actual])
   const dialog = useModalDialog({
     onCancel: onClose,
     returnFocus: 'opener',
+    followClose: true,
     onOpen: () => close.current?.focus(),
   })
-
-  // Tab and Shift+Tab go round the viewer's controls, every stop of them:
-  // with macOS's default keyboard setting the web view would skip buttons,
-  // and after the last stop (or before the first) it would leave the page.
-  const keepTab = (event: KeyboardEvent) => {
-    if (event.key !== 'Tab' || !dialog.ref.current) return
-    const stops = Array.from(
-      dialog.ref.current.querySelectorAll<HTMLElement>('button, [tabindex="0"]'),
-    ).filter((el) => !el.hasAttribute('disabled'))
-    if (stops.length === 0) return
-    event.preventDefault()
-    const at = stops.findIndex((el) => el === document.activeElement)
-    const step = event.shiftKey ? -1 : 1
-    const to =
-      at < 0 ? (step > 0 ? 0 : stops.length - 1) : (at + step + stops.length) % stops.length
-    stops[to]?.focus()
-  }
+  const shown = useRef<HTMLImageElement>(null)
+  const stage = useRef<HTMLDivElement>(null)
+  const hint = useId()
+  const zoom = useImageViewport(stage, shown, image.src)
+  const zoomGroup = useRef<HTMLDivElement>(null)
+  useSegmentSlide(zoomGroup, zoom.mode === 'actual' ? 1 : zoom.mode === 'fit' ? 0 : -1)
 
   return (
     <dialog
@@ -77,41 +53,52 @@ function RasterViewer({ image, onClose }: { image: RasterImage; onClose: () => v
       aria-label={
         image.alt ? format(t('imageViewer.labelNamed'), { alt: image.alt }) : t('imageViewer.label')
       }
-      data-zoom={actual ? 'actual' : 'fit'}
-      onKeyDown={keepTab}
+      aria-describedby={hint}
+      data-zoom={zoom.mode}
     >
-      <div className="image-viewer-bar">
+      <div className="image-viewer-bar media-tools">
         <div ref={zoomGroup} className="segmented" role="group" aria-label={t('imageViewer.zoom')}>
           <button
             type="button"
             className="segment image-viewer-zoom"
-            aria-pressed={!actual}
-            onClick={() => zoom(() => false)}
+            aria-pressed={zoom.mode === 'fit'}
+            aria-keyshortcuts="0"
+            onClick={() => zoom.select('fit')}
           >
             {t('imageViewer.fit')}
           </button>
           <button
             type="button"
             className="segment image-viewer-zoom"
-            aria-pressed={actual}
-            onClick={() => zoom(() => true)}
+            aria-pressed={zoom.mode === 'actual'}
+            aria-keyshortcuts="1"
+            onClick={() => zoom.select('actual')}
           >
             {t('imageViewer.actual')}
           </button>
         </div>
+        <ViewerZoom zoom={zoom} presets />
         <button type="button" className="button" onClick={onClose} ref={close}>
           {t('imageViewer.close')}
         </button>
       </div>
-      {/* Focusable, so the arrow keys scroll an image larger than the window. */}
-      <div className="image-viewer-stage" tabIndex={0}>
+      <span className="visually-hidden" id={hint}>
+        {t('imageViewer.controls')}
+      </span>
+      <div
+        ref={stage}
+        className="image-viewer-stage"
+        tabIndex={0}
+        role="region"
+        aria-label={t('imageViewer.label')}
+        aria-describedby={hint}
+      >
         <img
           ref={shown}
           className="image-viewer-image"
           src={image.src}
           alt={image.alt}
           draggable={false}
-          onClick={() => zoom((a) => !a)}
         />
       </div>
     </dialog>

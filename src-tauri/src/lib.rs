@@ -8,7 +8,6 @@
 
 mod ai;
 mod app_language;
-#[cfg(desktop)]
 mod app_lock;
 mod app_store;
 mod atomic_file;
@@ -134,10 +133,13 @@ pub fn run() {
             native::text_speak,
             native::editor_menu_popup,
             commands::notes::notes_list,
+            commands::notes::library_health,
+            commands::notes::library_revision,
             commands::notes::note_get,
             commands::notes::note_open,
             commands::notes::notes_bodies,
             commands::notes::notes_heads,
+            commands::notes::notes_tasks,
             commands::notes::notes_summaries,
             commands::notes::note_put,
             commands::notes::note_put_meta,
@@ -161,7 +163,11 @@ pub fn run() {
             commands::authorship::agent_writes_authored,
             commands::authorship::agent_writes_seen,
             commands::files::file_pdf,
+            #[cfg(target_os = "macos")]
+            commands::files::file_pdf_recognize,
             commands::files::file_put,
+            commands::files::attachment_inventory,
+            commands::files::attachment_digest,
             commands::files::files_copy,
             commands::images::image_copy,
             commands::images::image_save,
@@ -249,6 +255,7 @@ pub fn run() {
             format_menu::format_menu_set,
             logs::log_write,
             commands::search_index::search_index_rebuild,
+            commands::search_index::retry_attachment_text,
             semantic::commands::semantic_search,
             semantic::commands::semantic_status,
             semantic::commands::semantic_graph_edges,
@@ -651,6 +658,10 @@ fn launch(
             sync_emitter(app.handle().clone()),
             licence::Gate::of(&licence),
         )
+        .with_auto_join_policy({
+            let editor_settings = std::sync::Arc::clone(&editor_settings);
+            move || editor_settings.allows_automatic(|_| true)
+        })
         .with_icloud(sync::cloudkit::platform())
         .with_handover(std::sync::Arc::new(sync::handover::platform())),
     );

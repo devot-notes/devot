@@ -46,6 +46,7 @@ enum SettingsIndex {
     Entry(pane: "appearance", label: "appearanceSettings.systemAccent", only: .mac),
     Entry(pane: "appearance", label: "appearanceSettings.lightMode", only: .mac),
     Entry(pane: "appearance", label: "appearanceSettings.darkMode", only: .mac),
+    Entry(pane: "appearance", label: "appearanceSettings.themes", only: .mac),
     Entry(pane: "appearance", label: "phone.settings.appearance.themes", only: .phone),
     Entry(pane: "appearance", label: "appearanceSettings.iconStyle", only: .mac),
     Entry(pane: "appearance", label: "phone.appearance.textSize", only: .phone),

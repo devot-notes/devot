@@ -9,6 +9,7 @@ import {
   type RefObject,
   type Ref,
 } from 'react'
+import { groupedDraft, replaceFilter, searchPlan } from '../../core/search'
 import type { BookRecord, TagRecord } from '../../core/storage'
 import type { MenuPoint } from './contextMenu'
 import { closingRef } from './closing'
@@ -64,6 +65,7 @@ export const SearchField = forwardRef<
     onChange: (query: string) => void
     onClear: () => void
     onSubmit?: () => boolean
+    onNewSearch?: (() => void) | undefined
     onOptions?: ((at: MenuPoint) => void) | undefined
     placeholder: string
     icon?: IconName
@@ -71,7 +73,18 @@ export const SearchField = forwardRef<
     tags?: readonly TagRecord[] | undefined
   }
 >(function SearchField(
-  { value, onChange, onClear, onSubmit, onOptions, placeholder, icon = 'search', books, tags },
+  {
+    value,
+    onChange,
+    onClear,
+    onSubmit,
+    onOptions,
+    onNewSearch,
+    placeholder,
+    icon = 'search',
+    books,
+    tags,
+  },
   ref,
 ) {
   useLocale()
@@ -94,7 +107,7 @@ export const SearchField = forwardRef<
   }, [helpOpen, Examples])
   const [focused, setFocused] = useState(false)
   const [caret, setCaret] = useState(0)
-  const [active, setActive] = useState(0)
+  const [active, setActive] = useState<{ key: string; id: string }>()
   const [dismissedKey, setDismissedKey] = useState<string | null>(null)
   const [composing, setComposing] = useState<ComposingState | null>(null)
   const listId = useId()
@@ -123,23 +136,49 @@ export const SearchField = forwardRef<
   const match = useMemo(
     () =>
       focused && !helpOpen && !isComposing
-        ? searchSuggestions(draft, effectiveCaret, { books, tags })
+        ? searchSuggestions(draft, effectiveCaret, { books, tags }, pills.length)
         : { start: 0, end: 0, items: [] },
-    [focused, helpOpen, isComposing, draft, effectiveCaret, books, tags],
+    [focused, helpOpen, isComposing, draft, effectiveCaret, books, tags, pills.length],
   )
   const dismissKey = `${draft}\0${effectiveCaret}`
   const openSuggestions = !isComposing && dismissedKey !== dismissKey && match.items.length > 0
-  const activeIndex = Math.min(active, Math.max(0, match.items.length - 1))
+  // A refresh can reorder suggestions. Keep the chosen identity, and don't
+  // silently accept its replacement if the chosen tag or notebook disappeared.
+  const activeIndex =
+    active?.key === dismissKey ? match.items.findIndex((item) => item.id === active.id) : 0
   const optionId = (i: number) => `${listId}-${i}`
+  const activeOption = openSuggestions && activeIndex >= 0 ? optionId(activeIndex) : undefined
+  useLayoutEffect(() => {
+    if (activeOption)
+      document.getElementById(activeOption)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [activeOption])
 
   const acceptSuggestion = (suggestion: SearchSuggestion) => {
+    const grouped = Boolean(groupedDraft(draft, true))
     const nextValue = applySearchSuggestion(pills, draft, match, suggestion)
     const nextSplit = splitSearchPills(nextValue, { books, tags })
     setComposing(null)
     const unchanged = nextSplit.draft === draft && nextSplit.pills.length === pills.length
-    setDismissedKey(unchanged ? dismissKey : null)
-    setActive(0)
-    pendingCaret.current = unchanged ? null : nextSplit.draft.length
+    let nextCaret = nextSplit.draft.length
+    if (unchanged) {
+      nextCaret = effectiveCaret
+    } else if (grouped) {
+      const replaced = replaceFilter(
+        draft,
+        match.start,
+        match.end,
+        suggestion.clause,
+        searchPlan(draft).branches.length > 1,
+      )
+      const prefix =
+        nextSplit.pills.length === 0 && pills.length > 0
+          ? Math.max(0, nextSplit.draft.length - replaced.length)
+          : 0
+      nextCaret = Math.min(prefix + match.start + suggestion.clause.length, nextSplit.draft.length)
+    }
+    setDismissedKey(unchanged || grouped ? `${nextSplit.draft}\0${nextCaret}` : null)
+    setActive(undefined)
+    pendingCaret.current = unchanged ? null : nextCaret
     onChange(nextValue)
     inputRef.current?.focus()
   }
@@ -155,12 +194,14 @@ export const SearchField = forwardRef<
   const clearAll = () => {
     setComposing(null)
     setDismissedKey(null)
-    setActive(0)
+    setActive(undefined)
     onClear()
   }
 
-  const pillPrefix = (pill: SearchPill) =>
-    `${pill.negate ? '-' : ''}${pill.key}${pill.key === '#' ? '' : ':'}`
+  const pillPrefix = (pill: SearchPill) => {
+    const key = pill.label ? (pill.field === 'bookId' ? 'in' : 'tag') : pill.key
+    return `${pill.negate ? '-' : ''}${key}${key === '#' ? '' : ':'}`
+  }
 
   return (
     <div
@@ -188,6 +229,7 @@ export const SearchField = forwardRef<
           setComposing(null)
           if (next !== value) onChange(next)
         }
+        setActive(undefined)
         setFocused(false)
         if (helpOpen) setHelpOpen(false)
       }}
@@ -213,13 +255,19 @@ export const SearchField = forwardRef<
                 style={pill.tagColor ? tagColorStyle(pill.tagColor) : undefined}
                 dir="auto"
               >
-                {pill.tagColor ? <TagDot color={pill.tagColor} name={pill.value} /> : null}
+                {pill.tagColor ? (
+                  <TagDot color={pill.tagColor} name={pill.label ?? pill.value} />
+                ) : null}
                 <span className="search-pill-key">{pillPrefix(pill)}</span>
-                <span className="search-pill-label">{pill.value}</span>
+                <span className="search-pill-label" title={pill.label ?? pill.value}>
+                  {pill.label ?? pill.value}
+                </span>
                 <button
                   type="button"
                   className="search-pill-remove"
-                  aria-label={format(t('search.removeFilter'), { filter: pill.raw })}
+                  aria-label={format(t('search.removeFilter'), {
+                    filter: pill.label ? pillPrefix(pill) + pill.label : pill.raw,
+                  })}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={(e) => {
                     e.preventDefault()
@@ -243,7 +291,7 @@ export const SearchField = forwardRef<
           spellCheck={false}
           aria-label={t('search.label')}
           aria-controls={openSuggestions ? listId : undefined}
-          aria-activedescendant={openSuggestions ? optionId(activeIndex) : undefined}
+          aria-activedescendant={activeOption}
           placeholder={pills.length > 0 ? '' : placeholder}
           value={draft}
           onFocus={(e) => {
@@ -264,7 +312,7 @@ export const SearchField = forwardRef<
             setComposing(null)
             setFocused(true)
             setDismissedKey(null)
-            setActive(0)
+            setActive(undefined)
             if (nextSplit.pills.length > fixedPills.length) {
               pendingCaret.current = nextSplit.draft.length
             } else {
@@ -284,7 +332,7 @@ export const SearchField = forwardRef<
               return
             }
             setDismissedKey(null)
-            setActive(0)
+            setActive(undefined)
             onChange(composeSearchValue(pills, nextDraft))
           }}
           onKeyDown={(e) => {
@@ -300,12 +348,12 @@ export const SearchField = forwardRef<
                 return
               }
             }
-            if (openSuggestions) {
+            if (openSuggestions && !commandKey && !e.shiftKey) {
               const next = fieldStep(key, activeIndex, match.items.length)
               if (next !== undefined) {
                 e.preventDefault()
                 e.stopPropagation()
-                if (next >= 0) setActive(next)
+                if (next >= 0) setActive({ key: dismissKey, id: match.items[next]!.id })
                 return
               }
             }
@@ -386,12 +434,12 @@ export const SearchField = forwardRef<
               aria-selected={i === activeIndex}
               className={`tag-suggestion search-suggestion${item.status ? ` status-${item.status}` : ''}`}
               onMouseDown={(e) => e.preventDefault()}
-              onMouseMove={() => i !== activeIndex && setActive(i)}
+              onMouseMove={() => i !== activeIndex && setActive({ key: dismissKey, id: item.id })}
               onClick={() => acceptSuggestion(item)}
             >
               {item.tagColor ? <TagDot color={item.tagColor} name={item.label} /> : null}
               {!item.tagColor && item.icon ? <Icon name={item.icon} size="sm" /> : null}
-              <span className="picker-name">
+              <span className="picker-name" title={item.label}>
                 <span className="search-suggestion-prefix">{item.prefix}</span>
                 {item.label}
               </span>
@@ -410,6 +458,22 @@ export const SearchField = forwardRef<
           // Focusable, so a click in it keeps the box's focus.
           tabIndex={-1}
         >
+          {onNewSearch ? (
+            <p className="search-help-intro">
+              <button
+                type="button"
+                className="button"
+                aria-haspopup="dialog"
+                onClick={() => {
+                  setHelpOpen(false)
+                  helpButton.current?.focus()
+                  onNewSearch()
+                }}
+              >
+                {t('search.newSaved')}
+              </button>
+            </p>
+          ) : null}
           <p className="search-help-intro">{t('search.help.intro')}</p>
           {Examples ? <Examples /> : null}
         </div>

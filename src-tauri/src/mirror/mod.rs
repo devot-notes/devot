@@ -868,34 +868,53 @@ pub async fn mirror_choose(
     window: WebviewWindow,
     mirror: State<'_, Arc<Mirror>>,
 ) -> Result<Choice, String> {
-    let Some(picked) = pick_folder(&app, &window).await? else {
+    let access = crate::app_lock::Access::grant()?;
+    let Some(picked) = pick_folder(&app, &window, access).await? else {
         return Ok(Choice::Cancelled);
     };
     let mirror = Arc::clone(&mirror);
     let notify = announcer(&app);
-    crate::task::blocking("E_MIRROR_TASK", move || mirror.choose(&picked, &notify)).await
+    crate::task::blocking("E_MIRROR_TASK", move || {
+        access.check()?;
+        mirror.choose(&picked, &notify)
+    })
+    .await
 }
 
 #[cfg(desktop)]
-async fn pick_folder(app: &AppHandle, window: &WebviewWindow) -> Result<Option<PathBuf>, String> {
+async fn pick_folder(
+    app: &AppHandle,
+    window: &WebviewWindow,
+    access: crate::app_lock::Access,
+) -> Result<Option<PathBuf>, String> {
     let (reply, answer) = tokio::sync::oneshot::channel();
-    app.dialog()
+    let panel = app
+        .dialog()
         .file()
         .set_title(strings::native().mirror_folder_title)
         .set_parent(window)
-        .set_can_create_directories(true)
-        .pick_folder(move |path| {
-            let _ = reply.send(path.map(|p| p.into_path()));
+        .set_can_create_directories(true);
+    access.panel(app, move || {
+        panel.pick_folder(move |path| {
+            let _ = reply.send(access.panel_result(path));
         });
-    match answer.await {
-        Ok(None) => Ok(None),
-        Ok(Some(Ok(path))) => Ok(Some(path)),
-        _ => Err("E_MIRROR_FOLDER_INVALID".into()),
-    }
+    })?;
+    access
+        .panel_answer(answer, "E_MIRROR_FOLDER_INVALID")
+        .await?
+        .map(|path| {
+            path.into_path()
+                .map_err(|_| "E_MIRROR_FOLDER_INVALID".into())
+        })
+        .transpose()
 }
 
 #[cfg(mobile)]
-async fn pick_folder(_app: &AppHandle, _window: &WebviewWindow) -> Result<Option<PathBuf>, String> {
+async fn pick_folder(
+    _app: &AppHandle,
+    _window: &WebviewWindow,
+    _access: crate::app_lock::Access,
+) -> Result<Option<PathBuf>, String> {
     Err("E_MIRROR_FOLDER_UNSUPPORTED".into())
 }
 

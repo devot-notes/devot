@@ -2,9 +2,10 @@ use super::authorship::validate_agent_writes;
 #[cfg(test)]
 use crate::storage::MAX_SEARCH_IDS;
 use crate::storage::{
-    AgentWriteRow, Db, LinkGraph, MAX_BODY_BYTES, MAX_BODY_VERSION, MAX_LINKS, MAX_TITLE_CHARS,
-    MAX_YDOC_BYTES, NOTE_STATUSES, NoteBody, NoteHead, NoteMeta, NoteQuery, NoteRecord,
-    NoteSummary, TrashedNote, Write, valid_hlc, valid_note_id, validate_query,
+    AgentWriteRow, Db, GraphWindow, LinkGraph, MAX_BODY_BYTES, MAX_BODY_VERSION, MAX_LINKS,
+    MAX_TITLE_CHARS, MAX_YDOC_BYTES, NOTE_STATUSES, NoteBody, NoteHead, NoteMeta, NoteQuery,
+    NoteRecord, NoteSummary, TaskRow, TaskState, TrashedNote, Write, valid_hlc, valid_note_id,
+    validate_query,
 };
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -67,6 +68,8 @@ impl From<NoteRecord> for NoteDto {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NoteMetaDto {
+    link_review: Option<crate::storage::LinkReview>,
+    ai_scope: Option<crate::storage::AiWriteScope>,
     pub id: String,
     pub title: String,
     pub title_hlc: String,
@@ -172,6 +175,8 @@ fn framed_part(data: &[u8]) -> Option<(&[u8], &[u8])> {
 /// What a `note_put` frame carries: the note, the note IDs its body links to and its agent_writes rows.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct NoteFrame {
+    pub link_review: Option<crate::storage::LinkReview>,
+    pub ai_scope: Option<crate::storage::AiWriteScope>,
     pub record: NoteRecord,
     pub links: Vec<String>,
     pub writes: Option<Vec<AgentWriteRow>>,
@@ -184,13 +189,17 @@ pub(crate) fn note_frame(data: &[u8]) -> Result<NoteFrame, &'static str> {
     const INVALID: &str = "E_NOTE_FRAME_INVALID";
     let (json, rest) = framed_part(data).ok_or(INVALID)?;
     let (body, ydoc) = framed_part(rest).ok_or(INVALID)?;
-    let fields: FrameFields = serde_json::from_slice(json).map_err(|_| INVALID)?;
+    let mut fields: FrameFields = serde_json::from_slice(json).map_err(|_| INVALID)?;
     if body.len() > MAX_BODY_BYTES {
         return Err("E_NOTE_BODY_TOO_LARGE");
     }
     let body_md = std::str::from_utf8(body).map_err(|_| INVALID)?.to_owned();
+    let link_review = fields.note.link_review.take();
+    let ai_scope = fields.note.ai_scope.take();
     let meta = fields.note.into_meta()?;
     Ok(NoteFrame {
+        link_review,
+        ai_scope,
         record: valid_record(meta, body_md, ydoc.to_vec())?,
         links: fields.links,
         writes: fields.writes,
@@ -202,6 +211,28 @@ fn validate_list_page(exclude_book_id: Option<&str>) -> Result<(), &'static str>
         return Err("E_BOOK_ID_INVALID");
     }
     Ok(())
+}
+
+#[tauri::command]
+pub async fn library_revision(db: State<'_, Db>) -> Result<String, String> {
+    let access = crate::app_lock::Access::grant()?;
+    let revision = db
+        .library_revision()
+        .await
+        .map_err(|error| error.to_string())?;
+    access.check()?;
+    Ok(revision)
+}
+
+#[tauri::command]
+pub async fn library_health(db: State<'_, Db>) -> Result<crate::storage::LibraryHealth, String> {
+    let access = crate::app_lock::Access::grant()?;
+    let snapshot = db
+        .call_quietly(|store| store.library_health())
+        .await
+        .map_err(|e| e.to_string())?;
+    access.check()?;
+    Ok(snapshot)
 }
 
 /// Every live note, or with `exclude_book_id` and `limit` a page of them (see `list_notes_page`).
@@ -335,11 +366,35 @@ pub async fn notes_bodies(db: State<'_, Db>, ids: Vec<String>) -> Result<Vec<Not
         .map_err(|e| e.to_string())
 }
 
-/// The front matter heads of many notes in one call (the table layout's properties).
+/// Task markers in search order. Only bounded labels cross to the window.
 #[tauri::command]
-pub async fn notes_heads(db: State<'_, Db>, ids: Vec<String>) -> Result<Vec<NoteHead>, String> {
+pub async fn notes_tasks(
+    db: State<'_, Db>,
+    ids: Vec<String>,
+    filter: TaskState,
+    limit: u32,
+    term: Option<String>,
+) -> Result<Vec<TaskRow>, String> {
     validate_body_ids(&ids).map_err(String::from)?;
-    db.call(move |store| store.get_heads(&ids))
+    validate_search_limit(limit).map_err(String::from)?;
+    let term = term.unwrap_or_default();
+    if term.chars().count() > crate::storage::MAX_TERM_CHARS {
+        return Err("E_SEARCH_TERM_INVALID".into());
+    }
+    db.call(move |store| store.task_rows(&ids, filter, limit, &term))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Bounded heads for front matter, or any note for preview warm-up.
+#[tauri::command]
+pub async fn notes_heads(
+    db: State<'_, Db>,
+    ids: Vec<String>,
+    preview: Option<bool>,
+) -> Result<Vec<NoteHead>, String> {
+    validate_body_ids(&ids).map_err(String::from)?;
+    db.call(move |store| store.get_heads(&ids, preview.unwrap_or_default()))
         .await
         .map_err(|e| e.to_string())
 }
@@ -361,14 +416,15 @@ pub async fn note_put(db: State<'_, Db>, request: Request<'_>) -> Result<(), Str
 #[tauri::command]
 pub async fn note_put_meta(
     db: State<'_, Db>,
-    note: NoteMetaDto,
+    mut note: NoteMetaDto,
     writes: Option<Vec<AgentWriteRow>>,
 ) -> Result<(), String> {
+    let ai_scope = note.ai_scope.take();
     let meta = note.into_meta().map_err(String::from)?;
     if let Some(rows) = &writes {
         validate_agent_writes(rows).map_err(String::from)?;
     }
-    put_meta(&db, meta, writes).await
+    put_meta(&db, meta, writes, ai_scope).await
 }
 
 /// A save of the fields alone edits a note already stored, unless it brings the note back from
@@ -377,6 +433,7 @@ pub(crate) async fn put_meta(
     db: &Db,
     meta: NoteMeta,
     writes: Option<Vec<AgentWriteRow>>,
+    ai_scope: Option<crate::storage::AiWriteScope>,
 ) -> Result<(), String> {
     let (id, deleted_at, deleted_hlc) =
         (meta.id.clone(), meta.deleted_at, meta.deleted_hlc.clone());
@@ -391,7 +448,7 @@ pub(crate) async fn put_meta(
                 },
             )
         },
-        move |store| store.put_note_meta(&meta, writes.as_deref()),
+        move |store| store.put_scoped_meta(&meta, writes.as_deref(), ai_scope.as_ref()),
     )
     .await
     .map_err(|e| e.to_string())
@@ -403,6 +460,8 @@ pub(crate) async fn put_meta(
 pub(crate) async fn put_frame(
     db: &Db,
     NoteFrame {
+        link_review,
+        ai_scope,
         record,
         links,
         writes,
@@ -430,7 +489,15 @@ pub(crate) async fn put_frame(
                 },
             )
         },
-        move |store| store.put_note_with_writes(&record, &links, writes.as_deref()),
+        move |store| {
+            store.put_reviewed_note(
+                &record,
+                &links,
+                writes.as_deref(),
+                ai_scope.as_ref(),
+                link_review.as_ref(),
+            )
+        },
     )
     .await
     .map_err(|e| e.to_string())
@@ -462,12 +529,16 @@ pub async fn notes_search(
     db: State<'_, Db>,
     query: NoteQuery,
     limit: u32,
+    offset: Option<u32>,
 ) -> Result<Vec<NoteSummary>, String> {
     validate_query(&query).map_err(String::from)?;
     validate_search_limit(limit).map_err(String::from)?;
-    db.call(move |store| store.search_notes(&query, limit))
-        .await
-        .map_err(|e| e.to_string())
+    db.call(move |store| match offset {
+        Some(start) => store.search_notes_page(&query, limit, start),
+        None => store.search_notes(&query, limit),
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 /// Matches MAX_GRAPH_NOTES in src/core/graph.ts: graph filtering may keep that many notes, more
@@ -540,16 +611,47 @@ fn validate_link_graph(exclude_book_id: &str, limit: u32) -> Result<(), &'static
     Ok(())
 }
 
+fn validate_graph_ids(ids: &[String]) -> Result<(), &'static str> {
+    if ids.len() > MAX_GRAPH_NOTES as usize {
+        return Err("E_NOTE_IDS_TOO_MANY");
+    }
+    if !ids.iter().all(|id| valid_note_id(id)) {
+        return Err("E_NOTE_ID_INVALID");
+    }
+    Ok(())
+}
+
+/// The worker can receive UTF-8 bytes directly through the page. Older clients
+/// still get the same JSON response from this command.
+fn graph_response(
+    graph: &LinkGraph,
+    transfer: Option<bool>,
+) -> Result<tauri::ipc::Response, String> {
+    let json = serde_json::to_string(graph).map_err(|_| "E_COMMAND_FAILED".to_string())?;
+    Ok(if transfer.unwrap_or(false) {
+        tauri::ipc::Response::new(json.into_bytes())
+    } else {
+        tauri::ipc::Response::new(json)
+    })
+}
+
 #[tauri::command]
 pub async fn note_link_graph(
     db: State<'_, Db>,
     exclude_book_id: String,
     limit: u32,
-) -> Result<LinkGraph, String> {
+    selection: Option<GraphWindow>,
+    transfer: Option<bool>,
+) -> Result<tauri::ipc::Response, String> {
     validate_link_graph(&exclude_book_id, limit).map_err(String::from)?;
-    db.call(move |store| store.link_graph(&exclude_book_id, limit))
+    if let Some(window) = &selection {
+        validate_graph_ids(&window.ids).map_err(String::from)?;
+    }
+    let graph = db
+        .call(move |store| store.link_graph(&exclude_book_id, limit, selection.as_ref()))
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    graph_response(&graph, transfer)
 }
 
 #[tauri::command]
@@ -702,8 +804,55 @@ mod tests {
     }
 
     #[test]
+    fn graph_transfer_keeps_the_default_json_shape_and_returns_identical_utf8_bytes() {
+        use crate::storage::GraphNote;
+        use tauri::ipc::{InvokeResponseBody, IpcResponse};
+        let graph = LinkGraph {
+            notes_capped: true,
+            links_capped: false,
+            notes: vec![GraphNote {
+                id: "a".into(),
+                title: "A \u{7b14}\u{8bb0}".into(),
+                book_id: Some("work".into()),
+                status: "active".into(),
+                pinned: true,
+                updated_at: 2,
+                tag_ids: vec!["blue".into()],
+            }],
+            links: vec![("a".into(), "b".into())],
+            unresolved: vec![("a".into(), "missing".into())],
+        };
+        let json = serde_json::to_string(&graph).unwrap();
+        for mode in [None, Some(false)] {
+            let response = graph_response(&graph, mode).unwrap();
+            let InvokeResponseBody::Json(text) = response.body().unwrap() else {
+                panic!("expected JSON graph")
+            };
+            assert_eq!(text, json);
+        }
+        let response = graph_response(&graph, Some(true)).unwrap();
+        let InvokeResponseBody::Raw(bytes) = response.body().unwrap() else {
+            panic!("expected raw graph")
+        };
+        assert_eq!(bytes, json.as_bytes());
+    }
+
+    #[test]
     fn takes_the_link_graph_outside_a_notebook_up_to_its_limit() {
         const TEMPLATES: &str = "00000000-0000-7000-8000-000000000001";
+        assert_eq!(validate_graph_ids(&[]), Ok(()));
+        assert_eq!(
+            validate_graph_ids(&vec![TEMPLATES.into(); MAX_GRAPH_NOTES as usize]),
+            Ok(())
+        );
+        assert_eq!(
+            validate_graph_ids(&vec![TEMPLATES.into(); MAX_GRAPH_NOTES as usize + 1]),
+            Err("E_NOTE_IDS_TOO_MANY")
+        );
+        assert_eq!(
+            validate_graph_ids(&["invalid".into()]),
+            Err("E_NOTE_ID_INVALID")
+        );
         assert_eq!(validate_link_graph(TEMPLATES, 1), Ok(()));
         assert_eq!(validate_link_graph(TEMPLATES, MAX_GRAPH_LINKS), Ok(()));
         assert_eq!(
@@ -858,6 +1007,8 @@ mod tests {
         ))
         .unwrap();
         let expected = NoteFrame {
+            link_review: None,
+            ai_scope: None,
             record: NoteRecord {
                 body_md: "# T\u{e9}\n".into(),
                 ydoc: vec![1, 2, 3],
@@ -867,6 +1018,33 @@ mod tests {
             writes: None,
         };
         assert_eq!(read, expected);
+    }
+
+    #[test]
+    fn external_write_grants_survive_binary_and_metadata_commands() {
+        let mut fields = frame_fields();
+        let grant = serde_json::json!({"id":ID, "aiAccessHlc":"0000000000000001-0000-test", "deletedHlc":null});
+        fields["note"]["aiScope"] =
+            serde_json::json!({"source":grant,"target":grant,"insert":false});
+        let parsed = note_frame(&frame(&fields, b"body", &[1])).unwrap();
+        let meta: NoteMetaDto = serde_json::from_value(fields["note"].clone()).unwrap();
+        assert!(parsed.ai_scope.is_some());
+        assert_eq!(parsed.ai_scope, meta.ai_scope);
+        fields["note"]["aiScope"]["insert"] = serde_json::json!("yes");
+        assert_eq!(
+            note_frame(&frame(&fields, b"body", &[1])).unwrap_err(),
+            "E_NOTE_FRAME_INVALID"
+        );
+    }
+
+    #[test]
+    fn reviewed_link_survives_the_raw_frame() {
+        let mut fields = frame_fields();
+        fields["note"]["linkReview"] = serde_json::json!({"targetId":ID,"targetTitle":"Title","targetVersion":7,"targetBookId":null});
+        let parsed = note_frame(&frame(&fields, b"body", &[1])).unwrap();
+        let review = parsed.link_review.unwrap();
+        assert_eq!(review.target_id, ID);
+        assert_eq!(review.target_version, 7);
     }
 
     #[test]

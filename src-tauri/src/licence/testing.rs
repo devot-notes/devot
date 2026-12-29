@@ -119,7 +119,7 @@ pub(crate) fn restore_note_meta(db: &Db, id: &str, body_version: i64) -> Result<
         deleted_at: note.deleted_at,
         deleted_hlc: note.deleted_hlc,
     };
-    tauri::async_runtime::block_on(put_meta(db, meta, None))
+    tauri::async_runtime::block_on(put_meta(db, meta, None, None))
 }
 
 const TRASHED: &str = "0001728000000001-0000-node";
@@ -156,6 +156,8 @@ fn put(db: &Db, note: NoteRecord) -> Result<(), String> {
     tauri::async_runtime::block_on(put_frame(
         db,
         NoteFrame {
+            link_review: None,
+            ai_scope: None,
             record: note,
             links: Vec::new(),
             writes: None,

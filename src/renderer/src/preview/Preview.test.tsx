@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { createPieceRenderer, type PreviewOptions } from '../../../core'
 import { createLivePreviewRenderer } from '../../../core/preview/live'
 import { labels } from '../../../../tests/support/preview-html'
+import * as clipboard from '../clipboard'
 import type { Core } from '../core-client'
 import { sizes } from '../theme/tokens'
 import type { FindTarget } from '../find/target'
@@ -14,7 +15,7 @@ import { textStore } from '../textStore'
 import { Preview as Body } from './PreviewBody'
 import { PreviewFrame } from './PreviewFrame'
 import type { ScrollPane } from './scrollSync'
-import { warmMermaid } from './mermaid'
+import { importSvg, registerDiagram, warmMermaid } from './mermaid'
 
 function Preview(props: ComponentProps<typeof Body>) {
   return (
@@ -138,14 +139,27 @@ function show(core: Core, markdown: string, noteId: string) {
 }
 
 /** `show` for a preview that follows a text store, as Split view's does. */
-function follow(core: Core, markdown: string, noteId: string) {
+function follow(
+  core: Core,
+  markdown: string,
+  noteId: string,
+  onToggleTask?: ComponentProps<typeof Body>['onToggleTask'],
+) {
   const at = document.createElement('div')
   document.body.append(at)
   root = createRoot(at)
   const text = textStore(markdown, (run) => setTimeout(run, 0))
   const open = (id: string) =>
     act(() => {
-      root!.render(<Preview core={core} text={text} noteId={id} onOpenNote={() => undefined} />)
+      root!.render(
+        <Preview
+          core={core}
+          text={text}
+          onToggleTask={onToggleTask}
+          noteId={id}
+          onOpenNote={() => undefined}
+        />,
+      )
     })
   open(noteId)
   const type = (next: string) => act(() => text.changed(() => next))
@@ -163,6 +177,281 @@ const firstRender = async (renders: Promise<unknown>[]) => {
 }
 
 describe('Preview', () => {
+  it('opens only a registered drawing from the keyboard and drops its viewer when switching notes', async () => {
+    const { core, renders } = fakeCore()
+    const { body, render } = show(core, 'Content', 'chart')
+    await firstRender(renders)
+    const block = document.createElement('div')
+    block.className = 'island'
+    const markup =
+      '<svg xmlns="http://www.w3.org/2000/svg" id="diagram" viewBox="0 0 10 10"><rect width="10" height="10" /></svg>'
+    const { svg } = importSvg(markup)
+    block.append(svg)
+    body().append(block)
+    const viewer = () => document.querySelector('dialog.diagram-viewer')
+    const open = (extra: KeyboardEventInit = {}) =>
+      act(async () => {
+        block.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...extra }),
+        )
+        await vi.dynamicImportSettled()
+      })
+    await open()
+    expect(viewer()).toBeNull()
+    const unregister = registerDiagram(block, svg, markup, 'flowchart LR\nA-->B')
+    try {
+      block.focus()
+      await open({ isComposing: true })
+      await open({ repeat: true })
+      expect(viewer()).toBeNull()
+      await open()
+      expect(viewer()?.querySelector('rect')).toBeTruthy()
+      const close = viewer()!.querySelector<HTMLButtonElement>('.media-tools > button:last-child')!
+      expect(document.activeElement).toBe(close)
+      await act(async () => close.click())
+      expect(document.activeElement).toBe(block)
+      await open()
+      expect(viewer()).not.toBeNull()
+      render('Other', 'other')
+      expect(viewer()).toBeNull()
+    } finally {
+      unregister()
+    }
+  })
+
+  it('wraps and folds one code block without changing the copied code, and opens it again for find', async () => {
+    const { core } = fakeCore()
+    const copy = vi.spyOn(clipboard, 'writeClipboardText').mockResolvedValue(undefined)
+    const source = '\tconst x = "<tag>"\n'.repeat(11) + 'const needle = "x"'
+    const markdown = '```ts line=31\n' + source + '\n```\n\n```\nshort\n```'
+    const { body, handles } = show(core, markdown, 'fences')
+    await settle()
+    const header = body().querySelector('.code-header')!
+    const button = (name: string) => header.querySelector<HTMLButtonElement>('.code-' + name)!
+    const wrap = button('wrap')
+    const fold = button('fold')
+    expect(wrap?.title).toMatch(/line numbers/i)
+    expect(fold?.getAttribute('aria-expanded')).toBe('true')
+    expect(body().querySelectorAll('.code-fold')).toHaveLength(1)
+    expect(body().querySelector('.code-gutter')?.textContent).toContain('31\n32')
+    expect(body().querySelector('pre:last-child .code-copy')).not.toBeNull()
+    const before = content(body())
+    act(() => wrap.click())
+    expect(wrap.getAttribute('aria-pressed')).toBe('true')
+    expect(body().querySelector('pre .code-wrap')?.getAttribute('aria-pressed')).toBe('false')
+    act(() => fold.click())
+    expect(fold.getAttribute('aria-expanded')).toBe('false')
+    expect(wrap.disabled).toBe(true)
+    await act(async () => button('copy').click())
+    expect(copy).toHaveBeenCalledExactlyOnceWith(source)
+    expect(content(body())).toEqual(before)
+    act(() => handles.find!.search({ query: 'needle', regexp: false, caseSensitive: false }))
+    expect(handles.find!.status().total).toBe(1)
+    expect(fold.getAttribute('aria-expanded')).toBe('true')
+    expect(wrap.getAttribute('aria-pressed')).toBe('true')
+    expect(wrap.disabled).toBe(false)
+    act(() => wrap.click())
+    expect(wrap.getAttribute('aria-pressed')).toBe('false')
+    expect(content(body())).toEqual(before)
+  })
+
+  it('updates code tools when a short plain block becomes long in split view, without losing the wrap setting', async () => {
+    const { core } = fakeCore()
+    const short = '```\nshort\n```'
+    const long = '```\n' + 'one\n'.repeat(12) + '```'
+    const { body, render } = show(core, short, 'plain')
+    await settle()
+    const wrap = body().querySelector<HTMLButtonElement>('pre .code-wrap')!
+    expect(wrap).not.toBeNull()
+    expect(body().querySelector('pre .code-fold')).toBeNull()
+    expect(body().querySelectorAll('pre [data-devot-ui]')).toHaveLength(1)
+    act(() => wrap.click())
+    render(long, 'plain')
+    await settle()
+    expect(body().querySelector('pre .code-wrap')).toBe(wrap)
+    expect(wrap.getAttribute('aria-pressed')).toBe('true')
+    const fold = body().querySelector<HTMLButtonElement>('pre .code-fold')!
+    act(() => fold.click())
+    expect(fold.getAttribute('aria-expanded')).toBe('false')
+    render(short, 'plain')
+    await settle()
+    expect(body().querySelector('pre .code-fold')).toBeNull()
+    expect(body().querySelector('pre .code-wrap:disabled')).toBeNull()
+    render(long, 'different')
+    await settle()
+    expect(body().querySelector('pre .code-wrap')?.getAttribute('aria-pressed')).toBe('false')
+    expect(body().querySelector('pre .code-fold')?.getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('returns through nested local links without adding controls to the copied note', async () => {
+    const { core, renders } = fakeCore()
+    const { body } = show(core, '[Next](#middle)\n\n# Middle\n\n[Last](#end)\n\n# End', 'a')
+    await firstRender(renders)
+    const pane = body().closest('article')!
+    pane.parentElement!.className = 'panes'
+    const [a, b] = [...body().querySelectorAll('a')]
+    const [middle, end] = [...body().querySelectorAll('h1')]
+    vi.spyOn(middle!, 'scrollIntoView').mockImplementation(() => {
+      pane.scrollTop = 400
+    })
+    vi.spyOn(end!, 'scrollIntoView').mockImplementation(() => {
+      pane.scrollTop = 900
+    })
+    let shift = 0
+    vi.spyOn(a!, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(0, 94 + shift - pane.scrollTop, 40, 16),
+    )
+    pane.scrollTop = 32
+    act(() => a!.click())
+    expect(pane.scrollTop).toBe(400)
+    expect(pane.textContent).not.toContain('Back to link')
+    act(() => b!.click())
+    expect(pane.scrollTop).toBe(900)
+    const back = () => document.querySelector<HTMLButtonElement>('.preview-return button')
+    expect(back()?.textContent).toContain('Back to link')
+    act(() => back()!.click())
+    expect(pane.scrollTop).toBe(400)
+    shift = 54
+    act(
+      () => void pane.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+    )
+    expect(pane.scrollTop).toBe(32 + shift)
+    expect(back()).toBeNull()
+    expect(document.activeElement).toBe(a)
+  })
+
+  it('refuses missing and malformed fragments gracefully and clears feedback on note change', async () => {
+    const { core, renders } = fakeCore()
+    const { body, render } = show(core, '[Lost](#missing)', 'a')
+    await firstRender(renders)
+    const link = body().querySelector('a')!
+    act(() => link.click())
+    const notice = () => document.querySelector('.preview-notice')
+    expect(notice()?.textContent).toContain('Section not found')
+    link.setAttribute('href', '#%ZZ')
+    act(() => link.click())
+    expect(notice()?.textContent).toContain('#%ZZ')
+    render('# Fresh', 'b')
+    expect(notice()).toBeNull()
+  })
+
+  it('continues keyboard browsing at the destination heading and restores the link on Escape', async () => {
+    const { core, renders } = fakeCore()
+    const { body } = show(core, '[Go](#work)\n\n# Work\n\n[Next](#more)\n\n# More', 'keyboard')
+    await firstRender(renders)
+    const pane = body().closest('article')!
+    pane.parentElement!.className = 'panes'
+    const link = body().querySelector('a')!
+    const heading = body().querySelector('h1')!
+    vi.spyOn(heading, 'scrollIntoView').mockImplementation(() => {
+      pane.scrollTop = 420
+    })
+    act(() => {
+      link.focus()
+      link.click()
+    })
+    expect(document.activeElement).toBe(heading)
+    expect(heading.getAttribute('tabindex')).toBe('-1')
+    act(() => {
+      heading.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(document.activeElement).toBe(link)
+    expect(heading.hasAttribute('tabindex')).toBe(false)
+    expect(pane.scrollTop).toBe(0)
+  })
+
+  it('dismisses a missing link notice before leaving the preview or walking back', async () => {
+    const { core, renders } = fakeCore()
+    const { body } = show(core, '[Lost](#missing)', 'notice')
+    await firstRender(renders)
+    const link = body().querySelector('a')!
+    const dismiss = () =>
+      document.querySelector<HTMLButtonElement>('.preview-notice button:last-child')!
+    act(() => {
+      link.focus()
+      link.click()
+    })
+    act(() => {
+      dismiss().focus()
+      dismiss().dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true }),
+      )
+    })
+    expect(dismiss()).not.toBeNull()
+    act(() => {
+      dismiss().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(dismiss()).toBeNull()
+    expect(document.activeElement).toBe(link)
+    act(() => link.click())
+    act(() => {
+      dismiss().focus()
+      dismiss().click()
+    })
+    expect(document.activeElement).toBe(link)
+  })
+
+  it('never forces a long preview to finish for malformed fragment escapes', async () => {
+    const { core, renders } = fakeCore()
+    const md = '[Jump](#missing)\n\n' + 'A paragraph.\n\n'.repeat(4000) + 'Final words'
+    const { body } = show(core, md, 'malformed')
+    await firstRender(renders)
+    const link = body().querySelector('a')!
+    link.setAttribute('href', '#%ZZ')
+    expect(body().textContent).not.toContain('Final words')
+    act(() => link.click())
+    expect(document.querySelector('.preview-notice')?.textContent).toContain('#%ZZ')
+    expect(body().textContent).not.toContain('Final words')
+  }, 60000)
+
+  it('ignores an older jump when a reader already followed another link in the mounted head', async () => {
+    const markdown = '[Lost](#missing) [Here](#here)\n\n# Here\n\n' + 'Paragraph.\n\n'.repeat(3500)
+    const renderer = createPieceRenderer()
+    const head = await renderer.head(markdown, { labels, loadedEmbeds: [] }, [], 8000)
+    const full = await renderer(
+      markdown,
+      { labels, loadedEmbeds: [] },
+      head.pieces.map((piece) => piece.key),
+    )
+    const { core } = fakeCore()
+    let finish!: (result: RenderAnswer) => void
+    const pending = new Promise<RenderAnswer>((resolve) => {
+      finish = resolve
+    })
+    core.renderLivePreview = vi
+      .fn<Core['renderLivePreview']>()
+      .mockResolvedValueOnce({ ...head, lines: 7100, links: [], tasks: { done: 0, total: 0 } })
+      .mockReturnValueOnce(pending)
+    const { body } = show(core, markdown, 'latest-jump')
+    await settle()
+    const pane = body().closest('article')!
+    Object.defineProperties(pane, { scrollHeight: { value: 2000 }, clientHeight: { value: 500 } })
+    const [lost, here] = [...body().querySelectorAll('a')]
+    const jump = vi.spyOn(body().querySelector('h1')!, 'scrollIntoView')
+    act(() => lost!.click())
+    act(() => here!.click())
+    expect(jump).toHaveBeenCalledOnce()
+    await act(async () =>
+      finish({ pieces: full, lines: 7100, links: [], tasks: { done: 0, total: 0 } }),
+    )
+    expect(document.querySelector('.preview-notice')).toBeNull()
+  }, 60000)
+
+  it('does not restore a reading position from a previous note', async () => {
+    const { core, renders } = fakeCore()
+    const { body, render } = show(core, '[Jump](#end)\n\n# End', 'a')
+    await firstRender(renders)
+    const pane = body().closest('article')!
+    pane.parentElement!.className = 'panes'
+    vi.spyOn(body().querySelector('h1')!, 'scrollIntoView').mockImplementation(() => {
+      pane.scrollTop = 650
+    })
+    act(() => body().querySelector('a')!.click())
+    expect(document.querySelector('.preview-return')).not.toBeNull()
+    render('# Other', 'b')
+    expect(document.querySelector('.preview-return')).toBeNull()
+  })
+
   it('selects and natively copies the note without a hovered note card', async () => {
     const id = '0192a6f0-0000-7000-8000-000000000001'
     const { core, renders } = fakeCore()
@@ -305,7 +594,9 @@ describe('Preview', () => {
         ])
         copied.push({ text, html })
       })
-      const markdown = `${note(40_000, 'copy')}\n\nTAIL_NEEDLE`
+      const filler =
+        'Plain filler words to cross the long-note head threshold without hundreds of fenced code blocks.\n\n'
+      const markdown = `${section(1, 'copy')}\n\n${filler.repeat(360)}TAIL_NEEDLE`
       const renderer = createPieceRenderer()
       const head = await renderer.head(markdown, { labels, loadedEmbeds: [] }, [], 8000)
       const full = await renderer(
@@ -744,6 +1035,21 @@ describe('Preview', () => {
     expect(body().querySelectorAll('h2')).toHaveLength(sections)
   }, 60_000)
 
+  it('jumps to a mounted section without forcing the rest of a long note into the DOM', async () => {
+    const { core, renders } = fakeCore()
+    const markdown =
+      '[Jump](#early)\n\n# Early\n\n' + 'Some paragraph text.\n\n'.repeat(3800) + 'Final words'
+    const { body } = show(core, markdown, 'early')
+    await firstRender(renders)
+    expect(body().textContent).not.toContain('Final words')
+    const target = vi.spyOn(body().querySelector('h1')!, 'scrollIntoView')
+    const pane = body().closest('article')!
+    Object.defineProperties(pane, { scrollHeight: { value: 2000 }, clientHeight: { value: 500 } })
+    act(() => body().querySelector('a')!.click())
+    expect(target).toHaveBeenCalledOnce()
+    expect(body().textContent).not.toContain('Final words')
+  }, 60_000)
+
   it('builds nothing more to read the offset of a line already built', async () => {
     const { core, renders } = fakeCore()
     const { body, handles } = show(core, note(200_000, 'big'), 'n1')
@@ -1043,4 +1349,95 @@ describe('a note’s kept drawings', () => {
     expect(kept[0]).toBeUndefined()
     expect(reads).toEqual([])
   })
+
+  it('evicts stashed preview DOM when a linked note reloads so returning shows the fresh target', async () => {
+    const targetId = '0192a6f0-0000-7000-8000-00000000b002'
+    let title = 'Old Target'
+    const live = createLivePreviewRenderer({
+      renderPieces: createPieceRenderer(),
+      linkTargets: async (ids) =>
+        Object.fromEntries(
+          ids.map((id) => [
+            id,
+            {
+              title,
+              exists: true,
+              status: 'none' as const,
+              tasks: { done: 0, total: 0 },
+              tags: [],
+            },
+          ]),
+        ),
+      onTargetsFailed: () => undefined,
+    })
+    const renders: Promise<unknown>[] = []
+    const core = {
+      renderLivePreview: (
+        markdown: string,
+        options: Omit<PreviewOptions, 'noteLinks'>,
+        known: string[],
+        scope: string,
+      ) => {
+        const rendered = live(markdown, options, known, scope)
+        renders.push(rendered.catch(() => undefined))
+        return rendered
+      },
+      forgetShownPieces: async () => undefined,
+      noteDrawings: async () => [],
+    } as unknown as Core
+
+    const noteA = `See [](devot://note/${targetId}).`
+    const { open, type, body } = follow(core, noteA, '0192a6f0-0000-7000-8000-00000000a001')
+    await settle()
+    expect(body().textContent).toContain('Old Target')
+
+    // Switch to Note B (stashing Note A), rename B, dispatch NOTES_LOADED, and switch back to A.
+    open(targetId)
+    type('Target body')
+    await settle()
+    title = 'Renamed Target'
+    act(() => {
+      window.dispatchEvent(new CustomEvent('devot:notes-loaded', { detail: { ids: [targetId] } }))
+    })
+    open('0192a6f0-0000-7000-8000-00000000a001')
+    type(noteA)
+    await settle()
+    expect(body().textContent).toContain('Renamed Target')
+  })
+
+  it('re-renders a modified stashed long note cleanly without resetting pieces', async () => {
+    const { core, asked } = fakeCore()
+    const longA = note(40_000, 'alpha')
+    const { open, type, body } = follow(core, longA, 'n-long-a')
+    await settle()
+
+    open('n-short-b')
+    type('Short note B')
+    await settle()
+
+    const editedA = `${longA}\n\nTail edit`
+    const from = asked.length
+    open('n-long-a')
+    type(editedA)
+    await settle()
+    expect(asked[from]).toEqual([])
+    expect(body().textContent).toContain('Tail edit')
+  }, 60_000)
+})
+
+it('does not apply an old preview checkbox to different content at the same offset', async () => {
+  const { core, renders } = fakeCore()
+  const toggle = vi.fn<(at: number, source: string) => void>()
+  const source = 'Note\n- [ ] Tea'
+  const { body, type } = follow(core, source, 'a', toggle)
+  await firstRender(renders)
+  const box = body().querySelector<HTMLInputElement>('input[data-task-at]')!
+  for (const other of ['Note\n- [ ] Jam', '~~~x\n  [ ]\n~~~', 'Note\n> [ ] sample']) {
+    type(other)
+    act(() => box.click())
+  }
+  expect(toggle).not.toHaveBeenCalled()
+  type(source)
+  act(() => box.click())
+  expect(toggle).toHaveBeenCalledWith(8, source)
 })

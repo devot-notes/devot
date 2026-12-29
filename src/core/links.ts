@@ -4,7 +4,7 @@
 // `devot://note/<UUIDv7>` in the body, wherever it appears. Migration 0007
 // backfills with the same rule. Backlinks are read from it.
 import { UUID_SOURCE, UUID_V7_SOURCE } from './ids'
-import type { NoteSummary, StorageAdapter } from './storage'
+import type { LinkPosition, NoteQuery, NoteSummary, StorageAdapter } from './storage'
 import { TEMPLATES_BOOK_ID } from './templatesBook'
 
 export const MAX_NOTE_LINKS = 10_000
@@ -16,6 +16,74 @@ export function noteLinks(markdown: string): string[] {
   const ids = new Set<string>()
   for (const match of markdown.matchAll(NOTE_LINK)) ids.add(match[1] as string)
   return [...ids].sort()
+}
+
+export function linkPosition(markdown: string, query: NoteQuery): LinkPosition | undefined {
+  const targets = query.sets.find((s) => s.kind === 'link' && !s.negate)?.ids
+  if (!targets) return undefined
+  const wanted = new Set(targets)
+  for (const match of markdown.matchAll(NOTE_LINK)) {
+    const targetId = match[1]!
+    if (wanted.has(targetId)) return { at: match.index, targetId }
+  }
+  return undefined
+}
+
+const neighborText = (text: string) =>
+  text.replace(NOTE_LINK, '…').replace(/\[([^\]]*)\]\(…\)/g, '$1')
+
+// Keep the exact UTF-16 offset for the editor. Only inspect the requested
+// connection, even when the source has thousands of links on a single line.
+export function linkContext(
+  markdown: string,
+  targetId: string,
+  explicit?: { at: number; start: number; end: number; label: string },
+) {
+  for (const match of markdown.matchAll(NOTE_LINK)) {
+    if (match[1] !== targetId || (explicit && match.index !== explicit.at)) continue
+    const at = match.index
+    const from = explicit?.start ?? at
+    const end = explicit?.end ?? at + match[0].length
+    // Include a guard on either side so a neighboring URI cut in half
+    // never appears as a fragment of an ID in the excerpt.
+    const radius = 96
+    const guard = match[0].length
+    let start = Math.max(0, from - radius)
+    let stop = Math.min(markdown.length, end + radius)
+    const base = Math.max(0, start - guard)
+    for (const other of markdown.slice(base, stop + guard + 1).matchAll(NOTE_LINK)) {
+      const a = base + other.index
+      const b = a + other[0].length
+      if (a < start && b > start) start = a
+      if (a < stop && b >= stop) stop = markdown[b] === ')' ? b + 1 : b
+    }
+    if (start && /[\uDC00-\uDFFF]/.test(markdown[start]!)) start--
+    if (stop < markdown.length && /[\uDC00-\uDFFF]/.test(markdown[stop]!)) stop++
+    const left = markdown.slice(start, from).split(/[\r\n]/)
+    const right = markdown.slice(end, stop).split(/[\r\n]/)
+    let before = (start && left.length === 1 ? '…' : '') + left.at(-1)!
+    let after = right[0]! + (stop < markdown.length && right.length === 1 ? '…' : '')
+    const alias = !explicit && after.startsWith(')') && /!?\[((?:[^\]\\]|\\.)*)\]\($/.exec(before)
+    if (alias) {
+      before = before.slice(0, alias.index)
+      after = after.slice(1)
+    }
+    return {
+      at,
+      before: neighborText(before),
+      after: neighborText(after),
+      label: (explicit?.label ?? (alias ? alias[1]! : '')).replace(/\\([[\]\\|*_~\x60<&])/g, '$1'),
+    }
+  }
+  return null
+}
+
+export function linkLine(markdown: string, at: number, targetId: string) {
+  const uri = noteUri(targetId)
+  if (!markdown.startsWith(uri, at) || /[0-9a-f-]/.test(markdown.charAt(at + uri.length))) return
+  let line = 1
+  for (let i = 0; i < at; i++) if (markdown.charCodeAt(i) === 10) line++
+  return line
 }
 
 export function noteUri(id: string): string {

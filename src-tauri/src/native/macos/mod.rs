@@ -42,8 +42,9 @@ pub use pasteboard::{
 pub use pdf::stamp_pdf;
 pub use print::{
     PRINT_POLICY, PrintDone, PrintJob, PrintJobState, PrintTarget, SelfTestPage, print_html,
-    print_in_window, print_note, print_note_in_window, self_test_pdf_pages, self_test_print_jobs,
-    self_test_print_note_to_pdf, self_test_print_to_pdf, system_paper, with_print_policy,
+    print_in_window, print_note, print_note_in_window, self_test_cancel_sheets,
+    self_test_pdf_pages, self_test_print_jobs, self_test_print_note_to_pdf, self_test_print_to_pdf,
+    system_paper, with_print_policy,
 };
 pub use services::{ServiceHandler, provide_services};
 pub use symbols::symbol_png;

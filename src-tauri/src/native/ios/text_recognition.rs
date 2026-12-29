@@ -63,13 +63,50 @@ fn pdf_text(bytes: &[u8]) -> Option<String> {
     })
 }
 
+/// Called explicitly for one open page. Never feed the result back into the library index.
+#[cfg(target_os = "macos")]
+pub(crate) fn recognize_pdf_page(bytes: &[u8], number: u32) -> Result<String, &'static str> {
+    use objc2_foundation::NSSize;
+    use objc2_pdf_kit::PDFDisplayBox;
+    let index = number.checked_sub(1).ok_or("E_PDF_PAGE")? as usize;
+    guarded("W_PDF_RECOGNITION", || {
+        autoreleasepool(|_| {
+            let data = NSData::with_bytes(bytes);
+            // SAFETY: This thread initializes and exclusively owns the immutable document.
+            let doc = unsafe { PDFDocument::initWithData(PDFDocument::alloc(), &data) }?;
+            // SAFETY: Page and document remain alive throughout rasterization. Validate
+            // the page index before access and request a fixed-size crop box thumbnail.
+            let bitmap = unsafe {
+                if doc.isLocked() || index >= doc.pageCount() {
+                    return None;
+                }
+                let page = doc.pageAtIndex(index)?;
+                let bounds = page.boundsForBox(PDFDisplayBox::CropBox);
+                if ![bounds.size.width, bounds.size.height]
+                    .iter()
+                    .all(|n| n.is_finite() && *n > 0.0)
+                {
+                    return None;
+                }
+                page.thumbnailOfSize_forBox(NSSize::new(1600.0, 1600.0), PDFDisplayBox::CropBox)
+            };
+            let image = bitmap.TIFFRepresentation()?;
+            Some(recognize_data(&image))
+        })
+    })
+    .ok_or("E_PDF_UNREADABLE")?
+}
+
 fn recognize(image: &[u8]) -> Result<String, &'static str> {
+    autoreleasepool(|_| recognize_data(&NSData::with_bytes(image)))
+}
+
+fn recognize_data(data: &NSData) -> Result<String, &'static str> {
     autoreleasepool(|_| {
-        let data = NSData::with_bytes(image);
         let options = NSDictionary::<VNImageOption, AnyObject>::new();
         let handler = VNImageRequestHandler::initWithData_options(
             VNImageRequestHandler::alloc(),
-            &data,
+            data,
             &options,
         );
         let request = VNRecognizeTextRequest::new();
@@ -116,6 +153,21 @@ mod tests {
         let text = Recognizer.read(image).unwrap().to_lowercase();
         assert!(text.contains("invoice"), "read {} chars", text.len());
         assert!(text.contains("4471"));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn reads_one_rendered_page() {
+        let data = include_bytes!("../../../tests/fixtures/report.pdf");
+        let first = recognize_pdf_page(data, 1).unwrap().to_lowercase();
+        let second = recognize_pdf_page(data, 2).unwrap().to_lowercase();
+        assert!(first.contains("wetland"));
+        assert!(!first.contains("outlook"));
+        assert!(second.contains("outlook"));
+        assert!(!second.contains("wetland"));
+        assert!(recognize_pdf_page(data, 0).is_err());
+        assert!(recognize_pdf_page(data, 3).is_err());
+        assert!(recognize_pdf_page(b"%PDF-1.4", 1).is_err());
     }
 
     #[test]

@@ -65,6 +65,7 @@ export function useAiEdits({
         listBooks: () => core.listBooks(),
         searchNotes: storage.searchNotes,
         getBodies: storage.getBodies,
+        getSummaries: storage.getSummaries,
         ...(storage.semanticSearch ? { semanticSearch: storage.semanticSearch } : {}),
       },
     [core],

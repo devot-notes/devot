@@ -207,7 +207,10 @@ const NOTHING: FindResult = { matches: [], invalid: false, capped: false }
 /** `complete` builds what the preview has not built yet, so find reads the whole note. */
 export function previewFindTarget(
   root: HTMLElement,
-  { complete }: { complete?: CompletePreview } = {},
+  {
+    complete,
+    expandCode,
+  }: { complete?: CompletePreview; expandCode?: (block: Element) => boolean } = {},
 ): FindTarget {
   const reader = previewTextReader(root)
   let options: FindOptions | null = null
@@ -263,6 +266,11 @@ export function previewFindTarget(
   const reveal = () => {
     const range = current === null ? undefined : ranges[current]
     if (!range) return
+    const code = range.startContainer.parentElement?.closest<HTMLElement>('pre > code')
+    if (code?.parentElement && expandCode?.(code.parentElement)) {
+      revealAfterLayout()
+      return
+    }
     const box = root.getBoundingClientRect()
     // A collapsed range can have no box of its own; its text node's parent has.
     const own = range.getBoundingClientRect()
@@ -270,6 +278,13 @@ export function previewFindTarget(
       own.width === 0 && own.height === 0
         ? (range.startContainer.parentElement ?? root).getBoundingClientRect()
         : own
+    if (code) {
+      const area = code.getBoundingClientRect()
+      if (rect.left < area.left || rect.right > area.right) {
+        // Keep the start visible even when the match itself exceeds the viewport.
+        code.scrollLeft += rect.left - area.left - Math.max(0, (area.width - rect.width) / 2)
+      }
+    }
     if (rect.top < box.top || rect.bottom > box.bottom)
       root.scrollTop += rect.top - box.top - box.height / 3
   }

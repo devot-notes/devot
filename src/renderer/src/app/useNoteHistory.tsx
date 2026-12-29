@@ -14,6 +14,7 @@ export function useNoteHistory({
   core,
   editing,
   selected,
+  updatedAt,
   inTrash,
   multiIds,
   title,
@@ -24,6 +25,7 @@ export function useNoteHistory({
   core: Core | undefined
   editing: boolean
   selected: string | undefined
+  updatedAt: number | undefined
   inTrash: boolean
   multiIds: readonly string[] | undefined
   title: string
@@ -49,6 +51,7 @@ export function useNoteHistory({
         key={historyFor}
         core={core}
         noteId={historyFor}
+        updatedAt={updatedAt}
         title={title}
         books={books}
         onRestore={(update) => applyToOpenNote(historyFor, update)}

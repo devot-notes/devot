@@ -62,6 +62,36 @@ describe('withNoteReadingWidth', () => {
     expect(withNoteReadingWidth(invalid, 'wide')).toBe(invalid)
   })
 
+  it.each([
+    'width: |\n  archived',
+    'width:\n  default: wide',
+    'width: &shared wide\nother: *shared',
+    'width: 900',
+    'width: full\nreading-width: moderate',
+    'width: wide\nwidth: full',
+    '  owner: Sam\n  color: blue',
+    '{ width: { default: wide }, title: My note }',
+    '"width": full',
+    'width: [moderate, wide]',
+  ])('does not overwrite unrelated, ambiguous or structured values: %s', (yaml) => {
+    const body = '---\n' + yaml + '\n---\n# Heading'
+    expect(withNoteReadingWidth(body, 'wide')).toBe(body)
+    expect(withNoteReadingWidth(body, null)).toBe(body)
+  })
+
+  it('preserves block comments, quotes, line endings and the closing fence on update and reset', () => {
+    const body = '---\r\nowner: Sam\r\nreading-width: "wide"  # preferred\r\n...\r\nBody'
+    expect(withNoteReadingWidth(body, 'full')).toBe(
+      '---\r\nowner: Sam\r\nwidth: "full"  # preferred\r\n...\r\nBody',
+    )
+    expect(withNoteReadingWidth(body, null)).toBe('---\r\nowner: Sam\r\n# preferred\r\n...\r\nBody')
+  })
+
+  it('leaves unclosed front matter and HTML alone', () => {
+    for (const body of ['---\nowner: Sam', '<!doctype html>\n<html></html>'])
+      expect(withNoteReadingWidth(body, 'full')).toBe(body)
+  })
+
   it('handles comments before flow maps, comment-only front matter, and keeps comments on flow-map reset', () => {
     const commentedFlow = '---\n# note header\n{ width: wide }\n---\nBody'
     expect(noteReadingWidth(commentedFlow)).toBe('wide')

@@ -126,6 +126,7 @@ final class ColumnsTests: XCTestCase {
         open(first, "First")
         let one = try XCTUnwrap(notes.notes.topViewController as? EditorScreen)
         XCTAssertFalse(one.hidesBottomBarWhenPushed, "the tabs follow the bar, never a push")
+        harness.settle(until: { self.host.holder === one })
 
         resize(CGSize(width: 834, height: 1194))
         XCTAssertEqual(notes.layout, .one)

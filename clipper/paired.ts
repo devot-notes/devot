@@ -16,6 +16,7 @@ export async function pairedRequest(
   body: unknown,
 ): Promise<unknown> {
   const signal = AbortSignal.timeout(20000)
+  const hint = sha256Hex(`devot-clip-hint:${sha256Hex(key)}`).slice(0, 16)
   async function post(endpoint: string, nonce: string, data?: ArrayBuffer) {
     const response = await fetch(`http://127.0.0.1:${port}/v1/clip/${endpoint}`, {
       method: 'POST',
@@ -23,13 +24,18 @@ export async function pairedRequest(
       redirect: 'error',
       cache: 'no-store',
       signal,
-      headers: { 'X-Clip-Nonce': nonce, ...(origin ? { Origin: origin } : {}) },
+      headers: {
+        'X-Clip-Nonce': nonce,
+        ...(origin ? { Origin: origin } : {}),
+        ...(endpoint === 'prove' ? { 'X-Devot-Clip-Hint': hint } : {}),
+      },
       ...(data ? { body: data } : {}),
     }).catch(() => {
       throw new Error('E_CLIP_CONNECTION')
     })
     if (endpoint === 'prove' && (response.status === 401 || response.status === 403))
       throw new ApprovalRequired(unverified)
+    if (response.status === 429) throw new Error('E_HTTP_RATE_LIMITED')
     if (!response.ok) throw new Error(unverified)
     return response.json()
   }
@@ -78,7 +84,8 @@ export async function pairedRequest(
   } catch (error) {
     if (
       error instanceof ApprovalRequired ||
-      (error instanceof Error && error.message === 'E_CLIP_CONNECTION')
+      (error instanceof Error &&
+        (error.message === 'E_CLIP_CONNECTION' || error.message === 'E_HTTP_RATE_LIMITED'))
     )
       throw error
     throw new Error(unverified, { cause: error })

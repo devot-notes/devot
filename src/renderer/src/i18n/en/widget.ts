@@ -6,4 +6,9 @@ export const messages = {
   'widget.today.description': "Opens today's note in Devot.",
   'widget.today.label': 'Today',
   'widget.today.title': "Open Today's Note",
+  'widget.note.title': 'Note Shortcut',
+  'widget.note.description': 'Open a note using its Devot link.',
+  'widget.note.link': 'Note link (devot://note/…)',
+  'widget.note.caption': 'Display name',
+  'widget.note.setup': 'Edit this widget to paste a note link.',
 } as const

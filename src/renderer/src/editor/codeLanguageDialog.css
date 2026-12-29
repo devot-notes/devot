@@ -1,0 +1,12 @@
+.code-language-picker .pick-list {
+  height: min(calc(var(--size-dialog-row) * 8), 45vh);
+}
+
+.code-language-picker .pick-row > code {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+}
+
+.code-language-picker .pick-row[aria-selected='true'] > code {
+  color: inherit;
+}

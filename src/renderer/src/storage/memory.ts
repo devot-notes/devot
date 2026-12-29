@@ -15,9 +15,8 @@
 // one in `devot.test.failRevisions`, and the listing of notes (the first load
 // of the lists) with one in `devot.test.failList`.
 import { matchingRange, rangeExcerpt, rangeGroups } from '../../../core/rangeSearch'
-import { matchingTask, taskExcerpt } from '../../../core/taskSearch'
+import { matchingTask, taskMatch, taskRowsFromBodies } from '../../../core/taskSearch'
 import { isNotebookIcon } from '../../../core/notebookIcons'
-import { writeWelcomeSeed } from '../../../core/welcome'
 import type {
   ActivityRevision,
   AgentWriteSummary,
@@ -33,7 +32,7 @@ import type {
 import { fromBase64, toBase64 } from '../../../core/base64'
 import { MAX_HEAD_CHARS } from '../../../core/storage'
 import { checkUpload, fileUri, type FileMeta } from '../../../core/files'
-import { noteLinks } from '../../../core/links'
+import { linkPosition, noteLinks } from '../../../core/links'
 import { checkNote } from '../../../core/noteLimits'
 import { sleep } from '../../../core/sleep'
 import { bodyExcerpt, excerptTerms, isRangeField } from '../../../core/search'
@@ -330,15 +329,21 @@ export const memoryStorage: StorageAdapter = {
       return n && n.purgedAt === undefined ? [{ id, title: n.title, bodyMd: n.bodyMd }] : []
     })
   },
-  async getHeads(ids) {
+  getTaskRows: (ids, filter, limit, term) =>
+    taskRowsFromBodies(memoryStorage, ids, filter, limit, term),
+  async getHeads(ids, mode) {
     return ids.flatMap((id) => {
       const n = storedNote(id)
-      return n && n.purgedAt === undefined && n.bodyMd.startsWith('---')
-        ? [{ id, head: [...n.bodyMd].slice(0, MAX_HEAD_CHARS).join('') }]
-        : []
+      if (!n || n.purgedAt !== undefined || (mode !== 'preview' && !n.bodyMd.startsWith('---')))
+        return []
+      const prefix = [...n.bodyMd.slice(0, 2 * MAX_HEAD_CHARS + 1)]
+      const head = prefix.slice(0, MAX_HEAD_CHARS).join('')
+      const next = prefix[MAX_HEAD_CHARS]
+      return [{ id, head, continued: next !== undefined && next !== '\r' && next !== '\n' }]
     })
   },
-  async searchNotes(query, limit) {
+  async searchNotes(query, limit, offset = 0) {
+    let skipped = 0
     const cache = cachedNotes()
     const live = await memoryStorage.listNotes()
     const terms = excerptTerms(query)
@@ -354,6 +359,8 @@ export const memoryStorage: StorageAdapter = {
     const found: NoteSummary[] = []
     for (const note of live) {
       if ((query.pinned ?? null) !== null && query.pinned !== note.pinned) continue
+      const row = cache.byId.get(note.id)
+      const bodyMd = row?.bodyMd ?? ''
       let setsOk = true
       for (const set of query.sets) {
         const matched =
@@ -361,16 +368,16 @@ export const memoryStorage: StorageAdapter = {
             ? note.bookId !== null && set.ids.includes(note.bookId)
             : set.kind === 'tag'
               ? note.tagIds.some((v) => set.ids.includes(v))
-              : set.ids.includes(note.status)
+              : set.kind === 'link'
+                ? noteLinks(bodyMd).some((id) => set.ids.includes(id))
+                : set.ids.includes(note.status)
         if (matched === set.negate) {
           setsOk = false
           break
         }
       }
       if (!setsOk) continue
-      const row = cache.byId.get(note.id)
       const title = row?.title ?? ''
-      const bodyMd = row?.bodyMd ?? ''
       if (
         groups.length > 0 &&
         !groups.every((g) => (matchingRange(bodyMd, g) !== undefined) !== g.exclude)
@@ -402,14 +409,23 @@ export const memoryStorage: StorageAdapter = {
         }
       }
       if (!textOk) continue
-      const excerpt =
-        taskExcerpt(bodyMd, query) ?? rangeExcerpt(bodyMd, groups) ?? bodyExcerpt(bodyMd, terms)
-      found.push(excerpt === undefined ? note : { ...note, excerpt })
+      if (skipped++ < offset) continue
+      const link = linkPosition(bodyMd, query)
+      const match = taskMatch(bodyMd, query)
+      const excerpt = match?.excerpt ?? rangeExcerpt(bodyMd, groups) ?? bodyExcerpt(bodyMd, terms)
+      found.push({
+        ...note,
+        ...(link ? { link } : {}),
+        ...(match ? { task: match.task } : {}),
+        ...(excerpt === undefined ? {} : { excerpt }),
+      })
       if (found.length === limit) break
     }
     return found
   },
-  async listLinkGraph(excludeBookId, limit) {
+  async listLinkGraph(excludeBookId, limit, selection) {
+    const selected = selection && new Set(selection.ids)
+    const direction = selection?.direction
     const allStored = read<Stored>(NOTES)
     const excludedLive = new Set(
       allStored.filter((n) => n.deletedAt === null && n.bookId === excludeBookId).map((n) => n.id),
@@ -436,8 +452,23 @@ export const memoryStorage: StorageAdapter = {
     let seen = 0
     let linksCapped = false
     for (const source of [...live.keys()].sort()) {
+      const fromSelected = selected?.has(source)
+      if (selected && !fromSelected && (direction === 'inside' || direction === 'outgoing'))
+        continue
       for (const target of noteLinks(live.get(source)!.bodyMd)) {
         if (target === source || excludedLive.has(target)) continue
+        if (selected) {
+          const inbound =
+            direction !== 'outgoing' &&
+            direction !== 'inside' &&
+            selected.has(target) &&
+            live.has(target)
+          const outbound =
+            direction !== 'incoming' &&
+            fromSelected &&
+            (direction !== 'inside' || selected.has(target) || !live.has(target))
+          if (!inbound && !outbound) continue
+        }
         if (seen >= limit) {
           linksCapped = true
           break
@@ -448,9 +479,9 @@ export const memoryStorage: StorageAdapter = {
       }
       if (linksCapped) break
     }
-    const recent = [...live.values()].sort(
-      (a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : 1),
-    )
+    const recent = selected
+      ? [...live.values()].filter((n) => selected.has(n.id))
+      : [...live.values()].sort((a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : 1))
     // The native raw-note cap, independent of `limit` and of the graph's display cap.
     const notesCapped = recent.length > MAX_GRAPH_RAW_NOTES
     const keptNotes = new Map(recent.slice(0, MAX_GRAPH_RAW_NOTES).map((n) => [n.id, n]))
@@ -768,12 +799,33 @@ export const memoryStorage: StorageAdapter = {
       ydoc: Uint8Array.from(current.ydoc),
     })
   },
-  async putNote({ agentWrites, ...note }) {
+  async putNote({ agentWrites, linkReview, ...note }) {
     await slowWrite(DELAY_NOTE_WRITES)
     failWith(FAIL_NOTE_WRITES)
     checkNote({ ...note, ...(agentWrites ? { agentWrites } : {}) })
     const all = read<Stored>(NOTES)
     const current = all.find((n) => n.id === note.id)
+    if (linkReview) {
+      const target = all.find((n) => n.id === linkReview.targetId)
+      if (
+        !current ||
+        current.deletedAt !== null ||
+        current.purgedAt !== undefined ||
+        current.bookId !== note.bookId ||
+        !target ||
+        target.deletedAt !== null ||
+        target.purgedAt !== undefined ||
+        target.bodyVersion !== linkReview.targetVersion ||
+        target.bookId !== linkReview.targetBookId ||
+        target.title !== linkReview.targetTitle ||
+        (linkReview.missingId !== undefined &&
+          all.some(
+            (n) =>
+              n.id === linkReview.missingId && n.deletedAt === null && n.purgedAt === undefined,
+          ))
+      )
+        throw new Error('E_NOTE_BODY_STALE')
+    }
     if (current?.purgedAt !== undefined) return
     // Only over the body version the write is based on, as in SQL.
     if (current && (current.bodyVersion ?? 0) !== note.bodyVersion) {
@@ -857,7 +909,10 @@ export const memoryStorage: StorageAdapter = {
   async isLiveBook(id) {
     return read<BookRecord>(BOOKS).some((b) => b.id === id && b.deletedAt === null)
   },
-  seedWelcome: (seed) => writeWelcomeSeed(memoryStorage, seed),
+  seedWelcome: async (seed) => {
+    const { writeWelcomeSeed } = await import('../../../core/welcome')
+    return writeWelcomeSeed(memoryStorage, seed)
+  },
   async putBooks(books) {
     const all = new Map(read<BookRecord>(BOOKS).map((b) => [b.id, b]))
     for (const book of books) all.set(book.id, mergeBook(all.get(book.id), book))

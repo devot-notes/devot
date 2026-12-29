@@ -1,10 +1,17 @@
 import { fromBase64 } from '../base64'
 import { importMarkdown, imageLinks, type ImportOptions, type PreparedImport } from '../import'
-import { checkUpload, detectAttachment, pdfMarkdown, fileUri, MAX_FILE_BYTES } from '../files'
+import {
+  checkUpload,
+  detectAttachment,
+  pdfLabel,
+  pdfMarkdown,
+  fileUri,
+  MAX_FILE_BYTES,
+} from '../files'
 import { htmlToMarkdown } from '../htmlImport'
 import { replaceRanges } from '../text'
 import { errorCode } from '../errors'
-import { parseMarkdown } from '../frontMatter'
+import { oneLine, parseMarkdown } from '../frontMatter'
 import type { Definition, Nodes } from 'mdast'
 import { toMarkdown } from 'mdast-util-to-markdown'
 import type { Nodes as HtmlNodes } from 'hast'
@@ -134,14 +141,30 @@ function prepare(note: Converted, options: PluginImportOptions): PreparedImport 
     }),
   )
   const omitted: { start: number; end: number; text: string }[] = []
-  const omit = (node: Nodes) => {
+  const linkedPdfs = new Map<number, string[]>()
+  const omit = (node: Nodes, linkEnd?: number) => {
     if (node.type === 'image' && (missing.has(node.url) || pdfs.has(node.url)) && node.position) {
       const { start, end } = node.position
-      if (start.offset !== undefined && end.offset !== undefined)
-        omitted.push({ start: start.offset, end: end.offset, text: pdfs.get(node.url) ?? '' })
-    } else if ('children' in node) node.children.forEach(omit)
+      if (start.offset === undefined || end.offset === undefined) return
+      const pdf = pdfs.get(node.url)
+      let replacement = pdf ?? ''
+      if (pdf && linkEnd !== undefined) {
+        replacement = pdfLabel(oneLine(node.alt ?? ''))
+        const group = linkedPdfs.get(linkEnd) ?? []
+        group.push(pdf)
+        linkedPdfs.set(linkEnd, group)
+      }
+      omitted.push({ start: start.offset, end: end.offset, text: replacement })
+    } else if ('children' in node) {
+      const after =
+        node.type === 'link' || node.type === 'linkReference' ? node.position?.end.offset : linkEnd
+      node.children.forEach((child) => omit(child, after))
+    }
   }
   if (missing.size || pdfs.size) omit(parseMarkdown(text))
+  for (const [after, group] of linkedPdfs) {
+    omitted.push({ start: after, end: after, text: ` ${group.join(' ')}` })
+  }
   text = replaceRanges(text, omitted)
   const now = Date.now()
   const createdAt = note.createdAt ?? now

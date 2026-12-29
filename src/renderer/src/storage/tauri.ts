@@ -21,6 +21,7 @@ import type {
   SemanticStatus,
   StorageAdapter,
   TagRecord,
+  TaskRow,
   TrashedNote,
 } from '../../../core'
 import type { NoteDrawingsRecord } from '../../../core/plugins/drawings'
@@ -39,14 +40,25 @@ export const tauriWire: WireStorage = {
   openNote: (id) =>
     invoke<ArrayBuffer>('note_open', { id }).then((frame) => Comlink.transfer(frame, [frame])),
   getBodies: (ids) => invoke<NoteBody[]>('notes_bodies', { ids }),
-  getHeads: (ids) => invoke<NoteHead[]>('notes_heads', { ids }),
+  getHeads: (ids, mode) => invoke<NoteHead[]>('notes_heads', { ids, preview: mode === 'preview' }),
+  getTaskRows: (ids, filter, limit, term) =>
+    invoke<TaskRow[]>('notes_tasks', { ids, filter, limit, ...(term ? { term } : {}) }),
   // The worker found the links and checked the note and its agent_writes rows (what note_put refuses).
   putNote: ({ frame }) => invoke('note_put', frame),
   putNoteMeta: ({ agentWrites, ...note }) =>
     invoke('note_put_meta', { note, writes: agentWrites ?? null }),
-  searchNotes: (query, limit) => invoke<NoteSummary[]>('notes_search', { query, limit }),
-  listLinkGraph: (excludeBookId, limit) =>
-    invoke<LinkGraph>('note_link_graph', { excludeBookId, limit }),
+  searchNotes: (query, limit, offset) =>
+    invoke<NoteSummary[]>('notes_search', { query, limit, ...(offset ? { offset } : {}) }),
+  async listLinkGraph(excludeBookId, limit, selection) {
+    const graph = await invoke<ArrayBuffer | LinkGraph>('note_link_graph', {
+      excludeBookId,
+      limit,
+      ...(selection && { selection }),
+      transfer: true,
+    })
+    // A previous host may still return an object. Never re-read the graph.
+    return graph instanceof ArrayBuffer ? Comlink.transfer(graph, [graph]) : graph
+  },
   semanticSearch: (query) => invoke<SemanticHit[]>('semantic_search', { query }),
   semanticStatus: () => invoke<SemanticStatus>('semantic_status'),
   semanticGraphEdges: (query) => invoke<SemanticGraphEdge[]>('semantic_graph_edges', { query }),
@@ -59,6 +71,7 @@ export const tauriWire: WireStorage = {
     invoke('file_put', data, {
       headers: {
         'x-devot-file-id': meta.id,
+        ...(meta.aiScope ? { 'x-devot-ai-scope': JSON.stringify(meta.aiScope) } : {}),
         'x-devot-note-id': meta.noteId,
         'x-devot-file-name': encodeURIComponent(meta.name),
       },

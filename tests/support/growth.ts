@@ -11,10 +11,9 @@ import { recordBudgetCheck, skipIfOverloaded } from './budget'
 // timing starts after a collection, so the garbage of building the input is not paid for in it.
 // Each round then runs both sizes, so load that drifts meanwhile weighs on both, and the median of
 // the rounds counts (the fastest of a few was often a lucky small run that inflated the ratio). A
-// busy hosted runner has measured linear work at 6.5, so a check must have quadratic work at 9 or
-// more.
+// busy hosted runner has measured linear work above 7, while quadratic work on 4x input is ~16.
 
-const LIMIT = 7
+const LIMIT = 9
 
 /** For a growth test that builds large inputs: Vitest's 5 s default is too short for the warm-up and rounds. */
 export const GROWTH_TIMEOUT = 30_000

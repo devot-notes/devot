@@ -1,4 +1,8 @@
+import type { LinkSource } from '../../../core/notes/types'
 import { lazy, Suspense, useMemo, useState } from 'react'
+import { NoteTabBar } from './NoteTabBar'
+import { NoteReference } from './NoteReference'
+import type { NoteTabs } from './useNoteTabs'
 import { Inspector } from '../outline/Inspector'
 import { LazyHistory } from '../LazyHistory'
 import { requestGraph } from '../graph/command'
@@ -20,7 +24,6 @@ import { commandKeys } from '../commands/registry'
 import { titleWithKey } from '../commands/titles'
 import type { Core } from '../core-client'
 import { LiveCountsFooter, type countsStore } from '../CountsFooter'
-import type { useAlertMenu } from '../editor/alertMenu'
 import type { AiEditStart } from '../editor/aiMenu'
 import type { EditorHandle } from '../editor/handle'
 import type { FindTarget } from '../find/target'
@@ -28,6 +31,7 @@ import type { useFind } from '../find/useFind'
 import { displayTitle, useHeadlines, type HeadlineLoader } from '../headlines'
 import type { useHistoryBar } from '../HistoryBar'
 import { t } from '../i18n'
+import { FocusToggle, useWritingTools } from './WritingTools'
 import { ToolIcon } from '../icons/Icon'
 import type { useImageMenu } from '../imageMenu'
 import type { ViewedImage } from '../ImageViewer'
@@ -35,7 +39,8 @@ import { NoteTitle } from '../NoteTitle'
 import { ModeControl, editorOnly, type Mode } from '../ModeControl'
 import { shownMode } from '../viewModes'
 import type { useNoteActions } from '../noteActions'
-import { NoteEditor, type ApplyRestore } from '../NoteEditor'
+import type { ApplyRestore } from '../NoteEditor'
+import { DeferredNoteEditor as NoteEditor } from './DeferredNoteEditor'
 import type { NoteAiAccess } from '../noteInfo/NoteInfoCard'
 import { LiveNoteInfoSummary } from '../noteInfo/NoteInfoSummary'
 import { LivePreview } from '../preview/Preview'
@@ -58,6 +63,7 @@ import type { ViewState } from './useLibraryView'
 import type { useNoteHeaderMenus } from './useNoteHeaderMenus'
 import type { useNoteMaking } from './useNoteMaking'
 import type { NoteOpening } from './useNoteOpening'
+import { useHistoryMenu } from './useHistoryMenu'
 import type { useOpenNote } from './useOpenNote'
 import type { useOutline } from './useOutline'
 import type { useTrash } from './useTrash'
@@ -67,6 +73,8 @@ const NO_FOLDS: ReadonlySet<string> = new Set()
 
 /** The open note's side of the window: its toolbar, header, editor, preview and outline, or what shows instead. */
 export function NotePane({
+  tabs,
+  onOpenSource,
   core,
   editing,
   selected,
@@ -107,7 +115,6 @@ export function NotePane({
   setPreviewPane,
   setEditorFind,
   setPreviewFind,
-  showAlertMenu,
   showImageMenu,
   setViewing,
   setAiEditing,
@@ -119,6 +126,8 @@ export function NotePane({
   loadHeadlines,
   openPalette,
 }: {
+  tabs: NoteTabs
+  onOpenSource: (source: LinkSource) => void
   core: Core | undefined
   editing: boolean
   selected: string | undefined
@@ -159,7 +168,6 @@ export function NotePane({
   setPreviewPane: (pane: ScrollPane | null) => void
   setEditorFind: (target: FindTarget | null) => void
   setPreviewFind: (target: FindTarget | null) => void
-  showAlertMenu: ReturnType<typeof useAlertMenu>
   showImageMenu: ReturnType<typeof useImageMenu>
   setViewing: (image: ViewedImage | null) => void
   setAiEditing: (editing: { noteId: string; start: AiEditStart }) => void
@@ -174,6 +182,7 @@ export function NotePane({
   const [infoPanel, setInfoPanel] = useState<HTMLDivElement | null>(null)
   const { inTrash, multiIds, selectedNotes, inTemplates, selectedIsTemplate, tree } = view
   const { selectedNote, activeFilter, sidebarTagged, searching } = view
+  const historyButton = useHistoryMenu(open, loadHeadlines)
   const { backAt, forwardAt, step, editNote, takesKeyboard, closeUnopenable, select } = open
   const { title, switching, takePreopened, setEditorLoading } = opening
   const untitled = useMemo(
@@ -195,6 +204,8 @@ export function NotePane({
   const htmlDocument = useHtmlDocument(openText)
   const readingWidth = useNoteReadingWidth(openText)
   const shown = shownMode(mode, htmlDocument)
+  const writing = useWritingTools()
+  const showWritingTools = focus && editing && editorOnly(shown) && !htmlDocument
   const selectedTags = (selectedNote?.tagIds ?? []).flatMap(
     (id) => tags.find((tag) => tag.id === id) ?? [],
   )
@@ -241,22 +252,29 @@ export function NotePane({
     >
       <div className="toolbar editor-toolbar" data-devot-part="toolbar" data-tauri-drag-region>
         <div className="trail-buttons" data-tauri-drag-region>
-          <button
-            type="button"
-            className="tool"
-            aria-label={t('mode.focus')}
-            title={titleWithKey('mode.focusTitle', 'view.focus')}
-            aria-pressed={focus}
-            onClick={toggleFocus}
-          >
-            <ToolIcon name={focus ? 'mode.focus.exit' : 'mode.focus'} />
-          </button>
+          <FocusToggle
+            active={focus}
+            toggle={toggleFocus}
+            focusEditor={() => {
+              if (
+                editing &&
+                !switching &&
+                !htmlDocument &&
+                shown !== 'preview' &&
+                document.activeElement !== titleRef.current
+              )
+                editorRef.current?.focus()
+            }}
+          />
           <div className="trail-history" data-tauri-drag-region="false">
             <button
               type="button"
               className="tool"
               aria-label={t('command.back')}
-              title={titleWithKey('command.backTitle', 'note.back')}
+              title={
+                titleWithKey('command.backTitle', 'note.back') + '\n' + t('command.historyHint')
+              }
+              {...historyButton(-1)}
               disabled={backAt === undefined}
               onClick={() => void step(-1)}
             >
@@ -267,7 +285,12 @@ export function NotePane({
               type="button"
               className="tool"
               aria-label={t('command.forward')}
-              title={titleWithKey('command.forwardTitle', 'note.forward')}
+              title={
+                titleWithKey('command.forwardTitle', 'note.forward') +
+                '\n' +
+                t('command.historyHint')
+              }
+              {...historyButton(1)}
               disabled={forwardAt === undefined}
               onClick={() => void step(1)}
             >
@@ -277,6 +300,7 @@ export function NotePane({
         </div>
         {selected && !inTrash && !multiIds ? (
           <>
+            {showWritingTools ? writing.tools : null}
             <ModeControl mode={shown} htmlDocument={htmlDocument} onChange={setMode} />
             <button
               type="button"
@@ -294,6 +318,7 @@ export function NotePane({
           </>
         ) : null}
       </div>
+      {!focus && <NoteTabBar tabs={tabs} selected={selected} load={loadHeadlines} />}
       {multiIds ? (
         <SelectionSummary
           notes={selectedNotes}
@@ -390,6 +415,7 @@ export function NotePane({
               </div>
               {selectedNote ? (
                 <LiveNoteInfoSummary
+                  inspectorInfoVisible={outline.tab.active === 'info'}
                   key={selected}
                   core={core}
                   text={openText}
@@ -424,6 +450,7 @@ export function NotePane({
             className={`panes panes-${shown}`}
             ref={panesRef}
             data-outline={outlineShown || undefined}
+            data-beside={(!focus && !!tabs.reference) || undefined}
           >
             <NoteEditor
               isTemplate={selectedIsTemplate}
@@ -435,6 +462,7 @@ export function NotePane({
               autoFocusIfFree={selected === restoreKeyboard.current}
               hidden={shown === 'preview'}
               write={shown === 'write'}
+              writingAids={showWritingTools ? writing.options : undefined}
               readingWidth={readingWidth}
               onText={openText.changed}
               links={{
@@ -446,7 +474,6 @@ export function NotePane({
               restoreRef={restoreRef}
               onFind={setEditorFind}
               onScrollPane={setEditorPane}
-              showAlertMenu={showAlertMenu}
               handleRef={editorRef}
               onHandle={setEditorHandle}
               onOpenImage={setViewing}
@@ -498,7 +525,11 @@ export function NotePane({
                 onScrollPane={setPreviewPane}
                 onOpenImage={setViewing}
                 onImageMenu={showImageMenu}
-                onToggleTask={editing ? (at) => void editorRef.current?.toggleTask(at) : undefined}
+                onToggleTask={
+                  editing
+                    ? (at, source) => void editorRef.current?.toggleTask(at, source)
+                    : undefined
+                }
                 blocksEditable={editing}
                 initialScroll={takePreviewScroll}
                 onScroll={previewScrolled}
@@ -515,6 +546,7 @@ export function NotePane({
                   selectedIsTemplate &&
                   selectedNote && (
                     <LiveNoteInfoSummary
+                      inspectorInfoVisible={outline.tab.active === 'info'}
                       inline
                       core={core}
                       text={openText}
@@ -538,6 +570,7 @@ export function NotePane({
                       onExpand={(id) => requestGraph(id)}
                       onOpenNote={(id, options) => {
                         if (options?.newWindow) void open.openNoteWindow(id)
+                        else if (options?.source) onOpenSource(options.source)
                         else void select(id)
                       }}
                     />
@@ -569,6 +602,17 @@ export function NotePane({
                   onJump: jumpToHeading,
                   onLeave: () => editorRef.current?.focus(),
                 }}
+              />
+            ) : null}
+            {!focus && tabs.reference ? (
+              <NoteReference
+                key={tabs.key + tabs.reference.id}
+                tabs={tabs}
+                core={core}
+                note={tabs.reference}
+                split={shown === 'split'}
+                inspectorWidth={outlineShown ? outline.outlineRoom.width : 0}
+                onOpenNote={(id) => void select(id)}
               />
             ) : null}
             {historyBar.overlay}

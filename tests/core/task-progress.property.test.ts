@@ -37,7 +37,19 @@ function model(markdown: string) {
   const code: { from: number; to: number }[] = []
   parser.parse(body.join('\n')).iterate({
     enter(node) {
-      if (node.name === 'CodeBlock') code.push({ from: node.from, to: node.to })
+      if (node.name === 'CodeBlock') {
+        code.push({ from: node.from, to: node.to })
+        return false
+      }
+      if (node.name === 'FencedCode') {
+        let parent = node.node.parent
+        while (parent && parent.name !== 'ListItem' && parent.name !== 'Blockquote')
+          parent = parent.parent
+        if (parent) {
+          code.push({ from: node.from, to: node.to })
+          return false
+        }
+      }
     },
   })
   for (const [i, line] of body.entries()) {
@@ -114,6 +126,13 @@ describe('taskProgress', () => {
 
   it('counts ordinary list padding as tasks', () => {
     expect(taskProgress('-\t[x] ok\n-    [ ] ok')).toEqual({ done: 1, total: 2 })
+  })
+
+  it('ignores tasks inside indented fenced code blocks within list items', () => {
+    expect(taskProgress('- outer\n\n    ```\n    - [ ] release\n    ```')).toEqual({
+      done: 0,
+      total: 0,
+    })
   })
 
   it('counts as the line-by-line rules do', () => {

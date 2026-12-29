@@ -103,6 +103,10 @@ it('pairs with one confirmation, sending only a digest and this origin in the li
     'http://127.0.0.1:27485/v1/clip/prove',
     expect.objectContaining({ method: 'POST', redirect: 'error' }),
   )
+  const prove = fetch.mock.calls.find(([url]) => String(url).endsWith('/prove'))
+  expect(new Headers(prove?.[1]?.headers).get('X-Devot-Clip-Hint')).toBe(
+    sha256Hex(`devot-clip-hint:${digest}`).slice(0, 16),
+  )
   expect($<HTMLInputElement>('#token').value).toBe('')
 })
 
@@ -121,6 +125,24 @@ it.each([401, 403])(
     $('#cancel-pair').click()
   },
 )
+
+it('keeps waiting when reconnecting until Devot confirms the new key', async () => {
+  const { fetch, update } = await open({ stored: { pairedKey: 'ab'.repeat(32) } })
+  await vi.waitFor(() => expect($<HTMLButtonElement>('#connect').disabled).toBe(false))
+  const before = fetch.mock.calls.length
+  fetch.mockResolvedValue(new Response(null, { status: 401 }))
+  $('#connect').click()
+  await vi.waitFor(() => expect(fetch.mock.calls.length).toBeGreaterThanOrEqual(before + 2), {
+    timeout: 2500,
+  })
+  const prove = fetch.mock.calls.slice(before).find(([url]) => String(url).endsWith('/prove'))
+  const digest = update.mock.calls.at(-1)?.[0].url.split('/')[3]
+  expect(new Headers(prove?.[1]?.headers).get('X-Devot-Clip-Hint')).toBe(
+    sha256Hex(`devot-clip-hint:${digest}`).slice(0, 16),
+  )
+  expect($('#pair-state').textContent).toBe('pairWaiting')
+  $('#cancel-pair').click()
+})
 
 it('warns instead of trusting a listener that only returns successful JSON', async () => {
   const { fetch, stored } = await open()

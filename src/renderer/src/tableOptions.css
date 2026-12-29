@@ -1,0 +1,81 @@
+.table-layout .list-filter-tools {
+  container: table-tools / inline-size;
+}
+
+@container table-tools (width < 340px) {
+  .table-options .sort-chip-label {
+    display: none;
+  }
+}
+
+.table-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: min-content;
+}
+
+.table-conditions {
+  display: flex;
+  flex: none;
+  overflow-x: auto;
+  padding: var(--space-2) var(--size-list-keyline-outer) var(--space-3);
+  gap: var(--space-3);
+}
+
+.table-conditions .sort-chip {
+  flex: none;
+  background: var(--color-fill-track);
+}
+
+.table-column-dialog .pick-row:focus-within,
+.table-column-dialog .pick-row:hover {
+  background: var(--color-fill-track);
+}
+
+.table-column-dialog .pick-row label {
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+  min-width: 0;
+  flex: 1;
+  align-self: stretch;
+}
+
+.table-column-type {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+}
+
+.table-column-reset {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  margin-bottom: var(--space-6);
+}
+
+.table-progress {
+  width: 100%;
+  height: var(--space-2);
+  flex: none;
+  accent-color: var(--color-accent-fill);
+}
+
+.table-load-error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--size-list-keyline-outer);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+}
+
+.table-column-pages {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
+  margin-bottom: var(--space-3);
+}

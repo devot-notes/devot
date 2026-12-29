@@ -12,7 +12,7 @@ pub mod package;
 pub mod serve;
 pub mod storage;
 
-use crate::atomic_file::{self, Folder, Place, save_path, write_replacing};
+use crate::atomic_file::{self, Folder, Place, save_path};
 use crate::settings_file::{Codes, SettingsFile};
 use crate::storage::MAX_TITLE_CHARS;
 use manifest::Manifest;
@@ -22,7 +22,7 @@ use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, State, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 pub const DIR: &str = "plugins";
@@ -640,6 +640,7 @@ pub async fn plugin_install_pick(
     plugins: Shared<'_>,
     kind: PickKind,
 ) -> Result<Option<Staged>, String> {
+    let access = crate::app_lock::Access::grant()?;
     let (reply, answer) = tokio::sync::oneshot::channel();
     let dialog = window
         .dialog()
@@ -647,30 +648,39 @@ pub async fn plugin_install_pick(
         .set_title(crate::strings::native().plugin_install_title);
     #[cfg(desktop)]
     let dialog = dialog.set_parent(&window);
-    match kind {
+    #[cfg(mobile)]
+    if matches!(kind, PickKind::Folder) {
+        return Err("E_PLUGIN_FOLDERS_UNSUPPORTED".into());
+    }
+    access.panel(window.app_handle(), move || match kind {
         #[cfg(desktop)]
         PickKind::Folder => dialog.pick_folder(move |path| {
-            let _ = reply.send(path.map(|p| p.into_path()));
+            let _ = reply.send(access.panel_result(path));
         }),
         #[cfg(mobile)]
-        PickKind::Folder => return Err("E_PLUGIN_FOLDERS_UNSUPPORTED".into()),
+        PickKind::Folder => unreachable!(),
         PickKind::Archive => dialog
             .add_filter(crate::strings::native().plugin_archive_filter, &["zip"])
             .pick_file(move |path| {
-                let _ = reply.send(path.map(|p| p.into_path()));
+                let _ = reply.send(access.panel_result(path));
             }),
-    }
-    let path = match answer.await {
-        Ok(None) => return Ok(None),
-        Ok(Some(Ok(path))) => path,
-        _ => return Err("E_PLUGIN_PACKAGE_UNREADABLE".into()),
+    })?;
+    let Some(path) = access
+        .panel_answer(answer, "E_PLUGIN_PACKAGE_UNREADABLE")
+        .await?
+    else {
+        return Ok(None);
     };
+    let path = path
+        .into_path()
+        .map_err(|_| "E_PLUGIN_PACKAGE_UNREADABLE")?;
     let plugins = std::sync::Arc::clone(&plugins);
     blocking(move || {
         let package = match kind {
             PickKind::Folder => package::read_folder(&path),
             PickKind::Archive => package::read_archive(&path),
         };
+        access.check()?;
         package
             .and_then(|p| plugins.stage(p).map(Some))
             .inspect_err(|code| {
@@ -895,6 +905,7 @@ pub async fn plugin_import_pick(
     plugin: String,
     format: String,
 ) -> Result<Option<Vec<PickedFile>>, String> {
+    let access = crate::app_lock::Access::grant()?;
     let installed = plugins.allowed(&plugin, "import")?;
     let found = installed
         .manifest
@@ -913,10 +924,15 @@ pub async fn plugin_import_pick(
         .add_filter(&found.title, &extensions);
     #[cfg(desktop)]
     let dialog = dialog.set_parent(&window);
-    dialog.pick_files(move |files| {
-        let _ = reply.send(files);
-    });
-    let Some(files) = answer.await.map_err(|_| "E_PLUGIN_IMPORT_UNREADABLE")? else {
+    access.panel(window.app_handle(), move || {
+        dialog.pick_files(move |files| {
+            let _ = reply.send(access.panel_result(files));
+        });
+    })?;
+    let Some(files) = access
+        .panel_answer(answer, "E_PLUGIN_IMPORT_UNREADABLE")
+        .await?
+    else {
         return Ok(None);
     };
     let paths = files
@@ -924,7 +940,11 @@ pub async fn plugin_import_pick(
         .map(|f| f.into_path())
         .collect::<Result<Vec<_>, _>>()
         .map_err(|_| "E_PLUGIN_IMPORT_UNREADABLE")?;
-    blocking(move || read_picked(&paths, limit).map(Some)).await
+    blocking(move || {
+        access.check()?;
+        read_picked(&paths, limit).map(Some)
+    })
+    .await
 }
 
 /// True once saved; false when the user cancelled the panel.
@@ -937,6 +957,7 @@ pub async fn plugin_export_save(
     title: String,
     text: String,
 ) -> Result<bool, String> {
+    let access = crate::app_lock::Access::grant()?;
     let installed = plugins.allowed(&plugin, "export")?;
     let found = installed
         .manifest
@@ -955,16 +976,25 @@ pub async fn plugin_export_save(
         .add_filter(&found.title, &[found.extension.as_str()]);
     #[cfg(desktop)]
     let dialog = dialog.set_parent(&window);
-    dialog.save_file(move |path| {
-        let _ = reply.send(path);
-    });
-    let Some(path) = answer.await.map_err(|_| "E_PLUGIN_EXPORT_FAILED")? else {
+    access.panel(window.app_handle(), move || {
+        dialog.save_file(move |path| {
+            let _ = reply.send(access.panel_result(path));
+        });
+    })?;
+    let Some(path) = access
+        .panel_answer(answer, "E_PLUGIN_EXPORT_FAILED")
+        .await?
+    else {
         return Ok(false);
     };
     let path = path.into_path().map_err(|_| "E_PLUGIN_EXPORT_FAILED")?;
     let path = save_path(&path).map_err(|_| "E_PLUGIN_EXPORT_FAILED")?;
-    blocking(move || write_replacing(&path, text.as_bytes()).map_err(|_| "E_PLUGIN_EXPORT_FAILED"))
-        .await?;
+    blocking(move || {
+        access
+            .replace(&path, text.as_bytes())
+            .map_err(|_| access.check().err().unwrap_or("E_PLUGIN_EXPORT_FAILED"))
+    })
+    .await?;
     log::info!("I_PLUGIN_EXPORTED {plugin} {format}");
     Ok(true)
 }

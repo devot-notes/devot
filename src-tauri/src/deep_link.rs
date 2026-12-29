@@ -266,6 +266,9 @@ pub(crate) struct Inbox {
     /// reloaded since.
     ready: BTreeSet<String>,
     settings_open: bool,
+    locked: bool,
+    #[cfg(any(target_os = "macos", test))]
+    held_immediate: VecDeque<Link>,
     /// The iPhone's native screens are installed: they take every link, once a page has listed its
     /// library and asked, and no page takes one.
     screens: bool,
@@ -330,8 +333,27 @@ impl Inbox {
         self.release()
     }
 
+    #[cfg(any(target_os = "macos", test))]
+    fn set_locked(&mut self, locked: bool) -> Vec<Link> {
+        self.locked = locked;
+        self.release()
+    }
+
+    #[cfg(any(target_os = "macos", test))]
+    fn hold_immediate(&mut self, link: Link) -> Option<Link> {
+        if !self.locked {
+            return Some(link);
+        }
+        if self.held_immediate.len() == MAX_HELD {
+            log::warn!("W_DEEP_LINK_DROPPED");
+        } else {
+            self.held_immediate.push_back(link);
+        }
+        None
+    }
+
     fn release(&mut self) -> Vec<Link> {
-        if self.ready.is_empty() || self.settings_open {
+        if self.locked || self.ready.is_empty() || self.settings_open {
             return Vec::new();
         }
         self.held.drain(..).collect()
@@ -350,6 +372,45 @@ impl Inbox {
             return Some(Target::Screens);
         }
         self.target(front).map(Target::Window)
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn lock_holds_links_in_order_even_if_a_page_opens_or_settings_closes() {
+    let mut inbox = Inbox::default();
+    assert!(inbox.set_locked(true).is_empty());
+    assert!(inbox.arrive(Link::Today).is_empty());
+    assert!(inbox.take("main").is_empty());
+    assert!(inbox.settings(true).is_empty());
+    let command = Link::Command { id: "palette.open" };
+    assert!(inbox.arrive(command.clone()).is_empty());
+    let ticket = Link::Grok {
+        ticket: "ticket".into(),
+    };
+    assert_eq!(inbox.hold_immediate(ticket.clone()), None);
+    assert!(inbox.settings(false).is_empty());
+    assert_eq!(inbox.set_locked(false), vec![Link::Today, command]);
+    assert_eq!(inbox.held_immediate.pop_front(), Some(ticket.clone()));
+    assert_eq!(inbox.hold_immediate(ticket.clone()), Some(ticket));
+    assert!(inbox.set_locked(false).is_empty());
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn app_lock_changed(app: &AppHandle, locked: bool) {
+    let Some(links) = app.try_state::<DeepLinks>() else {
+        return;
+    };
+    if locked {
+        links.with(|inbox| {
+            inbox.set_locked(true);
+        });
+        return;
+    }
+    links.update(app, |inbox| inbox.set_locked(false));
+    let immediate = links.with(|inbox| std::mem::take(&mut inbox.held_immediate));
+    for link in immediate {
+        deliver(app, link);
     }
 }
 
@@ -569,6 +630,18 @@ fn checked(key: LicenceKey, licence: Option<&crate::licence::Licence>) -> Link {
 }
 
 pub(crate) fn deliver<R: Runtime>(app: &AppHandle<R>, link: Link) {
+    #[cfg(target_os = "macos")]
+    let link = if matches!(link, Link::Grok { .. } | Link::Capture { .. }) {
+        let Some(links) = app.try_state::<DeepLinks>() else {
+            return;
+        };
+        let Some(link) = links.with(|inbox| inbox.hold_immediate(link)) else {
+            return;
+        };
+        link
+    } else {
+        link
+    };
     if let Link::Grok { ticket } = link {
         #[cfg(target_os = "macos")]
         if let Some(inbox) = app.try_state::<std::sync::Arc<crate::grok::Inbox>>() {

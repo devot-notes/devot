@@ -28,11 +28,30 @@ impl Drop for Running<'_> {
 }
 
 #[tauri::command]
+pub async fn retry_attachment_text(db: State<'_, Db>) -> Result<usize, String> {
+    let grant = crate::app_lock::Access::grant()?;
+    db.write(Write::Bookkeeping, move |store| {
+        grant
+            .check()
+            .map_err(crate::storage::StorageError::Refused)?;
+        store.retry_attachment_text()
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub async fn search_index_rebuild(app: AppHandle, db: State<'_, Db>) -> Result<u32, String> {
     let Some(_running) = Running::begin(&RUNNING) else {
         return Err("E_SEARCH_REBUILD_BUSY".into());
     };
-    rebuild(&db, move || crate::exit::quitting(&app)).await
+    let grant = crate::app_lock::Access::grant()?;
+    let result = rebuild(&db, move || {
+        grant.check().is_err() || crate::exit::quitting(&app)
+    })
+    .await;
+    grant.check()?;
+    result
 }
 
 pub(crate) async fn rebuild(

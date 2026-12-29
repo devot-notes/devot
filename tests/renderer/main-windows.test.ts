@@ -72,6 +72,29 @@ describe('reportingWrites', () => {
     expect(wrote.mock.calls.length).toBeGreaterThan(afterCreate)
   })
 
+  it('notifies other windows once for a committed bulk purge and only for a new welcome seed', async () => {
+    const wrote = vi.fn<() => void>()
+    const wire = toWire(storage())
+    let seeded = false
+    const observed = reportingWrites(
+      {
+        ...wire,
+        seedWelcome: async () => {
+          if (seeded) return false
+          seeded = true
+          return true
+        },
+      },
+      wrote,
+    )
+    const seed = {} as Parameters<typeof wire.seedWelcome>[0]
+    await observed.seedWelcome(seed)
+    await observed.seedWelcome(seed)
+    expect(wrote).toHaveBeenCalledTimes(1)
+    await observed.purgeNotes(['missing'], 3, '0000000000000003-0000-batch')
+    expect(wrote).toHaveBeenCalledTimes(2)
+  })
+
   it('does not report a write that failed', async () => {
     const wrote = vi.fn<() => void>()
     const adapter = storage()
@@ -130,4 +153,28 @@ describe('listsLink in the app build', () => {
     unlisten()
     expect(stop).toHaveBeenCalledOnce()
   })
+})
+
+it('notifies history alone after successful revision writes and compaction', async () => {
+  const wrote = vi.fn<() => void>()
+  const history = vi.fn<(notes?: readonly string[]) => void>()
+  const wire = toWire(storage())
+  const observed = reportingWrites(
+    {
+      ...wire,
+      putRevision: async () => {},
+      compactRevisions: async () => {},
+      deleteRevisions: async () => {
+        throw new Error('E_TEST')
+      },
+    },
+    wrote,
+    history,
+  )
+  await observed.putRevision({ noteId: 'n' } as Parameters<typeof wire.putRevision>[0])
+  await expect(observed.deleteRevisions('n', ['r'])).rejects.toThrow('E_TEST')
+  await observed.compactRevisions([], 123)
+  await observed.compactRevisions(['r'], null)
+  expect(history.mock.calls).toEqual([[['n']], []])
+  expect(wrote).not.toHaveBeenCalled()
 })

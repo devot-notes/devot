@@ -60,6 +60,7 @@ pub(crate) async fn search(
 ) -> Result<Vec<SemanticHit>, &'static str> {
     validate(&query)?;
     semantic.licence().require()?;
+    let generation = db.library_generation()?;
     let nearest = semantic
         .nearest(query.text.trim().to_owned(), CANDIDATES)
         .await?;
@@ -68,7 +69,7 @@ pub(crate) async fn search(
     }
     let ids: Vec<String> = nearest.iter().map(|n| n.note_id.clone()).collect();
     let (filter, want_passages) = (query.filter, query.passages);
-    let (shown, bodies) = db
+    let (shown, bodies, images) = db
         .call(move |store| {
             let shown = store.notes_among(&filter, &ids)?;
             let bodies = if want_passages {
@@ -77,10 +78,14 @@ pub(crate) async fn search(
             } else {
                 Vec::new()
             };
-            Ok((shown, bodies))
+            Ok((shown, bodies, store.semantic_image_versions(&ids)?))
         })
         .await
         .map_err(|_| "E_SEMANTIC_FILTER_FAILED")?;
+    if db.library_generation()? != generation {
+        return Err("E_STORAGE_BUSY");
+    }
+    semantic.licence().require()?;
     let mut shown: std::collections::HashMap<String, NoteSummary> =
         shown.into_iter().map(|n| (n.id.clone(), n)).collect();
     let bodies: std::collections::HashMap<String, (String, String)> = bodies
@@ -91,6 +96,11 @@ pub(crate) async fn search(
         .into_iter()
         .filter_map(|found| {
             let mut note = shown.remove(&found.note_id)?;
+            if found.body_version != note.body_version
+                || images.get(&note.id) != Some(&found.image_version)
+            {
+                return None;
+            }
             let passage = want_passages.then(|| {
                 bodies
                     .get(&note.id)
@@ -114,11 +124,17 @@ pub async fn semantic_search(
     db: State<'_, Db>,
     query: SemanticQuery,
 ) -> Result<Vec<SemanticHit>, String> {
-    search(&semantic, &db, query).await.map_err(String::from)
+    let grant = crate::app_lock::Access::grant()?;
+    let result = search(&semantic, &db, query).await;
+    grant.check()?;
+    result.map_err(String::from)
 }
 
 #[tauri::command]
 pub fn semantic_status(semantic: State<'_, Arc<Semantic>>) -> Status {
+    if crate::app_lock::Access::grant().is_err() {
+        return Status::Locked;
+    }
     semantic.status()
 }
 
@@ -167,6 +183,7 @@ pub(crate) fn validate_graph(query: &SemanticGraphQuery) -> Result<(), &'static 
 /// The database thread checks both this connection's writes and other connections' commits
 /// before reusing the two eligibility sets.
 pub(super) struct CachedEligibility {
+    generation: u64,
     version: (u64, u32, i64),
     exclude_book: String,
     book_ids: Option<Vec<String>>,
@@ -180,6 +197,7 @@ pub(crate) async fn graph_edges(
 ) -> Result<Vec<SemanticEdge>, &'static str> {
     validate_graph(&query)?;
     semantic.licence().require()?;
+    let generation = db.library_generation()?;
     let cache = Arc::clone(&semantic.eligibility_cache);
     let exclude_book = query.exclude_book_id;
     let mut book_ids = query.book_ids;
@@ -192,6 +210,7 @@ pub(crate) async fn graph_edges(
             let version = store.graph_storage_version()?;
             let mut cache = crate::locks::lock(&cache);
             if let Some(previous) = cache.as_ref()
+                && previous.generation == generation
                 && previous.version == version
                 && previous.exclude_book == exclude_book
                 && previous.book_ids == book_ids
@@ -200,6 +219,7 @@ pub(crate) async fn graph_edges(
             }
             let scope = Arc::new(store.graph_eligibility(&exclude_book, book_ids.as_deref())?);
             *cache = Some(CachedEligibility {
+                generation,
                 version,
                 exclude_book,
                 book_ids,
@@ -209,7 +229,7 @@ pub(crate) async fn graph_edges(
         })
         .await
         .map_err(|_| "E_SEMANTIC_FILTER_FAILED")?;
-    semantic
+    let edges = semantic
         .graph_edges(
             query.focus,
             query.min_score,
@@ -217,7 +237,12 @@ pub(crate) async fn graph_edges(
             query.limit as usize,
             scope,
         )
-        .await
+        .await?;
+    if db.library_generation()? != generation {
+        return Err("E_STORAGE_BUSY");
+    }
+    semantic.licence().require()?;
+    Ok(edges)
 }
 
 #[tauri::command]
@@ -226,9 +251,10 @@ pub async fn semantic_graph_edges(
     db: State<'_, Db>,
     query: SemanticGraphQuery,
 ) -> Result<Vec<SemanticEdge>, String> {
-    graph_edges(&semantic, &db, query)
-        .await
-        .map_err(String::from)
+    let grant = crate::app_lock::Access::grant()?;
+    let result = graph_edges(&semantic, &db, query).await;
+    grant.check()?;
+    result.map_err(String::from)
 }
 
 #[cfg(test)]
@@ -278,6 +304,13 @@ mod graph_tests {
         let writer = rusqlite::Connection::open(path).unwrap();
         let path = dir.path().join(FILE);
         let mut index = Index::open(&path).unwrap();
+        index
+            .bind_source(
+                writer
+                    .pragma_query_value(None, "schema_version", |row| row.get(0))
+                    .unwrap(),
+            )
+            .unwrap();
         for (id, book, vector) in [
             (FOCUS, Some(BOOK), vec![127, 0]),
             (OUTSIDE, None, vec![127, 0]),
@@ -292,6 +325,7 @@ mod graph_tests {
                     id,
                     &Indexed {
                         body_version: 1,
+                        image_version: 0,
                         digest: [0; 32],
                     },
                     &[Embedded {
@@ -318,6 +352,22 @@ mod graph_tests {
         };
         assert_eq!(edges(None)[0].target, OUTSIDE);
         assert_eq!(edges(Some(vec![BOOK.into()]))[0].target, INSIDE);
+        let current_scope = || {
+            Arc::clone(
+                &crate::locks::lock(&semantic.eligibility_cache)
+                    .as_ref()
+                    .unwrap()
+                    .scope,
+            )
+        };
+        let before = current_scope();
+        assert_eq!(edges(Some(vec![BOOK.into()]))[0].target, INSIDE);
+        assert!(Arc::ptr_eq(&before, &current_scope()));
+        // Cross the replacement fence without touching SQLite. Its connection
+        // counters cannot tell the two library generations apart.
+        tauri::async_runtime::block_on(db.replace_library(|_| Ok(()))).unwrap();
+        assert_eq!(edges(Some(vec![BOOK.into()]))[0].target, INSIDE);
+        assert!(!Arc::ptr_eq(&before, &current_scope()));
         writer
             .execute("INSERT INTO links VALUES (?1,?2)", [INSIDE, FOCUS])
             .unwrap();

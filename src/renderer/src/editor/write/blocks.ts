@@ -171,8 +171,8 @@ const extent = new Extent()
 interface Blocks {
   layers: Layers
   pieces: RangeSet<Extent>
-  /** Mapped through a composition rather than built again; built on the first change after it. */
-  stale: boolean
+  /** Deferred painting during composition. A reconfiguration can invalidate every block. */
+  pending: 'all' | readonly Span[] | null
 }
 
 function piecesIn(state: EditorState, revealed: Revealed, from: number, to: number): BlockPiece[] {
@@ -207,11 +207,11 @@ function build(state: EditorState): Blocks {
       atomic: RangeSet.of(ranges.atomic, true),
     },
     pieces: RangeSet.of(extentsOf(pieces), true),
-    stale: false,
+    pending: null,
   }
 }
 
-const mapped = (value: Blocks, tr: Transaction, stale: boolean): Blocks => ({
+const mapped = (value: Blocks, tr: Transaction, pending: Blocks['pending']): Blocks => ({
   layers: {
     lines: value.layers.lines.map(tr.changes),
     inline: value.layers.inline.map(tr.changes),
@@ -219,7 +219,7 @@ const mapped = (value: Blocks, tr: Transaction, stale: boolean): Blocks => ({
     atomic: value.layers.atomic.map(tr.changes),
   },
   pieces: value.pieces.map(tr.changes),
-  stale,
+  pending,
 })
 
 /**
@@ -230,7 +230,7 @@ const mapped = (value: Blocks, tr: Transaction, stale: boolean): Blocks => ({
 function redraw(value: Blocks, tr: Transaction, spans: readonly Span[]): Blocks {
   const { state } = tr
   const revealed = revealedIn(state)
-  let { layers, pieces } = mapped(value, tr, false)
+  let { layers, pieces } = mapped(value, tr, null)
   for (let r = 0; r < spans.length;) {
     let [from, to] = spans[r++]!
     let found: BlockPiece[] = []
@@ -270,7 +270,7 @@ function redraw(value: Blocks, tr: Transaction, spans: readonly Span[]): Blocks 
     }
     pieces = replace(pieces, extentsOf(found))
   }
-  return { layers, pieces, stale: false }
+  return { layers, pieces, pending: null }
 }
 
 const focusChanged = (tr: Transaction) => tr.effects.some((e) => e.is(setWriteFocus))
@@ -296,22 +296,26 @@ function spansOf(tr: Transaction, changed: readonly Span[]): readonly Span[] {
 const blocks = StateField.define<Blocks>({
   create: build,
   update(value, tr) {
-    // Nothing is drawn again inside an input method's composition, nor for a
-    // change from elsewhere (the parser, a sync) that may come during one: only
-    // the user's next step after it builds the blocks again.
-    if (tr.isUserEvent('input.type.compose') || (value.stale && !userStep(tr))) {
-      return mapped(value, tr, true)
-    }
-    if (!value.stale && !changesBlocks(tr)) return value
-    const changed = value.stale ? null : changedSpans(tr)
-    if (!changed) return build(tr.state)
+    // Changing decorations can interrupt composition. Keep the indexes in
+    // sync while drawing nothing, including for parser or remote updates.
+    const composing = tr.isUserEvent('input.type.compose')
+    if (!composing && !value.pending && !changesBlocks(tr)) return value
+    const defer = composing || (value.pending !== null && !userStep(tr))
+    const fallback = () => (defer ? mapped(value, tr, 'all') : build(tr.state))
+    const changed = value.pending === 'all' ? null : changedSpans(tr)
+    if (!changed) return fallback()
     const read: Span[] = [...changed]
     for (const rule of tr.state.facet(writeBlockRule)) {
       const spans = rule.carry ? rule.carry(tr, changed) : []
-      if (spans === null) return build(tr.state)
+      if (spans === null) return fallback()
       read.push(...spans)
     }
-    return redraw(value, tr, spansOf(tr, read))
+    if (value.pending && value.pending !== 'all') {
+      for (const [from, to] of value.pending)
+        read.push([tr.changes.mapPos(from, -1), tr.changes.mapPos(to, 1)])
+    }
+    const spans = spansOf(tr, read)
+    return defer ? mapped(value, tr, spans) : redraw(value, tr, spans)
   },
   provide: (field) => [
     EditorView.decorations.from(field, (value) => value.layers.lines),

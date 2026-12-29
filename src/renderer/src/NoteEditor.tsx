@@ -41,6 +41,8 @@ import {
   takeEarlyKeys,
   type EarlyKeysTicket,
 } from './editor/earlyKeys'
+import { chooseCodeLanguage, codeForTarget } from './editor/codeBlocks'
+import { writeClipboardText } from './clipboard'
 import { newFromSelection, pastePlain } from './editor/noteKeys'
 import { editorScrollPane } from './editor/scrollPane'
 import {
@@ -51,6 +53,7 @@ import {
   type MakingPause,
 } from './editor/handle'
 import { shadowContainer } from './editor/shadowFrame'
+import { writingExtensions, writingSlot, type WritingAids } from './editor/writingAids'
 import { reconfigureSetup } from './editor/settings'
 import { recount, type EditorCounts } from './editor/counts'
 import type { VimEditingMode } from './editor/vim'
@@ -224,6 +227,7 @@ interface Props {
   hidden: boolean
   /** Write mode: the marks of the lines without the caret hidden. */
   write?: boolean
+  writingAids?: WritingAids | undefined
   /** The body changed: `read` gives it, so only a reader that shows it pays for it. */
   onText: (read: () => string) => void
   /** Once this editor has its note's body; never for an editor being left, unlike `onText`, which then reports an empty body. */
@@ -280,6 +284,7 @@ export function NoteEditor({
   autoFocusIfFree = false,
   hidden,
   write = false,
+  writingAids,
   onText,
   onLoaded,
   links,
@@ -370,12 +375,21 @@ export function NoteEditor({
   const templateShown = useRef(templateOffered)
   const templateNote = useRef(isTemplate)
   const writing = useRef(write)
+  const aids = useRef(writingAids)
   const noteOpener = useRef(onOpenNote)
   const menuAt = useRef<MenuPoint>({ x: 0, y: 0 })
   const pickMenuAction = useCallback((action: EditorAction, target: EditorMenuTarget) => {
     const view = editor.current?.view
     if (!view) return
     switch (action) {
+      case 'codeLanguage':
+        if (target.code) void chooseCodeLanguage(view, target.code)
+        return
+      case 'copyCode': {
+        const code = target.code && codeForTarget(view.state, target.code)
+        if (code) void writeClipboardText(code).catch(() => console.warn('W_CODE_COPY_FAILED'))
+        return
+      }
       case 'openLink':
         if (target.link !== null) view.state.facet(linkOpener)?.(target.link)
         return
@@ -519,6 +533,17 @@ export function NoteEditor({
     if (scroller && top) scrollToTop(view, scroller, top)
   }, [write, core, hidden])
 
+  useLayoutEffect(() => {
+    if (aids.current === writingAids) return
+    aids.current = writingAids
+    const scroller = box.current?.scroller
+    if (scroller) {
+      editor.current?.view.dispatch({
+        effects: writingSlot.reconfigure(writingExtensions(writingAids, scroller)),
+      })
+    }
+  }, [writingAids])
+
   // Widgets, hints and tooltips made their text when drawn: a new locale draws the note again, keeping
   // its state (text, selection, undo) and the line at the top.
   const locale = useLocale()
@@ -626,6 +651,7 @@ export function NoteEditor({
 
     const extensionRefs: NoteEditorRefs = {
       writing,
+      aids,
       menuOpener,
       noteOpener,
       fromSelection,
@@ -878,5 +904,14 @@ export function NoteEditor({
     }
   }, [core, noteId, restoreRef, handleRef, onHandle])
 
-  return <div className="editor" data-devot-part="editor-body" ref={host} hidden={hidden} />
+  return (
+    <div
+      className="editor"
+      data-devot-part="editor-body"
+      data-typewriter={writingAids?.center || undefined}
+      data-paragraph-focus={writingAids?.paragraph || undefined}
+      ref={host}
+      hidden={hidden}
+    />
+  )
 }

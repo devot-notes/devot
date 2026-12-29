@@ -118,6 +118,29 @@ test('a dropped PDF opens locally, turns pages and closes back to the note', asy
   await expect(link).toBeVisible()
 })
 
+test('a scanned PDF renders its CCITT image with the JavaScript decoder', async ({ page }) => {
+  await newNote(page)
+  const bytes = readFileSync('src-tauri/tests/fixtures/ccitt-scan.pdf')
+  await sendFiles(page, 'drop', [{ name: 'Scan.pdf', type: 'application/pdf', bytes: [...bytes] }])
+  await page
+    .getByRole('group', { name: 'View mode' })
+    .getByRole('button', { name: 'Split' })
+    .click()
+  const decoder = page.waitForResponse((response) =>
+    response.url().endsWith('/pdfjs/wasm/jbig2_nowasm_fallback.js'),
+  )
+  await page.getByRole('link', { name: 'Scan.pdf' }).click()
+  expect((await decoder).ok()).toBe(true)
+  const canvas = page.getByRole('dialog', { name: 'PDF Preview' }).locator('canvas')
+  await expect
+    .poll(() =>
+      canvas.evaluate((el: HTMLCanvasElement) => [
+        ...el.getContext('2d')!.getImageData(el.width / 2, el.height / 2, 1, 1).data,
+      ]),
+    )
+    .toEqual([0, 0, 0, 255])
+})
+
 test('the PDF picker rejects a truncated file without inserting a link', async ({ page }) => {
   await newNote(page)
   await page.keyboard.type('/pdf')

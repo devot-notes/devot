@@ -4,7 +4,7 @@
 // without AI queries of its own, as the app's is, and answers its JSON.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   createAiService,
   createBookService,
@@ -76,7 +76,13 @@ async function world() {
     newId: createIdGenerator(),
     writer: () => HTTP_WRITER,
   })
-  const run = (call: HttpApiCall) => runHttpApiCall(api, call, { storage: adapter, newId })
+  const run = (call: HttpApiCall) =>
+    runHttpApiCall(
+      api,
+      call,
+      { storage: adapter, newId },
+      async (prepare) => (await prepare()).preview,
+    )
   return { adapter, notes, books, newId, shared, priv, note, hidden, run }
 }
 
@@ -125,6 +131,15 @@ it('a paired clipper can save without AI access, never read notes, and only fini
   expect(await w.notes.list()).toEqual(before)
   const id = await create('unfiled')
   expect(await w.notes.read(id)).toMatchObject({ bookId: null, bodyMd: 'Article' })
+  await expect(
+    run('notes.update', id, {
+      markdown: Array.from({ length: MAX_NOTE_LINKS + 1 }, () => 'devot://note/' + w.newId()).join(
+        ' ',
+      ),
+    }),
+  ).rejects.toThrow('E_NOTE_LINKS_TOO_MANY')
+  expect(await w.notes.read(id)).toMatchObject({ bodyMd: 'Article' })
+  await w.notes.flush()
   await expect(run('notes.files.create', id, image, 'b'.repeat(64))).rejects.toThrow(
     'E_HTTP_CLIP_REFUSED',
   )
@@ -147,6 +162,7 @@ it('a paired clipper can save without AI access, never read notes, and only fini
 
 const withNote = (call: HttpApiCall, id: string): HttpApiCall => ({
   ...call,
+  args: JSON.parse(JSON.stringify(call.args).replaceAll('{note}', id)),
   note: call.note === null ? null : call.note.replace('{note}', id),
 })
 
@@ -164,11 +180,13 @@ const readNote = (w: World) => ({
   tags: ['fruit'],
   createdAt: expect.stringMatching(ISO),
   updatedAt: expect.stringMatching(ISO),
+  bodyVersion: 2,
   markdown: 'Bake a kiwi pie on Sunday.\n',
 })
 
 /** Each contract case's answer, by name. */
 const EXPECTED: Record<string, (w: World) => unknown> = {
+  'propose a batch': () => ({ id: expect.any(String), status: 'pending' }),
   'list notebooks': (w) => ({ notebooks: [{ ...sharedRef(w), notes: 1 }] }),
   'create a notebook': () => ({ id: expect.any(String), name: 'Ideas' }),
   'list tags': () => ({ tags: [{ name: 'fruit', notes: 1 }] }),
@@ -191,20 +209,40 @@ const EXPECTED: Record<string, (w: World) => unknown> = {
   }),
   'update a note with patches': (w) => ({
     ...readNote(w),
+    bodyVersion: 3,
     title: 'Kiwi pie, again',
     tags: ['baking', 'fruit'],
     status: 'active',
     markdown: 'Bake a lime pie on Sunday.\n',
   }),
-  "update a note's whole body": (w) => ({ ...readNote(w), markdown: 'A new body.\n' }),
+  "update a note's whole body": (w) => ({
+    ...readNote(w),
+    bodyVersion: 3,
+    markdown: 'A new body.\n',
+  }),
   'append under a heading': (w) => ({
     ...readNote(w),
+    bodyVersion: 3,
     markdown: 'Bake a kiwi pie on Sunday.\nAlso lime.\n',
   }),
   'move a note to the Trash': (w) => ({ id: w.note, title: 'Kiwi pie', trashed: true }),
 }
 
 describe('every routed call answers its JSON', () => {
+  it('binds an external file write to the allowed notebook without returning the grant', async () => {
+    const w = await world()
+    const put = vi.spyOn(w.adapter, 'putFile')
+    const args = { name: 'photo.png', type: 'image/png', data: 'iVBORw0KGgo=' }
+    const result = await w.run({ op: 'notes.files.create', note: w.note, args })
+    const book = (await w.adapter.listBooks()).find((b) => b.id === w.shared)!
+    const grant = { id: w.shared, aiAccessHlc: book.aiAccessHlc, deletedHlc: null }
+    expect(put.mock.calls[0]?.[0]).toMatchObject({
+      noteId: w.note,
+      aiScope: { source: grant, target: grant, insert: false },
+    })
+    expect(result).not.toHaveProperty('aiScope')
+  })
+
   it('stores decoded image bytes on the named note and refuses invalid uploads without writing', async () => {
     const w = await world()
     const args = { name: 'photo.png', type: 'image/png', data: 'iVBORw0KGgo=' }
@@ -266,6 +304,88 @@ describe('every routed call answers its JSON', () => {
 })
 
 describe('the API sees only what AI may', () => {
+  it('reads typed properties at source offsets in the same visible revision', async () => {
+    const w = await world()
+    const body = '---\ntitle: 🚢\nscore: 1\nscore: 3\nready: true\n---\nBody'
+    await w.notes.setBody(w.note, body)
+    await w.notes.flush()
+    const search = await w.run({
+      op: 'notes.search',
+      note: null,
+      args: { query: 'property:score=3' },
+    })
+    expect(search).toMatchObject({
+      results: [
+        {
+          id: w.note,
+          property: {
+            key: 'score',
+            at: body.lastIndexOf('score'),
+            bodyVersion: (await w.adapter.getNote(w.note))!.bodyVersion,
+          },
+        },
+      ],
+    })
+    expect(await w.run({ op: 'notes.read', note: w.note, args: {} })).toMatchObject({
+      bodyVersion: (await w.adapter.getNote(w.note))!.bodyVersion,
+      properties: [
+        { key: 'score', at: body.lastIndexOf('score'), value: 3 },
+        { key: 'ready', at: body.indexOf('ready'), value: true },
+      ],
+    })
+  })
+
+  it('identifies link locations in the granted source revision', async () => {
+    const w = await world()
+    const body = '🚢 [plan](devot://note/' + w.hidden + ')'
+    await w.notes.setBody(w.note, body)
+    await w.notes.flush()
+    const reply = await w.run({
+      op: 'notes.search',
+      note: null,
+      args: { query: 'link:' + w.hidden },
+    })
+    expect(reply).toMatchObject({
+      results: [
+        {
+          id: w.note,
+          link: {
+            at: body.indexOf('devot:'),
+            targetId: w.hidden,
+            bodyVersion: (await w.adapter.getNote(w.note))!.bodyVersion,
+          },
+        },
+      ],
+    })
+  })
+
+  it('returns the current task position only for an accessible note', async () => {
+    const w = await world()
+    const body = '🚢 Ship in prose.\n- [ ] Ship today\nUnrelated text.'
+    for (const id of [w.note, w.hidden]) await w.notes.setBody(id, body)
+    await w.notes.flush()
+    const reply = await w.run({ op: 'notes.search', note: null, args: { query: 'task-todo:ship' } })
+    const bodyVersion = (await w.adapter.getNote(w.note))!.bodyVersion
+    const read = () => w.run({ op: 'notes.read', note: w.note, args: {} })
+    expect(await read()).toMatchObject({ bodyVersion, markdown: body })
+    expect(reply).toMatchObject({
+      results: [
+        {
+          id: w.note,
+          snippet: 'Ship today',
+          task: {
+            at: body.indexOf('[ ]') + 1,
+            checked: false,
+            bodyVersion,
+          },
+        },
+      ],
+    })
+    await w.notes.setBody(w.note, 'Updated\n' + body)
+    await w.notes.flush()
+    expect(await read()).toMatchObject({ bodyVersion: bodyVersion + 1 })
+  })
+
   it('never finds, reads, changes or trashes a note in a notebook without AI access', async () => {
     const w = await world()
     const hidden = w.hidden
@@ -429,4 +549,15 @@ describe('calls of the MCP bridge', () => {
       writerOfCall({ ...call, client: { name: 'Codex', session: SESSION } }, HTTP_WRITER),
     ).toEqual({ session: SESSION, kind: 'mcp', name: 'Codex', process: HTTP_WRITER.process })
   })
+})
+
+it('a proposal discloses no preview and cannot approve itself or edit a note', async () => {
+  const w = await world()
+  const edit = { id: w.note, patches: [{ find: 'kiwi', replace: 'lime' }] }
+  const propose = (args: Record<string, unknown>) =>
+    w.run({ op: 'notes.propose', note: null, args })
+  expect(await propose({ edits: [edit] })).toEqual({ id: expect.any(String), status: 'pending' })
+  await expect(propose({ edits: [edit], approve: true })).rejects.toThrow('E_HTTP_API_ARGS_INVALID')
+  await expect(propose({ edits: [{ ...edit, id: w.hidden }] })).rejects.toThrow('E_NOTE_NOT_FOUND')
+  expect((await w.adapter.getNote(w.note))?.bodyMd).toBe('Bake a kiwi pie on Sunday.\n')
 })

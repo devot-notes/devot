@@ -22,6 +22,12 @@ const node = (id: string, depth: number, children: BookNode[] = []): BookNode =>
 })
 
 describe('notebook choices', () => {
+  it('exports deeply nested choices in display order without recursive descent', () => {
+    let entry = node('12000', 12000)
+    for (let i = 11999; i >= 0; i--) entry = node(String(i), i, [entry])
+    expect(choicesFromTree([entry]).at(-1)?.depth).toBe(12000)
+  })
+
   it('lists the notebooks with sub-notebooks under their parent', () => {
     const tree = [node('a', 0, [node('a1', 1)]), node('b', 0)]
     expect(choicesFromTree(tree).map((c) => [c.id, c.depth])).toEqual([

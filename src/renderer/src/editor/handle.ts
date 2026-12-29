@@ -1,7 +1,10 @@
+import { isolateHistory } from '@codemirror/commands'
+import { MAX_BODY_BYTES, overBytes } from '../../../core/noteLimits'
 import { EditorSelection } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import * as Y from 'yjs'
 import { reviewSteps, undoGroup, type ReviewStep } from '../../../core/authorship'
+import { isHtmlDocument } from '../../../core/htmlDocument'
 import type { ImageSize } from '../../../core/images'
 import type { CommandId } from '../commands/registry'
 import { imageMenuTarget, type ImageMenuTarget, type ImageSource } from '../imageMenu'
@@ -58,8 +61,10 @@ export interface EditorHandle {
     to: number,
     make: (text: string) => Promise<string | null>,
   ) => Promise<boolean>
-  /** Replaces `expected` at the start of the document (including inserting at 0 when `expected` is empty). */
+  /** Replaces the exact front matter prefix including its line break, or inserts one when absent. */
   replacePrefix?: (expected: string, replacement: string) => boolean
+  /** Append a separate Markdown block to this exact replica without moving the caret. */
+  appendBlock?: (expected: string, addition: string) => boolean
   pastePlain: () => Promise<void>
   suggest: () => void
   /** Takes the inline suggestion shown at the caret; false when none is shown. */
@@ -72,7 +77,7 @@ export interface EditorHandle {
   /** Gives the image at `source` a size as one change; false when that text is no longer that image. */
   setImageSize: (source: ImageSource, size: ImageSize) => boolean
   /** Ticks or unticks the task whose mark is at `at` as one change; false when no box is there any more. */
-  toggleTask: (at: number) => boolean
+  toggleTask: (at: number, source: string) => boolean
   /** Review Changes: the places the writes in `writeIds` changed, as the replica has them now (reviewSteps). */
   reviewSteps: (writeIds: ReadonlySet<string>) => ReviewStep[]
   /** The writes Undo of `writeId` takes back with it, newest first (undoGroup). */
@@ -185,8 +190,36 @@ export function editorHandle(
     linkAtCursor: () => linkForNewNote(ready.state, ready.state.selection.main.head) ?? null,
     moveRange: (from, to, make) => moveRange(ready, from, to, make, isShown),
     replacePrefix: (expected, replacement) => {
-      if (!isShown() || ready.state.sliceDoc(0, expected.length) !== expected) return false
-      ready.dispatch({ changes: { from: 0, to: expected.length, insert: replacement } })
+      const { state } = ready
+      if (!isShown() || state.readOnly) return false
+      // A prefix with no final line break was the whole document when editing began.
+      if (expected) {
+        if (!expected.endsWith('\n') && state.doc.length !== expected.length) return false
+        if (state.sliceDoc(0, expected.length) !== expected) return false
+      } else {
+        // No second header if a sync or another inspector action won the race.
+        const start = state.sliceDoc(0, 1024)
+        if (isHtmlDocument(start) || /^---[ \t]*(?:\n|$)/.test(start)) return false
+      }
+      const changes = state.changes({ from: 0, to: expected.length, insert: replacement })
+      ready.dispatch({ changes, selection: state.selection.map(changes, 1) })
+      return true
+    },
+    appendBlock: (expected, addition) => {
+      const { state } = ready
+      if (
+        !isShown() ||
+        state.readOnly ||
+        !addition ||
+        isHtmlDocument(expected) ||
+        state.doc.toString() !== expected ||
+        overBytes(expected + addition, MAX_BODY_BYTES)
+      )
+        return false
+      ready.dispatch({
+        changes: { from: state.doc.length, insert: addition },
+        annotations: isolateHistory.of('full'),
+      })
       return true
     },
     pastePlain: () => {
@@ -216,8 +249,8 @@ export function editorHandle(
     },
     viewImage: () => viewImageAt(ready),
     setImageSize: (source, size) => setImageSize(ready, source, size),
-    toggleTask: (at) => {
-      const change = taskToggle(ready.state, at)
+    toggleTask: (at, source) => {
+      const change = taskToggle(ready.state, at, source)
       if (change) ready.dispatch(change)
       return change !== null
     },

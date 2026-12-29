@@ -294,18 +294,23 @@ const DIAGRAM = '```mermaid\ngraph TD\n  Start --> Finish\n```'
 
 test('mermaid loads only for notes with a diagram, then draws it', async ({ page }) => {
   const requests: string[] = []
-  // Without the checkout's own path, which may contain the word.
-  page.on('request', (r) => requests.push(r.url().replaceAll(process.cwd(), '')))
+  // Shared SVG validation and frame protocol helpers can land in a chunk
+  // named after the module. Track the actual sandbox and engine requests.
+  page.on('request', (r) => {
+    const file = new URL(r.url()).pathname.split('/').at(-1)
+    if (file && /^mermaid(?:\.html|-frame(?:-[a-z]+)?\.js)$/.test(file)) requests.push(file)
+  })
   await newNote(page, 'Plain', '# No diagrams here')
   await mode(page, 'Split').click()
   await expect(preview(page).getByRole('heading', { name: 'No diagrams here' })).toBeVisible()
-  expect(requests.filter((u) => /mermaid/i.test(u))).toEqual([])
+  expect(requests).toEqual([])
 
   await newNote(page, 'Diagram', DIAGRAM)
   const svg = preview(page).locator('.island-mermaid svg')
   await expect(svg).toHaveCount(1)
   await expect(svg).toContainText('Start')
-  expect(requests.some((u) => /mermaid/i.test(u))).toBe(true)
+  expect(requests).toContain('mermaid.html')
+  expect(requests).toContain('mermaid-frame-mermaid.js')
   await expect(preview(page).locator('style')).toHaveCount(0)
 })
 

@@ -1,8 +1,16 @@
-import type { StorageAdapter } from '../storage'
+import { MAX_HEAD_CHARS, type StorageAdapter } from '../storage'
+import { clipChars } from '../text'
 
 export const MAX_WARM_LANGUAGES = 12
 /** About a screen of the note list: the notes most likely opened next. */
 export const WARM_NOTES = 20
+
+/** Limit both the worker message and the scan. clipChars needs at most two UTF-16 units per character. */
+export function warmText(text: string): string {
+  return text.length <= MAX_HEAD_CHARS
+    ? text
+    : clipChars(text.slice(0, MAX_HEAD_CHARS * 2), MAX_HEAD_CHARS)
+}
 
 /** What a window warms before the first preview: code languages, math and emoji. */
 export interface WarmFeatures {
@@ -34,14 +42,15 @@ export function warmFeatures(markdowns: readonly string[]): WarmFeatures {
 }
 
 /**
- * What the open note and the first `WARM_NOTES` of `listed` use, so warm-up loads only those
- * grammars and renderers yet the next note opened from the list still opens warm (issue 742).
+ * Sample the open note and a screen of listed notes without copying their full bodies across
+ * the storage and worker boundaries. Features further down load normally on demand.
  */
 export async function libraryWarmFeatures(
-  storage: Pick<StorageAdapter, 'getBodies'>,
+  storage: Pick<StorageAdapter, 'getHeads'>,
   openText: string,
   listed: readonly string[],
 ): Promise<WarmFeatures> {
-  const bodies = listed.length === 0 ? [] : await storage.getBodies(listed.slice(0, WARM_NOTES))
-  return warmFeatures([openText, ...bodies.map((body) => body.bodyMd)])
+  const heads =
+    listed.length === 0 ? [] : await storage.getHeads(listed.slice(0, WARM_NOTES), 'preview')
+  return warmFeatures([warmText(openText), ...heads.map((row) => row.head)])
 }

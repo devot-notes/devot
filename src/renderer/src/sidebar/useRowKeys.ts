@@ -1,8 +1,11 @@
-import { useEffect, type KeyboardEvent, type RefObject } from 'react'
+import { useEffect, useMemo, type KeyboardEvent, type RefObject } from 'react'
+import { clamp } from '../../../core/clamp'
 import type { BookNode } from '../../../core/books'
+import { findBookNode } from '../../../core/workspace'
 import type { NoteStatus, TagRecord } from '../../../core/storage'
 import { bookActionShown, bookShortcut } from '../bookMenu'
 import { commandMatches, heldCommandKey } from '../commands/registry'
+import { isImeKey } from '../ime'
 import type { CollapsibleSection } from '../sidebarSections'
 import {
   agentFilter,
@@ -65,18 +68,25 @@ export function useRowKeys({
     openTrashMenu,
     openAllNotesMenu,
   } = menus
-  const rowList = visibleRows(tree, collapsed)
+  const rowList = useMemo(
+    () => (booksShown ? visibleRows(tree, collapsed) : []),
+    [tree, collapsed, booksShown],
+  )
 
   // The arrow keys move through every row in the order shown, and the sidebar is one tab stop: the row of the view shown.
-  const rowOrder: Row[] = [
+  const top: Row[] = [
     libraryRow(allSelection),
+    ...(props.onDesk ? [{ key: 'desk', shows: { desk: true } } as Row] : []),
     ...(props.onOpenGraph ? [graphRow()] : []),
     ...(props.unseenAgents && props.unseenAgents.count > 0
       ? [filterRowOf(unseenAgentsFilter(props.unseenAgents.noteIds))]
       : []),
     ...(ws || !props.onOpenToday ? [] : [todayRow()]),
     ...(ws ? [] : [filterRowOf({ kind: 'pinned' }), libraryRow({ kind: 'templates' })]),
-    ...(booksShown ? rowList.map((n) => libraryRow({ kind: 'book', id: n.id })) : []),
+  ]
+  const rowOrder: Row[] = [
+    ...top,
+    ...rowList.map((n) => libraryRow({ kind: 'book', id: n.id })),
     ...(folded.has('status')
       ? []
       : STATUSES.map((s) => filterRowOf({ kind: 'status', status: s.status }))),
@@ -91,14 +101,25 @@ export function useRowKeys({
     ...(folded.has('agents') ? [] : (props.agents ?? []).map((a) => filterRowOf(agentFilter(a)))),
     ...(ws ? [] : [libraryRow({ kind: 'trash' })]),
   ]
+  const lastTag = props.searchTagIds?.at(-1)
   const shownKey = props.graphOpen
     ? graphRow().key
     : props.activeSearch
       ? searchRow(props.activeSearch).key
       : props.filter
         ? filterRowOf(props.filter).key
-        : libraryRow(selection ?? { kind: 'all' }).key
-  const tabStop = rowOrder.some((r) => r.key === shownKey) ? shownKey : allKey
+        : lastTag
+          ? filterRowOf({ kind: 'tag', tagId: lastTag }).key
+          : libraryRow(selection ?? { kind: 'all' }).key
+  // Collapsing a branch keeps its selection. Return to the visible parent
+  // when tabbing back instead of jumping to the top of a large library.
+  const visible = rowOrder.some((r) => r.key === shownKey)
+  const parent =
+    !visible && booksShown && selection?.kind === 'book' && shownKey === libraryRow(selection).key
+      ? rowList.find((row) => collapsed.has(row.id) && findBookNode(row.children, selection.id))
+      : undefined
+  const currentKey = parent ? libraryRow({ kind: 'book', id: parent.id }).key : shownKey
+  const tabStop = visible || parent ? currentKey : allKey
   const rowProps = (key: string) => ({
     'data-sidebar-row': key,
     tabIndex: key === tabStop ? 0 : -1,
@@ -111,7 +132,7 @@ export function useRowKeys({
   /** All Notes or a notebook shows without a filter, the Trash shows (a filter does not apply there), and a filter row turns its filter on. */
   const arrive = (row: Row, focusRow = true) => {
     if (focusRow) rowElements.current.get(row.key)?.focus()
-    if ('today' in row.shows || 'graph' in row.shows) return
+    if ('desk' in row.shows || 'today' in row.shows || 'graph' in row.shows) return
     if ('search' in row.shows) return props.onRunSavedSearch?.(row.shows.search)
     if ('selection' in row.shows) {
       const { selection: next } = row.shows
@@ -120,11 +141,30 @@ export function useRowKeys({
     if (!sameFilter(props.filter, row.shows.filter)) props.onFilter(row.shows.filter)
   }
 
+  const sectionOf = (key: string): CollapsibleSection | undefined => {
+    if (key === allKey) return
+    if (key.startsWith('book:')) return 'books'
+    if (key.startsWith('status:')) return 'status'
+    if (key.startsWith('search:')) return 'searches'
+    if (key.startsWith('tag:')) return 'tags'
+    if (key.startsWith('agent:')) return 'agents'
+    return undefined
+  }
+  const enterSection = (section: CollapsibleSection) => {
+    if (folds.reopen(`section:${section}`)) return true
+    const row = rowOrder.find((r) => sectionOf(r.key) === section)
+    if (!row) return false
+    arrive(row)
+    return true
+  }
+
   const onRowsKey = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || isImeKey(event.nativeEvent)) return
     const key = event.target instanceof HTMLElement ? event.target.dataset['sidebarRow'] : undefined
     const fixed =
       key === allKey ||
       key === WORKSPACE_ROW ||
+      key === 'desk' ||
       key === 'graph' ||
       key === 'today' ||
       key === 'unseen' ||
@@ -135,7 +175,6 @@ export function useRowKeys({
     if (
       key !== undefined &&
       ws &&
-      !event.defaultPrevented &&
       (commandMatches('sidebar.workspaceUpFromAnyRow', event) ||
         (fixed && commandMatches('sidebar.workspaceUp', event)))
     ) {
@@ -144,7 +183,6 @@ export function useRowKeys({
     }
     if (
       key !== undefined &&
-      !event.defaultPrevented &&
       (key === allKey || key === 'pinned' || key === 'trash' || key.startsWith('status:')) &&
       commandMatches('sidebar.rowMenu', event)
     ) {
@@ -160,15 +198,7 @@ export function useRowKeys({
     }
     if (key === undefined || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
       return
-    const section: CollapsibleSection | undefined = key.startsWith('status:')
-      ? 'status'
-      : key.startsWith('search:')
-        ? 'searches'
-        : key.startsWith('tag:')
-          ? 'tags'
-          : key.startsWith('agent:')
-            ? 'agents'
-            : undefined
+    const section = sectionOf(key)
     if (section && event.key === 'ArrowLeft') {
       event.preventDefault()
       toggleSection(section, false)
@@ -176,6 +206,23 @@ export function useRowKeys({
       return
     }
     const at = rowOrder.findIndex((r) => r.key === key)
+    if (event.key === 'PageDown' || event.key === 'PageUp') {
+      event.preventDefault()
+      // One row of overlap. Keep paging within the scrollable rows so
+      // reaching the end of a long tag list never opens the Trash.
+      const first = top.length
+      const last = rowOrder.length - (ws ? 1 : 2)
+      const down = event.key === 'PageDown'
+      if (first > last || (down ? at >= last : at <= first)) return
+      const height = event.currentTarget.querySelector('.sidebar-scroll')?.clientHeight ?? 0
+      const rowHeight = rowElements.current.get(key)?.offsetHeight
+      const step = rowHeight ? Math.max(1, Math.floor(height / rowHeight) - 1) : 1
+      const target =
+        at < first ? first : at > last ? last : clamp(at + (down ? step : -step), first, last)
+      const to = rowOrder[target]
+      if (to && to.key !== key) arrive(to)
+      return
+    }
     const moves: Record<string, Row | undefined> = {
       ArrowDown: rowOrder[at + 1],
       ArrowUp: rowOrder[at - 1],
@@ -194,8 +241,10 @@ export function useRowKeys({
     const onStep = (e: Event) => {
       const by = (e as CustomEvent<unknown>).detail
       if (by !== 1 && by !== -1) return
-      const steppable = rowOrder.filter((r) => !('today' in r.shows) && !('graph' in r.shows))
-      const to = steppable[steppable.findIndex((r) => r.key === shownKey) + by]
+      const steppable = rowOrder.filter(
+        (r) => !('desk' in r.shows) && !('today' in r.shows) && !('graph' in r.shows),
+      )
+      const to = steppable[steppable.findIndex((r) => r.key === currentKey) + by]
       if (to !== undefined) arrive(to, false)
     }
     window.addEventListener(SIDEBAR_STEP, onStep)
@@ -203,7 +252,7 @@ export function useRowKeys({
   })
 
   const onKey = (event: KeyboardEvent, node: BookNode) => {
-    if (event.target !== event.currentTarget) return
+    if (event.target !== event.currentTarget || isImeKey(event.nativeEvent)) return
     if (heldCommandKey(event)) return event.preventDefault()
     const open = node.children.length > 0 && !collapsed.has(node.id)
     const go = (target: BookNode | undefined) => {
@@ -211,18 +260,22 @@ export function useRowKeys({
       event.preventDefault()
       arrive(libraryRow({ kind: 'book', id: target.id }))
     }
-    switch (event.key) {
-      case 'ArrowRight':
-        event.preventDefault()
-        if (node.children.length > 0 && !open) toggle(node.id, true)
-        else if (open) go(node.children[0])
-        return
-      case 'ArrowLeft':
-        event.preventDefault()
-        if (open) toggle(node.id, false)
-        else if (ws && node.parentId === ws.book.id) arrive(libraryRow(allSelection))
-        else if (node.parentId) go(rowList.find((n) => n.id === node.parentId))
-        return
+    const plain = !(event.altKey || event.metaKey || event.ctrlKey || event.shiftKey)
+    if (plain && event.key === 'ArrowRight') {
+      event.preventDefault()
+      if (folds.reopen(`book:${node.id}`)) return
+      if (node.children.length > 0 && !open) toggle(node.id, true)
+      else if (open) go(node.children[0])
+      return
+    }
+    if (plain && event.key === 'ArrowLeft') {
+      // A closed root goes up to the section, just like a tag.
+      if (!open && !node.parentId) return
+      event.preventDefault()
+      if (open) toggle(node.id, false)
+      else if (ws && node.parentId === ws.book.id) arrive(libraryRow(allSelection))
+      else if (node.parentId) go(rowList.find((n) => n.id === node.parentId))
+      return
     }
     if (commandMatches('sidebar.rowMenu', event)) {
       event.preventDefault()
@@ -234,10 +287,13 @@ export function useRowKeys({
       event.preventDefault()
       const target = placed(node)
       if (bookActionShown(action, target)) runAction(action, target)
+    } else if (plain && event.key === ' ') {
+      event.preventDefault()
+      if (!event.repeat) go(node)
     }
   }
 
-  return { rowProps, arrive, onRowsKey, onKey }
+  return { rowProps, arrive, enterSection, onRowsKey, onKey, bookRows: rowList }
 }
 
 export type RowKeys = ReturnType<typeof useRowKeys>

@@ -19,13 +19,14 @@ import { onRestoreElsewhere } from '../backups'
 import { startCore, stopCore, type Core } from '../core-client'
 import { displayTitle, useHeadlines } from '../headlines'
 import { useAlertMenu } from '../editor/alertMenu'
-import { DB_CHANGED, notesLoaded, useExternalChanges } from '../externalChanges'
+import { dbChanged, notesLoaded, useExternalChanges } from '../externalChanges'
 import type { FindTarget } from '../find/target'
 import { useFind } from '../find/useFind'
 import { t } from '../i18n'
 import { useImageMenu, type SetImageSize } from '../imageMenu'
 import { ImageActionNotice } from '../ImageNotice'
-import { ImageViewer, type ViewedImage } from '../ImageViewer'
+import { useImageViewer } from '../useImageViewer'
+import { ImageViewer } from '../ImageViewer'
 import { NoteTitle } from '../NoteTitle'
 import { invoke } from '../ipc'
 import { startLicence, useEditing } from '../licence'
@@ -146,12 +147,12 @@ export function NoteWindow() {
   const outlineRoom = useOutlineRoom(panesRef, mode, noteId)
   const outlineShown = outlineSetting && outlineRoom.fits
   const countsShown = Boolean(core && noteId && showCounts && mode !== 'preview')
-  const [viewing, setViewing] = useState<ViewedImage | null>(null)
   const [held, setHeld] = useState<'quit' | 'close' | undefined>()
   // Read-only while the note is in the Trash or once it is purged (see nextLife).
   const [life, setLife] = useState<NoteLife>('live')
   const editing = useEditing()
   const readOnly = !editing || life !== 'live'
+  const [viewing, setViewing] = useImageViewer(editorRef, noteId, !readOnly)
   useEffect(() => startLicence(), [])
   useSaveAtTrialEnd(editing, core)
   const showAlertMenu = useAlertMenu()
@@ -201,7 +202,7 @@ export function NoteWindow() {
       const lists = listsLink(noteWindowLabel(id))
       const wrote = coalesced(() => lists.send(), LISTS_WROTE_MS)
       const reload = coalesced(
-        () => window.dispatchEvent(new CustomEvent(DB_CHANGED)),
+        () => window.dispatchEvent(dbChanged(undefined, 'peer')),
         LISTS_RELOAD_MS,
       )
       listsWrote = wrote
@@ -302,11 +303,8 @@ export function NoteWindow() {
       onRestoreElsewhere(async () => {
         const ready = coreRef.current
         if (!ready) return
-        try {
-          await saveEdits(ready)
-        } finally {
-          stopCore(ready)
-        }
+        await ready.flush()
+        return () => stopCore(ready)
       }),
     [],
   )
@@ -509,6 +507,7 @@ export function NoteWindow() {
                 </div>
                 {noteSummary ? (
                   <LiveNoteInfoSummary
+                    inspectorInfoVisible={tab.active === 'info'}
                     key={noteId}
                     core={core}
                     text={openText}
@@ -574,7 +573,9 @@ export function NoteWindow() {
                   onImageMenu={showImageMenu}
                   onScrollPane={setPreviewPane}
                   onToggleTask={
-                    readOnly ? undefined : (at) => void editorRef.current?.toggleTask(at)
+                    readOnly
+                      ? undefined
+                      : (at, source) => void editorRef.current?.toggleTask(at, source)
                   }
                   blocksEditable={!readOnly}
                 />
@@ -589,6 +590,7 @@ export function NoteWindow() {
                     isTemplate &&
                     noteSummary && (
                       <LiveNoteInfoSummary
+                        inspectorInfoVisible={tab.active === 'info'}
                         inline
                         core={core}
                         text={openText}

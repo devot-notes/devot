@@ -73,6 +73,7 @@ pub async fn store_upload(
     db: &Db,
     upload: Upload,
     data: Vec<u8>,
+    scope: Option<super::AiWriteScope>,
 ) -> std::result::Result<(), String> {
     let mime = validate_upload(&upload, &data).map_err(String::from)?;
     let file = FileRecord {
@@ -84,7 +85,9 @@ pub async fn store_upload(
         created_at: crate::logs::now_ms(),
     };
     let stored = db
-        .write(Write::Content, move |store| store.put_file(&file))
+        .write(Write::Content, move |store| {
+            store.put_scoped_file(&file, scope.as_ref())
+        })
         .await
         .map_err(|e| e.to_string())?;
     if stored {
@@ -95,9 +98,21 @@ pub async fn store_upload(
 }
 
 impl Store {
-    /// Returns false (and stores nothing) when the note does not exist or is in the trash.
+    #[cfg(test)]
     pub fn put_file(&mut self, file: &FileRecord) -> Result<bool> {
+        self.put_scoped_file(file, None)
+    }
+
+    /// Returns false (and stores nothing) when the note does not exist or is in the trash.
+    pub fn put_scoped_file(
+        &mut self,
+        file: &FileRecord,
+        scope: Option<&super::AiWriteScope>,
+    ) -> Result<bool> {
         let tx = self.conn.transaction()?;
+        if let Some(scope) = scope {
+            scope.check_link(&tx, &file.note_id)?;
+        }
         let live: bool = tx.query_row(
             "SELECT EXISTS (SELECT 1 FROM notes WHERE id = ?1 AND deleted_at IS NULL)",
             [&file.note_id],
@@ -171,5 +186,24 @@ impl Store {
                 })
             })
             .optional()?)
+    }
+}
+
+impl Store {
+    pub fn attachment_inventory(&self, ids: &[String]) -> Result<Vec<super::AttachmentSummary>> {
+        let mut statement=self.conn.prepare_cached(
+        "SELECT f.id, f.note_id, f.name, f.mime, f.size FROM files f JOIN notes n ON n.id=f.note_id
+        WHERE n.deleted_at IS NULL AND n.purged_at IS NULL AND f.note_id IN (SELECT value FROM json_each(?1))")?;
+        let ids = serde_json::to_string(ids).unwrap_or_else(|_| "[]".into());
+        let rows = statement.query_map([ids], |row| {
+            Ok(super::AttachmentSummary {
+                id: row.get(0)?,
+                note_id: row.get(1)?,
+                name: row.get(2)?,
+                mime: row.get(3)?,
+                size: row.get(4)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 }

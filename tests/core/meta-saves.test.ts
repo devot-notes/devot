@@ -369,3 +369,20 @@ describe('saves that change only a note’s fields', () => {
     expect((await sqlite.getNote(id))?.status).toBe('completed')
   })
 })
+
+it('reports pending notes without saving, counting body and title changes only once', async () => {
+  const { service, writes } = watched()
+  const notes = service()
+  const a = await notes.create('One')
+  const b = await notes.create('Two')
+  await notes.flush()
+  expect(notes.pendingSaves()).toBe(0)
+  writes.length = 0
+  await notes.setTitle(a, 'Revised')
+  await notes.setBody(a, 'Pending body')
+  await notes.setBody(b, 'Also pending')
+  expect(notes.pendingSaves()).toBe(2)
+  expect(writes).toEqual([])
+  await notes.flush()
+  expect(notes.pendingSaves()).toBe(0)
+})

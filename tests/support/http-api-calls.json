@@ -111,5 +111,17 @@
     "target": "/v1/notes/{note}",
     "status": 200,
     "call": { "op": "notes.trash", "note": "{note}", "args": {} }
+  },
+  {
+    "name": "propose a batch",
+    "method": "POST",
+    "target": "/v1/proposals",
+    "body": { "edits": [{ "id": "{note}", "patches": [{ "find": "kiwi", "replace": "lime" }] }] },
+    "status": 200,
+    "call": {
+      "op": "notes.propose",
+      "note": null,
+      "args": { "edits": [{ "id": "{note}", "patches": [{ "find": "kiwi", "replace": "lime" }] }] }
+    }
   }
 ]

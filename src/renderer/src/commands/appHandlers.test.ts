@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { NoteSummary } from '../../../core'
+import { withoutChanges } from './registry'
 import { appHandlers, type AppCommandActions, type AppCommandState } from './appHandlers'
 
 vi.mock('../licence', () => ({ editingAllowed: () => true }))
@@ -56,6 +57,18 @@ const actions = (): AppCommandActions => {
 }
 
 describe('appHandlers', () => {
+  it('opens the calendar without running Today, including in read-only workspaces once lists are ready', () => {
+    const act = actions()
+    const commands = withoutChanges(appHandlers(state({ inWorkspace: true }), act))
+    commands['note.dailyCalendar']?.run()
+    expect(act.openDailyCalendar).toHaveBeenCalledOnce()
+    expect(act.openToday).not.toHaveBeenCalled()
+    expect(appHandlers(state({ coreReady: false }), act)['note.dailyCalendar']).toBeUndefined()
+    expect(
+      appHandlers(state(), { ...act, openDailyCalendar: undefined })['note.dailyCalendar'],
+    ).toBeUndefined()
+  })
+
   it('offers Save Search only for a typed query once the core runs', () => {
     expect(appHandlers(state(), actions())['search.save']).toBeUndefined()
     expect(appHandlers(state({ query: ' a ' }), actions())['search.save']).toBeDefined()
@@ -103,11 +116,37 @@ describe('appHandlers', () => {
     expect(appHandlers({ ...open, mode: 'preview' }, act)['edit.pastePlain']).toBeUndefined()
   })
 
+  it('routes exactly the line commands implemented by the editor and leaves its own menu alone', async () => {
+    const { LINE_COMMANDS } = await import('../editor/lineCommands')
+    const { COMMANDS } = await import('./registry')
+    const runLine = vi.fn<(id: string) => void>()
+    const editor = { runLine, pastePlain: vi.fn<() => void>(), pasteUrlAs: vi.fn<() => void>() }
+    const act = actions()
+    act.editor = () => editor as unknown as ReturnType<typeof act.editor>
+    const handlers = appHandlers(state({ selected: 'n', openNote: note('n') }), act)
+    expect(handlers['edit.contextMenu']).toBeUndefined()
+    for (const { id } of COMMANDS) {
+      if (id.startsWith('edit.')) await handlers[id]?.run()
+    }
+    expect(runLine.mock.calls.map(([id]) => id).sort()).toEqual([...LINE_COMMANDS].sort())
+    expect(editor.pastePlain).toHaveBeenCalledOnce()
+    expect(editor.pasteUrlAs).toHaveBeenCalledOnce()
+    expect(act.openPalette).toHaveBeenCalledWith('line')
+  })
+
   it('opens All Notes before making a note from the Trash', async () => {
     const act = actions()
     await appHandlers(state({ inTrash: true }), act)['note.new']?.run()
     expect(act.showLibrary).toHaveBeenCalledWith({ kind: 'all' })
     expect(act.create).toHaveBeenCalled()
+  })
+
+  it('leaves the library membership index lazy outside the board', () => {
+    const ids = new Set(['a'])
+    const contains = vi.spyOn(ids, 'has')
+    const handlers = appHandlers(state({ selected: 'a', listedSet: ids }), actions())
+    expect(handlers['status.next']).toBeUndefined()
+    expect(contains).not.toHaveBeenCalled()
   })
 
   it('steps board cards for the open listed note', async () => {

@@ -1,19 +1,20 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { bookWithDescendants } from '../../core/books'
 import { useActivityMenu } from './Activity'
+import { useSourceJump, type SourceTarget } from './app/useSourceJump'
+import { TaskReminders } from './TaskReminders'
 import { useGraphCommand } from './graph/command'
 
-const GraphView = lazy(() => import('./graph/GraphView').then((m) => ({ default: m.GraphView })))
+import { GraphScreen } from './graph/GraphScreen'
 import { areaOf, areaTargets, nextArea, usePaneTab } from './areas'
 import { useKeymap } from './commands/shortcutSettings'
-import { listLibrary } from './core-client'
+import { listLibrary, storage } from './core-client'
 import { useCoreSession, useCoreStart, useQuitAndClose } from './coreSession'
 import { countsStore } from './CountsFooter'
 import { refuseTextDrops } from './dragData'
-import { useAlertMenu } from './editor/alertMenu'
 import type { EditorHandle } from './editor/handle'
 import { changeEditorSettings, editorSettings, useEditorSetting } from './editorSettings'
-import { DB_CHANGED } from './externalChanges'
+import { dbChanged } from './externalChanges'
 import type { FindTarget } from './find/target'
 import { useFind } from './find/useFind'
 import { currentWindowLabel, isSecondaryLabel } from './focus'
@@ -21,7 +22,7 @@ import { useFocusRescue } from './focusRescue'
 import { useHistoryBar } from './HistoryBar'
 import { useCliAppend, useHttpApi, useQuickCapture } from './hostCalls'
 import { useImageMenu, type SetImageSize } from './imageMenu'
-import type { ViewedImage } from './ImageViewer'
+import { useImageViewer } from './useImageViewer'
 import { currentLastStateStore } from './lastState'
 import { startLicence, useEditing } from './licence'
 import { useLicenceLink } from './LicenceLink'
@@ -47,6 +48,7 @@ import { useFocusRequest, useRequestedFocus } from './app/focusRequest'
 import { useListLoaders } from './app/listLoaders'
 import { LibraryDialogs } from './app/LibraryDialogs'
 import { ListPane } from './app/ListPane'
+import { useNoteTabs } from './app/useNoteTabs'
 import { NotePane } from './app/NotePane'
 import { useAiAccess } from './app/useAiAccess'
 import { useAiEdits } from './app/useAiEdits'
@@ -89,6 +91,17 @@ import { useViewChanges } from './app/useViewChanges'
 import { WindowNotices } from './app/WindowNotices'
 import { WindowSheets } from './app/WindowSheets'
 
+const Desk = lazy(() => import('./desk/Desk').then((m) => ({ default: m.Desk })))
+const TasksDialog = lazy(() => import('./TasksDialog').then((m) => ({ default: m.TasksDialog })))
+const AgentReviewDialog = lazy(() =>
+  import('./AgentReviewDialog').then((m) => ({ default: m.AgentReviewDialog })),
+)
+const AgentHistoryDialog = lazy(() =>
+  import('./AgentHistoryDialog').then((m) => ({ default: m.AgentHistoryDialog })),
+)
+const DailyCalendar = lazy(() =>
+  import('./daily/DailyCalendar').then((m) => ({ default: m.DailyCalendar })),
+)
 const ShareWebSheet = lazy(() =>
   import('./ShareWebSheet').then((m) => ({ default: m.ShareWebSheet })),
 )
@@ -153,7 +166,6 @@ export function App() {
   })
   const [editorFind, setEditorFind] = useState<FindTarget | null>(null)
   const [previewFind, setPreviewFind] = useState<FindTarget | null>(null)
-  const [viewing, setViewing] = useState<ViewedImage | null>(null)
   // `main` hosts what runs once (the mirror, compaction); a window File > New Window opened does not (mainWindows.ts).
   const [label] = useState(currentWindowLabel)
   const primary = !isSecondaryLabel(label)
@@ -177,15 +189,19 @@ export function App() {
   const showLibraryRef =
     useRef<(next: Selection, options?: { clearFilter?: boolean }) => void>(undefined)
 
-  const sheets = useSheets({ core, coreRef, refresh, showLibraryRef })
+  const sheets = useSheets({ coreRef, refresh, showLibraryRef })
   const { backupsOpen, backupNotice, setBackupNotice, nextSheet, startImport, showBackups } = sheets
 
   const view = useLibraryView({ lastState, core, lists, search: searchState, selected })
   const { library, filter, workspace, inTrash, inTemplates, libraryBook, activeFilter } = view
+  const [viewing, setViewing] = useImageViewer(
+    editorRef,
+    selected,
+    editing && !inTrash && !inTemplates && !opening.switching,
+  )
   const { workspaceNode, layouts, setLibrary, setFilter, setWorkspace, tree, counts } = view
   const { multiIds, selectedNote, selectedIsTemplate, agentWrites, boardShown, galleryShown } = view
   const { tableShown } = view
-  const showAlertMenu = useAlertMenu()
   const setImageSize = useCallback<SetImageSize>((source, size) => {
     editorRef.current?.setImageSize(source, size)
   }, [])
@@ -228,7 +244,7 @@ export function App() {
   })
 
   useQuickCapture(core, refresh)
-  useHttpApi(core, applyToOpenNote)
+  const review = useHttpApi(core, applyToOpenNote)
 
   const shown = useShownWrites(core, agentWrites)
 
@@ -237,7 +253,7 @@ export function App() {
   // The other main windows wrote to the library: this one loads its lists and the notes it holds again, as for a change from another process.
   useEffect(() => {
     const reload = coalesced(
-      () => window.dispatchEvent(new CustomEvent(DB_CHANGED)),
+      () => window.dispatchEvent(dbChanged(undefined, 'peer')),
       LISTS_RELOAD_MS,
     )
     const listening = windowLists.link.listen(reload)
@@ -304,6 +320,33 @@ export function App() {
     setGraphOpen(false)
   })
   useGraphCommand(openGraph)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [drafts] = useState(() => new Map<string, string>())
+  const [desk, setDesk] = useState<'home' | 'files'>()
+  const showHome = useStable(() => setDesk('home'))
+  const [tasksOpen, setTasksOpen] = useState(false)
+  const [target, setTarget] = useState<SourceTarget>()
+  const openSource = async (row: SourceTarget) => {
+    const source = notes.find((n) => n.id === row.noteId)
+    if (!source || source.bookId !== row.bookId) return
+    setTasksOpen(false)
+    if (graphOpen && tasksOpen) closeGraph()
+    if (inTrash || inTemplates || !view.listedSet.has(row.noteId)) {
+      viewChanges.showLibrary(row.bookId ? { kind: 'book', id: row.bookId } : { kind: 'all' }, {
+        clearFilter: true,
+      })
+    }
+    if (mode === 'preview') setMode(modes.editorMode.current)
+    if (await select(row.noteId, { keyboard: true })) setTarget(row)
+  }
+  useSourceJump(
+    target,
+    selected,
+    opening.editorLoading || opening.switching,
+    editorRef,
+    storage.getSummaries,
+  )
+
   useSaveAtTrialEnd(editing, core, saveNow)
   useQuitAndClose({
     core,
@@ -317,6 +360,9 @@ export function App() {
 
   useNoteWindowChanges({ core, relay, lists, knownNotes: view.knownNotes })
   const rename = useTitleRename({ core, selected, setTitle, retitleListed: lists.retitleListed })
+  const [calendarOpen, setCalendarOpen] = useState(false)
+  const showCalendar = useStable(() => setCalendarOpen(true))
+  const openDailyCalendar = core && listsLoaded ? showCalendar : undefined
   const making = useNoteMaking({
     core,
     editing,
@@ -359,7 +405,6 @@ export function App() {
   const { setConfirm, dialog: confirmDialog } = useConfirm({
     trash,
     libraryChanges,
-    setMulti: view.setMulti,
     setSelected,
   })
   const trashActions = useTrash({
@@ -377,6 +422,7 @@ export function App() {
     core,
     editing,
     selected,
+    updatedAt: selectedNote?.updatedAt,
     inTrash,
     multiIds,
     title,
@@ -443,7 +489,10 @@ export function App() {
   })
   const listedNotes = useMemo(() => [...notes, ...templates], [notes, templates])
   const exports = useExport(core)
+  const tabs = useNoteTabs(label, view, selected, restored && listsLoaded, select, open.closeNote)
   const noteActions = useNoteActions({
+    openTab: tabs.openTab,
+    openBeside: tabs.openBeside,
     headlines: loadHeadlines,
     notes: listedNotes,
     tree,
@@ -498,9 +547,12 @@ export function App() {
     },
   })
   const savedSearch = useSavedSearches({
+    core,
+    bookTree: view.sidebarTree,
+    layouts,
+    setLayouts: view.setLayouts,
     search: searchState,
-    searching: view.searching,
-    searchScope: view.searchScope,
+    activeSearch: view.activeSearch,
     savedSearches,
     tags,
     workspaceNode,
@@ -524,6 +576,7 @@ export function App() {
     clearSearch: viewChanges.clearSearch,
     startSearch: viewChanges.startSearch,
     openSearchFieldMenu: savedSearch.openSearchFieldMenu,
+    newSavedSearch: savedSearch.newSavedSearch,
     select,
     create: making.create,
     noteActions,
@@ -573,9 +626,10 @@ export function App() {
     panes,
     toggleSidebarCommand,
     togglePreviewCommand,
-    open,
+    open: tabs.notes.length && selected ? { ...open, closeNote: () => tabs.close(selected) } : open,
     viewChanges,
     making,
+    openDailyCalendar,
     libraryChanges,
     board,
     trashActions,
@@ -588,6 +642,11 @@ export function App() {
     changeLayout: listProps.changeLayout,
     startSearch: viewChanges.startSearch,
     saveSearch: savedSearch.saveSearch,
+    runSavedSearch: savedSearch.runSavedSearch,
+    editSavedSearch: savedSearch.sidebarEditSavedSearch,
+    showAgentHistory: primary ? () => setHistoryOpen(true) : undefined,
+    showDesk: setDesk,
+    showTasks: () => setTasksOpen(true),
     askNotes: ai.askNotes,
     showBackups,
     exportAll: exports.exportAll,
@@ -602,6 +661,7 @@ export function App() {
   })
   const { commands } = appCommands
   const paletteLibrary = usePaletteLibrary({
+    savedSearches,
     paletteOpen: palette.paletteOpen,
     notes,
     tree,
@@ -659,9 +719,11 @@ export function App() {
     openPalette: palette.openPalette,
     create: making.create,
     openToday: making.openToday,
+    openDailyCalendar,
     askEmptyTrash: trashList.askEmptyTrash,
     menus: sidebarMenus,
     graphOpen,
+    onDesk: showHome,
     onOpenGraph: () => openGraph(undefined),
     onCloseGraph: closeGraph,
   })
@@ -669,6 +731,17 @@ export function App() {
     () => (workspaceNode ? [...bookWithDescendants(books, workspaceNode.id)] : undefined),
     [books, workspaceNode],
   )
+  const openFromDesk = (id: string) => {
+    const note = notes.find((n) => n.id === id)
+    if (!note) return
+    setDesk(undefined)
+    if (graphOpen) closeGraph()
+    if (inTrash || inTemplates || !view.listedSet.has(id))
+      viewChanges.showLibrary(note.bookId ? { kind: 'book', id: note.bookId } : { kind: 'all' }, {
+        clearFilter: true,
+      })
+    void select(id)
+  }
   const headerMenus = useNoteHeaderMenus({
     tags,
     selected,
@@ -696,10 +769,80 @@ export function App() {
       data-graph={graphOpen || undefined}
     >
       <ToolTips />
+      {review && core && (
+        <Suspense fallback={null}>
+          <AgentReviewDialog
+            key={review.preview.id}
+            preview={review.preview}
+            core={core}
+            editing={editing}
+            onClose={review.close}
+          />
+        </Suspense>
+      )}
+      {historyOpen && core && (
+        <Suspense fallback={null}>
+          <AgentHistoryDialog
+            core={core}
+            notes={notes}
+            books={books}
+            onClose={() => setHistoryOpen(false)}
+          />
+        </Suspense>
+      )}
+      {desk && core && (
+        <Suspense fallback={null}>
+          <Desk
+            key={workspaceNode?.id ?? ''}
+            drafts={drafts}
+            initial={desk}
+            core={core}
+            notes={notes}
+            books={books}
+            scope={workspaceGraphBookIds}
+            workspace={workspaceNode ?? undefined}
+            editing={editing}
+            refresh={() => refresh(core)}
+            apply={applyToOpenNote}
+            close={() => setDesk(undefined)}
+            open={openFromDesk}
+            today={() => {
+              setDesk(undefined)
+              if (graphOpen) closeGraph()
+              void making.openToday()
+            }}
+            tasks={() => {
+              setDesk(undefined)
+              setTasksOpen(true)
+            }}
+            source={(row) => {
+              setDesk(undefined)
+              if (graphOpen) closeGraph()
+              void openSource(row)
+            }}
+          />
+        </Suspense>
+      )}
+      {tasksOpen && core && (
+        <Suspense fallback={null}>
+          <TasksDialog
+            editing={editing}
+            applyToOpenNote={applyToOpenNote}
+            onRefresh={() => refresh(core)}
+            core={core}
+            workspace={workspaceNode ?? undefined}
+            onClose={() => setTasksOpen(false)}
+            onOpen={(row) => void openSource(row)}
+          />
+        </Suspense>
+      )}
       {librarySidebar.sidebar}
       {graphOpen ? (
         <Suspense fallback={null}>
-          <GraphView
+          <GraphScreen
+            editing={editing}
+            searches={view.savedSearchQueries}
+            summaries={view.liveById}
             core={core}
             sidebarToggle={sidebarOff ? listProps.sidebarToggle : undefined}
             initialFocus={graphFocus}
@@ -710,8 +853,8 @@ export function App() {
                 void open.openNoteWindow(id)
                 return
               }
-              closeGraph()
-              void open.select(id)
+              if (options?.source) void openSource(options.source)
+              else void open.select(id)
             }}
             onClose={closeGraph}
           />
@@ -737,6 +880,8 @@ export function App() {
             applyToOpenNote={applyToOpenNote}
           />
           <NotePane
+            tabs={tabs}
+            onOpenSource={(source) => void openSource(source)}
             core={core}
             editing={editing}
             selected={selected}
@@ -779,7 +924,6 @@ export function App() {
             setPreviewPane={scroll.setPreviewPane}
             setEditorFind={setEditorFind}
             setPreviewFind={setPreviewFind}
-            showAlertMenu={showAlertMenu}
             showImageMenu={showImageMenu}
             setViewing={setViewing}
             setAiEditing={ai.setAiEditing}
@@ -792,6 +936,15 @@ export function App() {
         </>
       )}
       <LibraryDialogs
+        health={{
+          scope: workspaceGraphBookIds,
+          openNote: openFromDesk,
+          core,
+          failedSaves: saves.failedSaves,
+          mirror: mirror.status,
+          sync: syncSnapshot,
+          rebuild: searchIndex.rebuildIndex,
+        }}
         sheets={sheets}
         tree={tree}
         library={library}
@@ -819,10 +972,38 @@ export function App() {
         coreFailure={{ code: coreFailure, dismiss: () => setCoreFailure(undefined) }}
         ai={ai.notice}
         images={{ code: imageNotice, dismiss: () => setImageNotice(undefined) }}
-        link={linkNotice}
+        link={
+          <>
+            {linkNotice}
+            {core && primary && restored && (
+              <TaskReminders
+                core={core}
+                bookId={workspaceNode?.id}
+                onShow={() => setTasksOpen(true)}
+              />
+            )}
+          </>
+        }
         licence={licenceLink.notice}
         plugins={plugins.notice}
       />
+      {calendarOpen && core && listsLoaded ? (
+        <Suspense fallback={null}>
+          <DailyCalendar
+            notes={notes}
+            books={books}
+            templates={templates}
+            editing={editing}
+            workspaceIds={view.workspaceIds}
+            onCancel={() => setCalendarOpen(false)}
+            onConfirm={(choice) => {
+              setCalendarOpen(false)
+              if (graphOpen) closeGraph()
+              void making.openDay(choice)
+            }}
+          />
+        </Suspense>
+      ) : null}
       <WindowSheets
         mirror={mirror.dialog}
         licence={licenceLink.dialog}

@@ -1,0 +1,105 @@
+.confirm.daily-calendar {
+  box-sizing: border-box;
+  width: min(calc(var(--size-list-width) + var(--space-10)), 100% - var(--space-8));
+  max-height: calc(100% - var(--space-8));
+  overflow: auto;
+}
+
+.daily-calendar-heading,
+.daily-calendar-name,
+.daily-calendar-legend,
+.daily-calendar-target {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.daily-calendar-heading {
+  justify-content: space-between;
+  margin-block: var(--space-4);
+}
+
+.daily-calendar-name {
+  font-size: var(--font-size-title3);
+  font-weight: var(--font-weight-semibold);
+}
+
+.daily-calendar-legend,
+.daily-calendar-entry {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+}
+
+.daily-calendar .date-picker-today {
+  width: auto;
+  padding-inline: var(--space-4);
+}
+
+.daily-calendar .date-picker-day {
+  height: calc(var(--size-date-picker-cell) + var(--space-2));
+}
+
+.daily-calendar .date-picker-circle {
+  position: relative;
+}
+
+.daily-calendar-legend::before,
+.daily-calendar [data-marked] .date-picker-circle::after {
+  content: '';
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-capsule);
+  background: var(--color-accent-text);
+}
+
+.daily-calendar [data-marked] .date-picker-circle::after {
+  position: absolute;
+  bottom: var(--space-1);
+}
+
+.daily-calendar [data-marked][aria-selected='true'] .date-picker-circle::after {
+  background: var(--color-accent-on-fill);
+}
+
+.daily-calendar-navigation {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.daily-calendar-navigation .date-picker-button {
+  gap: var(--space-2);
+  height: auto;
+  min-height: var(--size-segment-height);
+  padding-inline: var(--space-3);
+}
+
+.daily-calendar-navigation .date-picker-button:disabled {
+  opacity: var(--opacity-disabled);
+  pointer-events: none;
+}
+
+.daily-calendar-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  margin-block: var(--space-4) var(--space-7);
+  padding: var(--space-5);
+  border-radius: var(--radius-glass-group);
+  background: var(--color-fill-card);
+  overflow-wrap: anywhere;
+}
+
+.daily-calendar-entry strong {
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+}
+
+.daily-calendar-target > bdi {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

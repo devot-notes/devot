@@ -168,12 +168,12 @@ test('a backup restored from another window: this one saves, writes nothing more
   const send = (name: string) =>
     page.evaluate((n) => {
       const w = window
-      w.dispatchEvent(new w.CustomEvent(n))
+      w.dispatchEvent(new w.CustomEvent(n, { detail: 1 }))
     }, name)
   await send('devot:restore-prepare')
   await expect.poll(async () => (await calls(page, 'backup_restore_ready')).length).toBe(1)
   expect(await stored()).toEqual(['Steps'])
-  await body.click()
+  await expect(page.locator('body')).toHaveAttribute('inert', '')
   await page.keyboard.type(' after')
   await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 1000)))
   expect(await stored()).toEqual(['Steps'])

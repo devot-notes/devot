@@ -526,12 +526,34 @@ impl EditorSettings {
         }
     }
 
+    // Apply after the entire patch so leaving privacy can restore the saved switches.
+    fn enforce_privacy(&mut self) {
+        if self.privacy_mode {
+            self.load_remote_images = false;
+            self.load_remote_embeds = false;
+            self.auto_download_updates = false;
+        }
+    }
+
+    fn protect_stored_switches(&self, stored: &mut Map<String, Value>) {
+        if self.privacy_mode {
+            for key in [
+                "loadRemoteImages",
+                "loadRemoteEmbeds",
+                "autoDownloadUpdates",
+            ] {
+                stored.insert(key.into(), Value::Bool(false));
+            }
+        }
+    }
+
     /// Nothing changes when any key is unknown or any value invalid.
     pub fn with(&self, patch: &Map<String, Value>) -> Result<Self, &'static str> {
         let mut next = self.clone();
         for (key, value) in patch {
             next.set(key, value)?;
         }
+        next.enforce_privacy();
         Ok(next)
     }
 
@@ -548,6 +570,7 @@ impl EditorSettings {
                 let _ = out.set(key, value);
             }
         }
+        out.enforce_privacy();
         out
     }
 }
@@ -667,10 +690,10 @@ impl EditorSettingsStore {
             }
             migrate_theme(&mut stored);
             migrate_reading_width(&mut stored);
+            stored.retain(|key, value| settings.set(key, value).is_ok());
+            settings.enforce_privacy();
+            settings.protect_stored_switches(&mut stored);
             stored
-                .into_iter()
-                .filter(|(key, value)| settings.set(key, value).is_ok())
-                .collect()
         });
         Held {
             snapshot: Snapshot {
@@ -700,6 +723,16 @@ impl EditorSettingsStore {
             None => self.read(),
         };
         current.insert(held)
+    }
+
+    // An unreadable file yields defaults for rendering, never consent to automatic work.
+    pub(crate) fn allows_automatic(&self, enabled: impl FnOnce(&EditorSettings) -> bool) -> bool {
+        let Ok(mut current) = self.current.lock() else {
+            return false;
+        };
+        let held = self.held(&mut current);
+        let settings = &held.snapshot.settings;
+        held.stored.is_some() && !settings.privacy_mode && enabled(settings)
     }
 
     pub fn get(&self) -> Result<Snapshot, &'static str> {
@@ -765,6 +798,7 @@ impl EditorSettingsStore {
         let settings = now.snapshot.settings.with(&patch)?;
         let mut stored = stored.clone();
         stored.extend(patch);
+        settings.protect_stored_switches(&mut stored);
         let next = Snapshot {
             revision: now.snapshot.revision + 1,
             settings,
@@ -921,6 +955,60 @@ mod tests {
             .unwrap();
         assert_eq!(settings.reminder_privacy(false), (2, false));
         assert!(settings.reminder_privacy(true).1);
+    }
+
+    #[test]
+    fn automatic_work_requires_readable_settings_and_the_individual_switch() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE);
+        std::fs::create_dir(&path).unwrap();
+        let live = EditorSettingsStore::new(&path);
+        assert!(!live.allows_automatic(|s| s.auto_download_updates));
+        std::fs::remove_dir(&path).unwrap();
+        assert!(live.allows_automatic(|s| s.auto_download_updates));
+        live.update(&patch(json!({"autoDownloadUpdates":false})))
+            .unwrap();
+        assert!(!live.allows_automatic(|s| s.auto_download_updates));
+        assert!(live.allows_automatic(|_| true));
+        live.update(&patch(json!({"privacyMode":true}))).unwrap();
+        assert!(!live.allows_automatic(|_| true));
+    }
+
+    #[test]
+    fn privacy_wins_over_stale_window_patches_and_conflicting_stored_values() {
+        let dir = tempfile::tempdir().unwrap();
+        let risky = patch(json!({
+            "loadRemoteImages": true, "loadRemoteEmbeds": true, "autoDownloadUpdates": true
+        }));
+        let mut conflict = risky.clone();
+        conflict.insert("privacyMode".into(), Value::Bool(true));
+        let assert_private = |s: EditorSettings| {
+            assert!(s.privacy_mode);
+            assert!(!s.load_remote_images && !s.load_remote_embeds && !s.auto_download_updates);
+        };
+        let initial = store(&dir);
+        initial.file.write(&conflict).unwrap();
+        let live = store(&dir);
+        assert_private(live.get().unwrap().settings);
+        assert_private(live.update(&risky).unwrap().settings);
+        assert_private(live.update(&conflict).unwrap().settings);
+        assert_private(store(&dir).get().unwrap().settings);
+        let off = live.update(&patch(json!({"privacyMode":false}))).unwrap();
+        assert_eq!(off.settings, store(&dir).get().unwrap().settings);
+        let restored = live.update(&risky).unwrap().settings;
+        assert!(
+            restored.load_remote_images
+                && restored.load_remote_embeds
+                && restored.auto_download_updates
+        );
+        assert_private(
+            live.update(&patch(json!({"privacyMode":true})))
+                .unwrap()
+                .settings,
+        );
+        let mut restore = risky;
+        restore.insert("privacyMode".into(), Value::Bool(false));
+        assert_eq!(live.update(&restore).unwrap().settings, restored);
     }
 
     #[test]

@@ -39,6 +39,11 @@ describe('searchSettings', () => {
       label: 'appearanceSettings.glassAmount',
       paneLabel: 'settings.pane.appearance',
     })
+    expect(searchSettings('theme', t)).toContainEqual({
+      pane: 'appearance',
+      label: 'appearanceSettings.themes',
+      paneLabel: 'settings.pane.appearance',
+    })
     expect(searchSettings('dark mode', t)).toContainEqual({
       pane: 'appearance',
       label: 'appearanceSettings.darkMode',

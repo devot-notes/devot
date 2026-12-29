@@ -57,32 +57,53 @@ export async function takePrefills(): Promise<Prefill[]> {
   }
 }
 
-/**
- * Takes what links brought: what waits once the window listens, then whatever comes. While
- * `paused` (a save on its way, its fields read-only) it takes nothing, and takes what came once
- * the pause ends; a save that succeeds takes it itself before the window closes.
- */
-export function usePrefills(apply: (prefills: Prefill[]) => void, paused: boolean): void {
+/** Drain the native inbox one read at a time. A read removes the links from
+ * the inbox, so a reply during a save must stay here until we know whether
+ * it belongs in the next capture (success) or the same draft (failure). */
+export function usePrefills(apply: (prefills: Prefill[]) => void, paused: boolean) {
   const applyPrefills = useStable(apply)
   const pausedRef = useRef(paused)
-  const missed = useRef(false)
   useInsertionEffect(() => {
     pausedRef.current = paused
   })
 
-  const takeRef = useRef<() => void>(undefined)
+  const inbox = useRef<{ resume(): void; afterSave(): Promise<Prefill[]> }>(undefined)
   useEffect(() => {
     let stopped = false
-    const take = () => {
-      if (pausedRef.current) {
-        missed.current = true
-        return
-      }
-      void takePrefills().then((prefills) => {
-        if (!stopped && prefills.length > 0) applyPrefills(prefills)
-      })
+    let requested = false
+    let reading: Promise<void> | undefined
+    const waiting: Prefill[] = []
+    const needsRead = () => requested && !stopped
+    const collect = async () => {
+      requested = false
+      const next = await takePrefills()
+      waiting.push(...next)
     }
-    takeRef.current = take
+    const resume = () => {
+      if (stopped || pausedRef.current || reading) return
+      if (waiting.length) applyPrefills(waiting.splice(0))
+      if (requested) {
+        reading = collect().then(() => {
+          reading = undefined
+          resume()
+        })
+      }
+    }
+    const take = () => {
+      requested = true
+      resume()
+    }
+    inbox.current = {
+      resume,
+      async afterSave() {
+        await reading
+        // Read once even without an event: one can still be on its way.
+        // An event during that read may mean another clip has arrived.
+        requested = true
+        while (needsRead()) await collect()
+        return waiting.splice(0)
+      },
+    }
     const listening = bridgeEvent({ event: TAURI_EVENT, pageEvent: PREFILL, here: true }, take)
     // Listening first, then asking for what waits: no link is lost between.
     listening.ready
@@ -92,14 +113,14 @@ export function usePrefills(apply: (prefills: Prefill[]) => void, paused: boolea
       })
     return () => {
       stopped = true
-      takeRef.current = undefined
+      inbox.current = undefined
       listening.stop()
     }
   }, [applyPrefills])
 
   useEffect(() => {
-    if (paused || !missed.current) return
-    missed.current = false
-    takeRef.current?.()
+    if (!paused) inbox.current?.resume()
   }, [paused])
+
+  return useStable(() => inbox.current?.afterSave() ?? Promise.resolve([]))
 }

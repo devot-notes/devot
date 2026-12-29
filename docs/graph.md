@@ -161,3 +161,44 @@ Renderer state in `src/renderer/src/graph/` uses explicit tagged unions rather t
 
 1. **Rich node interactions:** hover Glass Peek card, native macOS node context menu (including `Open in New Window` and one-click `Link Notes` on semantic neighbors), and ordered custom query colour groups.
 2. **Large-graph performance pass:** viewport frustum culling, colour/alpha-bucketed Canvas batching, spatial grid hit-testing for $O(1)$ hover, `Float32Array` worker coordinate transfers, and `*.bench.test.ts` benchmarks guarded by `expectWithinBudget` for 3,000+ node libraries.
+
+## Large-library rendering and verification
+
+The native read has a 10,000-note base window and a separate 20,000-link limit. The renderer shows up to 1,500 nodes, including optional tag and unresolved nodes. A partial graph offers a direct jump to the filter. A text filter searches the scoped library before requesting its graph. It can find notes beyond the base window. A broad filter can still exceed the result or link budget.
+
+### Following the evidence
+
+Open **Controls** and choose **Shortest link path**. Select two notes by title or ID. Use the arrow keys and Return to choose a result. By default the search follows explicit links in either direction between visible notes. Enable **Follow arrows** to require a directed path. Tags and semantic suggestions never form a step. Expand a step to read the original link in context, or copy the route as a Markdown list.
+
+**Search beyond the canvas** ignores the canvas filter while respecting the active workspace scope. The endpoint picker uses the current library summaries and skips templates. The worker expands one complete layer from the smaller frontier on each round. It follows incoming links on the target side of a directed search. Expansion stops at 12 rounds, a frontier over 1,500 notes, or a shared budget of 20,000 link rows. A final indexed read verifies the candidate notes and links together. If a step disappeared or a note moved outside the scope, the result is discarded. An incomplete result cannot rule out other paths. Turn the option off or close the panel to return to the overview.
+
+Expand a suggested connection to compare short previews of both notes. The score reflects note similarity. The previews show the opening text, which can differ from the passages most relevant to a particular topic. Copying both links leaves the originals untouched.
+
+### Reading the timeline
+
+With the path tool closed, expand **Note timeline** in **Controls**. Move the slider with the arrow keys or play from the first date. The canvas highlights notes through the selected creation or last-update time. Notes with the same timestamp appear together. Playback stops when the window is hidden and is unavailable with reduced motion.
+
+Only notes on the current canvas contribute dates. The timeline uses their current metadata. It leaves links, note positions and the camera unchanged, so it cannot reconstruct previous revisions or deleted links. Scrubbing uses the visible snapshot without querying storage or running the layout again.
+
+### Connecting two notes
+
+In Graph View, choose **Review direct link** after selecting a start and end note or expanding a suggested pair. The review shows the end of the source and the Markdown that would be appended. Use **Swap ends** to review the reverse direction. **Append link** adds one ordinary Markdown link. The target receives a backlink through the existing link index.
+
+The worker rechecks both notes, the active scope, versions, titles and proposed text before applying the change. It skips an existing direct link, a deleted note, a template or an unsuitable source such as a standalone HTML document. Undo in the open sheet removes only that addition and stops if the source body has changed. Closing the sheet leaves the link editable in the source note.
+
+### Rendering
+
+A fresh storage read replaces the entire snapshot. Recolouring an unchanged snapshot reuses its layout, preserves dragged positions and keeps the camera. A change to filters, focus, direction, depth, layers or forces recomputes the layout. Force sliders show their draft value immediately and settle for 120 ms before requesting another layout.
+
+A dense graph with at least 2,000 edges can reuse an offscreen edge layer for panning. The layer adds 16–128 CSS pixels on each side within a six-million-pixel budget. A wheel gesture can rescale a cached layer while the padded area covers the viewport. At rest the renderer redraws at the exact scale. Resize, pixel ratio, appearance, positions and arrow visibility invalidate the layer. Highlighting and live physics draw directly. Labels remain live and collision checks use rows of equal height. Small graphs and large displays outside the budget draw directly.
+
+For regressions run the graph benchmark, graph core tests and renderer graph tests. For a browser comparison use the same seeded positions in both builds, turn on arrows, pan one CSS pixel per step and include a pixel readback after each paint. Separate cold draws, warm pans, highlighted edges and cache misses. Timing only canvas command submission can hide slower rasterization. Never use a user's notes as the benchmark fixture.
+
+### Reproducing the checks
+
+Run these commands from the project root. The opt-in native benchmark creates temporary SQLite libraries, including a 50,000-note library, and measures graph reads and JSON encoding. Keep those times separate from worker layout and canvas presentation.
+
+```sh
+pnpm exec vitest run tests/core/graph.test.ts tests/core/graphRoute.test.ts tests/core/graph.bench.test.ts src/renderer/src/graph
+cargo test --manifest-path src-tauri/Cargo.toml --release --lib measure_graph_reads -- --ignored --nocapture
+```

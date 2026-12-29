@@ -103,7 +103,7 @@ pub async fn agent_writes_seen(
     write_ids: Vec<String>,
 ) -> Result<usize, String> {
     validate_seen(&note_id, &write_ids).map_err(String::from)?;
-    db.write(Write::Bookkeeping, move |store| {
+    db.write(Write::Seen, move |store| {
         store.mark_agent_writes_seen(&note_id, &write_ids)
     })
     .await

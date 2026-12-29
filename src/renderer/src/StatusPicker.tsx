@@ -6,13 +6,23 @@ import { format, t } from './i18n'
 import { Icon } from './icons/Icon'
 import { STATUS_ICONS } from './NoteRow'
 import { PickerList, usePickerOpen, type PickerOption } from './Picker'
+import { selectionImpact } from './selectionImpact'
 import { STATUS_COMMANDS } from './statusKeys'
 
-function statusOptions(showShortcuts: boolean): PickerOption[] {
+interface StatusSelection {
+  count: number
+  statuses: ReadonlyMap<NoteStatus, number>
+}
+
+function statusOptions(showShortcuts: boolean, selection?: StatusSelection): PickerOption[] {
   return NOTE_STATUSES.map((status) => {
+    const description = selection
+      ? selectionImpact('change', selection.count - (selection.statuses.get(status) ?? 0))
+      : undefined
     const key = showShortcuts ? commandKeys(STATUS_COMMANDS[status])[0] : undefined
     return {
       id: status,
+      description,
       className: `status-${status}`,
       content: (
         <>
@@ -20,6 +30,11 @@ function statusOptions(showShortcuts: boolean): PickerOption[] {
           <span className="picker-name">
             {t(status === 'none' ? 'status.pickNone' : `status.${status}`)}
           </span>
+          {description ? (
+            <span className="selection-impact" aria-hidden="true">
+              {description}
+            </span>
+          ) : null}
           {key ? (
             <kbd className="picker-key" aria-hidden="true">
               {shortcutLabel(key)}
@@ -34,6 +49,7 @@ function statusOptions(showShortcuts: boolean): PickerOption[] {
 export function StatusPicker(props: {
   value: NoteStatus
   mixed?: boolean
+  selection?: StatusSelection
   disabled?: boolean
   showShortcuts?: boolean
   onChange: (status: NoteStatus) => void
@@ -83,7 +99,7 @@ export function StatusPicker(props: {
       {shownOpen ? (
         <PickerList
           label={t('note.statusLabel')}
-          options={statusOptions(props.showShortcuts !== false)}
+          options={statusOptions(props.showShortcuts !== false, props.selection)}
           value={props.mixed ? undefined : props.value}
           onClose={close}
           onPick={(status) => {

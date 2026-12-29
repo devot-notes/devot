@@ -1,6 +1,6 @@
 // Refuses a request before it reaches Rust unless the user asked for it and every source notebook allows AI access.
 
-import { TEMPLATES_BOOK_ID } from './books'
+import { allowedOf, narrowAccess } from './aiAccess'
 import type { Entitlements } from './entitlements'
 import type { BookRecord } from './storage'
 
@@ -104,9 +104,60 @@ export function asAiGenerated(value: unknown): AiGenerated | undefined {
 
 /** The notebooks AI features may read: Allow AI Access on, Templates never (it may carry the switch from a Devot that showed it as a plain notebook). */
 export function allowedBookIds(books: readonly BookRecord[]): Set<string> {
-  return new Set(
-    books.filter((b) => b.aiAccess === true && b.id !== TEMPLATES_BOOK_ID).map((b) => b.id),
-  )
+  return new Set(allowedOf(books).keys())
+}
+
+// The channel cannot await a notebook read. Serialize checks and share one
+// read across pieces waiting when a batch starts. Later arrivals need a new read.
+async function streamWithAccess(
+  run: (emit: (piece: string) => void, signal: AbortSignal) => Promise<unknown>,
+  refresh: () => Promise<void>,
+  check: () => void,
+  deliver: (piece: string) => void,
+  signal?: AbortSignal,
+) {
+  const controller = new AbortController()
+  const cancel = () => controller.abort()
+  signal?.addEventListener('abort', cancel, { once: true })
+  let accepting = true
+  let failure: { error: unknown } | undefined
+  let pending: string[] = []
+  let drain = Promise.resolve()
+  const enqueue = (piece: string) => {
+    if (!accepting || controller.signal.aborted) return
+    pending.push(piece)
+    if (pending.length > 1) return
+    drain = drain
+      .then(async () => {
+        const batch = pending
+        pending = []
+        if (controller.signal.aborted) return
+        await refresh()
+        for (const part of batch) {
+          if (controller.signal.aborted) return
+          check()
+          deliver(part)
+        }
+      })
+      .catch((error: unknown) => {
+        failure = { error }
+        cancel()
+      })
+  }
+  try {
+    const answer = await run(enqueue, controller.signal)
+    accepting = false
+    await drain
+    if (failure) throw failure.error
+    check()
+    return answer
+  } catch (error) {
+    cancel()
+    throw failure ? failure.error : error
+  } finally {
+    accepting = false
+    signal?.removeEventListener('abort', cancel)
+  }
 }
 
 export function createAiGenerator(options: AiGeneratorOptions): AiGenerator {
@@ -114,18 +165,57 @@ export function createAiGenerator(options: AiGeneratorOptions): AiGenerator {
   return {
     async generate(input, trigger, onText, signal) {
       if ((trigger as { by?: unknown }).by !== 'user') throw new Error('E_AI_NOT_TRIGGERED')
-      if (entitlements && !entitlements.has('aiProviders')) throw new Error('E_LICENCE_REQUIRED')
-      if (signal?.aborted) throw new Error('E_AI_CANCELLED')
-      if (trigger.books.length > 0) {
-        const allowed = allowedBookIds(await storage.listBooks())
-        if (!trigger.books.every((id) => allowed.has(id))) throw new Error('E_AI_ACCESS_DENIED')
+      let lostLicence = false
+      const licensed = () => {
+        if (entitlements && !entitlements.has('aiProviders')) lostLicence = true
+        return !lostLicence
       }
-      if (signal?.aborted) throw new Error('E_AI_CANCELLED')
-      const answer =
-        onText && transport.stream
-          ? await transport.stream(input, onText, signal)
-          : await transport.generate(input)
-      if (signal?.aborted) throw new Error('E_AI_CANCELLED')
+      const check = () => {
+        if (!licensed()) throw new Error('E_LICENCE_REQUIRED')
+        if (signal?.aborted) throw new Error('E_AI_CANCELLED')
+      }
+      check()
+      const ids = [...trigger.books]
+      const books = ids.length
+        ? allowedOf(await storage.listBooks())
+        : new Map<string, BookRecord>()
+      const checkBooks = () => {
+        check()
+        if (!ids.every((id) => books.has(id))) throw new Error('E_AI_ACCESS_DENIED')
+      }
+      checkBooks()
+      const refresh = async () => {
+        narrowAccess(books, await storage.listBooks())
+        checkBooks()
+      }
+      let answer: unknown
+      if (onText && transport.stream) {
+        const stream = transport.stream.bind(transport)
+        if (ids.length) {
+          answer = await streamWithAccess(
+            (emit, active) => stream(input, emit, active),
+            refresh,
+            check,
+            onText,
+            signal,
+          )
+        } else {
+          let active = true
+          try {
+            answer = await stream(
+              input,
+              (piece) => {
+                if (active && !signal?.aborted && licensed()) onText(piece)
+              },
+              signal,
+            )
+          } finally {
+            active = false
+          }
+        }
+      } else answer = await transport.generate(input)
+      check()
+      if (ids.length) await refresh()
       const generated = asAiGenerated(answer)
       if (!generated) throw new Error('E_AI_RESPONSE_INVALID')
       return generated

@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react'
 import type { BookNode } from '../../../core/books'
+import type { HealthContext } from '../LibraryHealthPanel'
 import { BackupsDialog } from '../BackupsDialog'
 import type { Core } from '../core-client'
 import { RestoreSyncChoice } from '../RestoreSyncChoice'
@@ -13,6 +14,7 @@ const ImportDialog = lazy(() =>
 
 /** Import, Backups, and the choice a restore leaves for sync: the sheets that act on the whole library. */
 export function LibraryDialogs({
+  health,
   sheets,
   tree,
   library,
@@ -20,6 +22,7 @@ export function LibraryDialogs({
   syncCore,
   syncSnapshot,
 }: {
+  health: HealthContext
   sheets: ReturnType<typeof useSheets>
   tree: BookNode[]
   library: Selection
@@ -45,7 +48,12 @@ export function LibraryDialogs({
         </Suspense>
       ) : null}
       {backupsOpen ? (
-        <BackupsDialog onRestore={restore} onClose={closeBackups} readOnly={!editing} />
+        <BackupsDialog
+          health={health}
+          onRestore={restore}
+          onClose={closeBackups}
+          readOnly={!editing}
+        />
       ) : null}
       {syncCore ? (
         <RestoreSyncChoice

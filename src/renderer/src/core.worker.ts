@@ -1,10 +1,10 @@
 // Runs the core library off the UI thread; the page passes in a storage adapter (Tauri commands are only reachable from the page).
+import type { MergeChange, MergeReceipt, MembershipChange } from '../../core/libraryCleanup'
 import * as Comlink from 'comlink'
 import type { RootContent } from 'hast'
 import type {
   AppendOptions,
   DailyNotesSettings,
-  AiService,
   Writer,
   WriterKind,
   BatchChange,
@@ -18,7 +18,9 @@ import type {
   NoteStatus,
   SavedSearchService,
   TagService,
+  TemplateFillTarget,
   TemplateService,
+  TemplateServiceOptions,
   PluginRendererSpec,
   PreviewNote,
   PreviewOptions,
@@ -31,37 +33,32 @@ import type {
   WelcomeContent,
 } from '../../core'
 import { newWriter } from '../../core/authorship'
+import { agentReviews } from './agentReviews'
 import { applyBatch } from '../../core/batch'
 import { createBookService } from '../../core/books'
 import { captureNote, captureShare, type SharedNote } from '../../core/capture'
-import { openTodaysNote } from '../../core/dailyNotes'
 import { duplicateNote } from '../../core/duplicate'
 import { createClock } from '../../core/hlc'
 import { createIdGenerator } from '../../core/ids'
 import { createNoteService } from '../../core/notes/service'
 import { observeWrites } from '../../core/observeWrites'
 import type { DrawingAppearance } from '../../core/plugins/drawings'
-import type { Properties, PropertyValue } from '../../core/propertyTypes'
-import {
-  createPieceRenderer,
-  createPreviewRegistry,
-  PIECE_LENGTH,
-  renderPreview,
-} from '../../core/preview'
-import { createBlockSplitter, shareSplitter } from '../../core/preview/blocks'
+import type { PropertyValue } from '../../core/propertyTypes'
+import type { PreviewPlugins } from './workerPreview'
+import type { GraphRequest } from './graph/graphWire'
 import { createSavedSearchService } from '../../core/savedSearches'
 import { createTagService } from '../../core/tags'
-import { createTemplateService } from '../../core/templates'
+import { splitTemplates } from '../../core/libraryLists'
 import { seedWelcome } from '../../core/welcome'
 import { errorCode } from '../../core/errors'
 import { noteCounts } from '../../core/noteCounts'
-import { noteFrontMatter, noteTally } from '../../core/noteFacts'
-import { createLivePreviewRenderer } from '../../core/preview/live'
+import { noteTally } from '../../core/noteTally'
 import type { CardLabels } from '../../core/preview/card'
 import { libraryWarmFeatures } from '../../core/preview/warmFeatures'
 import type { SyncEngine, SyncStatus } from '../../core/sync/engine'
 import type { SyncEvent, TransportName } from '../../core/sync/transport'
 import { fromWireRelay, relayOut, type RelayOut, type WireRelay } from './noteRelayWire'
+import { restorePause } from './restorePause'
 import { importRuns } from './importRuns'
 import { lazyEngine, lazyOnce } from './lazyStart'
 import type { SaveProblemsMessage } from './saving'
@@ -84,7 +81,12 @@ const logInfo = (code: string, ...ids: string[]) =>
 const loadImport = () => import('./importWorker')
 const loadExport = () => import('../../core/export')
 const loadMirror = () => import('../../core/mirror')
-const loadHttpApi = () => Promise.all([import('../../core/ai'), import('../../core/httpApi')])
+const loadHttpApi = () =>
+  Promise.all([
+    import('../../core/ai'),
+    import('../../core/httpApi'),
+    import('../../core/directWrites'),
+  ])
 const loadSync = () => Promise.all([import('../../core/sync/engine'), import('./storage/syncWire')])
 
 let service: NoteService | undefined
@@ -92,15 +94,19 @@ let relayed: ReturnType<typeof relayOut> | undefined
 let books: BookService | undefined
 let tags: TagService | undefined
 let savedSearches: SavedSearchService | undefined
-let templates: TemplateService | undefined
+let templates: (() => Promise<TemplateService>) | undefined
 let newId: (() => string) | undefined
 let welcome: ((content: WelcomeContent) => Promise<string | null>) | undefined
 const imports = importRuns()
 const mirror = lazyOnce<Awaited<ReturnType<typeof loadMirror>>, MirrorRunner>(loadMirror)
 let mirrorStorage: StorageAdapter | undefined
-let httpApi: AiService | undefined
+let reviews: ReturnType<typeof agentReviews> | undefined
+function mainReviews() {
+  if (!reviews) throw new Error('E_CORE_NOT_READY')
+  return reviews
+}
+let cleanupScan = 0
 let httpWriter: Writer | null = null
-let callWriter: Writer | null = null
 const sync = lazyEngine<Awaited<ReturnType<typeof loadSync>>, SyncEngine>(loadSync)
 let coreParts:
   | {
@@ -109,37 +115,18 @@ let coreParts:
       newId: () => string
     }
   | undefined
-// One piece renderer for the window's life, so piece keys never repeat; the plugins' renderers change under it.
-let previewRegistry = createPreviewRegistry({ builtins: true })
-let pluginRevision = 0
-let pluginNotesRevision = 0
-let pluginLanguages: readonly string[] = []
+const loadPreview = () => import('./workerPreview')
+type PreviewModule = Awaited<ReturnType<typeof loadPreview>>
+const preview = lazyOnce<PreviewModule, ReturnType<PreviewModule['createWorkerPreview']>>(
+  loadPreview,
+)
+let plugins: PreviewPlugins | undefined
 /** The plugins that draw SVG in this window: only they prune their kept drawings. */
 let drawingPlugins: ReadonlySet<string> = new Set()
-let pluginRender: RenderPluginBlock | undefined
-const noteSplitter = shareSplitter(createBlockSplitter(PIECE_LENGTH))
-const pieces = createPieceRenderer({
-  capacity: 300_000,
-  split: noteSplitter(),
-  registry: {
-    register: (renderer) => previewRegistry.register(renderer),
-    ids: () => previewRegistry.ids(),
-    renderers: () => previewRegistry.renderers(),
-  },
-  pluginLanguages: () => pluginLanguages,
-})
 
-const pluginRevisions = () => ({
-  pluginRenderers: pluginRevision,
-  pluginNotes: pluginNotesRevision,
-})
-
-/** A language a plugin here draws is drawn live, so its kept drawings are not shown. */
-function withoutDrawnLanguages<T extends { keptLanguages?: readonly string[] }>(options: T): T {
-  if (!options.keptLanguages) return options
-  const { keptLanguages, ...rest } = options
-  const languages = keptLanguages.filter((l) => !pluginLanguages.includes(l))
-  return (languages.length > 0 ? { ...rest, keptLanguages: languages } : rest) as T
+async function requiredPreview() {
+  await preview.start(({ createWorkerPreview }) => createWorkerPreview(required, plugins))
+  return preview.current!
 }
 
 const required = () => {
@@ -147,20 +134,7 @@ const required = () => {
   return service
 }
 
-const livePreview = createLivePreviewRenderer({
-  renderHead: (markdown, options, known, characters) =>
-    pieces.head(
-      markdown,
-      { ...withoutDrawnLanguages(options), ...pluginRevisions() },
-      known,
-      characters,
-    ),
-  renderPieces: (markdown, options, known) =>
-    pieces(markdown, { ...withoutDrawnLanguages(options), ...pluginRevisions() }, known),
-  linkTargets: (ids, embeds) => required().linkTargets(ids, embeds),
-  onTargetsFailed: () => console.warn('W_LINK_TARGETS_FAILED'),
-  split: noteSplitter(),
-})
+const restoring = restorePause(imports, () => mirror.current, required)
 
 const requiredTags = () => {
   if (!tags) throw new Error('E_CORE_NOT_READY')
@@ -176,9 +150,19 @@ const requiredBooks = () => {
   return books
 }
 
+function deferredTemplates(options: TemplateServiceOptions) {
+  const deferred = lazyOnce<typeof import('../../core/templates'), TemplateService>(
+    () => import('../../core/templates'),
+  )
+  return async () => {
+    await deferred.start(({ createTemplateService }) => createTemplateService(options))
+    return deferred.current!
+  }
+}
+
 const requiredTemplates = () => {
   if (!templates) throw new Error('E_CORE_NOT_READY')
-  return templates
+  return templates()
 }
 
 const importParts = () => {
@@ -202,6 +186,7 @@ const coreApi = {
     remote: WireStorage,
     node: string,
     options: { lean?: boolean; relayAll?: boolean } = {},
+    starters?: TemplateServiceOptions['starters'],
   ) {
     const clock = createClock(node)
     const ids = createIdGenerator()
@@ -231,20 +216,20 @@ const coreApi = {
     books = createBookService({ storage, clock, newId: ids })
     tags = createTagService({ storage, clock, newId: ids })
     savedSearches = createSavedSearchService({ storage, clock, newId: ids })
-    templates = createTemplateService({
+    templates = deferredTemplates({
       storage,
       notes: service,
       books,
       tags,
       clock,
       newId: ids,
-      starters: async () => (await import('./starterTemplates')).starterTemplates(),
+      starters: starters ?? (async () => (await import('./starterTemplates')).starterTemplates()),
     })
     // Its own note service: its writes reach the notes held here as changes from outside
     // (the page merges them, see httpApiHost).
     // One writer for each start of the core, which answers the HTTP API for as long as the app runs.
     httpWriter = newWriter('http', '', node)
-    httpApi = undefined
+    reviews = options.lean ? undefined : agentReviews(() => required().flush())
     if (options.lean) return
     // Notebooks from before sort keys get theirs, in the order they show.
     // On failure they keep showing in that order and the next start retries.
@@ -271,6 +256,11 @@ const coreApi = {
     if (!parts) throw new Error('E_CORE_NOT_READY')
     return captureShare(required(), parts.storage, parts.newId, share)
   },
+  pendingAgentBatch: (id: string) => mainReviews().preview(id),
+  cancelAgentBatch: (id: string) => mainReviews().cancel(id),
+  approveAgentBatch: (id: string) => mainReviews().approve(id),
+  undoAgentBatch: (id: string) => mainReviews().undo(id),
+  agentOperationHistory: () => mainReviews().history(),
   /** A local HTTP API call (see httpApiHost), after pending edits are saved, so it reads and changes what the editor shows. */
   httpApi: async (call: HttpApiCall) => {
     const notes = required()
@@ -280,20 +270,37 @@ const coreApi = {
       const { runClipperCall } = await import('../../core/clipper')
       return runClipperCall(call, notes, requiredBooks(), parts)
     }
-    const [{ createAiService }, { runHttpApiCall, writerOfCall }] = await loadHttpApi()
-    httpApi ??= createAiService({
-      ...parts,
-      writer: () => callWriter ?? httpWriter!,
-      log: logInfo,
-    })
-    await notes.flush().catch(() => {})
-    // The window runs calls one at a time (httpApiHost), so this names the one running.
-    callWriter = httpWriter ? writerOfCall(call, httpWriter) : null
-    try {
-      return await runHttpApiCall(httpApi, call, parts)
-    } finally {
-      callWriter = null
+    const [
+      { createAiService },
+      { runHttpApiCall, writerOfCall, HTTP_API_WRITES },
+      { directWrite },
+    ] = await loadHttpApi()
+    if (!httpWriter) throw new Error('E_CORE_NOT_READY')
+    const actor = writerOfCall(call, httpWriter)
+    const run = (storage: StorageAdapter) => {
+      const ai = createAiService({ ...parts, storage, writer: () => actor, log: logInfo })
+      return runHttpApiCall(ai, call, { ...parts, storage }, (prepare) =>
+        mainReviews().stage(prepare),
+      )
     }
+    if (call.op === 'notes.propose') return run(parts.storage)
+    if (!HTTP_API_WRITES.includes(call.op)) {
+      await notes.flush().catch(() => {})
+      return run(parts.storage)
+    }
+    const history = mainReviews()
+    return directWrite(
+      parts.storage,
+      { id: parts.newId(), actor, operation: call.op },
+      async (storage) => {
+        await notes.flush()
+        return run(storage)
+      },
+      (receipt) => {
+        history.direct(receipt)
+        if (receipt.outcome === 'partial') self.postMessage({ partialApiWrite: true })
+      },
+    )
   },
   open: (id: string, known?: Uint8Array) => required().open(id, known),
   title: (id: string) => required().title(id),
@@ -320,15 +327,7 @@ const coreApi = {
     return found
   },
   /** The table layout's properties of `ids` that have front matter, by note ID. */
-  properties: async (ids: string[]) => {
-    const [{ readProperties }, heads] = await Promise.all([
-      import('../../core/properties'),
-      required().frontMatterHeads(ids),
-    ])
-    const found: Record<string, Properties> = {}
-    for (const id in heads) found[id] = readProperties(heads[id]!)
-    return found
-  },
+  properties: (ids: string[]) => required().properties(ids),
   /** A table cell's write; the Yjs update is for the editor's replica of the note. */
   setProperty: async (id: string, key: string, value: PropertyValue) => {
     const { withProperty } = await import('../../core/properties')
@@ -349,6 +348,35 @@ const coreApi = {
     required().setDates(id, dates),
   batch: (ids: string[], change: BatchChange) =>
     applyBatch({ notes: required(), tags: requiredTags() }, ids, change),
+  cleanupLinks: async (ids: string[]) => {
+    const scan = ++cleanupScan
+    if (!coreParts) throw new Error('E_CORE_NOT_READY')
+    return (await import('../../core/libraryCleanup')).scanLinks(
+      coreParts.storage,
+      ids,
+      () => scan !== cleanupScan,
+    )
+  },
+  cleanupDuplicates: async (ids: string[]) => {
+    const scan = ++cleanupScan
+    if (!coreParts) throw new Error('E_CORE_NOT_READY')
+    return (await import('../../core/libraryCleanup')).matchingBodies(
+      coreParts.storage,
+      ids,
+      () => scan !== cleanupScan,
+    )
+  },
+  cancelCleanup: () => {
+    cleanupScan++
+  },
+  cleanupMerge: async (change: MergeChange, undo?: MergeReceipt) => {
+    if (!coreParts) throw new Error('E_CORE_NOT_READY')
+    return (await import('../../core/libraryCleanup')).mergeMembership(coreParts, change, undo)
+  },
+  cleanupTag: async (change: MembershipChange) => {
+    if (!coreParts) throw new Error('E_CORE_NOT_READY')
+    return (await import('../../core/libraryCleanup')).changeMembership(coreParts, change)
+  },
   listTags: () => requiredTags().list(),
   addTag: (noteId: string, name: string) => requiredTags().addToNote(noteId, name),
   removeTag: (noteId: string, tagId: string) => requiredTags().removeFromNote(noteId, tagId),
@@ -366,14 +394,17 @@ const coreApi = {
    * With `versions` (quitting), typing not kept as a version yet becomes one.
    * Rejects with E_NOTE_SAVE_FAILED when a note could not be saved.
    */
+  pendingSaves: () => required().pendingSaves(),
   flush: (options?: { versions?: boolean }) => required().flush(options),
-  holdCompaction: () => required().holdCompaction(),
-  resumeCompaction: () => required().resumeCompaction(),
+  holdForRestore: restoring.hold,
+  resumeAfterRestore: restoring.resume,
   search: (
     query: string,
     scope?: SearchScope,
     options?: { flush?: boolean; shortInTitles?: boolean },
   ) => required().search(query, scope, options),
+  taskRows: (...args: Parameters<NoteService['taskRows']>) => required().taskRows(...args),
+  editTask: (...args: Parameters<NoteService['editTask']>) => required().editTask(...args),
   searchByMeaning: (query: string, scope?: SearchScope) => required().searchByMeaning(query, scope),
   semanticStatus: () =>
     coreParts?.storage.semanticStatus
@@ -383,11 +414,39 @@ const coreApi = {
   restore: (id: string) => required().restore(id),
   listTrash: () => required().listTrash(),
   peekTrashed: (id: string) => required().peekTrashed(id),
+  reviewGraphLink: (...args: Parameters<NoteService['reviewGraphLink']>) =>
+    required().reviewGraphLink(...args),
+  appendGraphLink: (...args: Parameters<NoteService['appendGraphLink']>) =>
+    required().appendGraphLink(...args),
+  undoGraphLink: (...args: Parameters<NoteService['undoGraphLink']>) =>
+    required().undoGraphLink(...args),
+  compareGraphNotes: (...args: Parameters<NoteService['compareGraphNotes']>) =>
+    required().compareGraphNotes(...args),
+  missingLinkSource: (...args: Parameters<NoteService['missingLinkSource']>) =>
+    required().missingLinkSource(...args),
+  repairGraphLink: (...args: Parameters<NoteService['repairGraphLink']>) =>
+    required().repairGraphLink(...args),
+  undoGraphRepair: (...args: Parameters<NoteService['undoGraphRepair']>) =>
+    required().undoGraphRepair(...args),
+  linkSource: (id: string, targetId: string, scope?: readonly string[]) =>
+    required().linkSource(id, targetId, scope),
   backlinks: (id: string) => required().backlinks(id),
   mentions: (id: string) => required().mentions(id),
-  linkGraph: (options?: string | Parameters<ReturnType<typeof required>['linkGraph']>[0]) =>
-    required().linkGraph(options),
-  linkMention: (sourceId: string, targetId: string) => required().linkMention(sourceId, targetId),
+  graphRoute: (...args: Parameters<NoteService['graphRoute']>) => required().graphRoute(...args),
+  linkGraph: async (options?: string | GraphRequest) => {
+    if (!options || typeof options === 'string' || !options.transferEdges) {
+      return required().linkGraph(options)
+    }
+    const { transferEdges: _transfer, ...request } = options
+    const [view, { transferGraph }] = await Promise.all([
+      required().linkGraph(request),
+      import('./graph/graphWire'),
+    ])
+    return transferGraph(view)
+  },
+  linkMention: (...args: Parameters<NoteService['linkMention']>) => required().linkMention(...args),
+  undoMention: (...args: Parameters<NoteService['undoMention']>) => required().undoMention(...args),
+  releaseGraphSnapshot: (owner: number) => required().releaseGraphSnapshot(owner),
   linkTargets: (ids: string[]) => required().linkTargets(ids),
   noteSummaries: (ids: string[]) => required().summaries(ids),
   purge: (id: string) => required().purge(id),
@@ -423,29 +482,43 @@ const coreApi = {
     relayed?.heard(message.noteId)
     return required().receive(fromWireRelay(message))
   },
-  listWithTemplates: () => requiredTemplates().listWithNotes(),
-  createTemplate: () => requiredTemplates().create(),
+  listWithTemplates: async () => {
+    if (!coreParts) throw new Error('E_CORE_NOT_READY')
+    return splitTemplates(await coreParts.storage.listNotes())
+  },
+  createTemplate: async () => (await requiredTemplates()).create(),
   /**
    * Saves an edit of a template; a built-in one is read-only, so the edit
    * goes to a new template of the user's own (its ID is returned).
    */
-  saveTemplate: (id: string, edit: { title?: string; body?: string }) =>
-    requiredTemplates().save(id, edit),
-  templateDraft: (id: string, now: number, bookId: string | null) =>
-    requiredTemplates().draft(id, { now }, bookId),
-  applyTemplate: (id: string, now: number, bookId: string | null) =>
-    requiredTemplates().apply(id, { now }, bookId),
-  applyTemplateTo: (id: string, noteId: string, now: number) =>
-    requiredTemplates().applyTo(id, noteId, { now }),
-  openTodaysNote: (settings: DailyNotesSettings, now: number, create: boolean) =>
-    openTodaysNote({
-      notes: required(),
-      templates: requiredTemplates(),
-      books: requiredBooks(),
+  saveTemplate: async (id: string, edit: { title?: string; body?: string }) =>
+    (await requiredTemplates()).save(id, edit),
+  templateDraft: async (
+    id: string,
+    now: number,
+    bookId: string | null,
+    target?: TemplateFillTarget,
+  ) => (await requiredTemplates()).draft(id, { now }, bookId, target),
+  applyTemplate: async (id: string, now: number, bookId: string | null) =>
+    (await requiredTemplates()).apply(id, { now }, bookId),
+  applyTemplateTo: async (id: string, noteId: string, now: number) =>
+    (await requiredTemplates()).applyTo(id, noteId, { now }),
+  openTodaysNote: async (settings: DailyNotesSettings, now: number, create: boolean) => {
+    const notes = required()
+    const bookService = requiredBooks()
+    const [templateService, { openTodaysNote }] = await Promise.all([
+      requiredTemplates(),
+      import('../../core/dailyNotes'),
+    ])
+    return openTodaysNote({
+      notes,
+      templates: templateService,
+      books: bookService,
       settings,
       at: now,
       create,
-    }),
+    })
+  },
   listBooks: () => requiredBooks().list(),
   createBook: (name: string, parentId: string | null) => requiredBooks().create(name, parentId),
   renameBook: (id: string, name: string) => requiredBooks().rename(id, name),
@@ -489,21 +562,32 @@ const coreApi = {
     const { exportMarkdown } = await loadExport()
     return exportMarkdown({ ...parts, target, untitled, sink })
   },
-  renderPreview: (markdown: string, options: PreviewOptions) => renderPreview(markdown, options),
+  /** Start loading the renderer while the page imports the visible preview. No note is read. */
+  preparePreview: async () => {
+    await requiredPreview()
+  },
+  renderPreview: async (markdown: string, options: PreviewOptions) =>
+    (await requiredPreview()).renderPreview(markdown, options),
   noteCounts: (markdown: string) => noteCounts(markdown),
   /** The open note's words, characters and tasks, which the page asks for once per text (noteTally.ts). */
   noteTally: (markdown: string) => noteTally(markdown),
   /** The open note's front matter as rows, from its `frontMatterHead`. */
-  noteFrontMatter: (head: string, note: PreviewNote | undefined, untitled: string) =>
-    noteFrontMatter(head, note, untitled),
+  noteFrontMatter: async (head: string, note: PreviewNote | undefined, untitled: string) => {
+    const { noteFrontMatter } = await import('../../core/noteFacts')
+    return noteFrontMatter(head, note, untitled)
+  },
   /** The open note's preview in pieces; `known` are the keys of the pieces the page shows. */
-  renderPreviewPieces: (markdown: string, options: PreviewOptions, known: string[]) =>
-    pieces(markdown, { ...options, ...pluginRevisions() }, known),
+  renderPreviewPieces: async (markdown: string, options: PreviewOptions, known: string[]) => {
+    const { pieces, pluginRevisions } = await requiredPreview()
+    return pieces(markdown, { ...options, ...pluginRevisions() }, known)
+  },
   /** The preview closed, so the pieces it showed are kept no longer than a note left. */
-  forgetShownPieces: () => pieces.forgetShown(),
+  forgetShownPieces: () => preview.current?.pieces.forgetShown(),
   /** A preview render the page does not show, which leaves the open note's pieces cached. */
-  warmPreviewPieces: (markdown: string, options: PreviewOptions) =>
-    pieces.sample(markdown, { ...options, ...pluginRevisions() }),
+  warmPreviewPieces: async (markdown: string, options: PreviewOptions) => {
+    const { pieces, pluginRevisions } = await requiredPreview()
+    return pieces.sample(markdown, { ...options, ...pluginRevisions() })
+  },
   /** The code languages, math and emoji the open note and the first `listed` notes use. */
   warmFeatures: (openText: string, listed: string[]) => {
     const parts = coreParts
@@ -514,13 +598,13 @@ const coreApi = {
    * The open note's live preview: its pieces with the note's linked notes in, and its task
    * progress and line count. Link targets are asked again when `scope` or the links change.
    */
-  renderLivePreview: (
+  renderLivePreview: async (
     markdown: string,
     options: Omit<PreviewOptions, 'noteLinks'>,
     known: string[],
     scope: string,
     headCharacters?: number,
-  ) => livePreview(markdown, options, known, scope, headCharacters),
+  ) => (await requiredPreview()).livePreview(markdown, options, known, scope, headCharacters),
   /** The plugin drawings the note keeps. */
   noteDrawings: (noteId: string) => {
     const parts = coreParts
@@ -555,21 +639,17 @@ const coreApi = {
   /** Plugins' preview renderers; `render` asks the page, which asks the plugin. Pieces rendered before render again. */
   setPluginRenderers: (specs: PluginRendererSpec[], render: RenderPluginBlock) => {
     // The page sends `render` as a proxy; the one before is let go so its port closes.
-    ;(pluginRender as Comlink.Remote<RenderPluginBlock> | undefined)?.[Comlink.releaseProxy]()
-    pluginRender = render
-    previewRegistry = createPreviewRegistry({
-      builtins: true,
-      plugins: { specs, render, linkTargets: (ids) => required().linkTargets(ids) },
-    })
-    pluginLanguages = specs.map((s) => s.language)
+    ;(plugins?.render as Comlink.Remote<RenderPluginBlock> | undefined)?.[Comlink.releaseProxy]()
+    // A window may register renderers before showing any Markdown.
+    plugins = { specs, render }
+    preview.current?.setPlugins(plugins)
     drawingPlugins = new Set(
       specs.filter((s) => s.output === 'svg').map((s) => s.key.slice(0, s.key.indexOf('/'))),
     )
-    pluginRevision += 1
   },
   /** The notes plugins' blocks may show changed: the pieces that may hold such a block render again, the rest stay. */
   pluginNotesChanged: () => {
-    pluginNotesRevision += 1
+    preview.current?.notesChanged()
   },
   /**
    * Prepares the mirror (once); nothing runs until `mirrorReconcile`. Notes a file changed outside Devot is brought back
@@ -612,7 +692,7 @@ const coreApi = {
     )
   },
   /** A full pass soon, unless one for Rust's `generation` ran already. */
-  mirrorReconcile: (generation?: number) => mirror.current?.reconcile(generation),
+  mirrorReconcile: restoring.reconcile,
   /** A pass soon: for the named notes only when nothing else changed, or for every note. */
   mirrorTouch: (noteIds?: readonly string[]) => mirror.current?.touch(noteIds),
   mirrorWake: () => mirror.current?.wake(),

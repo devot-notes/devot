@@ -26,7 +26,8 @@ import {
   KUBAI_ICONS,
   kubaiGlyphs,
   kubaiInstanceId,
-  KUBAI_VIEWBOX,
+  kubaiViewBox,
+  kubaiOpticalBox,
   kubaiContent,
   kubaiMarkup,
   loadKubaiGlyphs,
@@ -239,11 +240,13 @@ export function NotebookLucideIcon({
 /** A Kubai glyph; it paints nothing until its chunk is in. */
 export function KubaiGlyph({
   glyph,
+  opticalBox,
   size,
   className,
   fallback,
 }: {
   glyph: string
+  opticalBox?: string | undefined
   size: IconSize
   className?: string | undefined
   fallback?: ReactNode
@@ -263,7 +266,8 @@ export function KubaiGlyph({
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      viewBox={KUBAI_VIEWBOX}
+      viewBox={opticalBox ?? kubaiViewBox(content)}
+      preserveAspectRatio={opticalBox ? 'none' : undefined}
       width={BOXES[size]}
       height={BOXES[size]}
       fill="none"
@@ -295,13 +299,16 @@ export function StyledIcon({
     return (
       <KubaiGlyph
         glyph={kubai}
+        opticalBox={kubaiOpticalBox(name)}
         size={size}
         className={className}
         fallback={<LucideGlyph name={name} size={size} weight={weight} className={className} />}
       />
     )
-  if (style !== 'sfSymbols')
-    return <LucideGlyph name={name} size={size} weight={weight} className={className} />
+  if (style !== 'sfSymbols') {
+    const classes = style === 'kubai' ? `icon-kubai-fallback ${className ?? ''}` : className
+    return <LucideGlyph name={name} size={size} weight={weight} className={classes} />
+  }
   return (
     <SymbolIcon
       symbol={symbolFor(name)}
@@ -453,7 +460,7 @@ function kubaiElement(span: HTMLSpanElement, name: IconName, glyph: string, box:
     span.className = 'icon-host'
     span.removeAttribute('style')
     delete span.dataset['pending']
-    span.innerHTML = kubaiMarkup(content, box, 'icon-svg icon-kubai', id)
+    span.innerHTML = kubaiMarkup(glyph, content, box, 'icon-svg icon-kubai', id, name)
     return true
   }
   if (draw()) return
@@ -490,6 +497,7 @@ export function iconElement(name: IconName, box: number): HTMLElement {
   }
   if (iconStyle !== 'sfSymbols') {
     lucideInto(span, name, box)
+    if (iconStyle === 'kubai') span.classList.add('icon-kubai-fallback')
     return span
   }
   const symbol = symbolFor(name)

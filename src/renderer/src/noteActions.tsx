@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import type { NoteStatus, NoteSummary, TagRecord } from '../../core'
 import { TEMPLATES_BOOK_ID, type BookNode } from '../../core/books'
 import { errorCode } from '../../core/errors'
+import { tagCounts } from '../../core/tags'
 import { writeClipboardText } from './clipboard'
 import type { ExportFailure } from './ExportNotice'
 import { noteCount } from './format'
@@ -38,6 +39,8 @@ export function useNoteActions(deps: {
   selection: readonly string[] | undefined
   duplicate: (id: string) => Promise<void>
   history: (id: string) => Promise<void>
+  openTab: (id: string) => void
+  openBeside: (id: string) => void
   openWindow: (id: string) => Promise<void>
   move: (ids: readonly string[], bookId: string | null) => Promise<void>
   setPinned: (ids: readonly string[], pinned: boolean) => Promise<void>
@@ -98,6 +101,13 @@ export function useNoteActions(deps: {
         return deps.stepStatus?.(noteIds, 1)
       case 'statusPrevious':
         return deps.stepStatus?.(noteIds, -1)
+      case 'openTab':
+      case 'openBeside':
+        return many || first.bookId === TEMPLATES_BOOK_ID
+          ? undefined
+          : action === 'openTab'
+            ? deps.openTab(first.id)
+            : deps.openBeside(first.id)
       case 'openWindow':
         return many || first.bookId === TEMPLATES_BOOK_ID ? undefined : deps.openWindow(first.id)
       case 'move':
@@ -169,15 +179,23 @@ export function useNoteActions(deps: {
   }
 
   const movingNotes = moving === undefined ? [] : listed(moving)
-  const taggingNotes = tagging === undefined ? [] : listed(tagging.ids)
+  const taggingNotes =
+    tagging === undefined
+      ? []
+      : listed(tagging.ids).filter((note) => note.bookId !== TEMPLATES_BOOK_ID)
   // Notes that went away (trashed, say) take their picker with them for good.
-  if (moving !== undefined && movingNotes.length === 0) setMoving(undefined)
-  if (tagging !== undefined && taggingNotes.length === 0) setTagging(undefined)
+  if (moving && movingNotes.length !== moving.length)
+    setMoving(movingNotes.length ? movingNotes.map((note) => note.id) : undefined)
+  if (tagging && taggingNotes.length !== tagging.ids.length)
+    setTagging(
+      taggingNotes.length ? { ...tagging, ids: taggingNotes.map((note) => note.id) } : undefined,
+    )
   const movingFirst = movingNotes[0]
   const movingHeadlines = useHeadlines(deps.headlines, movingNotes.slice(0, 1))
-  const books = new Set(movingNotes.map((n) => n.bookId))
+  const books = new Map<string | null, number>()
+  for (const note of movingNotes) books.set(note.bookId, (books.get(note.bookId) ?? 0) + 1)
   const sharedBook = books.size === 1 ? movingFirst?.bookId : undefined
-  const onNotes = new Set(taggingNotes.flatMap((n) => n.tagIds))
+  const onNotes = tagCounts(taggingNotes)
 
   return {
     run: (action: NoteAction, id: string) => runOn(action, idsFor(id)),
@@ -189,6 +207,7 @@ export function useNoteActions(deps: {
         {movingFirst ? (
           <MoveNoteDialog
             tree={deps.tree}
+            selection={movingNotes.length > 1 ? { count: movingNotes.length, books } : undefined}
             title={displayTitle(movingFirst.title, movingHeadlines.get(movingFirst.id))}
             detail={
               movingNotes.length > 1
@@ -202,6 +221,7 @@ export function useNoteActions(deps: {
             value={sharedBook === TEMPLATES_BOOK_ID ? undefined : sharedBook}
             onMove={(bookId) => {
               setMoving(undefined)
+              if (!editingAllowed()) return
               void deps.move(
                 movingNotes.map((n) => n.id),
                 bookId,
@@ -217,8 +237,10 @@ export function useNoteActions(deps: {
               tagging.mode === 'add' ? deps.tags : deps.tags.filter((tag) => onNotes.has(tag.id))
             }
             count={taggingNotes.length}
+            counts={onNotes}
             onPick={(pick) => {
               setTagging(undefined)
+              if (!editingAllowed()) return
               const ids = taggingNotes.map((n) => n.id)
               void (pick.tagId === null
                 ? deps.addTag(ids, pick.name)

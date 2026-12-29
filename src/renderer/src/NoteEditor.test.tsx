@@ -10,6 +10,8 @@ import type { EditorHandle } from './editor/handle'
 import type { LinkSources } from './linkCompletion'
 import { settle } from '../../../tests/support/render-hook'
 import { NoteEditor } from './NoteEditor'
+import { setToolbarFocus } from './editor/toolbarState'
+import * as clipboard from './clipboard'
 
 vi.hoisted(() => Object.assign(globalThis, { DEVOT_UI_TEST: false }))
 vi.mock('./ipc', () => ({ invoke: vi.fn<() => Promise<unknown>>(async () => undefined) }))
@@ -150,5 +152,68 @@ describe('a native capture in the editor', () => {
     })
     expect(refused).toStrictEqual(['E_FILE_TYPE_REFUSED'])
     expect(view().state.doc.toString()).toBe('Text')
+  })
+})
+
+describe('active code block tools', () => {
+  async function block() {
+    const body = '~~~js:script.ts line=4-7\nconst t = 1\n~~~'
+    const { show, view } = editorOver({ shown: body })
+    await show('shown')
+    const v = view()
+    act(() =>
+      v.dispatch({ selection: { anchor: body.indexOf('t =') }, effects: setToolbarFocus.of(true) }),
+    )
+    return { v, body }
+  }
+
+  it('lazy-loads the language picker from the active block and keeps the caret in the code', async () => {
+    const { v, body } = await block()
+    const trigger = v.dom.querySelector<HTMLButtonElement>('[aria-label="Change Code Language"]')
+    expect(trigger?.getAttribute('aria-haspopup')).toBe('dialog')
+    await act(async () => {
+      trigger!.click()
+      await vi.dynamicImportSettled()
+    })
+    const dialog = document.querySelector('dialog.code-language-picker')!
+    expect(dialog).not.toBeNull()
+    const choice = Array.from(dialog.querySelectorAll('li')).find((row) =>
+      row.textContent?.includes('TypeScript'),
+    )
+    expect(choice).toBeDefined()
+    await act(async () => {
+      choice!.click()
+    })
+    await settle()
+    expect(dialog.isConnected).toBe(false)
+    expect(v.state.doc.toString()).toMatch(/^~~~(ts|typescript):script\.ts line=4-7/)
+    expect(v.state.sliceDoc(v.state.selection.main.head)).toBe(body.slice(body.indexOf('t =')))
+  })
+
+  it('copies only the code and reports a failure without logging the clipboard contents', async () => {
+    const { v } = await block()
+    const copy = vi
+      .spyOn(clipboard, 'writeClipboardText')
+      .mockRejectedValue(new Error('private contents'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const button = v.dom.querySelector<HTMLButtonElement>('.cm-codeblock-copy')!
+      await act(async () => {
+        button.click()
+      })
+      expect(copy).toHaveBeenCalledExactlyOnceWith('const t = 1')
+      expect(button.dataset['state']).toBe('failed')
+      expect(button.getAttribute('aria-label')).toContain('Could Not Copy')
+      expect(warn).toHaveBeenCalledWith('W_CODE_COPY_FAILED')
+      expect(warn.mock.calls.flat().join(' ')).not.toContain('private contents')
+      copy.mockResolvedValueOnce()
+      await act(async () => {
+        button.click()
+      })
+      expect(button.dataset['state']).toBe('copied')
+    } finally {
+      copy.mockRestore()
+      warn.mockRestore()
+    }
   })
 })

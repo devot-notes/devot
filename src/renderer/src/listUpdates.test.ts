@@ -48,6 +48,15 @@ describe('withWrites', () => {
 })
 
 describe('keepUnchanged', () => {
+  it('takes the first list without copying it and preserves the empty list when both are empty', () => {
+    const loaded = [note('a'), note('b')]
+    const empty: NoteSummary[] = []
+    expect(keepUnchanged(empty, loaded)).toBe(loaded)
+    expect(keepUnchanged(empty, [])).toBe(empty)
+    expect(keepUnchanged(loaded, empty)).toBe(empty)
+    expect(keepUnchanged(loaded, [note('a'), note('c'), note('b')])[2]).toBe(loaded[1])
+  })
+
   it('keeps the earlier object of every note that did not change', () => {
     const prev = [note('a', { tagIds: ['t'] }), note('b')]
     const next = [note('a', { tagIds: ['t'] }), note('b', { title: 'B' })]
@@ -65,6 +74,16 @@ describe('keepUnchanged', () => {
     expect(swapped[1]).toBe(prev[0])
   })
 
+  it('distinguishes duplicate task lines when the search changes', () => {
+    const hit = (at: number, checked: boolean) =>
+      note('a', { excerpt: 'Ship', task: { at, checked } })
+    const prev = [hit(3, false)]
+    expect(keepUnchanged(prev, [hit(3, false)])).toBe(prev)
+    expect(keepUnchanged(prev, [hit(15, false)])).not.toBe(prev)
+    expect(keepUnchanged(prev, [hit(3, true)])).not.toBe(prev)
+    expect(keepUnchanged(prev, [note('a', { excerpt: 'Ship' })])).not.toBe(prev)
+  })
+
   it('treats any field as a change', () => {
     const prev = [note('a')]
     for (const change of [
@@ -76,6 +95,8 @@ describe('keepUnchanged', () => {
       { pinned: true },
       { tagIds: ['t'] },
       { excerpt: 'e' },
+      { link: { at: 0, targetId: 'b' } },
+      { property: { key: 'priority', at: 4 } },
       { bodyVersion: 2 },
     ]) {
       expect(keepUnchanged(prev, [note('a', change)])[0]).not.toBe(prev[0])
@@ -209,4 +230,69 @@ describe('sameSearchRows', () => {
     expect(sameSearchRows([row, other], [other, row])).toBe(false)
     expect(sameSearchRows([row], [row, other])).toBe(false)
   })
+})
+
+it('skips re-indexing intact row objects on either side of an insertion or local edit', () => {
+  let reads = 0
+  const prev = Array.from({ length: 20_000 }, (_, i) => ({
+    ...note(String(i)),
+    get id() {
+      reads++
+      return String(i)
+    },
+  }))
+  const inserted = prev.toSpliced(5, 0, note('new'))
+  expect(changedNotes(prev, inserted)).toEqual(['new'])
+  expect(keepUnchanged(prev, inserted).at(-1)).toBe(prev.at(-1))
+  const changed = prev.toSpliced(15555, 1, note('15555', { title: 'Renamed' }))
+  expect(changedNotes(prev, changed)).toEqual(['15555'])
+  expect(keepUnchanged(prev, changed)[15555]?.title).toBe('Renamed')
+  expect(reads).toBeLessThan(30)
+})
+
+it('reconciles reordered, removed, inserted and edited middle rows while retaining both ends', () => {
+  const prev = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => note(id))
+  const next = [note('a'), note('d'), note('g'), note('b', { updatedAt: 99 }), note('e'), note('f')]
+  expect(changedNotes(prev, next)).toEqual(['g', 'b', 'c'])
+  const result = keepUnchanged(prev, next)
+  expect(result).toEqual(next)
+  expect(result[0]).toBe(prev[0])
+  expect(result[1]).toBe(prev[3])
+  expect(result[3]).toBe(next[3])
+  expect(result[5]).toBe(prev[5])
+})
+
+it('reconciles one newly promoted summary without indexing the whole moved range', () => {
+  let reads = 0
+  function row(i: number, title = 'Title'): NoteSummary {
+    return {
+      ...note(String(i), { title }),
+      get id() {
+        reads++
+        return String(i)
+      },
+    }
+  }
+  const before = Array.from({ length: 2000 }, (_, i) => row(i))
+  const incoming = Array.from({ length: 2000 }, (_, i) => row(i))
+  const promoted = row(1996, 'Updated')
+  incoming.splice(1996, 1)
+  incoming.splice(1, 0, promoted)
+  const previous = row(1996)
+  const next = keepUnchanged(before, incoming)
+  expect(reads).toBeLessThan(3 * before.length)
+  expect(next[0]).toBe(before[0])
+  expect(next[1]).toBe(promoted)
+  expect(next[2]).toBe(before[1])
+  expect(next[1996]).toBe(before[1995])
+  expect(next[1997]).toBe(before[1997])
+  reads = 0
+  expect(changedNotes(before, next)).toEqual(['1996'])
+  expect(reads).toBeLessThan(20)
+  incoming[1] = previous
+  expect(keepUnchanged(before, incoming)[1]).toBe(before[1996])
+  expect(changedNotes(before, incoming)).toEqual([])
+  incoming[50] = row(49, 'Also edited')
+  expect(changedNotes(before, incoming)).toEqual(['49'])
+  expect(keepUnchanged(before, incoming)[50]).toBe(incoming[50])
 })

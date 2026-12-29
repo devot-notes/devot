@@ -1,14 +1,17 @@
 // @vitest-environment happy-dom
-import { act } from 'react'
+import { act, type RefObject } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { EditorState } from '@codemirror/state'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { noteCounts, type NoteCounts } from '../../../core/noteCounts'
 import { noteFrontMatter, noteTally, type NoteTally } from '../../../core/noteFacts'
 import { settle } from '../../../../tests/support/render-hook'
+import type { EditorHandle } from '../editor/handle'
 import type { Core } from '../core-client'
 import { COUNTS_DEBOUNCE_MS, CountsPacer, type EditorCounts } from '../editor/counts'
+import { NOTES_LOADED } from '../externalChanges'
 import { tallyNote } from '../noteTally'
+import { setSectionOpen } from './infoCard'
 import { requestNoteInfo } from './command'
 import { NoteInfoSummary } from './NoteInfoSummary'
 
@@ -34,8 +37,17 @@ const core = {
     Promise.resolve([{ id: 'b', title: 'Plan' }]),
   ),
   mentions: vi.fn<(id: string) => Promise<{ id: string; title: string; excerpt: string }[]>>(() =>
-    Promise.resolve([{ id: 'm', title: 'Diary', excerpt: 'the plan' }]),
+    Promise.resolve([
+      {
+        id: 'm',
+        title: 'Diary',
+        excerpt: 'the plan',
+        check: { targetId: info.noteId, at: 26, title: 'Plan', bodyVersion: 13 },
+        highlight: { from: 4, to: 8 },
+      },
+    ]),
   ),
+  undoMention: vi.fn<() => Promise<Uint8Array>>(async () => new Uint8Array()),
   linkMention: vi.fn<(source: string, target: string) => Promise<Uint8Array>>(() =>
     Promise.resolve(new Uint8Array()),
   ),
@@ -76,6 +88,7 @@ describe('the note summary', () => {
   it('lists what the note has, and says it opens Note Info', async () => {
     const summary = await show('---\ntitle: Plan\nauthor: me\n---\n\n- [x] done\n- [ ] two words\n')
     expect(summary.textContent).toBe('1/2 · 2 properties · 1 backlink · 3 words')
+    expect(summary.querySelector('.note-summary-words')?.textContent).toBe(' · 3 words')
     expect(summary.getAttribute('aria-label')).toBe(`Note info: ${summary.textContent}`)
     expect(summary.getAttribute('aria-expanded')).toBe('false')
   })
@@ -155,6 +168,129 @@ describe('the note summary', () => {
     expect(document.querySelector('.note-info-mention')?.textContent).toContain('the plan')
   })
 
+  it('pauses mention search and headline reads while a visited info tab is hidden', async () => {
+    const panel = document.createElement('div')
+    document.body.append(panel)
+    root = createRoot(document.createElement('div'))
+    const backend = {
+      ...core,
+      backlinks: vi.fn<() => Promise<{ id: string; title: string }[]>>(async () => [
+        { id: 'b', title: '' },
+      ]),
+      mentions: vi.fn<() => Promise<{ id: string; title: string; excerpt: string }[]>>(async () => [
+        { id: 'm', title: '', excerpt: 'Plan' },
+      ]),
+      headlines: vi.fn<() => Promise<Record<string, string>>>(async () => ({
+        b: 'Backlink',
+        m: 'Mention',
+      })),
+    }
+    const showInfo = async (shown: boolean) => {
+      act(() =>
+        root!.render(
+          <NoteInfoSummary
+            core={backend as unknown as Core}
+            info={info}
+            markdown="Plan"
+            inspectorPanel={panel}
+            inspectorInfoVisible={shown}
+            onOpenNote={() => {}}
+          />,
+        ),
+      )
+      await settle()
+    }
+    await showInfo(true)
+    const card = panel.querySelector('.inspector-info')
+    expect(card).not.toBeNull()
+    expect(backend.mentions).toHaveBeenCalledTimes(1)
+    expect(backend.headlines).toHaveBeenCalledTimes(2)
+    await showInfo(false)
+    window.dispatchEvent(new Event(NOTES_LOADED))
+    await settle()
+    expect(backend.mentions).toHaveBeenCalledTimes(1)
+    expect(backend.headlines).toHaveBeenCalledTimes(2)
+    await showInfo(true)
+    expect(panel.querySelector('.inspector-info')).toBe(card)
+    expect(backend.mentions).toHaveBeenCalledTimes(2)
+    expect(backend.headlines).toHaveBeenCalledTimes(4)
+  })
+
+  it('does not run the full-text search for a collapsed mentions section', async () => {
+    setSectionOpen('mentions', false)
+    try {
+      const summary = await show('Draft')
+      act(() => summary.click())
+      await settle()
+      expect(core.mentions).not.toHaveBeenCalled()
+      const title = [...document.querySelectorAll<HTMLButtonElement>('.note-info-caption')].find(
+        (item) => item.textContent?.includes('Unlinked Mentions'),
+      )!
+      act(() => title.click())
+      await settle()
+      expect(core.mentions).toHaveBeenCalledTimes(1)
+      act(() => title.click())
+      window.dispatchEvent(new Event(NOTES_LOADED))
+      await settle()
+      expect(core.mentions).toHaveBeenCalledTimes(1)
+    } finally {
+      setSectionOpen('mentions', true)
+    }
+  })
+
+  it('retries failed relationship queries instead of reporting no results or waiting forever', async () => {
+    const summary = await show('Draft')
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    vi.mocked(core.mentions).mockRejectedValueOnce(new Error('E_TEST'))
+    vi.mocked(core.backlinks).mockRejectedValueOnce(new Error('E_TEST'))
+    act(() => summary.click())
+    await settle()
+    const retry = document.querySelectorAll<HTMLButtonElement>('.note-info-retry')
+    expect(retry).toHaveLength(2)
+    act(() => retry.forEach((button) => button.click()))
+    await settle()
+    expect(document.querySelectorAll('.note-info-retry')).toHaveLength(0)
+    expect(document.querySelectorAll('.note-info-link')).toHaveLength(2)
+  })
+
+  it('disables repeated mention linking while saving and shows a recoverable error', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    let fail!: (error: Error) => void
+    vi.mocked(core.linkMention).mockReturnValueOnce(
+      new Promise((_, reject) => {
+        fail = reject
+      }),
+    )
+    const host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    act(() =>
+      root!.render(
+        <NoteInfoSummary
+          core={core}
+          info={info}
+          markdown="Draft"
+          canLinkMentions
+          inline
+          onOpenNote={() => {}}
+        />,
+      ),
+    )
+    await settle()
+    const button = () => host.querySelector<HTMLButtonElement>('.note-info-mention-link')!
+    act(() => button().click())
+    expect(button().disabled).toBe(true)
+    act(() => button().click())
+    expect(core.linkMention).toHaveBeenCalledTimes(1)
+    await act(async () => fail(new Error('E_TEST')))
+    await settle()
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Could not link')
+    expect(button().disabled).toBe(false)
+    act(() => button().click())
+    await settle()
+    expect(host.querySelector('[role="alert"]')).toBeNull()
+  })
+
   it('links a mention only where notes can change, then asks for mentions and backlinks again', async () => {
     const host = document.createElement('div')
     document.body.append(host)
@@ -173,13 +309,32 @@ describe('the note summary', () => {
     await settle()
     act(() => document.querySelector<HTMLButtonElement>('.note-summary')!.click())
     await settle()
+    expect(host.querySelector('.note-info-excerpt mark')?.textContent).toBe('plan')
     const mentions = vi.mocked(core.mentions).mock.calls.length
     const backlinks = vi.mocked(core.backlinks).mock.calls.length
+    vi.mocked(core.mentions).mockReturnValueOnce(new Promise(() => {}))
     act(() => document.querySelector<HTMLButtonElement>('.note-info-mention-link')!.click())
     await settle()
-    expect(core.linkMention).toHaveBeenCalledWith('m', info.noteId)
+    expect(core.linkMention).toHaveBeenCalledWith('m', info.noteId, {
+      targetId: info.noteId,
+      at: 26,
+      title: 'Plan',
+      bodyVersion: 13,
+    })
+    // A slow refresh must not leave a second Link action for the already linked note.
+    expect(document.querySelector('.note-info-mention-link')).toBeNull()
     expect(vi.mocked(core.mentions).mock.calls.length).toBe(mentions + 1)
     expect(vi.mocked(core.backlinks).mock.calls.length).toBe(backlinks + 1)
+    const undo = host.querySelector<HTMLButtonElement>('.note-info-undo button')!
+    expect(undo.textContent).toBe('Undo')
+    expect(undo.parentElement?.textContent).toContain('Diary')
+    act(() => undo.focus())
+    const caption = undo.closest('.note-info-section')?.querySelector('.note-info-caption')
+    await act(async () => undo.click())
+    expect(document.activeElement).toBe(caption)
+    expect(core.undoMention).toHaveBeenCalledWith('m', info.noteId, 13)
+    expect(host.querySelector('.note-info-undo button')).toBeNull()
+    expect(host.querySelector('.note-info-mention-link')).not.toBeNull()
   })
 
   it('counts the note once a pause for itself and the counts footer', async () => {
@@ -226,5 +381,236 @@ describe('the note summary', () => {
     pacer.stop()
     expect(core.noteTally).toHaveBeenCalledTimes(1)
     expect(core.noteCounts).toHaveBeenCalledTimes(1)
+  })
+})
+
+async function mountInfo(initial: string) {
+  await Promise.all([
+    import('../../../core/wordGoalWrite'),
+    import('../../../core/propertyWrite'),
+    import('../../../core/readingWidthWrite'),
+  ])
+  const replacePrefix = vi.fn<(from: string, to: string) => boolean>(() => true)
+  const text = vi.fn<() => string>(() => initial)
+  const editor = { current: { noteId: info.noteId, replacePrefix, text } }
+  const host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+  const update = (markdown: string) =>
+    act(() =>
+      root!.render(
+        <NoteInfoSummary
+          core={core}
+          info={info}
+          markdown={markdown}
+          editor={editor as unknown as RefObject<EditorHandle>}
+          onOpenNote={() => {}}
+        />,
+      ),
+    )
+  update(initial)
+  await settle()
+  act(() => host.querySelector<HTMLButtonElement>('.note-summary')!.click())
+  await settle()
+  return { replacePrefix, text, update }
+}
+
+describe('word goals in Note Info', () => {
+  const trigger = () => document.querySelector<HTMLButtonElement>('button.note-info-goal')
+  const input = () => document.querySelector<HTMLInputElement>('.note-goal-editor input')!
+  const type = (value: string) =>
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+        input(),
+        value,
+      )
+      input().dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  const key = (value: string) =>
+    act(
+      () =>
+        void input().dispatchEvent(
+          new KeyboardEvent('keydown', { key: value, bubbles: true, cancelable: true }),
+        ),
+    )
+
+  it('accepts a localized whole number and saves once without replacing the body', async () => {
+    const { replacePrefix } = await mountInfo('Draft')
+    act(() => trigger()!.click())
+    expect(document.activeElement).toBe(input())
+    type('0')
+    expect(input().getAttribute('aria-invalid')).toBe('true')
+    key('Enter')
+    expect(replacePrefix).not.toHaveBeenCalled()
+    type('\uff11,\uff15\uff10\uff10')
+    key('Enter')
+    await settle()
+    expect(replacePrefix).toHaveBeenCalledExactlyOnceWith('', '---\nword-goal: 1500\n---\n')
+    expect(document.activeElement).toBe(trigger())
+  })
+
+  it('cancels just the edit on Escape, and can explicitly remove an existing goal', async () => {
+    const { replacePrefix } = await mountInfo('---\nword-goal: 1500\n---\nDraft')
+    expect(trigger()?.textContent).toContain('1,500')
+    act(() => trigger()!.click())
+    expect(input().value).toBe('1500')
+    key('Escape')
+    expect(document.activeElement).toBe(trigger())
+    expect(replacePrefix).not.toHaveBeenCalled()
+    act(() => trigger()!.click())
+    act(() => document.querySelector<HTMLButtonElement>('.note-goal-remove')!.click())
+    await settle()
+    expect(replacePrefix).toHaveBeenCalledExactlyOnceWith('---\nword-goal: 1500\n---\n', '')
+  })
+
+  it('retains the draft and reports a conflict when a new header arrives during the edit', async () => {
+    const { text, replacePrefix } = await mountInfo('Draft')
+    act(() => trigger()!.click())
+    type('350')
+    text.mockReturnValue('---\ntitle: Merged\n---\nDraft')
+    key('Enter')
+    await settle()
+    expect(replacePrefix).not.toHaveBeenCalled()
+    expect(input().value).toBe('350')
+    expect(document.querySelector('.note-goal-editor [role="alert"]')).not.toBeNull()
+  })
+
+  it('does not offer a Markdown goal for HTML pages', async () => {
+    await mountInfo('<!doctype html>\n<html></html>')
+    expect(trigger()).toBeNull()
+  })
+})
+
+describe('editing properties from Note Info', () => {
+  const trigger = () => document.querySelector<HTMLButtonElement>('.property-trigger')
+  const field = () => document.querySelector<HTMLTextAreaElement>('.property-editor textarea')!
+  function type(value: string) {
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+        field(),
+        value,
+      )
+      field().dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+  const key = (value: string, options: KeyboardEventInit = {}) =>
+    act(() => {
+      field().dispatchEvent(
+        new KeyboardEvent('keydown', { key: value, bubbles: true, cancelable: true, ...options }),
+      )
+    })
+
+  it('keeps the draft when the properties section folds and reopens', async () => {
+    const { replacePrefix } = await mountInfo('Draft')
+    act(() => trigger()!.click())
+    type('owner: Sam')
+    const fold = document.querySelector<HTMLButtonElement>('.note-info-caption')!
+    act(() => fold.click())
+    expect(document.getElementById(fold.getAttribute('aria-controls')!)?.hidden).toBe(true)
+    act(() => fold.click())
+    expect(field().value).toBe('owner: Sam')
+    expect(replacePrefix).not.toHaveBeenCalled()
+  })
+
+  it('creates the first properties on a bare note and keeps focus inside Note Info', async () => {
+    const { replacePrefix } = await mountInfo('Draft')
+    expect(trigger()?.textContent).toContain('Add Properties')
+    act(() => trigger()!.click())
+    expect(document.activeElement).toBe(field())
+    type('owner: Sam')
+    key('Enter', { metaKey: true, isComposing: true })
+    await settle()
+    expect(replacePrefix).not.toHaveBeenCalled()
+    key('Enter', { metaKey: true })
+    await settle()
+    expect(replacePrefix).toHaveBeenCalledExactlyOnceWith('', '---\nowner: Sam\n---\n')
+    expect(document.activeElement).toBe(trigger())
+  })
+
+  it('keeps malformed drafts for repair, and Escape cancels only the property editor', async () => {
+    const { replacePrefix } = await mountInfo('---\nowner: Sam\n...\nBody')
+    act(() => trigger()!.click())
+    expect(field().value).toBe('owner: Sam')
+    type('name: [')
+    key('Enter', { ctrlKey: true })
+    await settle()
+    expect(replacePrefix).not.toHaveBeenCalled()
+    expect(document.querySelector('.property-editor [role=alert]')).not.toBeNull()
+    expect(field().value).toBe('name: [')
+    key('Escape', { isComposing: true })
+    expect(field()).not.toBeNull()
+    key('Escape')
+    expect(document.activeElement).toBe(trigger())
+    expect(document.querySelector('.note-info-card')).not.toBeNull()
+  })
+
+  it('preserves the original prefix across remote edits and lets a writer recover the draft', async () => {
+    const { replacePrefix, update } = await mountInfo('---\nowner: Sam\n...\nBody')
+    act(() => trigger()!.click())
+    type('owner: Jo')
+    update('---\nowner: Pat\n...\nBody')
+    replacePrefix.mockReturnValue(false)
+    key('Enter', { ctrlKey: true })
+    await settle()
+    expect(replacePrefix).toHaveBeenCalledExactlyOnceWith(
+      '---\nowner: Sam\n...\n',
+      '---\nowner: Jo\n...\n',
+    )
+    expect(field().value).toBe('owner: Jo')
+    expect(document.querySelector('.property-editor [role=alert]')).not.toBeNull()
+    key('Escape')
+    act(() => trigger()!.click())
+    expect(field().value).toBe('owner: Pat')
+  })
+
+  it('makes removal explicit and does not save on a keyboard shortcut after clearing', async () => {
+    const { replacePrefix } = await mountInfo('---\nowner: Sam\n---\nBody')
+    act(() => trigger()!.click())
+    type('')
+    key('Enter', { metaKey: true })
+    await settle()
+    expect(replacePrefix).not.toHaveBeenCalled()
+    const remove = document.querySelector<HTMLButtonElement>('.property-editor .property-remove')!
+    expect(remove.textContent).toBe('Remove Properties')
+    act(() => remove.click())
+    await settle()
+    expect(replacePrefix).toHaveBeenCalledExactlyOnceWith('---\nowner: Sam\n---\n', '')
+  })
+
+  it('keeps raw HTML documents out of Markdown-only editing', async () => {
+    await mountInfo('<!doctype html>\n<html></html>')
+    expect(trigger()).toBeNull()
+  })
+})
+
+describe('reading width saves', () => {
+  const select = () => document.querySelector<HTMLSelectElement>('.note-info-reading-width select')!
+  const change = async (value: string) => {
+    act(() => {
+      select().focus()
+      select().value = value
+      select().dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await settle()
+  }
+  it('reports failed prefix edits without moving the focus and lets the reader try again', async () => {
+    const { replacePrefix } = await mountInfo('Draft')
+    replacePrefix.mockReturnValueOnce(false)
+    await change('wide')
+    expect(select().value).toBe('')
+    expect(select().getAttribute('aria-invalid')).toBe('true')
+    expect(
+      document.getElementById(select().getAttribute('aria-describedby')!)?.getAttribute('role'),
+    ).toBe('alert')
+    expect(document.activeElement).toBe(select())
+    await change('full')
+    expect(replacePrefix).toHaveBeenLastCalledWith('', '---\nwidth: full\n---\n')
+    expect(select().getAttribute('aria-invalid')).not.toBe('true')
+  })
+  it('refuses a structured width property and explains why it did not change', async () => {
+    const { replacePrefix } = await mountInfo('---\nwidth:\n  print: 640\n---\nText')
+    await change('wide')
+    expect(replacePrefix).not.toHaveBeenCalled()
+    expect(select().getAttribute('aria-invalid')).toBe('true')
   })
 })

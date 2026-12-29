@@ -23,7 +23,7 @@ import { toHtml } from 'hast-util-to-html'
 import { find, svg as svgSchema } from 'property-information'
 import { allowsSvgAttribute, allowsSvgElement, foreignObjectText } from './diagramSvg'
 import { withoutRemoteCss } from './diagramCss'
-import { fileIdOf } from './files'
+import { fileIdOf, pdfLinkOf } from './files'
 import { noteIdOf } from './links'
 import { fragmentId } from './preview/headingIds'
 import { drawCodeMarks } from './preview/code'
@@ -216,13 +216,11 @@ export function pageBody(tree: Root, options: PageOptions): PageBody {
       if (id) properties['src'] = placeholder(id)
     }
     if (node.tagName === 'a') {
-      const file = fileIdOf(String(node.properties['href'] ?? ''))
+      const file = pdfLinkOf(String(node.properties['href'] ?? ''))
       if (file) {
-        if (options.includeFiles) {
-          properties['href'] = placeholder(file)
-          const name = textOf(node).replace(/[/\\:]/g, '-')
-          properties['download'] = /\.pdf$/i.test(name) ? name : 'attachment.pdf'
-        } else delete properties['href']
+        if (options.includeFiles)
+          properties['href'] = placeholder(file.pdfId) + (file.page ? '#page=' + file.page : '')
+        else delete properties['href']
       }
       const id = noteIdOf(String(node.properties['href'] ?? ''))
       const href = id === undefined ? null : (options.noteHref?.(id) ?? null)

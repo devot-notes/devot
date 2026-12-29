@@ -16,6 +16,8 @@ English | [简体中文](README.zh-CN.md)
 [![CI](https://github.com/devot-notes/devot/actions/workflows/ci.yml/badge.svg)](https://github.com/devot-notes/devot/actions/workflows/ci.yml)
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/devot-notes/devot)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-devot-notes-devot-4d025a1f/badge.svg)](https://www.tensorblock.co/mcp/servers/github-devot-notes-devot-4d025a1f)
+
 [Website](https://devot.online) · [Docs](https://devot.online/docs) · [Download](#download) · [Why Devot](#why-devot) · [Performance](#performance) · [Features](#features) · [AI & MCP](#claude-and-other-mcp-clients) · [Limitations](#limitations-and-boundaries) · [Contributing](#contributing)
 
 </div>
@@ -125,13 +127,23 @@ This list follows the current source; see the [release notes](https://github.com
 </p>
 
 - Full-text search with query qualifiers (notebook, tag, status, pinned, title, body and `-` exclusions) and saved searches in the sidebar.
+- Use `property:owner` to find a front matter key, `property:ready=false` to match a scalar, or `property:"owner=Bo Chen"` to match a value or list item. Names and values are case-sensitive. The table's YAML rules apply, including the 8,192-character limit and the last occurrence of a repeated key. Use `-property:owner` to find notes without that property.
+- Paste a copied note URI after `link:` to find notes that reference it. You can also use `link:ID` or exclude sources with `-link:ID`. This works in saved searches and graph filters, even if the destination was deleted. Quote the whole term to search for it literally.
+- On Mac, choose **Show Tasks** in the Command Palette to browse individual checkboxes across the library or the current workspace. Switch between open, completed and all tasks. Choose a row to jump to the source line. The list shows up to 200 tasks at a time.
+- Save `has:todo` as a live view of notes with open tasks. Use `has:done` for checked tasks or `has:task` for either state. A note with both states matches both filters. Combine them with other filters, for example `has:todo property:phase=active`.
 - Search Markdown task lines with `task:release`, `task-todo:(design OR review)` or `task-done:"send report"`. Combine them with notebook, tag and exclusion filters. The operators also apply to saved searches. To find literal text, quote the entire term, e.g. `"task-todo:release"`.
 - Use `line:(red blue)`, `block:(red blue)` or `section:(red blue)` to require both terms on one line, in one Markdown block or between consecutive headings (including the opening heading). `line:(blue -red)` allows red elsewhere in the note. These filters skip front matter.
 - **Related by Meaning** shows semantic matches below keyword results using the system's on-device sentence model where available, without an AI provider or internet connection.
 - **Image text search (OCR)** finds notes by text inside attached screenshots, receipts and photos on Mac and iPhone; recognition runs on-device and never mutates the note or syncs extracted text.
 - Link notes with `[[`, inspect backlinks and unlinked mentions, embed notes and explore connections in Graph view.
+- In **Graph View → Controls → Shortest link path**, choose two notes. **Search beyond the canvas** can find intermediate notes hidden by the current filter. Inspect a step to jump to its source or copy the path as Markdown. See [graph scope and limits](docs/graph.md#following-the-evidence).
+- Open a PDF attachment and choose **Find and Quote**. Select text and choose **Append Quote to Note** to add a Markdown quotation with a page link. Choose the passage in **PDF Contents** to find it again. On Mac, choose **Recognize this page** on a scan without selectable text. Recognition runs locally for the requested page. Check the result before quoting.
+- In **Find and Quote**, a passage quoted in the surrounding note is highlighted when the same text occurs once on the page. Clear the find field to see these highlights. On a scan, recognize the page again after reopening the viewer.
+- Choose **Review direct link** on a graph path or a suggested connection. Check the direction and Markdown, then choose **Append link**. Undo stays available in the review sheet while the source is unchanged.
+- Command-click tags in the sidebar to find notes matching all of them. Save the resulting search to use it again.
+- Right-click Back or Forward, or focus the button and press ↓, to jump to an earlier or later note. Mouse side buttons also step through the history when the device sends those buttons to the app.
 - Open notes from other apps with `devot://` links.
-- Command palette for commands and note search, with customisable keyboard shortcuts.
+- Open the Command Palette and use Option+Return on a command to pin it. With the palette open and the search field empty, use Option+1 through Option+9 to run a numbered pin or Option+↑ and Option+↓ to move it. Unavailable commands keep their slots.
 
 ### Appearance and languages
 
@@ -219,11 +231,16 @@ Notes in the Trash and unfiled notes are never visible.
 | `list_tags`       | Lists tags on AI-accessible notes                                     |
 | `create_note`     | Creates a Markdown or HTML note in an allowed notebook                |
 | `update_note`     | Updates title, whole body or exact patches, notebook, tags and status |
+| `propose_edits`   | Requests local review of Markdown patches for up to 50 notes          |
 | `append_to_note`  | Appends or prepends text under a heading or at the end of a note      |
 | `trash_note`      | Moves a note to the Trash (recoverable)                               |
 | `create_notebook` | Creates a notebook with Allow AI Access enabled                       |
 
-Edits apply directly, and Devot saves the previous version in Revision History before every edit so you can always restore it.
+Use `propose_edits` or `POST /v1/proposals` with write access to request review on Mac. Send `{"edits":[{"id":"NOTE_ID","patches":[{"find":"Draft","replace":"Ready"}]}]}`. Each note may appear once. Original and proposed texts together must fit in 1 MiB. The pending ID acknowledges receipt only. The owner has five minutes to review and approve in Devot. Each note is checked independently. A changed revision or revoked grant skips that note. The result sheet offers Undo for five minutes and skips notes edited since approval.
+
+In the primary Mac window, choose **Show Agent Activity** in the Command Palette to inspect the most recent 100 direct write attempts and batch results in this session. Expand a row to see the affected notes, notebook changes and revision numbers. A partially applied edit may have saved the note before a later tag change failed. The activity list clears when the library worker restarts.
+
+The other editing tools apply changes directly. Devot saves previous versions in Revision History.
 
 ### Set it up
 

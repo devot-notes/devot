@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import { peer } from './peer'
 import { sha256Hex } from '../../src/core/sha256'
 import { ApiClient, MAX_IMAGE_BYTES } from '../../clipper/client'
+import { ApprovalRequired } from '../../clipper/paired'
 
 const requests: {
   path: string
@@ -73,6 +74,9 @@ it('sends only a fresh challenge to an unverified peer, even after a successful 
   const mock = vi.fn<typeof verified>(verified)
   vi.stubGlobal('fetch', mock)
   await client.notebooks()
+  expect(new Headers(mock.mock.calls[0]![1]!.headers).get('X-Devot-Clip-Hint')).toBe(
+    sha256Hex(`devot-clip-hint:${sha256Hex('simulated-key')}`).slice(0, 16),
+  )
   const replay = await verified('/v1/clip/prove', mock.mock.calls[0]![1])
   mock.mockClear().mockResolvedValue(replay)
   await expect(
@@ -84,6 +88,22 @@ it('sends only a fresh challenge to an unverified peer, even after a successful 
   expect(init!.body).toBeUndefined()
   expect(new Headers(init!.headers).has('Authorization')).toBe(false)
   expect(JSON.stringify(mock.mock.calls)).not.toMatch(/simulated-key|Synthetic/)
+})
+
+it('treats another grant as waiting for approval and a busy Devot as busy', async () => {
+  const key = 'simulated-key'
+  const hint = sha256Hex(`devot-clip-hint:${sha256Hex(key)}`).slice(0, 16)
+  const client = new ApiClient({ port, token: key, paired: true })
+  const mock = vi.fn<typeof globalThis.fetch>(async (_url, init) => {
+    expect(new Headers(init?.headers).get('X-Devot-Clip-Hint')).toBe(hint)
+    return new Response(JSON.stringify({ error: 'E_HTTP_TOKEN_INVALID' }), { status: 401 })
+  })
+  vi.stubGlobal('fetch', mock)
+  await expect(client.notebooks()).rejects.toBeInstanceOf(ApprovalRequired)
+  mock.mockResolvedValue(
+    new Response(JSON.stringify({ error: 'E_HTTP_RATE_LIMITED' }), { status: 429 }),
+  )
+  await expect(client.notebooks()).rejects.toThrow('E_HTTP_RATE_LIMITED')
 })
 
 it('stops image transfers if the paired peer changes after note creation', async () => {
