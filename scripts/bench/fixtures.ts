@@ -102,6 +102,50 @@ export function sampleNote(bytes: number, tag = ''): string {
   return out.join('\n\n')
 }
 
+export type LargeTypingSize = '250KB' | '1MB' | '5MB'
+export interface TypingPosition {
+  name: 'top' | 'middle' | 'end'
+  line: number
+}
+
+/** The mixed notes and the prose note in #721, with the same edit on three distinct lines. */
+export function largeTypingSample(size: LargeTypingSize) {
+  const bytes = { '250KB': 250_000, '1MB': 1_000_000, '5MB': 5_000_000 }[size]
+  const parts: string[] = []
+  const positions: TypingPosition[] = []
+  let used = 0
+  let line = 1
+  let n = 0
+  const append = (text: string) => {
+    parts.push(text)
+    line += text.split('\n').length + 1
+    return Buffer.byteLength(text) + 2
+  }
+  const mark = (name: TypingPosition['name']) => {
+    positions.push({ name, line })
+    used += append(`Probe ${name} here.`)
+  }
+  const fill = (to: number) => {
+    while (used < to) {
+      n += 1
+      if (size === '5MB') {
+        const prose = Array.from({ length: 8 }, (_, i) => libraryBody(n + i)).join(' ')
+        used += append(`Paragraph ${n}. ${prose}`)
+      } else {
+        const diagram = n % 8 === 1 ? DIAGRAMS[Math.floor(n / 8) % DIAGRAMS.length]! : null
+        used += append(section(n, diagram, false, ''))
+        used += append(`\u{1f4dd} \u7b14\u8bb0 [^note${n}]\n\n[^note${n}]: Footnote ${n}.`)
+      }
+    }
+  }
+  mark('top')
+  fill(bytes / 2)
+  mark('middle')
+  fill(bytes)
+  mark('end')
+  return { source: parts.join('\n\n'), positions }
+}
+
 export function libraryBooks(notes: number): { id: string; name: string }[] {
   const count = notes >= 10_000 ? 50 : 12
   return Array.from({ length: count }, (_, i) => ({

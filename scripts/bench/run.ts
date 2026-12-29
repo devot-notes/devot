@@ -2,7 +2,7 @@
 // It builds the UI the way the UI tests do (production build, notes in the
 // in-memory storage, Tauri's IPC mocked), serves it under the production
 // CSP, drives it in Playwright's WebKit and writes docs/benchmarks/results.json.
-// usage: node scripts/bench/run.ts [--quick] [--search-only] [--out <file>]
+// usage: node scripts/bench/run.ts [--quick] [--search-only | --large-typing <size>] [--out <file>]
 import { devices, webkit, type Browser, type Locator, type Page } from '@playwright/test'
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -22,19 +22,29 @@ import {
   diagramCount,
 } from './fixtures.ts'
 import { installBench } from './page.ts'
+import {
+  installTypingStorage,
+  largeTypingOptions,
+  measureLargeTyping,
+  typingBuild,
+} from './large-typing.ts'
 import { percentile, round, summarize } from './stats.ts'
 
 const ROOT = join(import.meta.dirname, '../..')
-const UI_DIR = 'dist-bench'
 const APP_DIR = 'dist-bench-app'
 const args = process.argv.slice(2)
 const quick = args.includes('--quick')
 const searchOnly = args.includes('--search-only')
-const out = args.includes('--out')
-  ? args[args.indexOf('--out') + 1]!
-  : searchOnly
-    ? 'docs/benchmarks/search-results.json'
-    : 'docs/benchmarks/results.json'
+const largeTyping = largeTypingOptions(args)
+const UI_DIR = 'dist-bench'
+const buildApp = !searchOnly && !largeTyping
+const out =
+  largeTyping?.out ??
+  (args.includes('--out')
+    ? args[args.indexOf('--out') + 1]!
+    : searchOnly
+      ? 'docs/benchmarks/search-results.json'
+      : 'docs/benchmarks/results.json')
 
 const RUNS = quick
   ? { ready: 3, open: 3, keys: 6, cycles: 2, scroll: 1 }
@@ -587,40 +597,20 @@ function machine(browser: Browser) {
   }
 }
 
+const typingUi = largeTyping ? typingBuild() : undefined
 let server: ChildProcess | undefined
 const cleanup = () => {
-  server?.kill()
-  rmSync(join(ROOT, UI_DIR), { recursive: true, force: true })
-  rmSync(join(ROOT, APP_DIR), { recursive: true, force: true })
+  if (!largeTyping) {
+    server?.kill()
+    rmSync(join(ROOT, UI_DIR), { recursive: true, force: true })
+    rmSync(join(ROOT, APP_DIR), { recursive: true, force: true })
+  }
+  typingUi?.cleanup()
 }
 process.on('exit', cleanup)
 
-async function main() {
-  const env = {}
-  log(`building the UI (with the in-memory storage)${searchOnly ? '' : ' and the app bundle'}`)
-  sh(
-    'pnpm',
-    [
-      'vite',
-      'build',
-      '--config',
-      'vite.ui-test.config.ts',
-      '--outDir',
-      `../../${UI_DIR}`,
-      '--emptyOutDir',
-      '--logLevel',
-      'error',
-    ],
-    env,
-  )
-  if (!searchOnly) {
-    sh(
-      'pnpm',
-      ['vite', 'build', '--outDir', `../../${APP_DIR}`, '--emptyOutDir', '--logLevel', 'error'],
-      env,
-    )
-  }
-
+async function serveUi() {
+  if (typingUi) return typingUi.serve()
   const port = await freePort()
   server = spawn('node', ['scripts/serve-csp.ts', UI_DIR, String(port)], {
     cwd: ROOT,
@@ -637,7 +627,36 @@ async function main() {
       break
     await new Promise((settle) => setTimeout(settle, 100))
   }
+  return base
+}
 
+async function main() {
+  const env = {}
+  log(`building the UI (with the in-memory storage)${buildApp ? ' and the app bundle' : ''}`)
+  sh(
+    'pnpm',
+    [
+      'vite',
+      'build',
+      '--config',
+      'vite.ui-test.config.ts',
+      '--outDir',
+      typingUi?.directory ?? `../../${UI_DIR}`,
+      '--emptyOutDir',
+      '--logLevel',
+      'error',
+    ],
+    env,
+  )
+  if (buildApp) {
+    sh(
+      'pnpm',
+      ['vite', 'build', '--outDir', `../../${APP_DIR}`, '--emptyOutDir', '--logLevel', 'error'],
+      env,
+    )
+  }
+
+  const base = await serveUi()
   const browser = await webkit.launch()
   try {
     const results: Record<string, unknown> = {
@@ -645,6 +664,24 @@ async function main() {
       commit: `${sh('git', ['rev-parse', '--short', 'HEAD'])}${sh('git', ['status', '--porcelain']) ? '+dirty' : ''}`,
       quick,
       machine: machine(browser),
+    }
+    if (largeTyping) {
+      const page = await openPage(browser, base)
+      try {
+        log(`typing in Split at three positions in a ${largeTyping.size} note`)
+        await page.route('**/*', (route) =>
+          new URL(route.request().url()).origin === base
+            ? route.fallback()
+            : route.abort('blockedbyclient'),
+        )
+        await page.addInitScript(installTypingStorage)
+        await page.goto('/')
+        await ready(page)
+        results['largeTyping'] = await measureLargeTyping(page, largeTyping.size, RUNS.keys)
+        return writeResults(results)
+      } finally {
+        await page.context().close()
+      }
     }
     if (searchOnly) {
       log('search at 10,000 notes')
@@ -679,7 +716,9 @@ async function main() {
 
 function writeResults(results: Record<string, unknown>) {
   mkdirSync(dirname(resolve(ROOT, out)), { recursive: true })
-  writeFileSync(resolve(ROOT, out), `${JSON.stringify(results, null, 2)}\n`)
+  writeFileSync(resolve(ROOT, out), `${JSON.stringify(results, null, 2)}\n`, {
+    flag: largeTyping ? 'wx' : 'w',
+  })
   log(`wrote ${out}`)
 }
 
