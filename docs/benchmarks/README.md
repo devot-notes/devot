@@ -41,6 +41,16 @@ It uses the same in-memory store as the other renderer measurements, not native 
 
 What the web harness cannot say: the real app's startup and memory (see below), the SQLite store (notes are in `localStorage` here, so a save at the end of typing costs more than in the app), and the display's refresh rate. WebKit in Playwright draws at 60 Hz, so frame times cluster at 17 ms.
 
+### Large-note typing in Split
+
+Run `pnpm bench --large-typing 250KB --quick` to check the harness. Omit `--quick` for measurements. Choose one of `250KB`, `1MB` or `5MB` at a time. Each run writes a fresh `out/benchmarks/split-<size>-<timestamp>.json` file. Use `--out <new-file>` to name a report. Existing files are protected.
+
+The two smaller notes mix prose, code, diagrams, math, tables, lists, footnotes, emoji and Chinese characters. The 5 MB note uses prose. The report gives actual UTF-8 bytes and the source line of each edit. The sizes and note types follow [#721](https://github.com/devot-notes/devot/issues/721).
+
+The harness opens a generated note in Split, waits for the final marker, then types at the top, middle and end. It uses 30 keys per position (six with `--quick`), waiting for both frames and another 120 ms between keys. Each sample starts on keydown. The editor mark checks the edited line and cursor at the next frame. The preview mark waits for the exact changed paragraph on the same source line and the end of its frame. A missing marker, partial series or failed check stops the report.
+
+Use the same machine and WebKit version when comparing commits. This mode builds the test UI and uses mocked IPC. The test adapter stores its serialized records in page memory to accommodate Markdown and Yjs data beyond WebKit's storage quota. External requests are blocked. Native saves, device memory and continuous typing in the [Split UI test](../../tests/ui/split-typing.spec.ts) require separate measurements.
+
 ### `pnpm bench:app`
 
 `scripts/bench/app.sh [Devot.app] [runs] [--cold]` runs the built app on a data folder of its own (HOME in a temporary folder, as `scripts/perf/launch-cost.sh` does, never an installed Devot's notes) and takes, per launch, the time from starting the binary to the first frame and to the open note on screen (read from the accessibility tree by `scripts/perf/first-paint.swift`), and the resident size of the app plus the WebKit processes that started with it 3 s later. One more launch idles for 60 s and is sampled the same way. `--cold` drops the file cache first (`sudo purge`, which asks for the password).
