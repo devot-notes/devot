@@ -53,6 +53,15 @@ test.beforeEach(async ({ page }) => {
   await openApp(page)
 })
 
+test('a template task keeps its Markdown without offering a reminder', async ({ page }) => {
+  await newTemplate(page, 'Plan', '- [ ] Send @due(2030-06-01 09:00)')
+  await expect(body(page).getByRole('button', { name: /due date/i })).toHaveCount(0)
+  await page.keyboard.press('Enter')
+  await page.keyboard.insertText('Another')
+  await expect(body(page)).toContainText('Another')
+  await expect(body(page).getByRole('button', { name: /due date/i })).toHaveCount(0)
+})
+
 test('templates live in their own view, out of All Notes and search', async ({ page }) => {
   await expect(templatesRow(page)).toHaveText(/0$/)
   await newTemplate(page, 'Weekly kiwi', 'kiwi template body')

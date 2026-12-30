@@ -20,6 +20,14 @@ use macos::symbol_png as render_symbol;
 
 pub const ACCENT_EVENT: &str = "devot://accent-changed";
 
+#[tauri::command]
+pub async fn task_reminders_allow() -> Result<bool, String> {
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    return crate::task::blocking("E_TASK_REMINDERS", || Ok(ios::notifications::request())).await;
+    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+    Ok(false)
+}
+
 /// An Objective-C exception (which `catch_unwind` cannot stop; it would end the app) and a Rust
 /// panic are both caught, logged as `code` and give `None`, the caller's fallback.
 #[cfg(any(target_os = "macos", target_os = "ios"))]

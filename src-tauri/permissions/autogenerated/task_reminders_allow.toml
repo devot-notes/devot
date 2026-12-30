@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-task-reminders-allow"
+description = "Enables the task_reminders_allow command without any pre-configured scope."
+commands.allow = ["task_reminders_allow"]
+
+[[permission]]
+identifier = "deny-task-reminders-allow"
+description = "Denies the task_reminders_allow command without any pre-configured scope."
+commands.deny = ["task_reminders_allow"]

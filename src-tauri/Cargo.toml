@@ -102,6 +102,17 @@ tauri-plugin-global-shortcut = "2"
 security-framework = "3"
 security-framework-sys = "2"
 core-foundation = "0.10"
+objc2-user-notifications = { version = "0.3", default-features = false, features = [
+  "std",
+  "block2",
+  "UNNotification",
+  "UNNotificationContent",
+  "UNNotificationRequest",
+  "UNNotificationSettings",
+  "UNNotificationSound",
+  "UNNotificationTrigger",
+  "UNUserNotificationCenter",
+] }
 # Sync through iCloud (`native::ios::cloudkit`, on macOS too).
 objc2-cloud-kit = { version = "0.3", default-features = false, features = [
   "std",
@@ -282,6 +293,7 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
   "block2",
   "NSArray",
   "NSBundle",
+  "NSCalendar",
   "NSCoder",
   "NSData",
   "NSDate",

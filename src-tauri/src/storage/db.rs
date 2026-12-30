@@ -60,7 +60,13 @@ impl CatchUp {
     }
 }
 
-fn serve(store: &mut Store, inbox: &mpsc::Receiver<Job>, idle: Duration, quiet: Duration) {
+fn serve(
+    store: &mut Store,
+    inbox: &mpsc::Receiver<Job>,
+    idle: Duration,
+    quiet: Duration,
+    writes: &Writes,
+) {
     let mut catch_up = CatchUp {
         quiet,
         first: None,
@@ -114,6 +120,7 @@ fn serve(store: &mut Store, inbox: &mpsc::Receiver<Job>, idle: Duration, quiet: 
         let outside = store.data_version().ok();
         if store.conn.total_changes() != changes || outside != seen {
             seen = outside;
+            writes.changed.notify_one();
             catch_up.wrote(Instant::now());
         }
         // recv_timeout(0) still returns a waiting job. A continuously full inbox must
@@ -174,6 +181,7 @@ pub struct Db {
 /// How many writes were asked for, and when the last one was: background work waits for quiet.
 #[derive(Default)]
 struct Writes {
+    changed: tokio::sync::Notify,
     // Odd only during the database thread's exclusive replacement job.
     generation: AtomicU64,
     revision: AtomicU64,
@@ -233,12 +241,14 @@ impl Db {
         let path_for_handle = path.clone();
         let (jobs, inbox) = mpsc::channel::<Job>();
         let (ready_tx, ready_rx) = mpsc::channel();
+        let writes = Arc::<Writes>::default();
+        let reporting = writes.clone();
         std::thread::Builder::new()
             .name("devot-db".into())
             .spawn(move || match Store::open(&path) {
                 Ok(mut store) => {
                     let _ = ready_tx.send(Ok(()));
-                    serve(&mut store, &inbox, idle, quiet);
+                    serve(&mut store, &inbox, idle, quiet, &reporting);
                 }
                 Err(error) => {
                     let _ = ready_tx.send(Err(error));
@@ -250,12 +260,23 @@ impl Db {
             jobs,
             gate: Arc::default(),
             path: Arc::new(path_for_handle),
-            writes: Arc::default(),
+            writes,
         })
     }
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// One consumer: the local reminder queue. Several commits can share a refresh.
+    #[cfg(any(target_os = "macos", target_os = "ios", test))]
+    pub(crate) async fn changed(&self) {
+        self.writes.changed.notified().await
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn refresh_reminders(&self) {
+        self.writes.changed.notify_one();
     }
 
     /// The writes asked for so far, and how long ago the last one was (none: never).
@@ -618,6 +639,29 @@ mod tests {
     }
 
     #[test]
+    fn reminders_wake_on_own_and_external_commits() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("devot.sqlite");
+        let db = Db::spawn(&path).unwrap();
+        tauri::async_runtime::block_on(async {
+            db.write(Write::Content, |store| store.put_note(&note("own"), &[]))
+                .await
+                .unwrap();
+            tokio::time::timeout(Duration::from_secs(5), db.changed())
+                .await
+                .unwrap();
+            Store::open(&path)
+                .unwrap()
+                .put_note(&note("outside"), &[])
+                .unwrap();
+            db.call_quietly(Store::data_version).await.unwrap();
+            tokio::time::timeout(Duration::from_secs(5), db.changed())
+                .await
+                .unwrap();
+        });
+    }
+
+    #[test]
     fn the_database_thread_checkpoints_once_it_has_been_idle() {
         use tauri::async_runtime::block_on;
         let dir = tempfile::tempdir().unwrap();
@@ -925,7 +969,13 @@ mod tests {
             .unwrap();
         }
         drop(send);
-        serve(&mut store, &inbox, IDLE_CHECKPOINT, Duration::ZERO);
+        serve(
+            &mut store,
+            &inbox,
+            IDLE_CHECKPOINT,
+            Duration::ZERO,
+            &Writes::default(),
+        );
         let depths: Vec<_> = result.try_iter().collect();
         assert_eq!(depths.len(), 4);
         assert_eq!(depths.last(), Some(&0));

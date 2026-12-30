@@ -120,7 +120,7 @@ export const messages = {
   'generalSettings.appLockFailed': 'Authentication failed or was canceled. Try again.',
   'generalSettings.privacyMode': 'Privacy Mode',
   'generalSettings.privacyModeHint':
-    'Turns off and locks remote images, remote video embeds, automatic update downloads, and iCloud auto-join. Turning it off restores your previous settings.',
+    'Hides task text in reminders. Turns off and locks remote images, remote video embeds, automatic update downloads, and iCloud auto-join. Turning it off restores your previous settings.',
   'generalSettings.privacyModeLockedHint': 'Turned off and locked while Privacy Mode is on.',
   'generalSettings.autoDownloadUpdates': 'Automatically Download Updates',
   'generalSettings.autoDownloadUpdatesHint':

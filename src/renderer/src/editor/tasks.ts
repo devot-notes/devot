@@ -1,6 +1,24 @@
 // Ticking a task in the preview changes the note: the mark between the
 // brackets of `- [ ]` at the offset the preview gives (`data-task-at`).
-import type { EditorState, TransactionSpec } from '@codemirror/state'
+import type { EditorState, Line, TransactionSpec } from '@codemirror/state'
+import type { Tree } from '@lezer/common'
+
+export const DUE_SUFFIX = /[ \t]@due\((\d{4}-\d\d-\d\d)(?: (\d\d:\d\d))?\)$/
+
+export function beforeTaskBreak(line: Line, tree: Tree) {
+  if (/[`$]/.test(line.text)) {
+    const span = tree.resolve(line.to, 1).name
+    if (span === 'InlineCode' || span === 'InlineMath') return null
+  }
+  const text = line.text.trimEnd()
+  if (!text.endsWith('\\')) return text
+  const before = text.slice(0, -1).trimEnd()
+  // A saved suffix survives deleting the continuation. Only insert before a real break.
+  return DUE_SUFFIX.test(before) ||
+    (tree.resolve(line.to, -1).name === 'HardBreak' && text === line.text)
+    ? before
+    : text
+}
 
 /**
  * The change that ticks or unticks the task whose mark is at `at`, or null

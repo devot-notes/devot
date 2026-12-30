@@ -453,6 +453,7 @@ export function NotePane({
             data-beside={(!focus && !!tabs.reference) || undefined}
           >
             <NoteEditor
+              isTemplate={selectedIsTemplate}
               core={core}
               noteId={selected}
               takePreopened={takePreopened}

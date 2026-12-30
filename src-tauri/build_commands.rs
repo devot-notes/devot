@@ -24,6 +24,7 @@ const SHELL: &[&str] = &[
     "command_menu_set",
     "deep_link_take",
     "phone_share",
+    "task_reminders_allow",
 ];
 
 /// Notes, notebooks, tags, saved searches and their files.

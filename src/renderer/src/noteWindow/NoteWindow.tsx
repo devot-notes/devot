@@ -535,6 +535,7 @@ export function NoteWindow() {
               data-outline={outlineShown || undefined}
             >
               <NoteEditor
+                isTemplate={isTemplate}
                 core={core}
                 noteId={noteId}
                 autoFocus
