@@ -254,6 +254,85 @@ describe('sync between two devices', () => {
     await sameNote(a, b, id)
   })
 
+  it.each([
+    ['mac', 'separate words'],
+    ['phone', 'separate words'],
+    ['mac', 'same word'],
+    ['phone', 'same word'],
+  ])(
+    'retains both offline edits in one paragraph when %s reconnects first (%s)',
+    async (first, scenario) => {
+      const notices: Record<string, { noteId: string; revisionId: string }[]> = {
+        mac: [],
+        phone: [],
+      }
+      const watch = (name: string) => ({
+        engine: {
+          // Reconnect explicitly in the prescribed order.
+          retryBaseMs: 60_000,
+          onApplied: (
+            _ids: unknown,
+            merges: readonly { noteId: string; revisionId: string }[] = [],
+          ) => notices[name]!.push(...merges),
+        },
+      })
+      const { relay, a, b } = await pair({ a: watch('mac'), b: watch('phone') })
+      const id = await a.notes.create('Offline plan')
+      const baseline = 'Meet at noon by the station. Bring the map.\n'
+      const overlap = scenario === 'same word'
+      const mac = overlap
+        ? baseline.replace('noon', 'six')
+        : 'Meet at noon by the north station. Bring the map.\n'
+      const phone = overlap
+        ? baseline.replace('noon', 'five')
+        : 'Meet at noon by the station. Bring the folded map.\n'
+      const separate = 'Meet at noon by the north station. Bring the folded map.\n'
+      await a.notes.setBody(id, baseline)
+      await settle(a, b)
+      expect((await sameNote(a, b, id))?.bodyMd).toBe(baseline)
+      await relay.node.close()
+      for (const [peer, body] of [
+        [a, mac],
+        [b, phone],
+      ] as const) {
+        await peer.notes.setBody(id, body)
+        await peer.sync()
+        expect(peer.engine.status().state).toBe('offline')
+        expect((await peer.note(id))?.bodyMd).toBe(body)
+      }
+      const back = await startNodeRelay({ data: relay.data, secret: SECRET, port: 0 })
+      cleanups.push(() => back.close())
+      const [one, two] = first === 'mac' ? [a, b] : [b, a]
+      one.credentials.relay = { ...relay, node: back, host: { ...back, secret: SECRET } }
+      await one.sync()
+      expect((await two.note(id))?.bodyMd).toBe(two === a ? mac : phone)
+      two.credentials.relay = one.credentials.relay
+      await settle(two, one)
+      const merged = (await sameNote(a, b, id))?.bodyMd
+      // Concurrent replacements have no semantic winner. Either Yjs order
+      // must retain both insertions exactly once until the owner edits it.
+      expect(
+        overlap
+          ? [baseline.replace('noon', 'sixfive'), baseline.replace('noon', 'fivesix')]
+          : [separate],
+      ).toContain(merged)
+      await settle(one, two)
+      expect((await sameNote(a, b, id))?.bodyMd).toBe(merged)
+      // Only the second pull combines two divergent bodies. The first peer
+      // later receives a superset, subject to ordinary revision throttling.
+      expect(notices[one.name]).toEqual([])
+      const revisions = (await two.storage.listRevisions(id)).filter((r) => r.value === MERGE)
+      expect(revisions).toHaveLength(1)
+      const revisionId = revisions[0]!.id
+      expect(notices[two.name]).toEqual([{ noteId: id, revisionId }])
+      expect(await two.notes.revisionText(id, revisionId)).toBe(two === a ? mac : phone)
+      const resolved = overlap ? baseline.replace('noon', 'five or six') : separate
+      if (overlap) await two.notes.setBody(id, resolved)
+      await settle(two, one)
+      expect((await sameNote(a, b, id))?.bodyMd).toBe(resolved)
+    },
+  )
+
   it('merges edits both devices made offline, each once, and keeps the local text as a merge', async () => {
     const notices: { noteId: string; revisionId: string }[] = []
     const { a, b } = await pair({
