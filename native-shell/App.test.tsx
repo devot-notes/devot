@@ -1,0 +1,40 @@
+import { expect, open, test } from 'nsh/test'
+
+test('follow wiki link, save source and reopen with no grants', async () => {
+  const app = await open('./App.tsx')
+  await app.waitFor('Open Orbit')
+  await app.press('Open Orbit')
+  await app.waitFor('Orbit · v1')
+  await app.type('id:source', 'Test')
+  await app.press('Save revision')
+  await app.waitFor('Orbit · v2')
+  await app.press('Allow local preview')
+  await app.waitFor('Revoke access')
+  const storage = app.storage()
+  expect(storage['vault.v1'].includes('Test')).toBe(true)
+  const reopened = await open('./App.tsx', { storage })
+  await reopened.waitFor('Open Orbit')
+  await reopened.press('Open Orbit')
+  await reopened.waitFor('Orbit · v2')
+  await reopened.waitFor('Allow local preview')
+  await app.press('Revoke access')
+  await app.waitFor('Allow local preview')
+})
+
+test('damaged snapshots never get overwritten', async () => {
+  const app = await open('./App.tsx', { storage: { 'vault.v1': '{' } })
+  await app.waitFor('Vault unavailable')
+  expect(app.storage()['vault.v1']).toBe('{')
+})
+
+test('switching notes must not offer the other note through undo', async () => {
+  const app = await open('./App.tsx', { platform: 'macos', width: 1024, height: 720 })
+  await app.waitFor('Open Orbit')
+  await app.press('Open Orbit')
+  await app.waitFor('Orbit · v1')
+  await app.type('id:source', 'X')
+  await app.keyboard.press('mod+z')
+  await app.keyboard.press('mod+z')
+  expect(app.texts()).toContain('Open Atlas')
+  expect(app.texts()).toContain('# Orbit')
+})
