@@ -1,0 +1,218 @@
+import { open, test } from 'nsh/test'
+import { expected } from './control'
+import { original } from './fixture'
+const options = { platform: 'macos' as const, width: 1200, height: 800 }
+test('Preview and Split keep the editor and its undo stack', async () => {
+  const app = await open('./App.tsx', options)
+  await app.waitFor('Ready')
+  await app.type('id:source', 'X')
+  await app.press('Preview')
+  await app.waitFor('id:reading')
+
+  if (!app.texts('id:reading').join('').startsWith('X# Trial')) throw Error('Stale preview')
+  const hidden = app.layout('id:source')
+  if (hidden && !hidden.hidden && hidden.width > 0) throw Error('source visible in preview')
+  await app.press('Split')
+  const left = app.layout('id:source'),
+    right = app.layout('id:reading')
+  if (!left || !right || left.hidden || right.hidden || left.x + left.width > right.x + 1)
+    throw Error('Split overlap ' + JSON.stringify({ left, right }))
+  await app.press('Undo')
+  await app.waitUntil(() => app.value('id:source') === original)
+  await app.waitUntil(() => app.texts('id:reading').join('').startsWith('Trial'))
+  await app.press('Edit')
+  await app.press('Redo')
+  await app.waitUntil(() => app.value('id:source') === 'X' + original)
+  if (app.count('id:reading')) throw Error('Hidden preview retained')
+})
+test('Reading rail remains centered at narrow and wide widths', async () => {
+  for (const width of [780, 1650]) {
+    const app = await open('./App.tsx', {
+      ...options,
+      width,
+      colorScheme: width > 800 ? 'dark' : 'light',
+    })
+    await app.waitFor('Ready')
+    await app.press('Preview')
+    await app.waitFor('id:reading')
+    const body = app.layout('id:reading')
+    if (
+      !body ||
+      body.width > 802 ||
+      body.width < 500 ||
+      Math.abs(body.x + body.width / 2 - width / 2) > 6
+    )
+      throw Error('Misaligned ' + JSON.stringify(body))
+  }
+})
+test('Split refresh and companion preserve source and group undo', async () => {
+  const app = await open('./App.tsx', options)
+  await app.waitFor('Ready')
+  await app.press('Split')
+  await app.press('Replace options')
+  await app.type('id:find', 'cat')
+  await app.type('id:replace', 'bird')
+  await app.press('Replace all')
+  await app.waitUntil(() => app.texts('id:reading').join('').includes('bird bird bird'))
+  await app.press('Another note')
+  await app.waitFor('Synthetic companion · read only')
+  await app.press('Back to source')
+  await app.press('Undo')
+  await app.waitUntil(() => app.texts('id:reading').join('').includes('cat Cat cat'))
+  if (app.value('id:source') !== original) throw Error('Cross-mode undo changed source')
+})
+test('Unsaved edits block switching, saved fixtures reopen independently', async () => {
+  const app = await open('./App.tsx', options)
+  await app.waitFor('Ready')
+  await app.type('id:source', 'Z')
+  await app.press('Examples')
+  await app.press('Table sample')
+  await app.waitFor('Save changes before switching')
+  await app.press('Save QA')
+  await app.waitFor('Saved')
+  await app.press('Table sample')
+  await app.waitFor('Ready')
+  if (!app.value('id:source')?.startsWith('| Item |')) throw Error('Wrong source')
+  await app.press('Split')
+  await app.press('Table')
+  await app.press('Next cell')
+  await app.press('Column left')
+  await app.waitFor('Cell 1:60')
+  const text = app.texts('id:reading').join('')
+  if (
+    !text.startsWith('PriceItem12') ||
+    !text.includes('a|b') ||
+    !text.includes('| A | B |') ||
+    !text.includes('$x$')
+  )
+    throw Error('Table or formula changed ' + text.slice(0, 170))
+  await app.press('Edit')
+  await app.press('Save QA')
+  await app.waitFor('Saved')
+  await app.press('Examples')
+  await app.press('Find and links')
+  await app.waitFor('Reopened')
+  if (app.value('id:source') !== 'Z' + original) throw Error('Changed other note')
+})
+test('No remote images, arbitrary HTML or system links', async () => {
+  const app = await open('./App.tsx', options)
+  await app.waitFor('Ready')
+  await app.paste('id:source', {
+    text: '![alt](https://example.invalid/a.png) [Outside](https://example.invalid/)\n\n<script>alert(1)</script>\n\n<img src="https://example.invalid/b">\n\n',
+  })
+  await app.press('Preview')
+  await app.waitFor('id:reading')
+  const text = app.texts('id:reading').join('')
+  if (!text.includes('alt Outside') || !text.includes('<script>') || !text.includes('<img src='))
+    throw Error('Unsafe rendering')
+  await app.press('Outside')
+  await app.waitFor('Only the local companion is available')
+  if (app.requests().length || app.openedUrls().length) throw Error('Unexpected external action')
+})
+test('Long fixture page navigation and edit', async () => {
+  const app = await open('./App.tsx', options)
+  await app.waitFor('Ready')
+  await app.press('Examples')
+  await app.press('200 KiB')
+  await app.waitFor('Ready')
+  await app.press('Split')
+  await app.waitFor('Next page')
+  const before = app.texts('id:reading').join('')
+  for (const marker of [
+    'Section 0',
+    'a nested task',
+    'NamePriceapple1',
+    'export const total',
+    'A quote with Another note',
+  ])
+    if (!before.includes(marker)) throw Error('Missing ' + marker)
+  await app.press('Next page')
+  await app.waitFor('Page 2')
+  if (app.texts('id:reading').join('') === before) throw Error('Page did not move')
+  await app.press('Previous page')
+  if (app.texts('id:reading').join('') !== before) throw Error('Back changed page')
+  await app.press('Next page')
+  await app.type('id:source', 'X')
+  await app.waitFor('Page 1')
+  await app.waitUntil(() => app.texts('id:reading').join('').startsWith('X# Trial'))
+  await app.press('Undo')
+  await app.waitUntil(() => app.texts('id:reading').join('') === before)
+})
+
+test('one candidate opens the 5 MiB note and large replacement falls back', async () => {
+  const app = await open('./App.tsx', options)
+  await app.waitFor('Ready')
+  await app.press('Examples')
+  await app.press('5 MiB')
+  await app.waitFor('Ready')
+  await app.press('Preview')
+  await app.waitFor('Page 1')
+  if ((app.value('id:source') || '').length) throw Error('Editing still available')
+  await app.press('Next page')
+  await app.waitFor('Page 2')
+  await app.press('Split')
+  await app.press('Replace options')
+  await app.type('id:find', 'apple')
+  await app.press('Replace all')
+  await app.waitFor('Large document · use original QA')
+  const text = app.value('id:source')
+  if (!text || text.length < 5200000) throw Error('Unexpected length')
+  await app.type('id:source', 'X')
+  await app.press('Undo')
+  await app.waitUntil(() => app.value('id:source') === text)
+})
+
+test('Preview recognizes an inserted canonical link without leaving the app', async () => {
+  const app = await open('./App.tsx', options)
+  await app.waitFor('Ready')
+  await app.type('id:source', '[[Ano')
+  await app.keyboard.press('enter')
+  await app.press('Preview')
+  await app.press('Another note >> nth=0')
+  await app.waitFor('Synthetic companion · read only')
+  await app.press('Back to source')
+  await app.waitFor('id:reading')
+  if (app.openedUrls().length || app.requests().length) throw Error('Navigation left QA')
+})
+
+test('All nine Devot table transactions keep the Split reader on their canonical source', async () => {
+  const app = await open('./App.tsx', options)
+  await app.waitFor('Ready')
+  await app.press('Examples')
+  await app.press('Table sample')
+  await app.waitFor('Ready')
+  await app.press('Split')
+  await app.press('Table')
+  for (const [i, step] of expected.entries()) {
+    await app.press(step.label)
+    await app.waitFor('Cell ' + (step.line + 1) + ':' + (step.column + 1))
+    if (app.value('id:source') !== step.text) throw Error('Source diverged at ' + step.label)
+    const text = app.texts('id:reading').join('')
+    if (
+      !text.startsWith(i === 0 ? 'ItemPrice' : 'PriceItem') ||
+      !text.includes('a|b') ||
+      !text.includes('| A | B |')
+    )
+      throw Error('Incorrect preview at ' + step.label)
+  }
+  await app.press('Save QA')
+  await app.waitFor('Saved')
+  const other = await open('./App.tsx', { ...options, storage: app.storage() })
+  await other.waitFor('Ready')
+  await other.press('Examples')
+  await other.press('Table sample')
+  await other.waitFor('Reopened')
+  if (other.value('id:source') !== expected[expected.length - 1].text)
+    throw Error('Table not restored')
+})
+test('An indivisible block reports the limit and keeps editable text', async () => {
+  const app = await open('./App.tsx', options)
+  await app.waitFor('Ready')
+  const input = '```text\n' + 'line\n'.repeat(3000)
+  await app.paste('id:source', { text: input })
+  await app.press('Split')
+  await app.waitFor('This block is too large for QA preview. Use the original app.')
+  if (app.value('id:source') !== input + original) throw Error('Source truncated')
+  await app.press('Undo')
+  await app.waitFor('id:markdown')
+})

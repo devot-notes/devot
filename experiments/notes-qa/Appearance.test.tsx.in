@@ -1,0 +1,183 @@
+import { open, test } from 'nsh/test'
+
+function luminance(s: string) {
+  if (!/^#[0-9a-f]{6}(ff)?$/i.test(s)) throw Error('Expected opaque color ' + s)
+  const [r, g, b] = [1, 3, 5]
+    .map((i) => Number.parseInt(s.slice(i, i + 2), 16) / 255)
+    .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+function contrast(a: string, b: string) {
+  const x = luminance(a),
+    y = luminance(b)
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
+}
+for (const colorScheme of ['dark', 'light'] as const)
+  test('Resolved chrome on ' + colorScheme, async () => {
+    const app = await open('./App.tsx', {
+      platform: 'macos',
+      width: 1200,
+      height: 800,
+      colorScheme,
+    })
+    await app.waitFor('Ready')
+    await app.press('Split')
+    await app.waitFor('id:reading')
+    function background(id: string) {
+      const c = app.viewStyle('id:' + id)?.backgroundColor
+      if (!c) throw Error('No resolved surface for ' + id)
+      return c
+    }
+    const bg = background('canvas')
+    const bar = background('mode-bar')
+    if (luminance(bg) < 0.5 !== (colorScheme === 'dark')) throw Error('Wrong appearance')
+    function check(label: string, surface = bg, scope = '') {
+      const ink = app.spanStyle(scope + 'text:' + label).color
+      const ratio = contrast(ink, surface)
+      console.log('RATIO ' + [colorScheme, label, ink, surface, ratio.toFixed(2)].join(' '))
+      if (ratio < 4.5) throw Error(label + ' has contrast ' + ratio.toFixed(2))
+    }
+    for (const label of [
+      'Find and links',
+      'Examples',
+      'Library',
+      'Ready',
+      'Next match',
+      'Undo',
+      'Synthetic QA only · No sync or AI · Save before switching',
+    ])
+      check(label)
+    check('Edit', bar)
+    check('Preview', bar)
+    check('Split', background('mode-Split'))
+    if (contrast(background('mode-Split'), bar) < 3) throw Error('Active segment indistinguishable')
+    check('Save QA', background('save'))
+    // The NSH driver cannot read glyphs from inputs. Verify the actual
+    // border/background and the same foreground/placeholder tokens via
+    // their rendered equivalents. The Mini must inspect the native glyphs.
+    const foreground = app.spanStyle('text:Find and links').color
+    function checkInput(id: string) {
+      const style = app.viewStyle('id:' + id)
+      const fill = background(id)
+      const border = style?.borderColors?.[0]
+      if (fill !== bg || !border || contrast(border, fill) < 3) throw Error('Input border ' + id)
+      if (contrast(foreground, fill) < 4.5 || contrast(border, fill) < 4.5)
+        throw Error('Field token contrast ' + id)
+      console.log(
+        'FIELD ' +
+          [colorScheme, id, foreground, border, fill, contrast(border, fill).toFixed(2)].join(' '),
+      )
+    }
+    checkInput('find')
+    await app.press('Replace options')
+    await app.waitFor('id:replace')
+    checkInput('replace')
+    check('Replace all')
+    const frame = app.layout('id:find')
+    await app.type('id:find', 'c')
+    const border = app.viewStyle('id:find')?.borderColors?.[0]
+    if (
+      !border ||
+      border !== foreground ||
+      contrast(border, bg) < 3 ||
+      JSON.stringify(frame) !== JSON.stringify(app.layout('id:find'))
+    )
+      throw Error('Focus position or contrast')
+    await app.keyboard.press('a')
+    await app.keyboard.press('t')
+    if (app.value('id:find') !== 'cat') throw Error('Keyboard left Find')
+    const regexBox = app.layout('id:regex')
+    await app.keyboard.press('tab')
+    const stroke = app.viewStyle('id:regex')?.borderColors?.[0]
+    if (
+      !stroke ||
+      stroke !== foreground ||
+      contrast(stroke, bg) < 3 ||
+      JSON.stringify(regexBox) !== JSON.stringify(app.layout('id:regex'))
+    )
+      throw Error('Invisible or shifting keyboard stop on Regex')
+    console.log('REGEX', colorScheme, stroke, bg, contrast(stroke, bg))
+    await app.keyboard.press('space')
+    await app.waitFor('Regex on')
+    for (const id of ['previous-result', 'next-result']) {
+      const box = app.layout('id:' + id)
+      await app.keyboard.press('tab')
+      if (
+        app.viewStyle('id:' + id)?.borderColors?.[0] !== stroke ||
+        JSON.stringify(box) !== JSON.stringify(app.layout('id:' + id))
+      )
+        throw Error('Missing or shifting Find focus ' + id)
+    }
+    await app.keyboard.press('shift+tab')
+    if (app.viewStyle('id:regex')?.borderColors?.[0] === stroke)
+      throw Error('Focus did not leave Regex')
+    await app.press('Library')
+    await app.waitFor('id:row-1')
+    const pane = background('library-pane')
+    for (const label of ['Hide library', 'New note', 'Import sample', 'Pinned', 'Trash'])
+      check(label, pane)
+    check('Note 1', pane, 'id:row-1 >> ')
+    check('Unfiled', pane, 'id:row-1 >> ')
+    check('1,000 notes', pane)
+    checkInput('library-search')
+    await app.press('id:row-1')
+    await app.waitFor('Ready')
+    check('Note 1', background('row-1'), 'id:row-1 >> ')
+    const marker = app.viewStyle('id:row-1')?.borderColors?.[3]
+    console.log('MARKER', colorScheme, marker, foreground, pane)
+    await app.press('Hide library')
+    await app.press('Examples')
+    await app.press('Table sample')
+    await app.waitFor('Ready')
+    await app.press('Split')
+    await app.waitFor('id:reading')
+    const header = app.spanStyle('id:reading >> text:Item').color
+    console.log('HEADER', colorScheme, header, bar, contrast(header, bar))
+    if (!marker || marker !== foreground || contrast(marker, pane) < 3)
+      throw Error('Current row missing a contrasting marker')
+    if (header !== foreground || contrast(header, bar) < 4.5) throw Error('Table header foreground')
+
+    await app.press('Table')
+    check('Row up')
+    check('Next cell')
+    await app.press('Examples')
+    check('200 KiB')
+    await app.press('200 KiB')
+    await app.waitFor('Ready')
+    await app.press('Preview')
+    await app.waitFor('Next page')
+    check('Next page')
+  })
+
+test('Built-in math creates local inline and block canvases and TeX can be recovered', async () => {
+  const app = await open('./App.tsx', { platform: 'macos', width: 1280, height: 820 })
+  await app.waitFor('Ready')
+  await app.paste('id:source', {
+    text: 'Inline $x^2$ and `code`\n\n$$\n\\frac{a}{b}\n$$\n\n~~~js\nconst item=9\n~~~\n\n',
+  })
+  await app.press('Preview')
+  await app.waitFor('Typeset math')
+  type Node = ReturnType<typeof app.layoutTree>[number]
+  function count(nodes: Node[]): number {
+    return nodes.reduce(
+      (n, row) =>
+        n +
+        Number(
+          row.type === 'canvas' && !row.hidden && row.frame.width > 0 && row.frame.height > 0,
+        ) +
+        count(row.children),
+      0,
+    )
+  }
+  const before = count(app.layoutTree())
+  const ink = app.spanStyle('id:reading >> text:code').color
+  await app.press('Typeset math')
+  await app.waitFor('Show TeX')
+  const rendered = count(app.layoutTree())
+  console.log('FORMULAS', before, rendered, ink)
+  if (rendered !== before + 2) throw Error('Missing math canvases')
+  await app.press('Show TeX')
+  if (count(app.layoutTree()) !== before || !app.texts('id:reading').join('').includes('$x^2$'))
+    throw Error('TeX lost')
+  if (app.requests().length || app.openedUrls().length) throw Error('Network or external action')
+})

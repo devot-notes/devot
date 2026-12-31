@@ -1,0 +1,289 @@
+import { open, test } from 'nsh/test'
+import { original } from './fixture'
+const opts = { platform: 'macos' as const, width: 1320, height: 820 }
+const base = 'org.devot.notes.nshqa.batchqa.v15.'
+const catalog = base + 'shelf'
+const body = base + 'created.1'
+const exported = base + 'outbox.1.md'
+async function start(storage: Record<string, string> = {}) {
+  const app = await open('./App.tsx', { ...opts, storage })
+  await app.waitFor('Ready')
+  await app.press('Library')
+  await app.waitFor('New note')
+  return app
+}
+test('Note and notebook survive editing, moving, renaming, trash, restart and recovery', async () => {
+  const app = await start()
+  await app.press('New note')
+  await app.type('id:note-title', 'Beacon')
+  await app.type('id:notebook-name', 'Fieldwork')
+  await app.type('id:note-tags', 'Lunar, lunar, Cafe\u0301')
+  await app.press('Create note')
+  await app.waitFor('id:row--1')
+  await app.waitUntil(() => app.value('id:source') === '')
+  await app.type('id:source', 'Atlas \u4e2d\ud83d\ude80')
+  await app.press('Details')
+  await app.waitFor('Save changes before managing notes')
+  await app.press('Save QA')
+  await app.waitFor('Saved')
+  const record = app.storage()[body]
+  if (!record) throw Error('Save missed note')
+  await app.press('Details')
+  await app.clear('id:note-title')
+  await app.type('id:note-title', 'Orbit')
+  await app.clear('id:notebook-name')
+  await app.type('id:notebook-name', 'Research')
+  await app.press('Update note')
+  await app.waitUntil(() => app.texts('id:active-title').join('') === 'Orbit')
+  await app.press('Details')
+  await app.clear('id:notebook-name')
+  await app.type('id:notebook-name', 'Launch')
+  await app.press('Show notebook')
+  await app.waitFor('Update the note or cancel your changes')
+  await app.press('Rename notebook')
+  await app.waitFor('Notebook renamed')
+  await app.press('Details')
+  await app.press('Show notebook')
+  await app.waitFor('Notebook · Launch')
+  await app.waitFor('1 note')
+  await app.press('10k')
+  await app.waitFor('1 note')
+  await app.press('Details')
+  await app.press('Pin note')
+  await app.waitFor('Note pinned')
+  await app.press('Pinned')
+  await app.type('id:library-search', 'LUNAR')
+  await app.waitFor('1 note')
+  const before = JSON.parse(app.storage()[catalog])
+  if (
+    before.books.length !== 2 ||
+    before.books[1].name !== 'Launch' ||
+    before.notes[0].tags.length !== 2 ||
+    before.notes[0].bookId !== before.books[1].id ||
+    !before.notes[0].pinned
+  )
+    throw Error('Metadata mismatch')
+  await app.press('Details')
+  await app.press('Move to trash')
+  await app.waitFor('No matching notes')
+  if (app.storage()[body] !== record) throw Error('Damaged trashed note')
+  console.log(
+    'QA_RECOVERY ' + JSON.stringify({ [body]: record, [catalog]: app.storage()[catalog] }),
+  )
+  const second = await start(app.storage())
+  await second.waitFor('1,000 notes')
+  await second.press('Trash')
+  await second.waitFor('1 note')
+  await second.press('id:row--1')
+  await second.press('Restore note')
+  await second.waitFor('Note restored')
+  await second.press('Pinned')
+  await second.type('id:library-search', 'launch')
+  await second.waitFor('1 note')
+  await second.press('id:row--1')
+  await second.waitFor('Reopened')
+  if (
+    second.value('id:source') !== 'Atlas \u4e2d\ud83d\ude80' ||
+    second.storage()[body] !== record ||
+    second.texts('id:active-title').join('') !== 'Orbit'
+  )
+    throw Error('Restore lost body or name')
+  await second.press('Details')
+  await second.press('Unpin note')
+  await second.waitFor('No matching notes')
+})
+test('Import CRLF, export exact bytes, edit and undo without stale exports', async () => {
+  const app = await start()
+  await app.press('Import sample')
+  await app.waitFor('id:row--1')
+  await app.waitFor('Details')
+  await app.press('Details')
+  await app.press('Export .md')
+  await app.waitFor('Exported to QA outbox')
+  const raw = original.replaceAll('\n', '\r\n')
+  if (app.storage()[exported] !== raw || app.value('id:source') !== original)
+    throw Error('CRLF roundtrip')
+  console.log(
+    'QA_CRLF ' + JSON.stringify(Array.from(new TextEncoder().encode(app.storage()[exported]))),
+  )
+  await app.type('id:source', 'x')
+  if (app.value('id:source') !== 'x' + original) throw Error('Input position')
+  await app.press('Undo')
+  await app.waitUntil(() => app.value('id:source') === original)
+  await app.press('Save QA')
+  await app.waitFor('Saved')
+  await app.press('Details')
+  await app.press('Export .md')
+  await app.waitFor('Exported to QA outbox')
+  if (app.storage()[exported] !== raw) throw Error('Undo normalized source')
+  await app.type('id:source', 'Luna ')
+  await app.press('Save QA')
+  await app.waitFor('Saved')
+  const second = await start(app.storage())
+  await second.press('id:row--1')
+  await second.waitFor('Reopened')
+  await second.press('Details')
+  await second.press('Export .md')
+  await second.waitFor('Exported to QA outbox')
+  if (second.storage()[exported] !== 'Luna ' + original) throw Error('Exported stale content')
+  console.log(
+    'QA_LF ' + JSON.stringify(Array.from(new TextEncoder().encode(second.storage()[exported]))),
+  )
+})
+
+test('Same-title notes keep separate edits, shortcuts, notebook membership and pin order', async () => {
+  const app = await start()
+  for (const [i, name] of ['harbor', 'orchard'].entries()) {
+    await app.press('New note')
+    await app.type('id:note-title', 'Trip')
+    await app.type('id:notebook-name', 'Projects')
+    await app.press('Create note')
+    await app.waitFor('id:row--' + (i + 1))
+    await app.waitUntil(() => app.value('id:source') === '')
+    await app.type('id:source', name)
+    await app.press('Save QA')
+    await app.waitFor('Saved')
+  }
+  await app.press('id:row--1')
+  await app.waitFor('Reopened')
+  await app.press('Undo')
+  if (app.value('id:source') !== 'harbor') throw Error('Cross-note undo')
+  await app.press('Details')
+  await app.press('Pin note')
+  await app.waitFor('Note pinned')
+  await app.press('Details')
+  await app.clear('id:notebook-name')
+  await app.type('id:notebook-name', 'Expedition')
+  await app.press('Rename notebook')
+  await app.waitFor('Notebook renamed')
+  await app.keyboard.press('mod+shift+f')
+  for (const c of 'expedition') await app.keyboard.press(c)
+  await app.waitFor('2 notes')
+  if (app.layout('id:row--1')!.y >= app.layout('id:row--2')!.y) throw Error('Pinned order lost')
+  await app.keyboard.press('down')
+  await app.keyboard.press('enter')
+  await app.waitUntil(() => app.value('id:source') === 'orchard')
+  await app.keyboard.press('x')
+  await app.waitUntil(() => app.value('id:source') === 'xorchard')
+  await app.press('Undo')
+  await app.waitUntil(() => app.value('id:source') === 'orchard')
+  if (app.value('id:library-search') !== 'expedition') throw Error('Selection cleared query')
+})
+test('Empty titles, invalid books and unsaved metadata cannot alter saved notes', async () => {
+  const app = await start()
+  await app.press('New note')
+  await app.press('Create note')
+  await app.waitFor('Check title, notebook, tags or QA limits')
+  if (app.storage()[catalog]) throw Error('Created blank title')
+  await app.press('Cancel')
+  await app.press('Import sample')
+  await app.waitFor('Details')
+  const before = app.storage()[catalog]
+  await app.press('Details')
+  await app.type('id:note-title', 'pending')
+  await app.press('Move to trash')
+  await app.waitFor('Update the note or cancel your changes')
+  if (app.storage()[catalog] !== before) throw Error('Stale details action')
+  await app.press('Cancel')
+  await app.press('Details')
+  await app.type('id:notebook-name', 'z'.repeat(201))
+  await app.press('Update note')
+  await app.waitFor('Check title, notebook, tags or QA limits')
+  if (app.storage()[catalog] !== before) throw Error('Renamed invalid book')
+})
+test('Unreadable, ambiguous or orphaned QA storage is never replaced', async () => {
+  const item = {
+    n: -1,
+    title: 'A',
+    bookId: null,
+    seed: 'blank',
+    pinned: false,
+    deletedAt: null,
+    tags: [],
+  }
+  const index = (notes: unknown[]) => JSON.stringify({ version: 1, books: [], notes })
+  for (const storage of [
+    { [catalog]: 'bad' },
+    { [catalog]: index([item, item]) },
+    { [catalog]: index([{ ...item, bookId: 4 }]) },
+    { [catalog]: index([item]), [body]: 'bad' },
+    { [body]: 'orphan' },
+  ] as Record<string, string>[]) {
+    const app = await open('./App.tsx', { ...opts, storage })
+    await app.waitFor('Ready')
+    await app.press('Library')
+    await app.waitFor('Cannot read library · checkpoints unchanged')
+    if (app.count('New note') || Object.keys(storage).some((k) => app.storage()[k] !== storage[k]))
+      throw Error('Corrupt record changed')
+  }
+})
+
+test('Undo to an identical saved body permits switching Trip notes without a write', async () => {
+  const app = await start()
+  for (const [i, text] of ['north', 'south'].entries()) {
+    await app.press('New note')
+    await app.type('id:note-title', 'Trip')
+    await app.press('Create note')
+    await app.waitFor('id:row--' + (i + 1))
+    await app.waitUntil(() => app.value('id:source') === '')
+    await app.type('id:source', text)
+    await app.press('Save QA')
+    await app.waitFor('Saved')
+  }
+  const snapshot = app.storage()
+  const untouched = () => {
+    for (const k of [body, base + 'created.2', catalog]) {
+      if (!snapshot[k] || app.storage()[k] !== snapshot[k]) throw Error('Unrequested write')
+    }
+  }
+  await app.press('id:row--1')
+  await app.waitUntil(() => app.value('id:source') === 'north')
+  await app.type('id:source', 'x')
+  await app.waitFor('Edited')
+  await app.press('id:row--2')
+  await app.waitFor('Save changes before switching')
+  await app.press('Undo')
+  await app.waitUntil(() => app.value('id:source') === 'north')
+  await app.press('id:row--2')
+  if (app.count('Save changes before switching')) throw Error('Undo incorrectly blocks switching')
+  await app.waitUntil(() => app.value('id:source') === 'south')
+  untouched()
+  await app.type('id:source', 'z')
+  const changed = app.value('id:source')
+  await app.press('Undo')
+  await app.waitUntil(() => app.value('id:source') === 'south')
+  await app.press('Save QA')
+  await app.waitFor('Saved')
+  untouched()
+  await app.press('Redo')
+  await app.waitUntil(() => app.value('id:source') === changed)
+  await app.press('Details')
+  await app.waitFor('Save changes before managing notes')
+  await app.press('Save QA')
+  await app.waitFor('Saved')
+  if (app.storage()[base + 'created.2'] === snapshot[base + 'created.2']) throw Error('Lost redo')
+  await app.press('Undo')
+  await app.waitUntil(() => app.value('id:source') === 'south')
+  await app.press('id:row--1')
+  await app.waitFor('Save changes before switching')
+  await app.press('Redo')
+  await app.waitUntil(() => app.value('id:source') === changed)
+  await app.press('Details')
+  await app.type('id:note-title', 'draft')
+  await app.press('Pin note')
+  await app.waitFor('Update the note or cancel your changes')
+  if (app.storage()[catalog] !== snapshot[catalog]) throw Error('Discarded metadata')
+  await app.press('Cancel')
+  await app.press('id:row--1')
+  await app.waitUntil(() => app.value('id:source') === 'north')
+  await app.press('id:row--2')
+  await app.waitUntil(() => app.value('id:source') === changed)
+  await app.type('id:source', 'q')
+  await app.keyboard.press('mod+a')
+  const different = 'a'.repeat(changed!.length)
+  await app.paste('id:source', { text: different })
+  await app.waitUntil(() => app.value('id:source') === different)
+  await app.press('id:row--1')
+  await app.waitFor('Save changes before switching')
+  if (app.value('id:source') !== different) throw Error('Same-length edit lost')
+})

@@ -1,0 +1,44 @@
+// Diagnostic only. Never replace source from TableKit serialization.
+import { mount, Text } from 'nsh'
+import {
+  createRichEditor,
+  StarterKit,
+  TableKit,
+  markdown,
+  setTextSelection,
+  goToNextCell,
+  moveTableRow,
+  moveTableColumn,
+  setCellAttribute,
+} from 'nsh/base'
+import { original } from './fixture'
+function Probe() {
+  const table = original.split('\n\n')[0]
+  const rich = createRichEditor({
+    extensions: [StarterKit, TableKit],
+    content: table,
+    format: 'markdown',
+    plugins: [markdown()],
+  })
+  const encoded = rich.getMarkdown()
+  const cursor = rich.run(setTextSelection(4))
+  const next = rich.run(goToNextCell())
+  const moveRow = rich.run(moveTableRow({ from: 1, to: 2, table: 0 }))
+  const moveCol = rich.run(moveTableColumn({ from: 0, to: 1, table: 0 }))
+  const align = rich.run(setCellAttribute('align', 'center'))
+  return (
+    <Text>
+      {JSON.stringify({
+        exact: table === encoded,
+        cursor,
+        next,
+        moveRow,
+        moveCol,
+        align,
+        encoded,
+        after: rich.getMarkdown(),
+      })}
+    </Text>
+  )
+}
+mount(() => <Probe />)

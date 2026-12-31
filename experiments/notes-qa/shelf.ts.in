@@ -1,0 +1,242 @@
+import { signal, Storage } from 'nsh'
+import {
+  documentFor,
+  foldText,
+  preview,
+  seedClient,
+  cleanTagName,
+  clipTitle,
+  wellFormed,
+  trimWhitespace,
+  charCount,
+  MAX_BOOK_NAME_CHARS,
+  importSeed,
+  lineFeeds,
+  type LibraryItem,
+  type Snapshot,
+} from './document'
+
+const prefix = 'org.devot.notes.nshqa.batchqa.v15.'
+const key = prefix + 'shelf'
+const checkpoint = prefix + 'created.'
+const uuid = (n: number) => '0192a6f0-0000-7000-8100-' + String(-n).padStart(12, '0')
+type Book = { id: number; name: string }
+type Note = {
+  n: number
+  title: string
+  bookId: number | null
+  tags: string[]
+  pinned: boolean
+  deletedAt: number | null
+  seed: 'blank' | 'trial'
+}
+type Shelf = { version: 1; books: Book[]; notes: Note[] }
+export type Fields = { title: string; book: string; tags: string }
+export type Action = 'new' | 'import' | 'update' | 'rename' | 'pin' | 'trash' | 'restore' | 'export'
+export type Scope = 'all' | 'pinned' | 'trash' | number
+const empty = (): Shelf => ({ version: 1, books: [], notes: [] })
+const clean = (s: string) => trimWhitespace(wellFormed(s))
+function check(ok: unknown): asserts ok {
+  if (!ok) throw Error('Invalid QA metadata')
+}
+function bookName(value: string) {
+  const name = clean(value)
+  check(name && !/[\r\n]/.test(name) && charCount(name) <= MAX_BOOK_NAME_CHARS)
+  return name
+}
+function tags(raw: string) {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const part of raw.split(',')) {
+    if (!clean(part)) continue
+    const tag = cleanTagName(part)
+    const key = foldText(tag)
+    if (!seen.has(key)) {
+      seen.add(key)
+      out.push(tag)
+    }
+  }
+  check(out.length <= 12)
+  return out
+}
+function validate(data: Shelf) {
+  check(
+    data.version === 1 &&
+      Array.isArray(data.notes) &&
+      data.notes.length <= 32 &&
+      Array.isArray(data.books) &&
+      data.books.length <= 16,
+  )
+  const names = new Set<string>()
+  data.books.forEach((book, i) => {
+    check(book.id === i + 1 && bookName(book.name) === book.name && !names.has(foldText(book.name)))
+    names.add(foldText(book.name))
+  })
+  data.notes.forEach((note, i) => {
+    check(
+      note.n === -i - 1 &&
+        typeof note.title === 'string' &&
+        note.title &&
+        clean(note.title) === note.title &&
+        clipTitle(note.title) === note.title &&
+        !/[\r\n]/.test(note.title),
+    )
+    check(note.bookId === null || data.books.some((b) => b.id === note.bookId))
+    check(
+      typeof note.pinned === 'boolean' &&
+        (note.seed === 'blank' || note.seed === 'trial') &&
+        (note.deletedAt === null || (Number.isSafeInteger(note.deletedAt) && note.deletedAt > 0)),
+    )
+    check(
+      Array.isArray(note.tags) &&
+        JSON.stringify(tags(note.tags.join(','))) === JSON.stringify(note.tags),
+    )
+  })
+  return data
+}
+function example(note: Note) {
+  const text = note.seed === 'trial' ? lineFeeds(importSeed) : ''
+  return {
+    number: note.n,
+    title: note.title,
+    key: checkpoint + -note.n,
+    client: seedClient(uuid(note.n), text),
+    read: () => text,
+  }
+}
+function edit(data: Shelf, action: Action, n: number, fields: Fields) {
+  let note = data.notes[-n - 1]
+  const create = action === 'new' || action === 'import'
+  if (create) {
+    note = {
+      n: -data.notes.length - 1,
+      title: 'Trial',
+      bookId: null,
+      tags: [],
+      pinned: false,
+      deletedAt: null,
+      seed: action === 'import' ? 'trial' : 'blank',
+    }
+    data.notes.push(note)
+  }
+  check(note && (action === 'restore' ? note.deletedAt !== null : note.deletedAt === null))
+  if (action === 'new' || action === 'update') {
+    note.title = clipTitle(clean(fields.title))
+    note.tags = tags(fields.tags)
+    note.bookId = null
+    if (clean(fields.book)) {
+      const name = bookName(fields.book)
+      let book = data.books.find((b) => foldText(b.name) === foldText(name))
+      if (!book) {
+        book = { id: data.books.length + 1, name }
+        data.books.push(book)
+      }
+      note.bookId = book.id
+    }
+  } else if (action === 'rename') {
+    const book = data.books.find((b) => b.id === note.bookId)
+    check(book)
+    book.name = bookName(fields.book)
+  } else if (action === 'pin') note.pinned = !note.pinned
+  else if (action === 'trash') note.deletedAt = Date.now()
+  else if (action === 'restore') note.deletedAt = null
+  validate(data)
+  return note
+}
+// Single disposable QA window. Stable ordinal IDs are never reused, including
+// while trashed. The catalog only refers to seeds. Body updates stay in Yjs.
+export function shelfSession() {
+  const data = signal<Shelf>(empty())
+  const scope = signal<Scope>('all')
+  const writing = signal(false)
+  const message = signal('')
+  const failed = signal(false)
+  let prior: string | null = null
+
+  const excerpts = new Map<number, string>()
+  const get = (n: number) => data().notes[-n - 1]
+  const book = (n: number) => data().books.find((b) => b.id === get(n)?.bookId)?.name ?? ''
+  const saved = (n: number, text: string) => excerpts.set(n, preview(text))
+  async function hydrate(keys: string[]) {
+    prior = await Storage.getItem(key)
+    const parsed = prior === null ? empty() : validate(JSON.parse(prior))
+    const bodies = new Set(keys.filter((k) => k.startsWith(checkpoint)))
+    for (const row of parsed.notes) {
+      const item = example(row)
+      if (!bodies.delete(item.key)) continue
+      const record = await Storage.getItem(item.key)
+      check(record)
+      saved(row.n, documentFor(item.key, item.read(), record, item.client).value())
+    }
+    check(bodies.size === 0)
+    data.set(parsed)
+  }
+  function project(rows: Snapshot, query: string, big: boolean): Snapshot {
+    const mode = scope()
+    if (big || (!data().notes.length && mode === 'all')) return rows
+    const term = foldText(query.trim())
+    const prefix: LibraryItem[] = []
+    for (const item of [...data().notes].reverse()) {
+      if (typeof mode === 'number' && mode !== item.bookId) continue
+      if ((mode === 'trash') !== (item.deletedAt !== null) || (mode === 'pinned' && !item.pinned))
+        continue
+      const { n, title, pinned } = item
+      const label = book(n) || 'Unfiled'
+      const excerpt = excerpts.get(n) ?? preview(example(item).read())
+      if (!foldText([title, label, ...item.tags, excerpt].join('\n')).includes(term)) continue
+      prefix.push({ n, id: uuid(n), title, book: label, excerpt, changed: excerpts.has(n), pinned })
+    }
+    prefix.sort((a, b) => Number(b.pinned) - Number(a.pinned))
+    return {
+      length: prefix.length + (mode === 'all' ? rows.length : 0),
+      at: (i) => prefix[i] ?? rows.at(i - prefix.length),
+    }
+  }
+  async function persist(action: Action, n: number, fields: Fields, text: string) {
+    if (writing() || failed()) return
+    writing.set(true)
+    message.set('')
+    let touched = false
+    try {
+      const next: Shelf = JSON.parse(JSON.stringify(data()))
+      const note = edit(next, action, n, fields)
+      const exporting = action === 'export'
+      const dest = exporting ? prefix + 'outbox.' + -n + '.md' : key
+      const raw = exporting
+        ? note.seed === 'trial' && text === lineFeeds(importSeed)
+          ? importSeed
+          : text
+        : JSON.stringify(next)
+      touched = true
+      check((await Storage.getItem(key)) === prior)
+      await Storage.setItem(dest, raw)
+      check((await Storage.getItem(dest)) === raw)
+      if (!exporting) {
+        prior = raw
+        data.set(next)
+      }
+      return note
+    } catch {
+      if (touched) {
+        failed.set(true)
+        message.set('Storage conflict or error. Reopen QA.')
+      } else message.set('Check title, notebook, tags or QA limits')
+    } finally {
+      writing.set(false)
+    }
+  }
+  return {
+    writing,
+    failed,
+    message,
+    scope,
+    folder: () => data().books.find((b) => b.id === scope())?.name,
+    get,
+    book,
+    hydrate,
+    saved,
+    project,
+    persist,
+    open: (n: number) => example(get(n)),
+  }
+}

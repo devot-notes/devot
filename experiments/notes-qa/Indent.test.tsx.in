@@ -1,0 +1,61 @@
+import { test, open } from 'nsh/test'
+import { examples } from './catalog'
+
+const rounds = 1
+const sizes = [2, 3]
+for (const index of sizes) {
+  const note = examples[index]!
+  test('Select lines, Tab, Undo, Redo and reopen ' + note.title, async () => {
+    const app = await open('./App.tsx', { platform: 'macos', width: 1320, height: 820 })
+    await app.waitFor('Ready')
+    async function choose(title: string, status: string) {
+      await app.press('Examples')
+      await app.press(title)
+      await app.waitFor(status)
+    }
+    await choose(note.title, 'Ready')
+    await app.press('Wrap on')
+    await app.waitFor('Wrap off')
+    await app.type('id:source', 'x')
+    await app.keyboard.press('mod+z')
+    await app.waitFor('Ready')
+    const indent: number[] = [],
+      undo: number[] = []
+    for (let i = 0; i < rounds; i++) {
+      await app.keyboard.press('mod+up')
+      for (let line = 0; line < 8; line++) await app.keyboard.press('shift+down')
+      const start = performance.now()
+      await app.keyboard.press('tab')
+      await app.waitFor('Edited')
+      indent.push(performance.now() - start)
+      const back = performance.now()
+      await app.keyboard.press('mod+z')
+      await app.waitFor('Ready')
+      undo.push(performance.now() - back)
+    }
+    const src = note.read()
+    if (app.value('id:source') !== src) throw Error('Undo did not return the original')
+    // Independent oracle. Split only a bounded prefix and preserve every
+    // remaining code unit, including the final newline and the original Unicode.
+    const lines = src.slice(0, 512).split('\n', 8)
+    const prefix = lines.join('\n')
+    const expected =
+      lines.map((line) => (line ? '  ' + line : '')).join('\n') + src.slice(prefix.length)
+    if (expected.length !== src.length + 10) throw Error('Fixture changed')
+    await app.press('Redo')
+    await app.waitFor('Edited')
+    if (app.value('id:source') !== expected) throw Error('Redo indent mismatch')
+    await app.press('Examples')
+    await app.press('Table sample')
+    await app.waitFor('Save changes before switching')
+    await app.press('Save QA')
+    await app.waitFor('Saved')
+    // The unsaved-change guard keeps the chooser open.
+    await app.press('Table sample')
+    await app.waitFor('Ready')
+    await choose(note.title, 'Reopened')
+    if (app.value('id:source') !== expected || app.requests().length || app.openedUrls().length)
+      throw Error('Reopen mismatch')
+    console.log('INDENT ' + JSON.stringify({ index, indent, undo }))
+  })
+}

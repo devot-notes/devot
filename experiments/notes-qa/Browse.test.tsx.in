@@ -1,0 +1,42 @@
+import { open, test } from 'nsh/test'
+const size: number = 1000
+const count = size === 1000 ? '1,000 notes' : '10,000 notes'
+test('Library entry, narrow and restore', async () => {
+  const app = await open('./App.tsx', { platform: 'macos', width: 1280, height: 820 })
+  await app.waitFor('Ready')
+  if (size === 10000) {
+    await app.press('Library')
+    await app.waitFor('1,000 notes')
+  }
+  const before = app.workCounts()
+  const start = performance.now()
+  await app.press(size === 1000 ? 'Library' : '10k')
+  await app.waitFor(count)
+  await app.waitFor('id:row-1')
+  const enter = performance.now() - start
+  const after = app.workCounts()
+  const narrow: number[] = [],
+    restore: number[] = []
+  const full = app.count('id:row-' + size) > 0
+  for (let i = 0; i < 5; i++) {
+    const at = performance.now()
+    await app.type('id:library-search', 'Note ' + size)
+    await app.waitFor('1 note')
+    await app.waitFor('id:row-' + size)
+    narrow.push(performance.now() - at)
+    if (app.count('id:row-1')) throw Error('Stale content')
+    const back = performance.now()
+    await app.press('id:clear-search')
+    await app.waitFor(count)
+    await app.waitFor('id:row-1')
+    restore.push(performance.now() - back)
+  }
+  await app.press('id:row-1')
+  await app.waitFor('Ready')
+  if (
+    app.texts('id:active-title').join('') !== 'Note 1' ||
+    !app.value('id:source')?.startsWith('A meeting draft')
+  )
+    throw Error('Mismatch')
+  console.log('LIBRARY ' + JSON.stringify({ size, full, enter, before, after, narrow, restore }))
+})

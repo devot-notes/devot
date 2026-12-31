@@ -1,0 +1,222 @@
+import { focusRing } from './chrome'
+import { Image, Storage, signal, computed, effect, Scroll, Text, View, type ScrollRef } from 'nsh'
+import { TextView, Button } from 'nsh/base'
+import { chartBytes, chartOnPage, readingPage } from './document'
+import weekly from './Weekly.png'
+
+function ChartCard() {
+  const state = signal('Export PNG')
+  const failed = signal(false)
+  const key = 'org.devot.notes.nshqa.batchqa.v15.outbox.Weekly.png'
+  async function exportChart() {
+    if (state() === 'Exporting') return
+    state.set('Exporting')
+    try {
+      const raw = JSON.stringify(Array.from(chartBytes))
+      const prior = await Storage.getItem(key)
+      if (prior === null) await Storage.setItem(key, raw)
+      if ((await Storage.getItem(key)) !== raw) throw Error('Outbox conflict')
+      state.set('PNG in QA outbox')
+    } catch {
+      state.set('PNG unavailable · retry')
+    }
+  }
+  return (
+    <View testID="chart-card" class="mt-4 items-center rounded-lg bg-muted px-4 py-3">
+      <Text class="text-foreground font-semibold">Weekly.png · QA attachment</Text>
+      {failed() ? (
+        <Text class="text-foreground">Image unavailable</Text>
+      ) : (
+        <Image
+          testID="chart-image"
+          accessibilityLabel="Weekly totals, highest on day six"
+          style={{ width: 224, height: 96 }}
+          src={weekly}
+          onError={() => failed.set(true)}
+        />
+      )}
+      <Button
+        focusVisibleStyle={focusRing()}
+        disabled={state() === 'Exporting'}
+        onPress={exportChart}
+      >
+        <Text class="text-foreground">{state()}</Text>
+      </Button>
+    </View>
+  )
+}
+export const readingOptions = {
+  html: false,
+  images: false,
+  mdx: false,
+  links: true,
+  preserveLineBreaks: true,
+  streaming: false,
+}
+const wiki = [{ name: 'companion', pattern: '\\[\\[Another note\\]\\]' }]
+export const companion = 'devot://note/01940000-0000-7000-8000-000000000002'
+export function Reading(props: {
+  chartOwner: boolean
+  source: () => string
+  section: { start: number; line: number } | null
+  start: () => void
+  trail: number[]
+  move: (path: number[]) => void
+  open: (url: string) => void
+}) {
+  let scroll: ScrollRef | undefined
+  const formula = signal(false)
+  const past = () => props.trail
+  const page = computed(() =>
+    readingPage(props.source(), past().at(-1) ?? props.section?.start ?? 0),
+  )
+  const showChart = computed(() => props.chartOwner && !page().blocked && chartOnPage(page().text))
+  // Only capture completed scrolls. No component updates while scrolling.
+  const offsets: number[] = []
+  let y = 0
+  let restore = 0
+  function next() {
+    const n = page().next
+    if (n === null) return
+    offsets[past().length] = y
+    props.move([...past(), n])
+  }
+  function previous() {
+    if (!past().length) return
+    restore = offsets[past().length - 1] ?? 0
+    props.move(past().slice(0, -1))
+  }
+  effect(() => {
+    const length = past().length
+    props.section
+    y = restore
+    restore = 0
+    offsets.length = length
+    scroll?.scrollTo({ y, animated: false })
+  })
+  return (
+    <View class="flex-1 min-w-0">
+      {props.section || past().length || page().next !== null || page().text.includes('$') ? (
+        <View class="items-center px-6 py-2">
+          <View
+            class="flex-row items-center flex-wrap gap-2"
+            style={{ width: '100%', maxWidth: 800 }}
+          >
+            {props.section && (
+              <>
+                <Button focusVisibleStyle={focusRing()} onPress={props.start}>
+                  <Text class="text-foreground">Document start</Text>
+                </Button>
+                <Text class="text-foreground text-sm">
+                  {'From line ' + (props.section.line + 1)}
+                </Text>
+              </>
+            )}
+            {(past().length > 0 || page().next !== null) && (
+              <>
+                <Button
+                  focusVisibleStyle={focusRing()}
+                  disabled={!past().length}
+                  onPress={previous}
+                >
+                  <Text class="text-foreground">Previous page</Text>
+                </Button>
+                <Text class="text-foreground">Page {past().length + 1}</Text>
+                <Button
+                  focusVisibleStyle={focusRing()}
+                  disabled={page().next === null}
+                  onPress={next}
+                >
+                  <Text class="text-foreground">Next page</Text>
+                </Button>
+              </>
+            )}
+            {page().text.includes('$') && (
+              <Button focusVisibleStyle={focusRing()} onPress={() => formula.set(!formula())}>
+                <Text class="text-foreground">{formula() ? 'Show TeX' : 'Typeset math'}</Text>
+              </Button>
+            )}
+          </View>
+        </View>
+      ) : null}
+      <Scroll
+        testID="reader-scroll"
+        onScrollEnd={(e) => {
+          y = Math.max(0, e.offset.y)
+        }}
+        ref={(r) => {
+          scroll = r
+        }}
+        class="flex-1"
+      >
+        <View class="items-center px-6 py-5">
+          <View testID="reading" style={{ width: '100%', maxWidth: 800 }}>
+            {page().blocked ? (
+              <Text class="text-foreground">
+                This block is too large for QA preview. Use the original app.
+              </Text>
+            ) : (
+              <TextView
+                testID="markdown"
+                markdown={page().text}
+                options={readingOptions}
+                extensions={wiki}
+                renderCustom={(v) =>
+                  v.name === 'companion' ? (
+                    <Text
+                      class="text-blue-600 dark:text-blue-300 underline"
+                      role="link"
+                      onPress={() => props.open(companion)}
+                    >
+                      Another note
+                    </Text>
+                  ) : (
+                    <Text class="text-foreground">{v.text}</Text>
+                  )
+                }
+                renderMath={
+                  formula()
+                    ? undefined
+                    : (m) => (
+                        <Text class="text-foreground font-mono">
+                          {(m.display ? '$$' : '$') + m.tex + (m.display ? '$$' : '$')}
+                        </Text>
+                      )
+                }
+                renderImage={(image) => (
+                  <Text class="text-foreground">{image.alt ?? 'Image hidden'}</Text>
+                )}
+                links="report"
+                selectable
+                contextMenu={[{ id: 'copy' }]}
+                onLinkPress={(event) => props.open(event.url)}
+                classes={{
+                  heading1: 'text-2xl font-bold',
+                  heading2: 'text-xl font-semibold',
+                  code: 'font-mono text-foreground bg-muted',
+                  codeBlock: 'bg-muted rounded-lg',
+                  codeBlockCode: 'font-mono text-foreground',
+                  link: 'text-blue-700 dark:text-blue-300 underline',
+                  table: 'rounded-lg',
+                  tableHead: 'bg-muted',
+                  tableHeaderCell: 'text-foreground font-semibold',
+                }}
+              />
+            )}
+            {showChart() && <ChartCard />}
+          </View>
+          {page().next !== null && (
+            <Button
+              testID="continue-reading"
+              focusVisibleStyle={focusRing()}
+              class="rounded-lg bg-muted px-4 py-2 mt-4"
+              onPress={next}
+            >
+              <Text class="text-foreground font-semibold">Continue reading</Text>
+            </Button>
+          )}
+        </View>
+      </Scroll>
+    </View>
+  )
+}

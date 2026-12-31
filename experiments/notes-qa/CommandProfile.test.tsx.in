@@ -1,0 +1,89 @@
+import { open, test } from 'nsh/test'
+const place: string = 'end'
+const rounds = 4
+test('Format a fixture, verify source and undo every command', async () => {
+  const app = await open('./App.tsx', { platform: 'macos', width: 1320, height: 820 })
+  await app.waitFor('Ready')
+  const small = place === 'small'
+  const match = place === 'match'
+  if (small) {
+    await app.type('id:source', 'x')
+    await app.keyboard.press('mod+a')
+    await app.paste('id:source', { text: '\u4e2d\u6587 \ud83d\ude80 cafe\u0301\r\nsecond' })
+  } else {
+    await app.press('Examples')
+    await app.press(place === 'limit' ? '5 MiB' : '200 KiB')
+    await app.waitFor('Ready')
+  }
+  const body = app.value('id:source')!
+  const index = body.lastIndexOf('Section 11')
+  if (match && index < 195000) throw Error('Missing final heading')
+  if (small && body !== '\u4e2d\u6587 \ud83d\ude80 cafe\u0301\nsecond')
+    throw Error('Unexpected small body')
+  await app.press('Split')
+  await app.waitFor(small ? 'id:reading' : 'Page 1')
+  await app.type('id:source', 'z')
+  await app.keyboard.press('mod+z')
+  if (app.value('id:source') !== body) throw Error('Warmup')
+  if (match) await app.type('id:find', 'Section 11')
+  const values: number[] = [],
+    undos: number[] = []
+  let refused = 0
+  const outcomes: string[] = []
+  for (let i = 0; i < rounds; i++) {
+    const startLine = place === 'start'
+    if (match) {
+      if (i > 0) await app.keyboard.press('mod+up')
+      await app.press('Previous match')
+      await app.waitFor('47 of 47')
+    } else if (small) await app.keyboard.press('mod+a')
+    else await app.keyboard.press(startLine ? 'mod+up' : 'mod+down')
+    const at = performance.now()
+    if (place === 'palette') {
+      await app.keyboard.press('mod+k')
+      await app.waitFor('id:format-filter')
+      await app.type('id:format-filter', 'bold')
+      await app.waitUntil(() => !app.count('id:format-progress'))
+      await app.keyboard.press('enter')
+    } else await app.keyboard.press(startLine ? 'mod+2' : 'mod+b')
+    const end = performance.now()
+    const actual = app.value('id:source')
+    if (actual === body) {
+      await app.waitFor(
+        place === 'limit'
+          ? 'Large document · use original QA'
+          : app.count('Open Format to prepare Markdown')
+            ? 'Open Format to prepare Markdown'
+            : 'Format unavailable here',
+      )
+      outcomes.push(
+        place === 'limit'
+          ? 'size'
+          : app.count('Open Format to prepare Markdown')
+            ? 'incomplete'
+            : 'unavailable',
+      )
+      refused++
+    } else {
+      const expected = match
+        ? body.slice(0, index) + '**Section 11**' + body.slice(index + 'Section 11'.length)
+        : small
+          ? body
+              .split('\n')
+              .map((s) => '**' + s + '**')
+              .join('\n')
+          : startLine
+            ? '#' + body
+            : body + '****'
+      if (actual !== expected || place === 'limit') throw Error('Wrong format')
+      outcomes.push('applied')
+      const undo = performance.now()
+      await app.keyboard.press('mod+z')
+      undos.push(performance.now() - undo)
+      if (app.value('id:source') !== body) throw Error('Wrong undo')
+    }
+    values.push(end - at)
+  }
+  if (place === 'limit' && refused !== rounds) throw Error('Unsafe fallback')
+  console.log('CMD ' + JSON.stringify({ place, values, undos, refused, outcomes }))
+})

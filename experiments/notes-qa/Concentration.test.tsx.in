@@ -1,0 +1,93 @@
+import { open, test } from 'nsh/test'
+import { original } from './fixture'
+const opts = { platform: 'macos' as const, width: 1600, height: 900 }
+type Host = Awaited<ReturnType<typeof open>>
+function centered(app: Host, width: number, selector = 'id:source', limit = 772) {
+  const r = app.layout(selector)
+  if (
+    !r ||
+    r.width < Math.min(550, width - 48) ||
+    r.width > limit + 1 ||
+    Math.abs(r.x * 2 + r.width - width) > 3
+  )
+    throw Error('Off-center ' + JSON.stringify(r))
+}
+test('Focus Mode keeps the active source and returns to the same library query', async () => {
+  const app = await open('./App.tsx', opts)
+  await app.waitFor('Ready')
+  await app.press('Library')
+  await app.waitFor('id:library-search')
+  await app.waitFor('id:row-1')
+  await app.type('id:library-search', '41')
+  await app.type('id:source', 'x')
+  await app.press('id:focus-mode')
+  await app.waitFor('Exit Focus')
+  if (app.texts().includes('Hide library')) throw Error('List visible')
+  centered(app, opts.width)
+  await app.keyboard.press('y')
+  if (app.value('id:source') !== 'xy' + original) throw Error('Caret reset')
+  await app.keyboard.press('mod+shift+d')
+  await app.waitFor('Hide library')
+  if (app.value('id:library-search') !== '41') throw Error('Lost query')
+  await app.press('Examples')
+  await app.press('Table sample')
+  await app.waitFor('Save changes before switching')
+  await app.press('Undo')
+  if (!['x' + original, original].includes(app.value('id:source')!)) throw Error('Lost undo')
+})
+test('Focus shortcut preserves a selected match, and search leaves focus', async () => {
+  for (const combo of ['mod+shift+f', 'mod+alt+shift+f']) {
+    const app = await open('./App.tsx', opts)
+    await app.waitFor('Ready')
+    await app.type('id:find', 'cat')
+    await app.press('Next match')
+    await app.waitFor('1 of 3')
+    await app.keyboard.press('mod+shift+d')
+    await app.waitFor('Exit Focus')
+    centered(app, opts.width)
+    await app.keyboard.press('z')
+    if (app.value('id:source') !== original.replace('cat', 'z')) throw Error('Selection reset')
+    await app.keyboard.press(combo)
+    await app.waitFor('id:library-search')
+    await app.keyboard.press('4')
+    if (app.value('id:library-search') !== '4' || !app.texts().includes('Focus Mode'))
+      throw Error('Search focus')
+  }
+})
+test('Focus does not hide an unsaved metadata draft', async () => {
+  const app = await open('./App.tsx', opts)
+  await app.waitFor('Ready')
+  await app.press('Library')
+  await app.waitFor('New note')
+  await app.press('New note')
+  await app.type('id:note-title', 'Unsaved')
+  await app.keyboard.press('mod+shift+d')
+  if (app.value('id:note-title') !== 'Unsaved' || app.texts().includes('Exit Focus'))
+    throw Error('Lost metadata')
+})
+test('Single rail, Split and Preview stay usable at both widths and appearances', async () => {
+  for (const width of [780, 1600]) {
+    const app = await open('./App.tsx', {
+      ...opts,
+      width,
+      colorScheme: width === 780 ? 'dark' : 'light',
+      reducedMotion: true,
+    })
+    await app.waitFor('Ready')
+    await app.press('Focus Mode')
+    centered(app, width)
+    await app.press('Split')
+    await app.waitFor('id:reading')
+    const left = app.layout('id:source')!
+    const right = app.layout('id:reading')!
+    if (Math.abs(left.width - width / 2) > 4 || right.x < width / 2 - 2)
+      throw Error('Split constrained to reading rail')
+    await app.press('Preview')
+    centered(app, width, 'id:reading', 802)
+    await app.press('Edit')
+    centered(app, width)
+    await app.press('Exit Focus')
+    if (app.value('id:source') !== original || app.layout('id:source')!.width < width - 4)
+      throw Error('No restoration')
+  }
+})

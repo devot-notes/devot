@@ -1,0 +1,108 @@
+import { open, test } from 'nsh/test'
+import { expected } from './control'
+import { original, key } from './fixture'
+const options = { platform: 'macos' as const, width: 1200, height: 800 }
+test('table commands through the native source editor match Devot', async () => {
+  const app = await open('./App.tsx', options)
+  await app.waitFor('Ready')
+  if (app.value('id:source') !== original) throw Error('Unexpected initial text')
+  await app.press('Table')
+  for (const row of expected) {
+    await app.press(row.label)
+    await app.waitFor('Cell ' + (row.line + 1) + ':' + (row.column + 1))
+    if (app.value('id:source') !== row.text) throw Error('Mismatch at ' + row.id)
+  }
+  const end = expected[expected.length - 1].text
+  await app.press('Undo')
+  await app.waitUntil(() => app.value('id:source') === expected[expected.length - 2].text)
+  await app.press('Redo')
+  await app.waitUntil(() => app.value('id:source') === end)
+  await app.press('Save QA')
+  await app.waitFor('Saved')
+  const storage = app.storage()
+  const other = await open('./App.tsx', { ...options, storage })
+  await other.waitFor('Reopened')
+  if (other.value('id:source') !== end) throw Error('Reopen mismatch')
+  console.log('TABLE_DELTA ' + storage[key])
+})
+
+test('CRLF clipboard uses the production LF body invariant', async () => {
+  const app = await open('./App.tsx', options)
+  await app.waitFor('Ready')
+  await app.type('id:source', 'X')
+  await app.keyboard.press('mod+a')
+  await app.paste('id:source', { text: original.replaceAll('\n', '\r\n') })
+  await app.waitUntil(() => app.value('id:source') === original)
+  await app.press('Save QA')
+  await app.waitFor('Saved')
+  const other = await open('./App.tsx', { ...options, storage: app.storage() })
+  await other.waitFor('Reopened')
+  if (other.value('id:source') !== original) throw Error('Clipboard roundtrip mismatch')
+})
+test('formatting a lookalike inside fenced code is refused', async () => {
+  const app = await open('./App.tsx', options)
+  await app.waitFor('Ready')
+  await app.type('id:source', 'X')
+  await app.keyboard.press('mod+end')
+  await app.keyboard.press('ArrowUp')
+  await app.keyboard.press('ArrowUp')
+  await app.press('Table')
+  await app.press('Center')
+  await app.waitFor('Place one caret in a supported cell')
+  if (app.value('id:source') !== 'X' + original) throw Error('Fence changed')
+})
+test('report independent rich table serialization and commands', async () => {
+  const app = await open('./RichProbe.tsx', options)
+  console.log('RICH_PROBE ' + app.texts()[0])
+})
+test('active cell Tab and Shift+Tab move exactly once', async () => {
+  const app = await open('./App.tsx', options)
+  await app.waitFor('Ready')
+  await app.press('Table')
+  await app.press('Next cell')
+  await app.waitFor('Cell 1:67')
+  await app.keyboard.press('shift+tab')
+  await app.waitFor('Cell 1:7')
+  await app.keyboard.press('tab')
+  await app.waitFor('Cell 1:67')
+  if (app.value('id:source') !== expected[0].text) throw Error('Tab inserted whitespace')
+  await app.keyboard.press('escape')
+  await app.waitFor('Table')
+  await app.keyboard.press('tab')
+  if (app.value('id:source') === expected[0].text)
+    throw Error('Tab still intercepted outside cell navigation')
+})
+test('table controls remain outside the source and inside their window', async () => {
+  for (const width of [780, 1200]) {
+    const app = await open('./App.tsx', { ...options, width, height: 640 })
+    await app.waitFor('Ready')
+    await app.press('Table')
+    await app.waitFor('Next cell')
+    const source = app.layout('id:source')
+    if (!source || source.height < 250) throw Error('No room for source')
+    for (const button of [
+      'Previous cell',
+      'Next cell',
+      'Column right',
+      'Row down',
+      'Left',
+      'Center',
+      'Right',
+      'Undo',
+      'Save QA',
+    ]) {
+      const box = app.layout(button)
+      if (
+        !box ||
+        box.hidden ||
+        box.clipped ||
+        box.width <= 0 ||
+        box.height <= 0 ||
+        box.x < 0 ||
+        box.x + box.width > width ||
+        box.y + box.height > source.y
+      )
+        throw Error(button + ' outside toolbar at ' + width + ' ' + JSON.stringify({ box, source }))
+    }
+  }
+})

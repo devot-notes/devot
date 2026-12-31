@@ -1,0 +1,132 @@
+import { signal, computed, effect, keymap, List, Text, View, type ListRef } from 'nsh'
+import { Button, Input } from 'nsh/base'
+import { fieldInk, focusRing } from './chrome'
+import { formats, type FormatOption } from './document'
+
+export function FormatPalette(props: {
+  preparing: () => boolean
+  close: () => void
+  pick: (option: FormatOption) => void
+}) {
+  const query = signal('')
+  const index = signal(0)
+  const composing = signal(false)
+  const focused = signal(false)
+  let list: ListRef | undefined
+  const matches = computed(() => {
+    const terms = query()
+      .toLowerCase()
+      .replace(/^\s*\//, '')
+      .trim()
+      .split(/\s+/)
+    return formats.filter((opt) =>
+      terms.every((term) => (opt.label + ' ' + opt.id).toLowerCase().includes(term)),
+    )
+  })
+  const active = () => matches()[index()]
+  function move(to: number) {
+    if (!matches().length) return
+    index.set(Math.max(0, Math.min(to, matches().length - 1)))
+    list?.scrollToIndex({ index: index(), animated: false, viewPosition: 0.5 })
+  }
+  effect(() => {
+    if (composing()) return
+    return keymap.bind('escape', props.close, { when: 'always', overFocused: true })
+  })
+  effect(() => {
+    if (!focused() || composing()) return
+    const opts = { when: 'always' as const, forFocus: true, overFocused: true, repeat: true }
+    const up = keymap.bind('up', () => move(index() - 1), opts)
+    const down = keymap.bind('down', () => move(index() + 1), opts)
+    return () => {
+      up()
+      down()
+    }
+  })
+  function row(item: () => FormatOption) {
+    const selected = () => active()?.id === item().id
+    return (
+      <Button
+        testID={'apply-' + item().id}
+        disabled={props.preparing()}
+        selected={selected()}
+        accessibilityLabel={item().label}
+        focusVisibleStyle={focusRing()}
+        class="rounded-lg px-4 py-2 selected:bg-muted"
+        style={{
+          borderLeftWidth: 3,
+          borderLeftColor: selected() ? focusRing().outlineColor : 'transparent',
+        }}
+        onPress={() => {
+          if (!props.preparing() && !composing()) props.pick(item())
+        }}
+      >
+        <View class="flex-row items-center gap-3">
+          <Text class="text-foreground flex-1 font-semibold">{item().label}</Text>
+          <Text class="text-foreground text-sm">{item().hint}</Text>
+        </View>
+      </Button>
+    )
+  }
+  return (
+    <View testID="format-panel" class="flex-1 items-center px-6 py-4">
+      <View class="flex-1 gap-3" style={{ width: '100%', maxWidth: 560 }}>
+        <View class="flex-row items-center">
+          <Text class="text-foreground font-semibold text-xl flex-1">Format Markdown</Text>
+          <Button focusVisibleStyle={focusRing()} onPress={props.close}>
+            <Text class="text-foreground">Cancel</Text>
+          </Button>
+        </View>
+        <Input
+          testID="format-filter"
+          ref={(r) => r.focus()}
+          class="border rounded-lg px-3 py-2"
+          style={fieldInk()}
+          focusStyle={{ borderColor: focusRing().outlineColor }}
+          focusVisibleStyle={focusRing()}
+          placeholder="Search formats"
+          accessibilityLabel="Search formats"
+          accessibilityHint="Choose with the arrow keys. Return applies. Escape cancels."
+          value={query()}
+          onChange={(e) => {
+            query.set(e.value)
+            index.set(0)
+            list?.scrollToOffset({ offset: 0, animated: false })
+          }}
+          onFocus={() => focused.set(true)}
+          onBlur={() => focused.set(false)}
+          onCompositionChange={(e) => composing.set(e.composing)}
+          onSubmit={() => {
+            const opt = active()
+            if (opt && !props.preparing() && !composing()) props.pick(opt)
+          }}
+        />
+        {matches().length ? (
+          <List
+            testID="format-list"
+            class="flex-1"
+            each={matches()}
+            keyExtractor={(item) => item.id}
+            estimatedItemSize={40}
+            ref={(r) => {
+              list = r
+            }}
+          >
+            {row}
+          </List>
+        ) : (
+          <Text class="text-foreground">No matching formats</Text>
+        )}
+        {props.preparing() ? (
+          <Text testID="format-progress" class="text-foreground text-sm">
+            Reading Markdown… Esc Cancel
+          </Text>
+        ) : (
+          <Text testID="format-controls" class="text-foreground text-sm">
+            ↑ ↓ Select Return Apply Esc Cancel
+          </Text>
+        )}
+      </View>
+    </View>
+  )
+}

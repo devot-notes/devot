@@ -1,0 +1,167 @@
+import { open, test } from 'nsh/test'
+import { cases } from './find-cases'
+import { original, key } from './fixture'
+const options = { platform: 'macos' as const, width: 1200, height: 800 }
+for (const c of cases)
+  test('source replacement ' + c.query + ' ' + c.replacement, async () => {
+    const app = await open('./App.tsx', options)
+    await app.waitFor('Ready')
+    await app.press('Replace options')
+    if (c.regexp) await app.press('Regex off')
+    if (c.sensitive) await app.press('Case off')
+    await app.type('id:find', c.query)
+    await app.type('id:replace', c.replacement)
+    if (c.single) {
+      await app.press('Replace one')
+      await app.waitUntil(() => app.value('id:source') === c.single)
+    }
+    await app.press('Replace all')
+    await app.waitUntil(() => app.value('id:source') === c.all)
+    if (c.single) {
+      await app.press('Save QA')
+      await app.waitFor('Saved')
+      const storage = app.storage()
+      const reopened = await open('./App.tsx', { ...options, storage })
+      await reopened.waitFor('Reopened')
+      if (reopened.value('id:source') !== c.all) throw Error('Checkpoint text mismatch')
+      console.log('FIND_DELTA ' + storage[key])
+    }
+    await app.press('Undo')
+    await app.waitUntil(() => app.value('id:source') === (c.single ?? original))
+    if (c.single) {
+      await app.press('Undo')
+      await app.waitUntil(() => app.value('id:source') === original)
+    }
+  })
+test('invalid regex and edited source do not reuse stale matches', async () => {
+  const app = await open('./App.tsx', options)
+  await app.waitFor('Ready')
+  await app.press('Replace options')
+  await app.type('id:find', 'cat')
+  await app.type('id:replace', 'bird')
+  await app.press('Next match')
+  await app.type('id:source', 'dog')
+  await app.waitUntil(() => app.value('id:source') === original.replace('cat', 'dog'))
+  await app.press('Replace all')
+  const edited = original.replace('cat Cat cat', 'dog bird bird')
+  await app.waitUntil(() => app.value('id:source') === edited)
+  await app.press('Regex off')
+  await app.clear('id:find')
+  await app.type('id:find', '(')
+  await app.press('Replace all')
+  await app.waitFor('Invalid expression')
+  if (app.value('id:source') !== edited) throw Error('Stale regex changed source')
+})
+test('link completion inserts canonical Markdown, opens read-only target and returns to isolated history', async () => {
+  const app = await open('./App.tsx', options)
+  await app.waitFor('Ready')
+  await app.type('id:source', '[[Ano')
+  await app.keyboard.press('enter')
+  const linked = '[Another note](devot://note/01940000-0000-7000-8000-000000000002)' + original
+  await app.waitUntil(() => app.value('id:source') === linked)
+  await app.press('Open link')
+  await app.waitFor('Synthetic companion · read only')
+  await app.keyboard.press('mod+z')
+  await app.press('Back to source')
+  await app.waitUntil(() => app.value('id:source') === linked)
+  await app.press('Undo')
+  const after = app.value('id:source')
+  if (!after?.startsWith('[[Ano') || !after.endsWith(original)) throw Error('Cross-note undo')
+})
+
+test('CRLF paste normalizes only line endings at import', async () => {
+  const app = await open('./App.tsx', options)
+  await app.waitFor('Ready')
+  await app.type('id:source', 'X')
+  await app.keyboard.press('mod+a')
+  await app.paste('id:source', { text: original.replaceAll('\n', '\r\n') })
+  await app.waitUntil(() => app.value('id:source') === original)
+})
+test('raw WikiLink opens companion but code and unknown targets stay local', async () => {
+  const app = await open('./App.tsx', options)
+  await app.waitFor('Ready')
+  await app.paste('id:source', { text: '[[Another note]]' })
+  await app.press('Open link')
+  await app.waitFor('Synthetic companion · read only')
+  await app.press('Back to source')
+  for (const text of [
+    '`[[Another note]]`',
+    '[[Unknown]]',
+    '[Another note](https://example.invalid)',
+  ]) {
+    await app.type('id:source', 'X')
+    await app.keyboard.press('mod+a')
+    await app.paste('id:source', { text })
+    await app.keyboard.press('left')
+    await app.press('Open link')
+    await app.waitFor('No local fixture link at caret')
+    if (app.value('id:source') !== text)
+      throw Error('Source mutated ' + text + ' ' + app.value('id:source'))
+  }
+})
+
+test('cancelled marked text in find does not change search or source', async () => {
+  const app = await open('./App.tsx', options)
+  await app.waitFor('Ready')
+  await app.type('id:find', 'cat')
+  await app.compose('id:find', 'zhong')
+  await app.compose('id:find', '')
+  await app.press('Next match')
+  await app.waitFor('1 of 3')
+  if (app.value('id:source') !== original) throw Error('Composition touched source')
+})
+
+test('replace one advances, previous wraps, and each press is isolated', async () => {
+  const app = await open('./App.tsx', options)
+  await app.waitFor('Ready')
+  await app.press('Replace options')
+  await app.type('id:find', 'cat')
+  await app.type('id:replace', 'bird')
+  await app.press('Previous match')
+  await app.waitFor('3 of 3')
+  await app.press('Next match')
+  await app.waitFor('1 of 3')
+  await app.press('Replace one')
+  await app.waitUntil(
+    () => app.value('id:source') === original.replace('cat Cat cat', 'bird Cat cat'),
+  )
+  await app.type('id:source', 'owl')
+  await app.waitUntil(
+    () => app.value('id:source') === original.replace('cat Cat cat', 'bird owl cat'),
+  )
+  await app.press('Undo')
+  await app.waitUntil(
+    () => app.value('id:source') === original.replace('cat Cat cat', 'bird Cat cat'),
+  )
+})
+test('Find commands do not cover the source at two widths', async () => {
+  for (const width of [780, 1200]) {
+    const app = await open('./App.tsx', { ...options, width, height: 640 })
+    await app.waitFor('Ready')
+    await app.press('Replace options')
+    const source = app.layout('id:source')
+    if (!source || source.height < 250) throw Error('No room for source')
+    for (const name of [
+      'id:find',
+      'id:replace',
+      'Replace all',
+      'Previous match',
+      'Open link',
+      'Save QA',
+      'Undo',
+    ]) {
+      const box = app.layout(name)
+      if (
+        !box ||
+        box.hidden ||
+        box.clipped ||
+        box.width <= 0 ||
+        box.height <= 0 ||
+        box.x < 0 ||
+        box.x + box.width > width ||
+        box.y + box.height > source.y
+      )
+        throw Error('Control bounds ' + name + ' ' + JSON.stringify({ box, source }))
+    }
+  }
+})

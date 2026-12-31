@@ -1,0 +1,149 @@
+import { supportsGlass } from './chrome'
+import { open, test } from 'nsh/test'
+for (const colorScheme of ['light', 'dark'] as const) {
+  test('Mode group stays centered when status changes · ' + colorScheme, async () => {
+    for (const width of [780, 1320]) {
+      const app = await open('./App.tsx', { width, height: 820, platform: 'macos', colorScheme })
+      await app.waitFor('Ready')
+      const start = app.layout('id:mode-bar')!
+      await app.type('id:source', 'X')
+      await app.press('Examples')
+      await app.press('Table sample')
+      await app.waitFor('Save changes before switching')
+      const end = app.layout('id:mode-bar')!
+      console.log('RAIL ' + JSON.stringify({ colorScheme, width, start, end }))
+      if (
+        Math.abs(start.x + start.width / 2 - width / 2) > 1 ||
+        Math.abs(end.x - start.x) > 1 ||
+        Math.abs(end.y - start.y) > 1
+      )
+        throw Error('Shifted mode bar')
+      if (app.value('id:source')?.[0] !== 'X') throw Error('Lost draft')
+    }
+  })
+}
+
+test('Version gating defaults to solid and never opts a reduced-motion host in', () => {
+  for (const version of [
+    '15.7',
+    '25.9',
+    '0.0',
+    '26-beta',
+    '',
+    '26.1 text',
+    '-26',
+    '26.',
+    'NaN',
+    'Infinity',
+  ]) {
+    if (supportsGlass('macos', version, false)) throw Error('Unsupported version ' + version)
+  }
+  for (const version of ['26', '26.0.1', '27.1']) {
+    if (
+      !supportsGlass('macos', version, false) ||
+      supportsGlass('macos', version, true) ||
+      supportsGlass('linux', version, false)
+    )
+      throw Error('Wrong eligibility ' + version)
+  }
+})
+test('The view switch centers on the note pane when the library is open', async () => {
+  for (const width of [1024, 1320, 1820]) {
+    const app = await open('./App.tsx', { width, height: 860, platform: 'macos' })
+    await app.waitFor('Ready')
+    await app.press('Library')
+    await app.waitFor('1,000 notes')
+    await app.press('id:row-1')
+    await app.waitFor('Ready')
+    const nav = app.layout('id:navigation')!
+    const bar = app.layout('id:mode-bar')!
+    const center = nav.x + nav.width / 2
+    await app.press('Preview')
+    await app.waitFor('id:reading')
+    const rail = app.layout('id:reading')!
+    if (
+      Math.abs(bar.x + bar.width / 2 - center) > 1 ||
+      Math.abs(rail.x + rail.width / 2 - center) > 6 ||
+      nav.x < 200 ||
+      bar.y + bar.height > nav.y + nav.height + 1
+    )
+      throw Error('Pane alignment ' + JSON.stringify({ nav, bar, rail }))
+    await app.press('Edit')
+    if (!app.value('id:source')?.startsWith('A meeting draft')) throw Error('Wrong note')
+  }
+})
+test('Compact and scaled controls leave room for a title and a long warning', async () => {
+  for (const width of [540, 780, 1100]) {
+    const app = await open('./App.tsx', { width, height: 940, platform: 'macos', fontScale: 1.2 })
+    await app.waitFor('Ready')
+    await app.type('id:source', 'z')
+    await app.press('Examples')
+    await app.press('Table sample')
+    await app.waitFor('Save changes before switching')
+    const bar = app.layout('id:mode-bar')!
+    const title = app.layout('id:active-title')!
+    const status = app.layout('id:editor-status')!
+    const save = app.layout('id:save')!
+    if (
+      Math.abs(bar.x + bar.width / 2 - width / 2) > 1 ||
+      title.x + title.width > status.x + 1 ||
+      title.width < 40 ||
+      status.x + status.width > width ||
+      save.x + save.width > width ||
+      bar.y + bar.height > title.y + 1
+    )
+      throw Error('Crowded toolbar ' + JSON.stringify({ width, bar, title, status, save }))
+  }
+})
+for (const colorScheme of ['light', 'dark'] as const) {
+  test('Reduced motion stays on solid controls · ' + colorScheme, async () => {
+    const app = await open('./App.tsx', {
+      width: 1320,
+      height: 820,
+      platform: 'macos',
+      colorScheme,
+      reducedMotion: true,
+    })
+    await app.waitFor('Ready')
+    if (app.count('id:material-control') || !app.count('Solid controls'))
+      throw Error('No solid fallback')
+    await app.press('Split')
+    await app.waitFor('id:reading')
+    await app.type('id:source', 'X')
+    await app.press('Undo')
+    if (!app.value('id:source')?.startsWith('# Trial')) throw Error('Source state changed')
+  })
+  test('Material choice is opt-in, local and stable · ' + colorScheme, async () => {
+    const options = { width: 1320, height: 820, platform: 'macos' as const, colorScheme }
+    const app = await open('./App.tsx', options)
+    await app.waitFor('Ready')
+    const label = () => app.texts('id:material-label').join('')
+    console.log('HOST_CHOICE', label())
+    if (!app.count('id:material-control')) {
+      if (label() !== 'Solid controls') throw Error('Unsupported host must default to solid')
+      return
+    }
+    if (label() !== 'Glass off') throw Error('Implicit opt-in')
+    const box = JSON.stringify(app.layout('id:mode-bar'))
+    await app.press('id:material-control')
+    await app.waitFor('Glass on')
+    if (JSON.stringify(app.layout('id:mode-bar')) !== box) throw Error('Changed mode geometry')
+    await app.press('Split')
+    await app.waitFor('id:reading')
+    const before = app.value('id:source')
+    await app.type('id:source', 'X')
+    await app.press('id:material-control')
+    await app.waitFor('Glass off')
+    await app.press('Undo')
+    if (app.value('id:source') !== before) throw Error('Undo after material toggle')
+    await app.press('id:material-control')
+    await app.press('Examples')
+    await app.press('Table sample')
+    await app.waitFor('Ready')
+    await app.waitFor('Glass on')
+    if (Object.keys(app.storage()).length || app.requests().length || app.openedUrls().length)
+      throw Error('Preference side effect')
+    const reopened = await open('./App.tsx', { ...options, storage: app.storage() })
+    await reopened.waitFor('Glass off')
+  })
+}

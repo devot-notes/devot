@@ -1,0 +1,39 @@
+import { open, test } from 'nsh/test'
+import { original } from './fixture'
+for (const colorScheme of ['light', 'dark'] as const) {
+  test('Split focus, replacement and keyboard input in ' + colorScheme, async () => {
+    const app = await open('./App.tsx', {
+      platform: 'macos',
+      width: 1200,
+      height: 800,
+      colorScheme,
+    })
+    await app.waitFor('Ready')
+    await app.press('Split')
+    await app.waitFor('id:reading')
+    // capture: split
+    await app.press('Replace options')
+    await app.type('id:find', 'cat')
+    await app.type('id:replace', 'bird')
+    // capture: fields
+    await app.press('Previous match')
+    await app.waitFor('3 of 3')
+    await app.press('Next match')
+    await app.waitFor('1 of 3')
+    await app.press('Replace one')
+    await app.waitFor('Replaced 1')
+    for (const key of 'owl') await app.keyboard.press(key)
+    if (
+      app.value('id:source') !== original.replace('cat Cat cat', 'bird owl cat') ||
+      app.value('id:find') !== 'cat' ||
+      app.value('id:replace') !== 'bird'
+    )
+      throw Error('Split lost selection or input focus')
+    // capture: selection
+    await app.press('Library')
+    await app.waitFor('id:row-1')
+    await app.type('id:library-search', 'Note 9')
+    await app.waitFor('id:row-9')
+    // capture: library
+  })
+}

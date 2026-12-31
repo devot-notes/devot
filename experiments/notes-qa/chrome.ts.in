@@ -1,0 +1,23 @@
+import { token } from 'nsh'
+// View backgrounds and plain Text spans do not share a foreground in NSH.
+// Keyboard focus must remain visible without changing the toolbar's layout.
+export const focusRing = () => ({
+  outlineWidth: 2,
+  outlineOffset: 2,
+  outlineColor: token('foreground'),
+})
+export const fieldInk = () => ({
+  color: token('foreground'),
+  caretColor: token('foreground'),
+  placeholderColor: token('muted-foreground'),
+  backgroundColor: token('background'),
+  borderColor: token('muted-foreground'),
+})
+
+// NSH declares a native material for macOS 26+. A version this kit
+// cannot classify never opts in. No blur or interactive fallback.
+export function supportsGlass(os: string, version: string, lessMotion: boolean) {
+  if (os !== 'macos' || lessMotion || !/^\d+(?:\.\d+){0,3}$/.test(version)) return false
+  const major = Number(version.split('.')[0])
+  return Number.isSafeInteger(major) && major >= 26
+}

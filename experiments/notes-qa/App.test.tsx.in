@@ -1,0 +1,25 @@
+import { open, test } from 'nsh/test'
+import { original, key } from './fixture'
+const options = { platform: 'macos' as const, width: 1200, height: 800 }
+test('NSH input, undo and redo, storage relaunch', async () => {
+  const app = await open('./App.tsx', options)
+  await app.waitFor('Ready')
+  await app.type('id:source', 'X')
+  await app.waitFor('Edited')
+  await app.keyboard.press('mod+z')
+  await app.waitUntil(() => app.value('id:source') === original)
+  await app.press('Redo')
+  await app.waitUntil(() => app.value('id:source') === 'X' + original)
+  await app.press('Save QA')
+  await app.waitFor('Saved')
+  const storage = app.storage()
+  const other = await open('./App.tsx', { ...options, storage })
+  await other.waitFor('Reopened')
+  await other.waitUntil(() => other.value('id:source') === 'X' + original)
+  console.log('QA_UPDATE ' + storage[key])
+})
+test('invalid state cannot replace the fixture', async () => {
+  const app = await open('./App.tsx', { ...options, storage: { [key]: 'invalid' } })
+  await app.waitFor('Cannot reopen QA checkpoint · no overwrite')
+  if (app.count('id:source') || app.storage()[key] !== 'invalid') throw Error('Unsafe recovery')
+})

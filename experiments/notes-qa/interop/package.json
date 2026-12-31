@@ -1,0 +1,7 @@
+{
+  "name": "devot-qa-replay",
+  "private": true,
+  "dependencies": {
+    "ywasm": "0.28.2"
+  }
+}

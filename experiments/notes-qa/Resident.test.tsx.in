@@ -1,0 +1,78 @@
+import { open, test } from 'nsh/test'
+import { examples } from './catalog'
+
+// This driver has no app source instrumentation and uses no workCounts hook.
+// Sample app values only after persistence and lifecycle measurements.
+const large = true
+const sample = examples[large ? 3 : 2]!
+const opts = { platform: 'macos' as const, width: 1320, height: 820 }
+test('Measure one active note, reading, outline, save, teardown and reopen', async () => {
+  const marks: Array<[string,number,number,number]> = []
+  let app = await open('./App.tsx', opts)
+  let elapsed = 0
+  async function stage(name: string, action: () => Promise<void>) {
+    const start = Date.now()
+    const before = performance.now()
+    await action()
+    elapsed = performance.now() - before
+    const ready = Date.now()
+    await app.wait(120)
+    marks.push([name,start,ready,elapsed])
+  }
+  async function example(title: string, status: string) {
+    await app.press('Examples')
+    await app.press(title)
+    await app.waitFor(status)
+  }
+  await stage('small', () => app.waitFor('Ready'))
+  await stage('edit', () => example(sample.title, 'Ready'))
+  await stage('split', async () => {
+    await app.press('Split')
+    await app.waitFor('Page 1')
+    if (!app.texts('id:reading').join('').includes('export const total')) throw Error('Preview')
+  })
+  await stage('preview', () => app.press('Preview'))
+  await stage('back', () => app.press('Edit'))
+  await stage('outline', async () => {
+    await app.press('Outline')
+    await app.waitFor(large ? '14497 headings' : '565 headings')
+  })
+  await stage('closed', () => app.keyboard.press('escape'))
+  await stage('insert', async () => {
+    await app.keyboard.press('mod+up')
+    await app.keyboard.press('x')
+    await app.waitFor('Edited')
+  })
+  await stage('undo', async () => {
+    await app.keyboard.press('mod+z')
+    await app.waitFor('Ready')
+  })
+  await stage('redo', async () => {
+    await app.press('Redo')
+    await app.waitFor('Edited')
+  })
+  await stage('save', async () => {
+    await app.press('Save QA')
+    await app.waitFor('Saved')
+  })
+  const storage = app.storage()
+  const saved = storage[sample.key]
+  if (!saved || saved.length > 4096) throw Error('Expected a bounded delta')
+  await stage('away', () => example('Table sample', 'Ready'))
+  await stage('reopen', () => example(sample.title, 'Reopened'))
+  if (app.requests().length || app.openedUrls().length) throw Error('Unexpected egress')
+  const release = Date.now()
+  app.dispose()
+  const ready = Date.now()
+  marks.push(['dispose',release,ready,ready-release])
+  app = await open('./App.tsx', { ...opts, storage })
+  await stage('newHost', () => app.waitFor('Ready'))
+  await stage('restored', () => example(sample.title, 'Reopened'))
+  await stage('verify', async () => {
+    if (app.value('id:source') !== 'x' + sample.read() || app.storage()[sample.key] !== saved)
+      throw Error('Wrong restored text or update')
+    if (app.requests().length || app.openedUrls().length) throw Error('Unexpected egress')
+  })
+  app.dispose()
+  console.log('LIFE ' + JSON.stringify({large, marks, recordUnits:saved.length}))
+})

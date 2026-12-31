@@ -1,0 +1,172 @@
+import { open, test } from 'nsh/test'
+import { original, key } from './fixture'
+import { chartBytes } from './document'
+const opts = { platform: 'macos' as const, width: 1320, height: 820 }
+const specimen = { name: 'Weekly.png', type: 'image/png', data: chartBytes }
+const link = '![Weekly](devot://file/01940000-0000-7000-8000-000000000011)'
+const outbox = 'org.devot.notes.nshqa.batchqa.v15.outbox.Weekly.png'
+async function setup(storage: Record<string, string> = {}) {
+  const app = await open('./App.tsx', { ...opts, storage })
+  await app.waitFor(storage[key] ? 'Reopened' : 'Ready')
+  app.onPick(() => [specimen])
+  return app
+}
+test('Pick Weekly.png, save the real Markdown, preview after reopening and export', async () => {
+  const app = await setup()
+  await app.press('Attach PNG')
+  await app.waitFor('Weekly.png attached')
+  const pick = app.picks()[0]
+  if (!pick || pick.kind !== 'files' || pick.multiple || pick.maxSize !== chartBytes.length)
+    throw Error('Picker contract')
+  if (app.value('id:source') !== link + '\n' + original) throw Error('Canonical link mismatch')
+  await app.press('Examples')
+  await app.press('Table sample')
+  await app.waitFor('Save changes before switching')
+  await app.press('Save QA')
+  await app.waitFor('Saved')
+  const copy = await setup(app.storage())
+  if (copy.value('id:source') !== link + '\n' + original) throw Error('Reopen mismatch')
+  await copy.press('Split')
+  await copy.waitFor('id:chart-card')
+  await copy.press('Preview')
+  await copy.press('Export PNG')
+  await copy.waitFor('PNG in QA outbox')
+  if (copy.storage()[outbox] !== JSON.stringify(Array.from(chartBytes)))
+    throw Error('Export changed')
+  if (copy.requests().length || copy.openedUrls().length) throw Error('Unexpected egress')
+  console.log('QA_PNG ' + JSON.stringify(copy.storage()))
+})
+
+test('Insert at a Unicode caret, type, undo twice and redo into Split', async () => {
+  const app = await setup()
+  const prefix = '\u4e2d\ud83d\ude80e\u0301'
+  await app.type('id:source', prefix)
+  await app.press('Attach PNG')
+  await app.waitFor('Weekly.png attached')
+  const expected = prefix + '\n' + link + '\n' + original
+  if (app.value('id:source') !== expected) throw Error('Block or UTF-16 boundary changed')
+  await app.keyboard.press('x')
+  if (app.value('id:source') !== prefix + '\n' + link + '\nx' + original)
+    throw Error('Attachment caret lost')
+  await app.press('Undo')
+  await app.waitUntil(() => app.value('id:source') === expected)
+  await app.press('Split')
+  await app.waitFor('id:chart-card')
+  await app.press('Undo')
+  await app.waitUntil(
+    () => app.value('id:source') === prefix + original && !app.count('id:chart-card'),
+  )
+  await app.press('Redo')
+  await app.waitFor('id:chart-card')
+  if (app.value('id:source') !== expected) throw Error('Redo changed the source')
+})
+test('Cancel, type, size, name and exact byte errors leave the note untouched', async () => {
+  const app = await setup()
+  const bad = chartBytes.slice()
+  bad[bad.length - 1] ^= 1
+  for (const picked of [
+    null,
+    [{ ...specimen, name: 'Other.png' }],
+    [{ ...specimen, type: 'text/plain' }],
+    [{ ...specimen, data: bad }],
+    [{ ...specimen, data: new Uint8Array(chartBytes.length + 1) }],
+  ]) {
+    app.onPick(() => picked)
+    await app.press('Attach PNG')
+    await app.waitFor(picked ? 'Only the supplied Weekly.png is accepted' : 'Attachment cancelled')
+    if (app.value('id:source') !== original || Object.keys(app.storage()).length)
+      throw Error('Refusal changed state')
+  }
+  if (app.picks().length !== 5 || app.requests().length || app.openedUrls().length)
+    throw Error('Unexpected I/O')
+})
+test('Nonempty selection declines before opening picker', async () => {
+  const app = await setup()
+  await app.type('id:source', 'X')
+  await app.keyboard.press('mod+a')
+  await app.press('Attach PNG')
+  await app.waitFor('Place a single caret')
+  if (app.picks().length || app.value('id:source') !== 'X' + original)
+    throw Error('Selection discarded')
+})
+test('An outbox conflict never replaces existing bytes', async () => {
+  const app = await setup({ [outbox]: 'damaged' })
+  await app.press('Attach PNG')
+  await app.waitFor('Weekly.png attached')
+  await app.press('Split')
+  await app.press('Export PNG')
+  await app.waitFor('PNG unavailable · retry')
+  if (app.storage()[outbox] !== 'damaged') throw Error('Overwrote an existing export')
+})
+test('Fences, inline literals and other targets cannot resolve to an attachment', async () => {
+  const app = await setup()
+  const bad = [
+    '~~~',
+    link,
+    '~~~',
+    '',
+    '\u0060' + link + '\u0060',
+    '',
+    link.replace('0011', '0012'),
+    link.replace('devot:', 'https:'),
+    '',
+  ].join('\n')
+  await app.paste('id:source', { text: bad })
+  await app.press('Preview')
+  await app.waitFor('id:reading')
+  if (app.count('id:chart-card') || app.requests().length || app.openedUrls().length)
+    throw Error('Unexpected attachment or external action')
+})
+test('Fixture owner scope does not follow a switch', async () => {
+  const app = await setup()
+  await app.press('Examples')
+  await app.press('Table sample')
+  await app.waitFor('Ready')
+  if (app.count('id:attach-chart')) throw Error('Wrong fixture owner')
+  await app.paste('id:source', { text: link + '\n\n' })
+  await app.press('Preview')
+  await app.waitFor('id:reading')
+  if (app.count('id:chart-card')) throw Error('Wrong attachment owner')
+})
+
+test('Reject large notes before the picker and reject literal block insertion without mutation', async () => {
+  const app = await setup()
+  const text = 'A'.repeat(32769)
+  await app.paste('id:source', { text })
+  await app.press('Attach PNG')
+  await app.waitFor('Large document · use original QA')
+  if (app.picks().length || app.value('id:source') !== text + original)
+    throw Error('Large note edited')
+  await app.press('Undo')
+  await app.waitUntil(() => app.value('id:source') === original)
+  await app.paste('id:source', { text: '~~~\n' })
+  await app.press('Attach PNG')
+  await app.waitFor('Use a plain Markdown paragraph')
+  if (app.value('id:source') !== '~~~\n' + original || app.picks().length !== 1)
+    throw Error('Invalid literal edit')
+})
+test('Attachment and source remain inside narrow light and dark Split panes', async () => {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    const app = await open('./App.tsx', { ...opts, width: 780, colorScheme })
+    await app.waitFor('Ready')
+    app.onPick(() => [specimen])
+    await app.press('Attach PNG')
+    await app.waitFor('Weekly.png attached')
+    await app.press('Split')
+    await app.waitFor('id:chart-card')
+    const c = app.layout('id:chart-card')
+    const rail = app.layout('id:reading')
+    const source = app.layout('id:source')
+    if (
+      !c ||
+      !rail ||
+      !source ||
+      c.width < 224 ||
+      c.x < rail.x - 1 ||
+      c.x + c.width > rail.x + rail.width + 1 ||
+      c.x < source.x + source.width - 1 ||
+      c.x + c.width > 781
+    )
+      throw Error('Card escaped its rail ' + JSON.stringify({ c, rail, source }))
+  }
+})

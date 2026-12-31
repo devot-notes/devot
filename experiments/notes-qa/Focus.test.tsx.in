@@ -1,0 +1,42 @@
+import { open, test } from 'nsh/test'
+import { original } from './fixture'
+for (const replace of [false, true]) {
+  test(
+    'Keyboard goes directly to the ' +
+      (replace ? 'next match after Replace one' : 'selected source match'),
+    async () => {
+      const app = await open('./App.tsx', { platform: 'macos', width: 1200, height: 800 })
+      await app.waitFor('Ready')
+      await app.press('Replace options')
+      await app.type('id:find', 'cat')
+      await app.type('id:replace', 'bird')
+      if (replace) {
+        await app.press('Previous match')
+        await app.waitFor('3 of 3')
+      }
+      await app.press('Next match')
+      await app.waitFor('1 of 3')
+      if (replace) {
+        await app.press('Replace one')
+        await app.waitFor('Replaced 1')
+      }
+      // Do not click the editor or ask the driver to focus a particular field.
+      const input = replace ? 'owl' : 'dog'
+      for (const key of input) await app.keyboard.press(key)
+      const expected = original.replace('cat Cat cat', replace ? 'bird owl cat' : 'dog Cat cat')
+      if (
+        app.value('id:source') !== expected ||
+        app.value('id:find') !== 'cat' ||
+        app.value('id:replace') !== 'bird'
+      )
+        throw Error(
+          'Focus or selection was lost: ' +
+            JSON.stringify([
+              app.value('id:source')?.split('\n')[1],
+              app.value('id:find'),
+              app.value('id:replace'),
+            ]),
+        )
+    },
+  )
+}

@@ -1,0 +1,1422 @@
+import { FormatPalette } from './FormatPalette'
+import { projectHints, hintLimit } from './document'
+import { chartBytes, acceptsChart, formats, type FormatOption } from './document'
+import { Outline } from './Outline'
+import { touchesPage, outlineHeadings, type Heading } from './document'
+import { focusRing, fieldInk, supportsGlass } from './chrome'
+import {
+  computed,
+  Picker,
+  platform,
+  reduceMotion,
+  fontScale,
+  type InputRef,
+  effect,
+  keymap,
+  mount,
+  signal,
+  untracked,
+  Storage,
+  Text,
+  View,
+} from 'nsh'
+import {
+  Button,
+  Editor,
+  Input,
+  type EditorEdit,
+  type EditorRef,
+  type EditorSelection,
+} from 'nsh/base'
+import { Window } from 'nsh/desktop'
+import { original, key as firstKey, sample } from './fixture'
+import { examples } from './catalog'
+import { Reading, companion } from './Reading'
+const buttonBox = { borderWidth: 2, borderColor: 'transparent', borderRadius: 6 }
+const buttonFocus = () => ({ borderColor: focusRing().outlineColor })
+type Mode = 'Edit' | 'Split' | 'Preview'
+type Example = { number?: number; title: string; read: () => string; key: string; client?: number }
+import { Library, librarySession } from './Library'
+import { documentFor, tableAction, libraryNote } from './document'
+
+function Source(props: {
+  doc: ReturnType<typeof documentFor>
+  stored: string | null
+  note: Example
+  choose: (note: Example, mode: Mode, focusBody: boolean) => void
+  register: (
+    fn: (note: Example, keyboard?: boolean) => void,
+    restore: () => void,
+    clean: () => boolean,
+  ) => void
+  writing: () => boolean
+  label: () => string | undefined
+  jump: (all: boolean) => void
+  reveal: () => void
+  focusBody: boolean
+  toggle: () => void
+  visible: () => boolean
+  saved: (n: number, text: string) => void
+  focusMode: () => boolean
+  canFocus: () => boolean
+  toggleFocus: () => void
+  glassRequested: () => boolean
+  toggleGlass: () => void
+  initialMode: Mode
+}) {
+  const { key, title } = props.note
+  const chartOwner = key === firstKey && sample === 'Find and links'
+  const trail = signal<number[]>([])
+  const section = signal<{ start: number; line: number } | null>(null)
+  const outline = signal<Heading[] | null>(null)
+  const folded = signal<ReadonlySet<string>>(new Set())
+  let cache: Heading[] | undefined
+  let caret = 0
+  let deferred: number | undefined
+  function openOutline() {
+    if (busy() || target()) return
+    intent++
+    picker.set(false)
+    cell.set(null)
+    ref?.blur()
+    try {
+      cache ??= outlineHeadings(source())
+      outline.set(cache)
+    } catch {
+      status.set('Outline unavailable · use original QA')
+    }
+  }
+  function place(line: number) {
+    if (mode() === 'Preview') {
+      deferred = line
+      return
+    }
+    deferred = undefined
+    const point = { line, column: 0 }
+    ref?.focus()
+    ref?.setSelections([{ anchor: point, head: point }])
+    ref?.revealLineAtTop(line)
+  }
+  function jump(line: number) {
+    if (busy() || target()) return
+    const start = doc.offset({ line, column: 0 })
+    intent++
+    outline.set(null)
+    caret = line
+    trail.set([])
+    section.set(start ? { line, start } : null)
+    place(line)
+  }
+  function closeOutline() {
+    outline.set(null)
+    restoreBody()
+  }
+  const mode = signal<Mode>(props.initialMode)
+  const picker = signal(false)
+  const palette = signal(false)
+  const busy = () =>
+    palette() || props.writing() || working() || pending() || locked() || awaitingChange()
+  function changeMode(next: Mode) {
+    if (busy() || target()) return
+    intent++
+    cell.set(null)
+    picker.set(false)
+    if (next === 'Preview') ref?.blur()
+    mode.set(next)
+    if (next !== 'Preview' && deferred !== undefined) place(deferred)
+    else if (next === 'Edit') ref?.focus()
+  }
+  // The two equal side columns center the modes in the available note
+  // pane. Narrow layouts move title and status together, never in response
+  // to the length of a translated label or a save/dirty transition.
+  const headerWidth = signal(1200)
+  const layout = computed(() => {
+    const width = headerWidth() / Math.max(1, fontScale())
+    return width < 742 ? 'stacked' : width < 1010 ? 'narrow' : 'wide'
+  })
+  const narrow = () => layout() !== 'wide'
+  const stacked = () => layout() === 'stacked'
+  const titleLabel = () => (
+    <Text
+      testID="active-title"
+      class="flex-1 text-foreground font-semibold line-clamp-1"
+      style={{ minWidth: 0 }}
+    >
+      {props.label() ?? title}
+    </Text>
+  )
+  const stateLabel = () => (
+    <Text
+      testID="editor-status"
+      class="text-foreground text-sm"
+      style={{ flexShrink: 1, textAlign: 'right' }}
+    >
+      {status()}
+    </Text>
+  )
+  const materialAllowed = () => supportsGlass(platform.os, platform.version, reduceMotion())
+  const glass = () => props.glassRequested() && materialAllowed()
+  const modeBar = () => (
+    <View
+      testID="mode-bar"
+      class={
+        glass()
+          ? 'flex-row items-center gap-1 rounded-xl p-1'
+          : 'flex-row items-center gap-1 rounded-xl p-1 bg-muted'
+      }
+      style={{ glassEffect: glass() ? 'regular' : 'none' }}
+    >
+      {segment('Edit')}
+      {segment('Split')}
+      {segment('Preview')}
+    </View>
+  )
+  function segment(label: Mode) {
+    return (
+      <Button
+        focusVisibleStyle={focusRing()}
+        testID={'mode-' + label}
+        class={mode() === label ? 'rounded-md px-3 py-1 bg-primary' : 'rounded-md px-3 py-1'}
+        selected={mode() === label}
+        disabled={busy()}
+        onPress={() => changeMode(label)}
+      >
+        <Text class={mode() === label ? 'text-primary-foreground' : 'text-foreground'}>
+          {label}
+        </Text>
+      </Button>
+    )
+  }
+  function choose(note: Example, keyboard = false) {
+    if (busy() || target()) return
+    if (dirty()) {
+      status.set('Save changes before switching')
+      return
+    }
+    if (note.key === key) {
+      picker.set(false)
+      if (keyboard) restoreBody()
+      return
+    }
+    props.choose(note, mode(), keyboard)
+  }
+  props.register(choose, restoreBody, () => !busy() && !target() && !dirty())
+  function restoreBody() {
+    if (!target() && mode() !== 'Preview' && !busy()) ref?.focus()
+  }
+  function visit(url: string) {
+    if (url !== companion) {
+      status.set('Only the local companion is available')
+      return
+    }
+    if (busy()) return
+    ref?.blur()
+    target.set({ title: 'Another note', body: 'Synthetic companion · read only' })
+  }
+  const doc = props.doc
+  // A mounted Source owns one editor. All later edits (including commands,
+  // undo and redo) originate in that editor. Do not echo its entire buffer
+  // back through a controlled value on every change. The validated mirror
+  // below remains authoritative for reads and explicit persistence.
+  const initialBody = doc.currentText()
+  // Keep ordinary notes on the v7 controlled path. Pick once, so a paste
+  // or undo crossing the boundary never changes ownership mid-session.
+  const nativeBuffer = initialBody.length >= 65536
+  const source = signal(initialBody)
+  // Single-writer, unsynced fixture only. Undo can change Yjs history while
+  // restoring the exact visible body. Keep the live document and undo stack.
+  // Compare immutable strings, never a lossy digest or an encoded update.
+  let savedBody = source()
+  let stored = props.stored
+  let uncertain = false
+  const dirty = () => uncertain || source() !== savedBody
+  const bodyStatus = () => (dirty() ? 'Edited' : stored === null ? 'Ready' : 'Saved')
+  // Read the latest source on every navigation. Only visible-window edits
+  // need to invalidate the current bounded Markdown page.
+  const pageVersion = signal(0)
+  function readSource() {
+    pageVersion()
+    return untracked(source)
+  }
+  const status = signal(stored !== null ? 'Reopened' : 'Ready')
+  const locked = signal(false)
+  const pending = signal(false)
+  const query = signal('')
+  const regex = signal(false)
+
+  const focused = signal(false)
+  const wrap = signal(true)
+  // The optional layer only observes small, explicitly enabled drafts.
+  // Native decorations own caret reveal. A blurred range selection stays raw.
+  const hints = signal(false)
+  const ranged = signal(false)
+  const projection = signal<ReturnType<typeof projectHints>>(null)
+  // Undo after exceeding a limit may recover the exact activation text.
+  // One bounded view snapshot, never a checkpoint or an edit authority.
+  let activation: { text: string; view: NonNullable<ReturnType<typeof projectHints>> } | null = null
+  const labels = () => projection()?.labels
+  const annotations = computed(() =>
+    !hints() || locked() || (!focused() && ranged()) ? [] : (labels() ?? []),
+  )
+  function toggleHints() {
+    if (busy() || target() || outline() || mode() === 'Preview') return
+    if (!hints() && source().length > hintLimit) {
+      status.set('Write hints · short notes only')
+      return
+    }
+    const view = hints() ? null : projectHints(source())
+    activation = view ? { text: source(), view } : null
+    projection.set(view)
+    hints.set(!hints())
+    ref?.focus()
+  }
+  const help = signal(false)
+  let ref: EditorRef | undefined
+  let revision = 0
+  const tools = signal(false)
+  const working = signal(false)
+  const cell = signal<{ line: number; column: number } | null>(null)
+  // Opt into navigation only once a source command proved the current cell.
+  // Moving the caret, leaving the editor or typing gives Tab back to NSH.
+  effect(() => {
+    if (!tools() || !focused() || !cell() || locked()) return
+    const options = { when: 'always' as const, forFocus: true, overFocused: true }
+    const next = keymap.bind('tab', () => table('nextCell'), options)
+    const prev = keymap.bind('shift+tab', () => table('previousCell'), options)
+    const exit = keymap.bind(
+      'escape',
+      () => {
+        cell.set(null)
+        tools.set(false)
+      },
+      options,
+    )
+    return () => {
+      next()
+      prev()
+      exit()
+    }
+  })
+  const large = () => source().length > 256 * 1024
+  const replacing = signal(false)
+  const replacement = signal('')
+  const sensitive = signal(false)
+  const target = signal<{ title: string; body: string } | null>(null)
+  let intent = 0
+  let findField: InputRef | undefined
+  let focusFind = false
+  function selectQuery() {
+    if (focusFind && findField) {
+      focusFind = false
+      findField.focus()
+      findField.setSelection(0, query().length)
+    }
+  }
+  function findShortcut(replace: boolean) {
+    if (busy() || target()) return
+    intent++
+    props.reveal()
+    outline.set(null)
+    if (mode() === 'Preview') changeMode('Edit')
+    cell.set(null)
+    picker.set(false)
+    if (replace) replacing.set(true)
+    focusFind = true
+    if (tools()) tools.set(false)
+    else selectQuery()
+  }
+  // Match the window accelerators in Devot's command registry.
+  const windowKeys = { when: 'always' as const, overFocused: true }
+  function focusMode() {
+    if (busy() || target() || outline() || !props.canFocus()) return
+    props.toggleFocus()
+    restoreBody()
+  }
+  keymap.bind('mod+shift+d', focusMode, windowKeys)
+  keymap.bind('mod+f', () => findShortcut(false), windowKeys)
+  keymap.bind('mod+alt+f', () => findShortcut(true), windowKeys)
+  function quick(all: boolean) {
+    if (busy() || target()) return
+    intent++
+    cell.set(null)
+    outline.set(null)
+    props.jump(all)
+  }
+  keymap.bind('mod+shift+f', () => quick(false), windowKeys)
+  keymap.bind('mod+alt+shift+f', () => quick(true), windowKeys)
+  function showFormat() {
+    if (!ref || busy() || target() || outline() || mode() === 'Preview') return
+    if (large()) {
+      status.set('Large document · use original QA')
+      return
+    }
+    intent++
+    cell.set(null)
+    picker.set(false)
+    ref.blur()
+    palette.set(true)
+  }
+  // There is no live CodeMirror view to advance the syntax tree. Only
+  // preflight the current selection on demand. Cancel on dismissal, edit,
+  // note switch or teardown. No key or command waits in a queue.
+  const preparing = signal(false)
+  effect(() => {
+    if (!palette()) return
+    const editor = ref
+    if (!editor) return
+    const version = revision
+    let cancelled = false
+    let timer: number | undefined
+    const current = () => !cancelled && editor === ref && revision === version && palette()
+    preparing.set(true)
+    const stop = () => {
+      if (current()) preparing.set(false)
+    }
+    void editor
+      .selections()
+      .then((selections) => {
+        if (!current()) return
+        const step = doc.prepareFormat(selections)
+        let slices = 0
+        function advance() {
+          if (!current()) return
+          try {
+            if (!step || step() || ++slices >= 320) {
+              stop()
+              return
+            }
+            timer = setTimeout(advance, 0)
+          } catch {
+            stop()
+          }
+        }
+        advance()
+      })
+      .catch(stop)
+    return () => {
+      cancelled = true
+      if (timer !== undefined) clearTimeout(timer)
+    }
+  })
+  function closeFormat() {
+    palette.set(false)
+    restoreBody()
+  }
+  effect(() => {
+    if (!focused() || palette() || outline() || target() || mode() === 'Preview') return
+    const opts = { when: 'always' as const, forFocus: true, overFocused: true }
+    const off = [keymap.bind('mod+k', showFormat, opts)]
+    for (const item of formats) {
+      if (item.key)
+        off.push(
+          keymap.bind(
+            item.key,
+            () => {
+              void format(item)
+            },
+            opts,
+          ),
+        )
+    }
+    return () => off.forEach((remove) => remove())
+  })
+  async function attach() {
+    const editor = ref
+    if (!chartOwner || !editor || busy() || target() || outline() || mode() === 'Preview') return
+    if (source().length > 32768) {
+      status.set('Large document · use original QA')
+      return
+    }
+    const at = revision
+    const token = ++intent
+    working.set(true)
+    const stale = () =>
+      token !== intent ||
+      revision !== at ||
+      editor !== ref ||
+      locked() ||
+      props.writing() ||
+      awaitingChange()
+    try {
+      const list = await editor.selections()
+      if (stale()) return
+      const selected = list[0]
+      if (
+        list.length !== 1 ||
+        !selected ||
+        doc.offset(selected.anchor) !== doc.offset(selected.head)
+      ) {
+        status.set('Place a single caret')
+        return
+      }
+      const pos = doc.offset(selected.head)
+      status.set('Choose Weekly.png from this QA kit')
+      const picked = await Picker.pickFiles({
+        multiple: false,
+        maxSize: chartBytes.length,
+        filters: [{ name: 'QA kit · Weekly.png', extensions: ['png'] }],
+      })
+      if (stale()) return
+      if (!picked.length) {
+        status.set('Attachment cancelled')
+        return
+      }
+      const image = picked[0]
+      if (
+        picked.length !== 1 ||
+        !image ||
+        image.name !== 'Weekly.png' ||
+        image.type !== 'image/png' ||
+        image.status !== 'read' ||
+        !image.file ||
+        image.size !== chartBytes.length ||
+        !acceptsChart(new Uint8Array(await image.file.arrayBuffer()))
+      ) {
+        if (!stale()) status.set('Only the supplied Weekly.png is accepted')
+        return
+      }
+      if (stale()) return
+      const now = await editor.selections()
+      if (stale()) return
+      if (
+        now.length !== 1 ||
+        !now[0] ||
+        doc.offset(now[0].anchor) !== pos ||
+        doc.offset(now[0].head) !== pos
+      ) {
+        status.set('Caret moved · choose again')
+        return
+      }
+      const tx = doc.attach(selected)
+      if (!tx) {
+        status.set('Use a plain Markdown paragraph')
+        return
+      }
+      cell.set(null)
+      await applyEdits(editor, tx, at, token, 'Weekly.png attached')
+    } catch {
+      if (replacementInFlight) {
+        locked.set(true)
+        status.set('Edit unconfirmed · save disabled')
+      } else if (!stale()) status.set('Attachment unavailable · check source')
+    } finally {
+      working.set(false)
+    }
+  }
+  async function format(item: FormatOption) {
+    const editor = ref
+    palette.set(false)
+    if (!editor || busy() || target() || outline() || mode() === 'Preview') return
+    if (large()) {
+      status.set('Large document · use original QA')
+      return
+    }
+    const at = revision
+    const token = ++intent
+    working.set(true)
+    try {
+      const selections = await editor.selections()
+      if (token !== intent || revision !== at || ref !== editor || locked() || props.writing())
+        return
+      editor.focus()
+      if (selections.length !== 1) {
+        status.set('Use one selection')
+        return
+      }
+      const tx = doc.format(selections, item.id)
+      if (tx && 'overflow' in tx) {
+        status.set('Large result · use original QA')
+        return
+      }
+      if (tx && 'incomplete' in tx) {
+        status.set('Open Format to prepare Markdown')
+        return
+      }
+      if (!tx) {
+        status.set('Format unavailable here')
+        return
+      }
+      cell.set(null)
+      await applyEdits(editor, tx, at, token, item.label + ' applied')
+    } catch {
+      if (replacementInFlight) {
+        locked.set(true)
+        status.set('Edit unconfirmed · save disabled')
+      } else if (!locked()) status.set('Format unavailable here')
+    } finally {
+      working.set(false)
+    }
+  }
+  async function applyEdits(
+    editor: EditorRef,
+    tx: { expected: string; selection?: EditorSelection; edits: EditorEdit[] },
+    at: number,
+    token: number,
+    message: string,
+  ) {
+    replacementInFlight = { expected: tx.expected, message, token, selection: tx.selection }
+    awaitingChange.set(true)
+    if (tx.selection) editor.focus()
+    editor.edit(tx.edits)
+    const actual = await editor.value()
+    if (locked() || revision > at + 1) return
+    if (actual !== tx.expected) {
+      locked.set(true)
+      status.set('Edit mismatch · save disabled')
+    }
+  }
+  // The editor's value() can observe the edited buffer before onChange
+  // delivers the corresponding delta. Save must wait for the latter.
+  const awaitingChange = signal(false)
+  // Keep the pending selection anchored to the post-edit buffer. Applying it
+  // before the matching onChange can leave a caret at the end of the match.
+  let replacementInFlight: {
+    expected: string
+    message: string
+    token: number
+    selection?: EditorSelection
+  } | null = null
+  async function selectMatch(
+    editor: EditorRef,
+    selection: EditorSelection,
+    message: string,
+    token: number,
+  ) {
+    if (token !== intent || locked() || target() || mode() === 'Preview') return
+    const at = revision
+    editor.focus()
+    editor.setSelections([selection])
+    const actual = await editor.selections()
+    if (token !== intent || locked() || at !== revision || target()) return
+    const { anchor, head } = selection
+    const only = actual.length === 1 ? actual[0] : undefined
+    const ok =
+      only &&
+      only.anchor.line === anchor.line &&
+      only.anchor.column === anchor.column &&
+      only.head.line === head.line &&
+      only.head.column === head.column
+    status.set(ok ? message : 'Check selection before typing')
+  }
+  function invalidate() {
+    intent++
+    if (!locked()) status.set('Source')
+  }
+  async function search(action: 'next' | 'previous' | 'one' | 'all' | 'link') {
+    const editor = ref
+    if (
+      props.writing() ||
+      !editor ||
+      working() ||
+      pending() ||
+      locked() ||
+      target() ||
+      awaitingChange()
+    )
+      return
+    if (large()) {
+      if (action === 'next' || action === 'previous') {
+        editor.focus()
+        editor.run(action === 'next' ? 'findNext' : 'findPrevious')
+      } else status.set('Large document · use original QA')
+      return
+    }
+    const token = ++intent
+    const at = revision
+    working.set(true)
+    try {
+      const selections = await editor.selections()
+      if (token !== intent || revision !== at) return
+      if (selections.length !== 1) {
+        status.set('Use one selection')
+        return
+      }
+      const actions = doc.actions()
+      if (action === 'link') {
+        const note = actions.openLink(source(), selections[0].head)
+        if (!note) {
+          status.set('No local fixture link at caret')
+          return
+        }
+        editor.blur()
+        cell.set(null)
+        target.set(note)
+        return
+      }
+      const tx = actions.search(
+        source(),
+        selections[0],
+        { query: query(), regexp: regex(), caseSensitive: sensitive() },
+        replacement(),
+        action,
+      )
+      if (tx.selection && !tx.edits) {
+        await selectMatch(editor, tx.selection, tx.message, token)
+        return
+      }
+      if (tx.edits && tx.expected !== undefined) {
+        await applyEdits(
+          editor,
+          { expected: tx.expected, selection: tx.selection, edits: tx.edits },
+          at,
+          token,
+          tx.message,
+        )
+        return
+      }
+      if (token === intent && !locked()) status.set(tx.message)
+    } catch {
+      if (replacementInFlight) {
+        locked.set(true)
+        status.set('Replacement unconfirmed · save disabled')
+      } else if (!locked()) status.set('Action unavailable · check source')
+    } finally {
+      working.set(false)
+    }
+  }
+  async function table(id: string) {
+    const editor = ref
+    if (
+      props.writing() ||
+      !editor ||
+      target() ||
+      awaitingChange() ||
+      working() ||
+      pending() ||
+      locked()
+    )
+      return
+    const at = revision
+    working.set(true)
+    try {
+      const selections = await editor.selections()
+      if (at !== revision) return
+      if (source().length > 256 * 1024) {
+        status.set('Large table · use original QA')
+        return
+      }
+      const tx = tableAction(source(), selections, id)
+      if (!tx) {
+        status.set('Place one caret in a supported cell')
+        return
+      }
+      editor.focus()
+      if (tx.edits.length) editor.edit(tx.edits)
+      editor.setSelections([tx.selection])
+      const actual = await editor.value()
+      const positions = await editor.selections()
+      if (locked() || revision > at + 1) return
+      if (actual !== tx.expected || source() !== actual || doc.value() !== actual) {
+        locked.set(true)
+        status.set('Table mismatch · save disabled')
+        return
+      }
+      const { line, column } = tx.selection.head
+      if (
+        positions.length !== 1 ||
+        positions[0].head.line !== line ||
+        positions[0].head.column !== column ||
+        positions[0].anchor.column !== column ||
+        positions[0].anchor.line !== line
+      ) {
+        status.set('Check caret before continuing')
+        return
+      }
+      cell.set({ line, column })
+      status.set('Cell ' + (line + 1) + ':' + (column + 1))
+    } catch {
+      if (!locked()) status.set('Command unavailable · check source')
+    } finally {
+      working.set(false)
+    }
+  }
+  function action(label: string, id: string) {
+    return (
+      <Button
+        focusVisibleStyle={focusRing()}
+        class="px-2 py-1 rounded-md hover:bg-muted"
+        accessibilityLabel={label}
+        disabled={props.writing() || working() || pending() || locked()}
+        onPress={() => table(id)}
+      >
+        <Text class="text-foreground">{label}</Text>
+      </Button>
+    )
+  }
+  async function save() {
+    if (target() || busy()) return
+    pending.set(true)
+    const at = revision
+    try {
+      const submitted = source()
+      const encoded = stored !== null && submitted === savedBody ? stored : doc.checkpoint()
+      // Never replace a checkpoint that changed behind this window. The QA
+      // profile has one writer. This is not a multi-process compare-and-swap.
+      uncertain = true
+      if ((await Storage.getItem(key)) !== stored) throw Error('Conflict')
+      if (encoded !== stored) await Storage.setItem(key, encoded)
+      if ((await Storage.getItem(key)) !== encoded) throw Error('Conflict')
+      stored = encoded
+      savedBody = submitted
+      uncertain = false
+      if (props.note.number) props.saved(props.note.number, submitted)
+      if (!locked()) status.set(at === revision ? 'Saved' : bodyStatus())
+    } catch {
+      if (!locked()) status.set('Save failed · keep this window open')
+    } finally {
+      pending.set(false)
+    }
+  }
+  return (
+    <View style={{ flex: 1 }}>
+      {target() && (
+        <View class="flex-1 p-6 gap-4">
+          <Button
+            focusVisibleStyle={focusRing()}
+            onPress={() => {
+              target.set(null)
+              if (mode() !== 'Preview') ref?.focus()
+            }}
+          >
+            <Text class="text-foreground">Back to source</Text>
+          </Button>
+          <Text class="text-foreground text-xl font-semibold">{target()?.title}</Text>
+          <Text class="text-foreground">{target()?.body}</Text>
+        </View>
+      )}
+      {palette() && (
+        <View
+          class="bg-background"
+          style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}
+        >
+          <FormatPalette
+            preparing={preparing}
+            close={closeFormat}
+            pick={(item) => {
+              void format(item)
+            }}
+          />
+        </View>
+      )}
+      {outline() && (
+        <View
+          class="bg-background"
+          style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}
+        >
+          <Outline
+            rows={outline()!}
+            line={caret + 1}
+            folded={folded}
+            collapse={(next) => folded.set(next)}
+            pick={(h) => jump(h.line - 1)}
+            close={closeOutline}
+          />
+        </View>
+      )}
+      <View
+        style={{
+          flex: 1,
+          flexDirection: 'column',
+          display: target() ? 'none' : 'flex',
+          visibility: palette() || outline() ? 'hidden' : 'visible',
+          pointerEvents: palette() || outline() ? 'none' : 'auto',
+        }}
+      >
+        <View
+          testID="navigation"
+          class="px-4 py-2 gap-2 bg-background"
+          onLayout={(e) => {
+            const next = e.bounds.size.width
+            if (next > 0) headerWidth.set(next)
+          }}
+        >
+          <View class="flex-row gap-3 items-center">
+            <View
+              testID="navigation-actions"
+              class="flex-1 flex-row flex-wrap items-center gap-3"
+              style={{ minWidth: 0 }}
+            >
+              {!props.visible() && (
+                <Button
+                  focusVisibleStyle={focusRing()}
+                  onPress={props.toggle}
+                  accessibilityHint="Search notes with Command Shift F"
+                >
+                  <Text class="text-foreground">Library</Text>
+                </Button>
+              )}
+              <Button
+                focusVisibleStyle={focusRing()}
+                selected={picker()}
+                onPress={() => picker.set(!picker())}
+              >
+                <Text class="text-foreground">Examples</Text>
+              </Button>
+              <Button
+                testID="show-outline"
+                disabled={busy()}
+                focusVisibleStyle={focusRing()}
+                onPress={openOutline}
+              >
+                <Text class="text-foreground">Outline</Text>
+              </Button>
+
+              {!narrow() && titleLabel()}
+            </View>
+            {!stacked() && modeBar()}
+            <View
+              class="flex-row items-center gap-3"
+              style={{ flex: stacked() ? undefined : 1, minWidth: 0, justifyContent: 'flex-end' }}
+            >
+              {!narrow() && stateLabel()}
+              <Button
+                focusVisibleStyle={focusRing()}
+                testID="save"
+                class="rounded-md bg-blue-600 px-4 py-2"
+                disabled={props.writing() || locked() || pending() || working() || awaitingChange()}
+                onPress={save}
+                accessibilityLabel="Save QA"
+              >
+                <Text class="text-white">Save QA</Text>
+              </Button>
+            </View>
+          </View>
+          {stacked() && <View class="items-center">{modeBar()}</View>}
+          {narrow() && (
+            <View class="flex-row items-center gap-2">
+              {titleLabel()}
+              {stateLabel()}
+            </View>
+          )}
+        </View>
+        {picker() && (
+          <View class="flex-row flex-wrap items-center gap-2 px-4 pb-2">
+            {examples.map((n) => (
+              <Button
+                focusVisibleStyle={focusRing()}
+                selected={n.key === key}
+                disabled={busy()}
+                onPress={() => choose(n)}
+              >
+                <Text class="text-foreground">{n.title}</Text>
+              </Button>
+            ))}
+          </View>
+        )}
+        <View style={{ display: mode() === 'Preview' ? 'none' : 'flex', flexDirection: 'column' }}>
+          <View class="flex-row flex-wrap items-center gap-3 px-4 pb-2">
+            <Button
+              focusVisibleStyle={focusRing()}
+              class="rounded-md px-2 py-1"
+              selected={tools()}
+              onPress={() => {
+                cell.set(null)
+                tools.set(!tools())
+              }}
+            >
+              <Text class="text-foreground">{tools() ? 'Find' : 'Table'}</Text>
+            </Button>
+            {tools() ? (
+              <View class="flex-row flex-wrap items-center gap-1">
+                {action('Previous cell', 'previousCell')}
+                {action('Next cell', 'nextCell')}
+                {action('Column left', 'moveColumnLeft')}
+                {action('Column right', 'moveColumnRight')}
+                {action('Row up', 'moveRowUp')}
+                {action('Row down', 'moveRowDown')}
+                {action('Left', 'alignLeft')}
+                {action('Center', 'alignCenter')}
+                {action('Right', 'alignRight')}
+              </View>
+            ) : (
+              <View class="flex-row flex-wrap items-center gap-3">
+                <Input
+                  style={fieldInk()}
+                  focusVisibleStyle={focusRing()}
+                  focusStyle={{ borderColor: focusRing().outlineColor }}
+                  testID="find"
+                  ref={(r) => {
+                    findField = r
+                    selectQuery()
+                  }}
+                  class="w-48 rounded-md border px-2 py-1"
+                  placeholder="Find in source"
+                  value={query()}
+                  onChange={(e) => {
+                    invalidate()
+                    query.set(e.value)
+                  }}
+                  onSubmit={() => search('next')}
+                />
+                <Button
+                  style={buttonBox}
+                  focusStyle={buttonFocus()}
+                  focusVisibleStyle={focusRing()}
+                  testID="regex"
+
+                  selected={regex()}
+                  onPress={() => {
+                    invalidate()
+                    regex.set(!regex())
+                  }}
+                >
+                  <Text class="text-foreground">{regex() ? 'Regex on' : 'Regex off'}</Text>
+                </Button>
+                <Button
+                  style={buttonBox}
+                  focusStyle={buttonFocus()}
+                  focusVisibleStyle={focusRing()}
+                  testID="previous-result"
+                  onPress={() => search('previous')}
+                >
+                  <Text class="text-foreground">Previous match</Text>
+                </Button>
+                <Button
+                  style={buttonBox}
+                  focusStyle={buttonFocus()}
+                  focusVisibleStyle={focusRing()}
+                  testID="next-result"
+                  onPress={() => search('next')}
+                >
+                  <Text class="text-foreground">Next match</Text>
+                </Button>
+                <Button
+                  style={buttonBox}
+                  focusStyle={buttonFocus()}
+                  focusVisibleStyle={focusRing()}
+                  selected={replacing()}
+                  onPress={() => {
+                    invalidate()
+                    replacing.set(!replacing())
+                  }}
+                >
+                  <Text class="text-foreground">Replace options</Text>
+                </Button>
+                <Button
+                  style={buttonBox}
+                  focusStyle={buttonFocus()}
+                  focusVisibleStyle={focusRing()}
+                  onPress={() => search('link')}
+                >
+                  <Text class="text-foreground">Open link</Text>
+                </Button>
+              </View>
+            )}
+            <Button
+              focusVisibleStyle={focusRing()}
+              disabled={props.writing() || working() || locked() || awaitingChange()}
+              onPress={() => ref?.run('undo')}
+            >
+              <Text class="text-foreground">Undo</Text>
+            </Button>
+            <Button
+              focusVisibleStyle={focusRing()}
+              disabled={props.writing() || working() || locked() || awaitingChange()}
+              onPress={() => ref?.run('redo')}
+            >
+              <Text class="text-foreground">Redo</Text>
+            </Button>
+            <Button
+              testID="format-open"
+              focusVisibleStyle={focusRing()}
+              disabled={busy()}
+              onPress={showFormat}
+            >
+              <Text class="text-foreground">Format</Text>
+            </Button>
+            {chartOwner && (
+              <Button
+                testID="attach-chart"
+                focusVisibleStyle={focusRing()}
+                disabled={busy() || mode() === 'Preview' || !!outline() || !!target()}
+                onPress={attach}
+              >
+                <Text class="text-foreground">Attach PNG</Text>
+              </Button>
+            )}
+            <Button
+              testID="write-hints"
+              style={{ width: 118 * Math.max(1, fontScale()) }}
+              focusVisibleStyle={focusRing()}
+              selected={hints()}
+              disabled={busy() || !!target() || !!outline()}
+              onPress={toggleHints}
+              class={hints() ? 'rounded-md px-2 py-1 bg-primary' : 'rounded-md px-2 py-1'}
+            >
+              <Text class={hints() ? 'text-primary-foreground' : 'text-foreground'}>
+                {hints() ? (labels() ? 'Hints on' : 'Hints paused') : 'Write hints'}
+              </Text>
+            </Button>
+            <Button focusVisibleStyle={focusRing()} onPress={() => wrap.set(!wrap())}>
+              <Text class="text-foreground">{wrap() ? 'Wrap on' : 'Wrap off'}</Text>
+            </Button>
+            <View class="flex-1" />
+            <Button focusVisibleStyle={focusRing()} onPress={() => help.set(!help())}>
+              <Text class="text-foreground">Original controls</Text>
+            </Button>
+          </View>
+          {replacing() && !tools() && (
+            <View class="flex-row flex-wrap items-center gap-3 px-4 pb-2">
+              <Input
+                style={fieldInk()}
+                focusVisibleStyle={focusRing()}
+                focusStyle={{ borderColor: focusRing().outlineColor }}
+                testID="replace"
+                class="w-48 rounded-md border px-2 py-1"
+                placeholder="Replace with"
+                value={replacement()}
+                onChange={(e) => {
+                  invalidate()
+                  replacement.set(e.value)
+                }}
+              />
+              <Button
+                focusVisibleStyle={focusRing()}
+                selected={sensitive()}
+                onPress={() => {
+                  invalidate()
+                  sensitive.set(!sensitive())
+                }}
+              >
+                <Text class="text-foreground">{sensitive() ? 'Case on' : 'Case off'}</Text>
+              </Button>
+              <Button
+                focusVisibleStyle={focusRing()}
+                disabled={props.writing() || working() || locked() || awaitingChange()}
+                onPress={() => search('one')}
+              >
+                <Text class="text-foreground">Replace one</Text>
+              </Button>
+              <Button
+                focusVisibleStyle={focusRing()}
+                disabled={props.writing() || working() || locked() || awaitingChange()}
+                onPress={() => search('all')}
+              >
+                <Text class="text-foreground">Replace all</Text>
+              </Button>
+            </View>
+          )}
+          {help() && (
+            <Text class="text-foreground px-4 py-2">
+              Command Shift F searches this view. Add Option for all notes. Command F finds in
+              source. Use Outline to jump. Write hints reveal short headings and simple inline marks
+              at the caret. Larger or complex notes stay in source. Typeset math is local. Open the
+              original QA app for full Write, Vim, diagrams, media or MathML. Profiles are separate.
+              Attach PNG accepts only Weekly.png from this QA kit. Export PNG writes to the QA
+              outbox. On macOS 26 or later, use the footer to try Liquid Glass on the view switch.
+              Keep Glass off for reduced transparency. Reduce Motion keeps controls solid.
+            </Text>
+          )}
+        </View>
+        <View
+          class="flex-1 flex-row"
+          style={
+            props.focusMode() && mode() === 'Edit'
+              ? { width: '100%', maxWidth: 772, alignSelf: 'center' }
+              : {}
+          }
+        >
+          <View style={{ flex: 1, minWidth: 0, display: mode() === 'Preview' ? 'none' : 'flex' }}>
+            <Editor
+              ref={(r) => {
+                ref = r
+                if (props.focusBody && mode() !== 'Preview') r.focus()
+              }}
+              testID="source"
+              accessibilityLabel="Markdown source"
+              language="markdown"
+              class="flex-1"
+              defaultValue={nativeBuffer ? initialBody : undefined}
+              value={nativeBuffer ? undefined : source()}
+              softWrap={wrap()}
+              decorations={annotations()}
+              readOnly={props.writing() || locked() || !!target() || mode() === 'Preview'}
+              onFocus={() => focused.set(true)}
+              onBlur={() => {
+                focused.set(false)
+                cell.set(null)
+              }}
+              onSelectionChange={(event) => {
+                caret = event.selections[0]?.head.line ?? caret
+                ranged.set(
+                  event.selections.some(
+                    ({ anchor, head }) =>
+                      anchor.line !== head.line || anchor.column !== head.column,
+                  ),
+                )
+                const last = cell()
+                if (!last) return
+                const s = event.selections[0]
+                if (
+                  event.selections.length !== 1 ||
+                  !s ||
+                  [s.anchor, s.head].some((p) => p.line !== last.line || p.column !== last.column)
+                )
+                  cell.set(null)
+              }}
+              search={
+                large() && !tools() && query()
+                  ? { query: query(), regex: regex(), caseSensitive: sensitive() }
+                  : null
+              }
+              onSearchChange={(e) => {
+                if (large() && query() && !locked())
+                  status.set(
+                    e.result.error
+                      ? 'Invalid expression'
+                      : e.result.count + ' matches · NSH search only',
+                  )
+              }}
+              completion
+              completionTriggerCharacters={['[']}
+              onCompletionRequest={(e) => {
+                let items: ReturnType<ReturnType<typeof doc.actions>['completions']> = []
+                try {
+                  if (!locked() && !target())
+                    items = doc.actions().completions(source(), e.position)
+                } catch {
+                  items = []
+                }
+                ref?.presentCompletions(e.id, items)
+              }}
+              onChange={(event) => {
+                if (locked()) return
+                cell.set(null)
+                try {
+                  const first = doc.change(event)
+                  const start = trail().at(-1) ?? section()?.start ?? 0
+                  cache = undefined
+                  outline.set(null)
+                  palette.set(false)
+                  deferred = undefined
+                  if (section() && event.edits.some((e) => e.range.start.line < section()!.line))
+                    section.set(null)
+                  if (hints()) {
+                    if (!projection() && activation?.text === event.value)
+                      projection.set(activation.view)
+                    else projection.set(projectHints(event.value, projection(), first, source()))
+                  }
+                  source.set(event.value)
+                  revision++
+                  if (first < start && trail().length) trail.set([])
+                  if (touchesPage(start, first)) pageVersion.set(revision)
+                  if (replacementInFlight) {
+                    const tx = replacementInFlight
+                    replacementInFlight = null
+                    awaitingChange.set(false)
+                    if (tx.expected !== event.value || doc.value() !== event.value) {
+                      locked.set(true)
+                      status.set('Replacement mismatch · save disabled')
+                    } else if (tx.selection && ref && intent === tx.token) {
+                      void selectMatch(ref, tx.selection, tx.message, tx.token).catch(() => {
+                        if (!locked() && intent === tx.token)
+                          status.set('Check selection before typing')
+                      })
+                    } else status.set(intent === tx.token ? tx.message : 'Edited')
+                  } else status.set(bodyStatus())
+                } catch {
+                  locked.set(true)
+                  status.set('Edit mismatch · save disabled')
+                }
+              }}
+            />
+          </View>
+          {mode() === 'Split' && <View class="bg-border" style={{ width: 1 }} />}
+          {mode() !== 'Edit' && (
+            <Reading
+              chartOwner={chartOwner}
+              source={readSource}
+              section={section()}
+              start={() => jump(0)}
+              trail={trail()}
+              move={(path) => trail.set(path)}
+              open={visit}
+            />
+          )}
+        </View>
+        <View class="flex-row items-center gap-3 border-t border-border px-4 py-2">
+          <Text class="flex-1 text-foreground text-sm">
+            {cell() && focused()
+              ? 'Table · Tab next · Shift+Tab previous · Esc to exit'
+              : 'Synthetic QA only · No sync or AI · Save before switching'}
+          </Text>
+          <Button
+            testID="focus-mode"
+            focusVisibleStyle={focusRing()}
+            class={props.focusMode() ? 'rounded-md px-2 py-1 bg-primary' : 'rounded-md px-2 py-1'}
+            selected={props.focusMode()}
+            disabled={busy() || !props.canFocus()}
+            onPress={focusMode}
+            accessibilityHint="Toggle Focus Mode with Command Shift D"
+          >
+            <Text
+              class={
+                props.focusMode() ? 'text-sm text-primary-foreground' : 'text-sm text-foreground'
+              }
+            >
+              {props.focusMode() ? 'Exit Focus' : 'Focus Mode'}
+            </Text>
+          </Button>
+          {materialAllowed() ? (
+            <Button
+              testID="material-control"
+              selected={glass()}
+              focusVisibleStyle={focusRing()}
+              disabled={busy()}
+              onPress={props.toggleGlass}
+              accessibilityHint="Switch the mode group between solid and Liquid Glass. Use solid for reduced transparency."
+            >
+              <Text testID="material-label" class="text-foreground text-sm font-semibold">
+                {glass() ? 'Glass on' : 'Glass off'}
+              </Text>
+            </Button>
+          ) : (
+            <Text testID="material-label" class="text-foreground text-sm">
+              Solid controls
+            </Text>
+          )}
+        </View>
+      </View>
+    </View>
+  )
+}
+
+function App() {
+  // One session-local preference across note switches. Never persisted or
+  // enabled implicitly. Reduce Motion immediately returns to solid.
+  const glassRequested = signal(false)
+  effect(() => {
+    if (reduceMotion()) glassRequested.set(false)
+  })
+  const state = signal<'reading' | 'ready' | 'failed'>('reading')
+  let doc!: ReturnType<typeof documentFor>
+  let stored: string | null = null
+  let note: Example = examples.find((n) => n.key === firstKey) ?? {
+    key: firstKey,
+    title: sample,
+    read: () => original,
+  }
+  const fallback = note
+  const session = librarySession()
+  let canManage = () => false
+  const visible = signal(false)
+  // Keep the mounted list and its query. Focus is local to this window.
+  const focusMode = signal(false)
+  const libraryShown = () => visible() && !focusMode()
+  let canHide = () => false
+  function canFocus() {
+    return focusMode() || !visible() || (!compact() && canHide())
+  }
+  function toggleFocus() {
+    if (focusMode() && compact() && visible()) hide()
+    focusMode.set(!focusMode())
+  }
+  const active = signal<number | undefined>(undefined)
+  const compact = signal(false)
+  let initialMode: Mode = 'Edit'
+  let choose: (note: Example, keyboard?: boolean) => void
+  let restore: () => void
+  let focusBody = false
+  function hide() {
+    session.request.set(null)
+    visible.set(false)
+    if (state() === 'ready') restore()
+  }
+  function jump(all: boolean) {
+    session.request.set(all ? 'all' : 'scope')
+    show()
+  }
+  function show() {
+    focusMode.set(false)
+    visible.set(true)
+    void session.start()
+  }
+  function select(n: number, keyboard = false) {
+    if (state() !== 'ready') return
+    if (compact()) visible.set(false)
+    choose(n < 0 ? session.shelf.open(n) : libraryNote(n), keyboard)
+  }
+  function load(next: Example, nextMode: Mode = 'Edit', keyboard = false) {
+    focusBody = keyboard
+    initialMode = next.number ? nextMode : 'Edit'
+    state.set('reading')
+    note = next
+    Storage.getItem(next.key)
+      .then((record) => {
+        stored = record
+        doc = documentFor(next.key, next.read(), record, next.client)
+        active.set(next.number)
+        state.set('ready')
+      })
+      .catch(() => state.set('failed'))
+  }
+  load(note)
+  return (
+    <View
+      testID="canvas"
+      class="flex-1 flex-row bg-background"
+      onLayout={(e) => compact.set(e.bounds.size.width < 1024)}
+    >
+      {visible() && (
+        <Library
+          suspended={focusMode}
+          registerGuard={(guard) => {
+            canHide = guard
+          }}
+          clean={() => state() === 'ready' && canManage()}
+          body={() => doc.value()}
+          dismiss={() => load(fallback)}
+          session={session}
+          active={active}
+          select={select}
+          hide={hide}
+          compact={compact}
+        />
+      )}
+      <View
+        style={{ flex: 1, minWidth: 0, display: compact() && libraryShown() ? 'none' : 'flex' }}
+      >
+        {state() === 'ready' ? (
+          <Source
+            focusMode={focusMode}
+            canFocus={canFocus}
+            toggleFocus={toggleFocus}
+            glassRequested={glassRequested}
+            toggleGlass={() => glassRequested.set(!glassRequested())}
+            doc={doc}
+            stored={stored}
+            note={note}
+            choose={load}
+            focusBody={focusBody}
+            jump={jump}
+            reveal={() => {
+              if (compact()) visible.set(false)
+            }}
+            label={() => session.shelf.get(active() ?? 0)?.title}
+            writing={session.shelf.writing}
+            register={(fn, body, clean) => {
+              canManage = clean
+              restore = body
+              choose = fn
+            }}
+            visible={libraryShown}
+            toggle={show}
+            initialMode={initialMode}
+            saved={session.saved}
+          />
+        ) : (
+          <Text class="text-foreground">
+            {state() === 'failed'
+              ? 'Cannot reopen QA checkpoint · no overwrite'
+              : 'Opening synthetic fixture'}
+          </Text>
+        )}
+      </View>
+    </View>
+  )
+}
+mount(() => (
+  <Window id="main">
+    <App />
+  </Window>
+))

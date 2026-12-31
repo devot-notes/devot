@@ -1,0 +1,72 @@
+# Devot Notes · NSH editor QA
+
+This opt-in experiment exercises one Notes window on disposable fixtures. The shipping app, its build, database, sync and entitlements are unchanged. Keep using the original app for real notes. There is no migration, fallback launcher, account, model or service here.
+
+**Synthetic data only.** The QA identifier is `org.devot.notes.nshqa.batchqa`. The app uses plaintext NSH storage with a versioned `.v15.` namespace and an in-profile export outbox. The profile is shared with earlier builds of this specific v15 experiment. Use a fresh, isolated test profile. Never import a personal library or point this at another app's storage. Only choose the generated Weekly.png when testing the picker.
+
+## Run from the repository root
+
+Use Node 24 with the repository's pnpm and TypeScript, Python 3.11+, and [NSH 0.12.0](https://github.com/longbridge/nsh/releases/tag/v0.12.0) (`7b4d3a7`) on PATH. Prepare the repository as in [development](../../docs/development.md), including the native SQLite test dependency. The separate npm lock is only for a second Yrs reader. No NSH toolchain is downloaded by the runner.
+
+```sh
+lab=experiments/notes-qa
+pnpm install --frozen-lockfile
+npm ci --prefix "$lab/interop" --ignore-scripts --no-audit --no-fund
+bash "$lab/check.sh"
+```
+
+Use `--offline` on both installs with populated caches. The runner generates projects under the OS temporary directory, checks types, runs the app tests, builds offline, and checks independent readers, commands, reading and persistence. Run it on a trusted checkout. The driver invokes code from the generated projects. It prints the temporary paths for inspection. No outputs belong in Git.
+
+For a fresh app project without the optional replay dependency, run the following with the workspace installed. The Linux build produces JS and bytecode. Packaging and native interaction require a Mac with the supported SDK and offline NSH assets.
+
+```sh
+kit=$(node experiments/notes-qa/prepare.mjs find)
+export NSH_TSC="$PWD/node_modules/.bin/tsc"
+(cd "$kit" && nsh check --tsc "$NSH_TSC" && nsh test && nsh build --offline --release)
+# Optional native checks in an isolated test account, without distribution
+(cd "$kit" && nsh test --headless --target macos --release --offline Indent.test.tsx Find.test.tsx)
+(cd "$kit" && nsh package --target macos --offline)
+```
+
+Open the QA app only. Try Find and links, replace a match, type over the selection, undo and switch to Split. Edit a table cell, navigate by heading and save. Search the 10k library, edit one result, check that switching with unsaved changes is blocked, then save and relaunch. Check the source bytes, selection, metadata and the outbox in the disposable profile. Preserve failures, including native picker cancellation or focus loss.
+
+## Review map and limits
+
+| Area                                                           | Exercised here                                                                                                                                            | Still requires the original app or further validation                                                                                                             |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| App.tsx.in, Library.tsx.in, shelf.ts.in                        | Keyboard navigation, bounded 1k and 10k results, same-title notes, create, rename, pin, tags, notebook, trash, restore, checkpoint and dirty-state guards | Fixture catalog only. No production search index, permissions, permanent deletion or sync.                                                                        |
+| document.mjs, source-actions.mjs, format-action.mjs            | Source edits, Unicode, Find, regex captures, grouped replacement, table transforms, WikiLink examples, undo and redo, 16 source commands                  | Single selection. Find and formatting are bounded at 256 Ki UTF-16 units. Formatting the 5 MiB fixture is refused. No Vim or multicursor parity.                  |
+| Reading.tsx.in, Outline.tsx.in, write-hints.mjs                | Paged Preview and Split, heading jumps, fenced code, local math, links, tables, optional source hints and Focus                                           | No full Write mode. Hints default off and stop beyond 4,096 units or 80 labels. No arbitrary HTML, remote images, script, plugin or diagram execution.            |
+| attachment.mjs, proof.mjs                                      | One 672-byte PNG, fixed Markdown fixtures, original CRLF bytes before edits and LF after edits, save fault injection, cross-process snapshot replay       | Picker automation and native disk restart on this revision remain open. Snapshot injection does not establish disk durability or encryption.                      |
+| replay.mjs, batch-replay.mjs, service.test.mjs, shelf.test.mjs | Actual NSH checkpoints, production seed function, Yjs/Yrs retry, offline peer convergence, separate TypeScript NoteService and temporary SQLite reopen    | No live Rust Store connection, CloudKit, device conflict, authorship, history, mirror or backup validation.                                                       |
+| chrome.ts.in and material-policy.py                            | Light and dark states, focus, one opt-in mode group on supported macOS 26+, solid default and macOS 15 fallback                                           | Reduce Motion keeps solid controls. Leave Glass off for Reduce Transparency. Native IME, VoiceOver, reduced transparency, GPU and signing remain unverified here. |
+
+## Measure like for like
+
+Generate fresh kits from each revision. Set CONTROL to the other trusted kit's absolute directory. With only this revision, use a second freshly generated kit as a repeatability control. The Linux scripts alternate ABBA. Keep the same NSH, hardware, fixture hashes, appearance, selection and workload. They use Linux RSS accounting. Neither measures physical keystroke-to-display latency.
+
+```sh
+results=$(mktemp -d)
+candidate=$(node "$lab/prepare.mjs" find)
+python3 -B "$lab/indent-profile.py" "${CONTROL:?set CONTROL}" "$candidate" "$results/indent.json"
+python3 -B "$lab/resident.py" "$CONTROL" "$candidate" "$results/resident.json"
+```
+
+For native comparison, `python3 -B "$lab/native-modes.py" "$candidate"` prints a separate driver directory. Pair its Solid and Glass cases on the same display at fixed widths. Check appearance and geometry before timing. Keep cold and warm samples separate. Capture process footprint, scroll hitches and presented frames separately from driver waits. Leave OS preferences unchanged.
+
+Earlier synthetic measurements are context for review, not release thresholds.
+
+- Linux v14 to v15, 20 Tab and 20 Undo actions per arm over eight selected rows, five changed. On 5 MiB, Tab p50/p95 went from 204.61/226.32 to 28.61/33.11 ms. Undo went from 206.44/236.00 to 30.64/112.53 ms. Maximum process RSS went from 365.01 to 297.25 MiB. On 200 KiB Tab p95 increased from 8.77 to 9.51 ms. The separate 5 MiB Split typing p95 was still about 120 ms.
+- Earlier v12 Mac test host, 111 AppKit checks passed. Toggling the material reversibly changed pixels at two widths. Driven 200 KiB input p95 increased from 137.19 to 191.86 ms with Glass. The 5 MiB workload reached roughly 730–743 MiB even with solid controls. These numbers describe a different build and test host. No current native performance conclusion follows.
+- Earlier v13 Mac test host, 123/123 AppKit and 126/126 headless checks passed. Four of five extra pointer checks passed. Clicking an exact hidden marker remains unconfirmed. Across 16 processes and 480 keys, hints off/on changed driven end-input p95 from 141.97 to 140.05 ms for normal text and 142.28 to 154.11 ms for bold text. Keep hints off by default.
+- In separate v13 Mac trials, 5 MiB one-pane idle RSS was 256.8–257.0 MiB. Split used 287.3–288.1 MiB. Fifteen input/undo cycles in one pane reached 680.7–685.7 MiB. Appending the same 30 characters by paste versus individual keys left 373.09–373.22 versus 679.44–679.52 MiB steady RSS. The full workload reached 735.6–736.1 MiB. Compare event snapshots and undo retention next. RSS alone cannot identify retained objects or establish a leak.
+
+## Handoff
+
+The isolated Linux review build reproduced all 38 files of the frozen app kit byte for byte. The harness passed 139 app tests, eight table controls, eight reading controls, four injected save failures or pending-save cases and five SQLite cases. It replayed both large-note updates twice through each engine. The cross-process test explicitly injects the previous synthetic snapshot. Recheck actual native restart and file selection separately.
+
+The local consolidation commit is `070f132867e3066a221ee0f34b787000b9c58eaa`. The follow-up adds native evidence and uses strictly type-checked JavaScript for the three repository controls. The experimental tests stay outside shipping TypeScript projects.
+
+Review branch `codex/devot-notes-nsh-qa-review` starts at `941b3fae06701fbd4904b53f16d0c66efaa5ea28`. The source is consolidated from local implementation `8a259ed4068dd525d2427f11dc47450d65401a96` and snapshot `7549d1b9d7653751507f205a6348255eeb81b526`. Those two IDs identify prior experiment archives, not required upstream refs. The generated app keeps the v15 identity. The review commit and tree are recorded in the pull request.
+
+Start with the fixture generator and app, then the storage tests and the profiling drivers. No other experiment or proposed PR is a prerequisite. Keep this draft out of release builds and queues. Repeat native and data-integrity gates before considering any integration.

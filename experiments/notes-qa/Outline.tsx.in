@@ -1,0 +1,188 @@
+import { signal, computed, effect, keymap, List, Text, View, type ListRef } from 'nsh'
+import { Button, Input } from 'nsh/base'
+import { fieldInk, focusRing } from './chrome'
+import {
+  currentHeading,
+  headingPath,
+  headingMatcher,
+  shownHeadings,
+  shownAncestor,
+  type Heading,
+} from './document'
+
+export function Outline(props: {
+  rows: Heading[]
+  line: number
+  folded: () => ReadonlySet<string>
+  collapse: (next: Set<string>) => void
+  pick: (heading: Heading) => void
+  close: () => void
+}) {
+  const rows = props.rows
+  const here = currentHeading(rows, props.line)
+  const filter = signal('')
+  const composing = signal(false)
+  const focused = signal(false)
+  const match = headingMatcher(rows)
+  const choices = computed(() =>
+    filter().trim() ? match(filter()) : shownHeadings(rows, props.folded()),
+  )
+  const listSource = computed(() => {
+    const indices = choices()
+    return { length: indices.length, at: (i: number) => indices[i]! }
+  })
+  const pointer = signal(Math.max(0, choices().indexOf(shownAncestor(rows, choices(), here))))
+  let list: ListRef | undefined
+  function move(next: number) {
+    if (!choices().length) return
+    const index = Math.max(0, Math.min(choices().length - 1, next))
+    pointer.set(index)
+    list?.scrollToIndex({ index, animated: false, viewPosition: 0.5 })
+  }
+  function toggle(i: number, open: boolean) {
+    const h = rows[i]
+    if (!h || filter().trim()) return
+    if (h.hasChildren && props.folded().has(h.key) === open) {
+      const next = new Set(props.folded())
+      if (open) next.delete(h.key)
+      else next.add(h.key)
+      props.collapse(next)
+      move(choices().indexOf(i))
+    } else if (!open && h.parent >= 0) move(choices().indexOf(h.parent))
+    else if (open && h.hasChildren) move(choices().indexOf(i) + 1)
+  }
+  const active = () => rows[choices()[pointer()]]
+  function pick() {
+    const item = active()
+    if (!composing() && item) props.pick(item)
+  }
+  effect(() => {
+    if (composing()) return
+    return keymap.bind('escape', props.close, { when: 'always', overFocused: true })
+  })
+  effect(() => {
+    if (!focused() || composing()) return
+    const opts = { when: 'always' as const, forFocus: true, overFocused: true, repeat: true }
+    const off = [
+      keymap.bind('mod+down', () => move(choices().length - 1), { ...opts, repeat: false }),
+      keymap.bind('mod+up', () => move(0), { ...opts, repeat: false }),
+      keymap.bind('up', () => move(pointer() - 1), opts),
+      keymap.bind('down', () => move(pointer() + 1), opts),
+    ]
+    if (!filter()) {
+      off.push(keymap.bind('left', () => toggle(choices()[pointer()], false), opts))
+      off.push(keymap.bind('right', () => toggle(choices()[pointer()], true), opts))
+    }
+    return () => off.forEach((stop) => stop())
+  })
+  function row(index: () => number) {
+    const h = () => rows[index()]
+    const path = () => (filter().trim() ? headingPath(rows, index()) : '')
+    const closed = () => props.folded().has(h().key)
+    return (
+      <View
+        class="flex-row items-center gap-1"
+        style={{ height: 50, paddingLeft: filter().trim() ? 0 : (h().level - 1) * 12 }}
+      >
+        {!filter().trim() && h().hasChildren ? (
+          <Button
+            focusVisibleStyle={focusRing()}
+            testID={'fold-' + index()}
+            expanded={!closed()}
+            accessibilityLabel={(closed() ? 'Expand ' : 'Collapse ') + h().label}
+            onPress={() => toggle(index(), closed())}
+            style={{ width: 32, height: 32 }}
+          >
+            <Text class="text-foreground">{closed() ? '▸' : '▾'}</Text>
+          </Button>
+        ) : (
+          <View style={{ width: 32 }} />
+        )}
+        <Button
+          testID={'heading-' + index()}
+          focusVisibleStyle={focusRing()}
+          class="flex-1 rounded-lg px-3 py-1 selected:bg-muted"
+          selected={active() === h()}
+          accessibilityLabel={'Heading ' + h().level + ', ' + h().label + ', line ' + h().line}
+          style={{
+            borderLeftWidth: 3,
+            borderLeftColor: active() === h() ? focusRing().outlineColor : 'transparent',
+          }}
+          onPress={() => props.pick(h())}
+        >
+          <View class="flex-1" style={{ minWidth: 0 }}>
+            <View class="flex-row items-center gap-2">
+              <Text class="text-foreground text-xs">{'H' + h().level}</Text>
+              <Text class="text-foreground flex-1 font-semibold line-clamp-1">{h().label}</Text>
+              <Text class="text-foreground text-xs">
+                {(here === index() ? 'Current · ' : '') + 'L' + h().line}
+              </Text>
+            </View>
+            {!!path() && <Text class="text-foreground text-xs line-clamp-1">{path()}</Text>}
+          </View>
+        </Button>
+      </View>
+    )
+  }
+  return (
+    <View class="flex-1 items-center px-6 py-3">
+      <View class="flex-1 gap-2" style={{ width: '100%', maxWidth: 800 }}>
+        <View class="flex-row items-center gap-2">
+          <Input
+            testID="heading-filter"
+            ref={(r) => r.focus()}
+            class="flex-1 border rounded-lg px-3 py-2"
+            style={fieldInk()}
+            focusStyle={{ borderColor: focusRing().outlineColor }}
+            focusVisibleStyle={focusRing()}
+            placeholder="Filter headings"
+            accessibilityLabel="Filter headings"
+            accessibilityHint="Arrows select. Command Up or Down moves to the first or last heading. Return jumps. Escape returns."
+            value={filter()}
+            onChange={(e) => {
+              filter.set(e.value)
+              move(0)
+            }}
+            onSubmit={pick}
+            onCompositionChange={(e) => composing.set(e.composing)}
+            onFocus={() => focused.set(true)}
+            onBlur={() => {
+              focused.set(false)
+              composing.set(false)
+            }}
+          />
+          <Button focusVisibleStyle={focusRing()} onPress={props.close}>
+            <Text class="text-foreground">Close outline</Text>
+          </Button>
+        </View>
+        <View class="flex-row items-center gap-2">
+          <Text class="text-foreground text-sm">
+            {choices().length + (choices().length === 1 ? ' heading' : ' headings')}
+          </Text>
+          <Text
+            class="text-foreground text-sm flex-1 line-clamp-1"
+            accessibilityLiveRegion="polite"
+          >
+            {active() ? 'Go to ' + active()?.label : 'No headings found'}
+          </Text>
+        </View>
+        {choices().length > 0 && (
+          <List
+            testID="outline-list"
+            class="flex-1"
+            each={listSource()}
+            keyExtractor={(i) => rows[i].key}
+            estimatedItemSize={50}
+            ref={(r) => {
+              list = r
+            }}
+            initialScrollIndex={pointer()}
+          >
+            {row}
+          </List>
+        )}
+        <Text class="text-foreground text-sm">↑ ↓ Select ← → Fold Return Jump Esc Close</Text>
+      </View>
+    </View>
+  )
+}

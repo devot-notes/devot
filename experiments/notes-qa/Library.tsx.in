@@ -1,0 +1,520 @@
+import { shelfSession, type Scope, type Action } from './shelf'
+import { focusRing, fieldInk } from './chrome'
+import {
+  effect,
+  keymap,
+  type InputRef,
+  Scroll,
+  List,
+  type ListRef,
+  signal,
+  Storage,
+  Text,
+  View,
+} from 'nsh'
+import { Button, Input } from 'nsh/base'
+import {
+  createLibrary,
+  documentFor,
+  libraryNote,
+  libraryNumber,
+  type LibraryItem,
+} from './document'
+
+// The synthetic benchmark index remains a projection. The small shelf owns only user-created QA metadata.
+export function librarySession() {
+  const model = createLibrary()
+  const shelf = shelfSession()
+  const view = signal(model.current())
+  const count = signal(1000)
+  const query = signal('')
+  const big = signal(false)
+  const status = signal<'new' | 'loading' | 'ready' | 'failed'>('new')
+  async function start() {
+    if (status() !== 'new') return
+    status.set('loading')
+    try {
+      const keys = await Storage.keys()
+      await shelf.hydrate(keys)
+      for (const key of keys) {
+        const n = libraryNumber(key)
+        if (n === null) continue
+        const record = await Storage.getItem(key)
+        if (!record) throw Error('Missing checkpoint')
+        const note = libraryNote(n)
+        model.saved(n, documentFor(key, note.read(), record, note.client).value())
+      }
+      view.set(shelf.project(model.configure(count()), query(), big()))
+      status.set('ready')
+    } catch {
+      status.set('failed')
+    }
+  }
+  return {
+    start,
+    request: signal<'scope' | 'all' | null>(null),
+    view,
+    count,
+    query,
+    big,
+    status,
+    model,
+    shelf,
+    saved: (n: number, text: string) => {
+      if (n < 0) shelf.saved(n, text)
+      else model.saved(n, text)
+      view.set(shelf.project(model.current(), query(), big()))
+    },
+  }
+}
+export function Library(props: {
+  suspended: () => boolean
+  registerGuard: (guard: () => boolean) => void
+  session: ReturnType<typeof librarySession>
+  active: () => number | undefined
+  dismiss: () => void
+  clean: () => boolean
+  body: () => string
+  select: (n: number, keyboard?: boolean) => void
+  hide: () => void
+  compact: () => boolean
+}) {
+  const { view, count, query, big, status, model, shelf } = props.session
+  let list: ListRef | undefined
+  const field = signal<InputRef | null>(null)
+  const focused = signal(false)
+  const composing = signal(false)
+  const pointer = signal<{ rows: ReturnType<typeof view>; index: number } | null>(null)
+  const panel = signal<number | null>(null)
+  props.registerGuard(() => panel() === null && !composing() && !props.session.request())
+  const title = signal('')
+  const book = signal('')
+  const tags = signal('')
+  const currentNote = () => shelf.get(panel() ?? 0)
+  const { message, scope, writing } = shelf
+  function guard() {
+    if (writing() || shelf.failed()) return false
+    if (props.clean()) return true
+    message.set('Save changes before managing notes')
+    return false
+  }
+  function details(n: number) {
+    if (!guard()) return
+    const note = shelf.get(n)
+    title.set(note?.title ?? '')
+    book.set(shelf.book(n))
+    tags.set(note?.tags.join(', ') ?? '')
+    message.set('')
+    panel.set(n)
+  }
+  function openRow(n: number, keyboard = false) {
+    if (writing() || panel() !== null) return
+    if (!shelf.failed()) message.set('')
+    if (n < 0 && scope() === 'trash') details(n)
+    else props.select(n, keyboard)
+  }
+  function filter(value: Scope, onlyBig = false) {
+    scope.set(value)
+    search(query(), onlyBig)
+  }
+  function browse() {
+    const note = currentNote()
+    if (!note?.bookId) return
+    if (
+      title() !== note.title ||
+      tags() !== note.tags.join(', ') ||
+      book() !== shelf.book(note.n)
+    ) {
+      message.set('Update the note or cancel your changes')
+      return
+    }
+    panel.set(null)
+    scope.set(note.bookId)
+    search('', false)
+  }
+  async function run(action: Action) {
+    if (!guard()) return
+    const n = panel() ?? 0
+    if (n && action !== 'restore' && n !== props.active()) {
+      message.set('Reopen details for the selected note')
+      return
+    }
+    const existing = shelf.get(n)
+    if (
+      existing &&
+      action !== 'update' &&
+      action !== 'restore' &&
+      (title() !== existing.title ||
+        tags() !== existing.tags.join(', ') ||
+        (action !== 'rename' && book() !== shelf.book(n)))
+    ) {
+      message.set('Update the note or cancel your changes')
+      return
+    }
+    const result = await shelf.persist(
+      action,
+      n,
+      { title: title(), book: book(), tags: tags() },
+      action === 'export' ? props.body() : '',
+    )
+    if (!result) return
+    panel.set(null)
+    if (action === 'new' || action === 'import') {
+      scope.set('all')
+      search('', false)
+      props.select(result.n)
+      message.set(action === 'new' ? 'Note created' : 'Imported sample · LF in editor')
+      return
+    }
+    search(query(), big())
+    if (action === 'trash') props.dismiss()
+    message.set(
+      action === 'trash'
+        ? 'Moved to trash'
+        : action === 'restore'
+          ? 'Note restored'
+          : action === 'rename'
+            ? 'Notebook renamed'
+            : action === 'export'
+              ? 'Exported to QA outbox'
+              : action === 'pin'
+                ? result.pinned
+                  ? 'Note pinned'
+                  : 'Note unpinned'
+                : 'Note updated',
+    )
+  }
+  function button(label: string, perform: () => void, selected = false) {
+    return (
+      <Button
+        class="rounded-md px-2 py-1 selected:bg-background"
+        focusVisibleStyle={focusRing()}
+        disabled={writing()}
+        selected={selected}
+        onPress={perform}
+      >
+        <Text class="text-foreground text-sm">{label}</Text>
+      </Button>
+    )
+  }
+  function formField(label: string, id: string, value: ReturnType<typeof signal<string>>) {
+    return (
+      <View class="gap-1">
+        <Text class="text-foreground text-sm">{label}</Text>
+        <Input
+          accessibilityLabel={label}
+          testID={id}
+          value={value()}
+          onChange={(e) => value.set(e.value)}
+          readonly={writing()}
+          style={fieldInk()}
+          focusStyle={{ borderColor: focusRing().outlineColor }}
+          focusVisibleStyle={focusRing()}
+          class="bg-background rounded-lg border px-3 py-2"
+        />
+      </View>
+    )
+  }
+  function form() {
+    return (
+      <Scroll class="flex-1">
+        <View class="gap-3 px-2 py-2">
+          {currentNote()?.deletedAt ? (
+            <>
+              <Text class="text-foreground font-semibold">{currentNote()?.title}</Text>
+              <Text class="text-foreground text-sm">Restore with its notebook and tags.</Text>
+              {button('Restore note', () => void run('restore'))}
+            </>
+          ) : (
+            <>
+              {formField('Title', 'note-title', title)}
+              {formField('Notebook · existing or new', 'notebook-name', book)}
+              {formField('Tags · comma separated', 'note-tags', tags)}
+              {panel() === 0
+                ? button('Create note', () => void run('new'))
+                : button('Update note', () => void run('update'))}
+              {!!currentNote()?.bookId && (
+                <>
+                  <Text class="text-foreground text-xs">
+                    {'Rename ' + shelf.book(panel()!) + ' for all notes using the notebook field.'}
+                  </Text>
+                  {button('Show notebook', browse)}
+                  {button('Rename notebook', () => void run('rename'))}
+                </>
+              )}
+              {!!currentNote() && (
+                <>
+                  <View class="border-t border-border pt-2 gap-2">
+                    {currentNote()?.pinned
+                      ? button('Unpin note', () => void run('pin'))
+                      : button('Pin note', () => void run('pin'))}
+                    {button('Export .md', () => void run('export'))}
+                    <Text class="text-foreground text-xs">Saved body only · private QA outbox</Text>
+                    {button('Move to trash', () => void run('trash'))}
+                  </View>
+                </>
+              )}
+            </>
+          )}
+          {button('Cancel', () => {
+            panel.set(null)
+            message.set('')
+          })}
+        </View>
+      </Scroll>
+    )
+  }
+
+  function index() {
+    const saved = pointer()
+    return saved?.rows === view() ? saved.index : 0
+  }
+  const current = () => (view().length ? view().at(index()) : undefined)
+  function move(by: number) {
+    if (!view().length) return
+    const next = Math.max(0, Math.min(view().length - 1, index() + by))
+    pointer.set({ rows: view(), index: next })
+    list?.scrollToIndex({ index: next, animated: false, viewPosition: 0.5 })
+  }
+  // Consume after the field mounts, even if reading storage delayed the
+  // first render. Later text changes must not take the focus back.
+  effect(() => {
+    const request = props.session.request()
+    const input = field()
+    if (props.suspended() || !request || composing() || writing()) return
+    if (panel() !== null) {
+      panel.set(null)
+      return
+    }
+    if (!input) return
+    if (request === 'all') scope.set('all')
+    props.session.request.set(null)
+    search(query(), request === 'all' ? false : big())
+    input.focus()
+    input.setSelection(0, query().length)
+  })
+  effect(() => {
+    if (props.suspended() || !focused() || composing()) return
+    const opts = { when: 'always' as const, forFocus: true, overFocused: true, repeat: true }
+    const down = keymap.bind('down', () => move(1), opts)
+    const up = keymap.bind('up', () => move(-1), opts)
+    const close = keymap.bind('escape', props.hide, { ...opts, repeat: false })
+    return () => {
+      down()
+      up()
+      close()
+    }
+  })
+  function search(text: string, onlyBig: boolean) {
+    pointer.set(null)
+    if (!shelf.failed()) message.set('')
+    query.set(text)
+    big.set(onlyBig)
+    view.set(shelf.project(model.filter(text, onlyBig), text, onlyBig))
+    list?.scrollToOffset({ offset: 0, animated: false })
+  }
+  function size(n: number) {
+    if (n === count()) return
+    pointer.set(null)
+    count.set(n)
+    view.set(shelf.project(model.configure(n), query(), big()))
+    list?.scrollToOffset({ offset: 0, animated: false })
+  }
+  const label = () =>
+    String(view().length).replace(/\B(?=(\d{3})+(?!\d))/g, ',') +
+    (view().length === 1 ? ' note' : ' notes')
+  function row(item: () => LibraryItem) {
+    return (
+      <Button
+        focusVisibleStyle={focusRing()}
+        testID={'row-' + item().n}
+        accessibilityLabel={
+          (item().pinned ? 'Pinned, ' : '') +
+          item().title +
+          ', ' +
+          item().book +
+          (item().changed ? ', saved' : '')
+        }
+        selected={props.active() === item().n}
+        selectedStyle={{ borderLeftColor: focusRing().outlineColor }}
+        onPress={() => openRow(item().n)}
+        class="rounded-lg selected:bg-background px-3 py-2"
+        style={{
+          height: 78,
+          borderLeftWidth: 3,
+          borderLeftColor: 'transparent',
+          flexShrink: 0,
+          ...(focused() && current()?.n === item().n ? { ...focusRing(), outlineOffset: -2 } : {}),
+        }}
+      >
+        <View class="flex-1 gap-1" style={{ minWidth: 0 }}>
+          <View class="flex-row items-center gap-2">
+            <Text class="text-foreground font-semibold flex-1 line-clamp-1">
+              {(item().pinned ? '★ ' : '') + item().title + (item().changed ? ' · Saved' : '')}
+            </Text>
+            <Text class="text-foreground text-xs line-clamp-1" style={{ maxWidth: 92 }}>
+              {item().book}
+            </Text>
+          </View>
+          <Text class="text-foreground text-sm line-clamp-2">{item().excerpt || 'Empty note'}</Text>
+        </View>
+      </Button>
+    )
+  }
+  return (
+    <View
+      testID="library-pane"
+      class="bg-muted px-2 pt-3 gap-2 border-r border-border"
+      style={{
+        width: props.compact() ? '100%' : 284,
+        display: props.suspended() ? 'none' : undefined,
+      }}
+    >
+      <View class="flex-row items-center px-2">
+        <Text class="text-foreground text-lg font-semibold flex-1">Notes</Text>
+        <Button focusVisibleStyle={focusRing()} disabled={writing()} onPress={props.hide}>
+          <Text class="text-foreground">Hide library</Text>
+        </Button>
+      </View>
+      {status() === 'ready' ? (
+        <>
+          {panel() !== null && !!message() && (
+            <Text
+              testID="shelf-status"
+              class="text-foreground text-sm px-2"
+              accessibilityLiveRegion="polite"
+            >
+              {message()}
+            </Text>
+          )}
+          {panel() !== null ? (
+            form()
+          ) : (
+            <>
+              <View class="flex-row flex-wrap items-center gap-1">
+                {button('New note', () => details(0))}
+                {button('Import sample', () => void run('import'))}
+                {(props.active() ?? 0) < 0 && button('Details', () => details(props.active()!))}
+              </View>
+              <View class="flex-row gap-1 items-center">
+                <Input
+                  style={fieldInk()}
+                  focusVisibleStyle={focusRing()}
+                  focusStyle={{ borderColor: focusRing().outlineColor }}
+                  class="flex-1 rounded-lg border px-3 py-2"
+                  testID="library-search"
+                  ref={(r) => field.set(r)}
+                  onFocus={() => focused.set(true)}
+                  onBlur={() => {
+                    focused.set(false)
+                    composing.set(false)
+                  }}
+                  onCompositionChange={(event) => composing.set(event.composing)}
+                  accessibilityHint="Up and Down choose a result. Return opens it. Escape returns to the note."
+                  accessibilityLabel="Search note titles, notebooks and excerpts"
+                  placeholder="Search titles, books, excerpts"
+                  value={query()}
+                  onChange={(e) => search(e.value, big())}
+                  onSubmit={() => {
+                    const item = current()
+                    if (!composing() && item) openRow(item.n, true)
+                  }}
+                />
+                {query().length > 0 && (
+                  <Button
+                    focusVisibleStyle={focusRing()}
+                    accessibilityLabel="Clear search"
+                    testID="clear-search"
+                    onPress={() => search('', big())}
+                  >
+                    <Text class="text-foreground">Clear</Text>
+                  </Button>
+                )}
+              </View>
+              <View class="flex-row items-center gap-1">
+                <Button
+                  focusVisibleStyle={focusRing()}
+                  class="rounded-md selected:bg-background"
+                  selected={!big() && scope() === 'all'}
+                  onPress={() => filter('all')}
+                >
+                  <Text class="text-foreground">All Notes</Text>
+                </Button>
+                <Button
+                  focusVisibleStyle={focusRing()}
+                  testID="big-notebook"
+                  class="rounded-md selected:bg-background"
+                  selected={big()}
+                  onPress={() => filter('all', true)}
+                >
+                  <Text class="text-foreground">Big notebook</Text>
+                </Button>
+              </View>
+              <View class="flex-row items-center gap-1">
+                {button('Pinned', () => filter('pinned'), scope() === 'pinned')}
+                {button('Trash', () => filter('trash'), scope() === 'trash')}
+              </View>
+              {!!shelf.folder() && (
+                <Text testID="book-scope" class="text-foreground text-sm px-2 line-clamp-1">
+                  {'Notebook · ' + shelf.folder()}
+                </Text>
+              )}
+              <View class="flex-row items-center gap-1 px-2">
+                <Text class="text-foreground flex-1 text-sm" testID="library-count">
+                  {label()}
+                </Text>
+                <Button
+                  focusVisibleStyle={focusRing()}
+                  class="rounded-md selected:bg-background"
+                  selected={count() === 1000}
+                  onPress={() => size(1000)}
+                >
+                  <Text class="text-foreground">1k</Text>
+                </Button>
+                <Button
+                  focusVisibleStyle={focusRing()}
+                  class="rounded-md selected:bg-background"
+                  selected={count() === 10000}
+                  onPress={() => size(10000)}
+                >
+                  <Text class="text-foreground">10k</Text>
+                </Button>
+              </View>
+              {!view().length && <Text class="text-foreground px-2 py-4">No matching notes</Text>}
+              <List
+                testID="library-list"
+                class="flex-1"
+                each={view()}
+                estimatedItemSize={78}
+                keyExtractor={(r) => r.id}
+                ref={(r) => {
+                  list = r
+                }}
+              >
+                {row}
+              </List>
+              <Text
+                testID="library-action"
+                class="text-foreground px-2 py-2 text-xs line-clamp-1"
+                accessibilityLiveRegion="polite"
+              >
+                {message() ||
+                  (focused() && current()
+                    ? (scope() === 'trash' ? 'Restore ' : 'Open ') + current()?.title
+                    : scope() === 'trash'
+                      ? 'Open a note to restore it'
+                      : 'Synthetic notes · Excerpt search')}
+              </Text>
+            </>
+          )}
+        </>
+      ) : (
+        <Text class="text-foreground">
+          {status() === 'failed'
+            ? 'Cannot read library · checkpoints unchanged'
+            : 'Opening library'}
+        </Text>
+      )}
+    </View>
+  )
+}

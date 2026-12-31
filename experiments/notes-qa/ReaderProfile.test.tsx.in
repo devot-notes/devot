@@ -1,0 +1,88 @@
+import { open, test } from 'nsh/test'
+// The host substitutes two constants in a disposable copy for both arms.
+const large = false
+const outline = false
+const rounds = 5
+test('Synthetic reading workload', async () => {
+  const app = await open('./App.tsx', { platform: 'macos', width: 1320, height: 820 })
+  await app.waitFor('Ready')
+  await app.press('Examples')
+  const opened = performance.now()
+  await app.press(large ? '5 MiB' : '200 KiB')
+  await app.waitFor('Ready')
+  const enter = performance.now() - opened
+  const body = app.value('id:source')!
+  const at = performance.now()
+  await app.press('Split')
+  await app.waitFor('Page 1')
+  const mount = performance.now() - at
+  const heights: number[] = []
+  const distant: number[] = []
+  const samples: number[][] = []
+  if (!app.texts('id:reading').join('').includes('export const total')) throw Error('Missing fence')
+  if (!body.startsWith('# Trial') || body.length < (large ? 5200000 : 200000))
+    throw Error('Wrong sample')
+  if (outline) {
+    for (let i = 0; i < rounds; i++) {
+      const begin = performance.now()
+      await app.press('Outline')
+      await app.waitFor((large ? '14497' : '565') + ' headings')
+      const shown = performance.now()
+      await app.type('id:heading-filter', 'Section 11')
+      await app.waitFor((large ? '1208' : '47') + ' headings')
+      const filtered = performance.now()
+      await app.keyboard.press('enter')
+      await app.waitFor('Document start')
+      if (!app.texts('id:reading').join('').startsWith('Section 11')) throw Error('Missed heading')
+      samples.push([shown - begin, filtered - shown, performance.now() - filtered])
+      await app.press('Document start')
+      await app.waitFor('Page 1')
+    }
+  } else {
+    for (let i = 0; i < rounds; i++) {
+      const y = app.layout('id:reading')!.y
+      const begin = performance.now()
+      await app.scroll('id:reader-scroll', 180)
+      const moved = performance.now()
+      if (y - app.layout('id:reading')!.y < 140) throw Error('No scroll')
+      await app.press('Next page')
+      await app.waitFor('Page 2')
+      const next = performance.now()
+      await app.press('Previous page')
+      await app.waitFor('Page 1')
+      const back = performance.now()
+      heights.push(y - app.layout('id:reading')!.y)
+      // v6 jumps to the top, v7 restores the prior position. Reset outside the timed regions.
+      if (heights[heights.length - 1]! > 0) await app.scroll('id:reader-scroll', -180)
+      const edit = performance.now()
+      await app.keyboard.press('mod+up')
+      await app.type('id:source', 'X')
+      await app.waitUntil(() => app.texts('id:reading').join('').startsWith('X# Trial'))
+      const painted = performance.now()
+      await app.press('Undo')
+      await app.waitUntil(() => app.texts('id:reading').join('').startsWith('Trial'))
+      samples.push([moved - begin, next - moved, back - next, painted - edit])
+    }
+  }
+  if (!outline) {
+    const initial = app.texts('id:reading').join('')
+    // Focus the editor using a known undo pair before moving to the end.
+    await app.type('id:source', 'z')
+    await app.keyboard.press('mod+z')
+    if (app.value('id:source') !== body) throw Error('Undo before end edits')
+    await app.keyboard.press('mod+down')
+    for (let i = 0; i < 15; i++) {
+      const edit = performance.now()
+      await app.keyboard.press('x')
+      const duration = performance.now() - edit
+      if (app.value('id:source') !== body + 'x' || app.texts('id:reading').join('') !== initial)
+        throw Error('Unrelated edit mismatch')
+      distant.push(duration)
+      await app.keyboard.press('mod+z')
+      if (app.value('id:source') !== body) throw Error('Undo offscreen input')
+    }
+  }
+  if (app.value('id:source') !== body || app.requests().length || app.openedUrls().length)
+    throw Error('Text or privacy')
+  console.log('READING ' + JSON.stringify({ enter, mount, samples, heights, distant }))
+})
