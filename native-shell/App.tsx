@@ -78,7 +78,9 @@ function Workspace() {
       status.set('No excerpt available')
       return
     }
-    preview.set(result.excerpt)
+    preview.set(
+      result.source + ' · v' + result.revision + ' · line ' + result.line + '   ' + result.excerpt,
+    )
   }
   return (
     <View style={{ flex: 1, backgroundColor: '#f6f8f7', padding: 24, gap: 14 }}>

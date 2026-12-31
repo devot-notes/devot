@@ -59,3 +59,20 @@ test('no stale preview or second writer during a pending commit', async () => {
   expect(await pending).toBe(true)
   expect(vault.note('Atlas').body).toBe('new')
 })
+
+test('claim lineage is stable across grants but changes with source revision', async () => {
+  const v = await start({ read: async () => null, write: async () => {} })
+  v.allow('Atlas')
+  const request = { version: 1, source: 'Atlas', revision: 1 }
+  const first = v.connect()(request)!
+  expect(first.claimId).toBe('Atlas/1/lead-v1')
+  expect(first.kind).toBe('source-excerpt')
+  expect(first.line).toBe(2)
+  v.revoke()
+  v.allow('Atlas')
+  expect(v.connect()(request)?.claimId).toBe(first.claimId)
+  await v.save('Atlas', 1, 'replacement')
+  v.allow('Atlas')
+  expect(v.connect()({ ...request, revision: 2 })?.claimId).toBe('Atlas/2/lead-v1')
+  expect(v.connect()(request)).toBe(null)
+})

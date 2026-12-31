@@ -14,7 +14,10 @@ export interface RequestV1 {
   source: string
   revision: number
 }
-type Evidence = { version: 1; source: Page; revision: number; excerpt: string }
+// Within one vault history, the same source revision and projection name
+// identify the same excerpt across sessions. This is never an access token.
+type Claim = { claimId: string; kind: 'source-excerpt'; line: number }
+type Evidence = Claim & { version: 1; source: Page; revision: number; excerpt: string }
 type Grant = { source: Page; revision: number }
 type ProviderV1 = {
   version: 1
@@ -112,7 +115,20 @@ export async function start(store: LocalStore) {
         if (!cache) {
           const excerpt = derive(state.notes[ticket.source].body, baseline)
           if (!excerpt) return null
-          cache = { version: 1, source: ticket.source, revision, excerpt }
+          const line =
+            state.notes[ticket.source].body
+              .split(/\r\n?|\n/)
+              .findIndex((row) => row.trim().startsWith(excerpt)) + 1
+          if (!line) return null
+          cache = {
+            version: 1,
+            source: ticket.source,
+            revision,
+            excerpt,
+            line,
+            kind: 'source-excerpt',
+            claimId: ticket.source + '/' + revision + '/lead-v1',
+          }
         }
         return { ...cache }
       }
