@@ -1,10 +1,12 @@
 # Devot Notes MCP inspection · 2026-12-31
 
 Branch `codex/cloud-curation-mcp-20261231` starts at verified main
-`941b3fae06701fbd4904b53f16d0c66efaa5ea28`. Commit
-`fd2b72f191c97f9ede3a2d3622179d497cd9257c` adds only
+`941b3fae06701fbd4904b53f16d0c66efaa5ea28`. GitHub implementation
+`5df2a17c0a644f08d2281c40ba45c5717ec7f766` (local
+`fd2b72f191c97f9ede3a2d3622179d497cd9257c`, identical tree
+`3b1b4341f92a81ff2e801574a4283a23a6ebadd5`) adds only
 `experiments/mcp-inspect/{Cargo.toml,Cargo.lock,main.rs,tests/stdio.rs,Dockerfile,.gitignore}`.
-This handoff follows separately. No dependency on the sync trial. Recheck
+The first handoff is GitHub commit `db555cd189366a74021c37d33d5d115aa5dc4ead`. No dependency on the sync trial. Recheck
 catalog and limit parity after any rebase. No shipping files, glama.json,
 permissions, license, release configuration or client install instructions
 changed.
@@ -104,3 +106,15 @@ volumes, ports or credentials. Docker build and Glama acceptance are pending.
 
 The independent full pnpm test:fast run passed 10,327 tests with 42 skipped
 in 216.51 s. Keep this review separate from any owner decision on publication.
+
+## Follow-up verification
+
+The standalone pull request workflow in .github/workflows/mcp-inspect.yml
+runs on changes under experiments/mcp-inspect only. It builds the pinned
+Dockerfile from tracked sources, prints the local image ID and uses
+check_stdio.py to talk to the container over stdin and stdout with no
+network, volumes, secrets, capabilities or writeable root. No image leaves
+the runner. The script rejected an empty process and passed against the
+local static musl inspector. For the separate container result check the
+MCP container inspection run on the exact PR head before claiming success.
+Neither result is evidence of a Glama quality score.
