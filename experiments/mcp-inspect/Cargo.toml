@@ -1,0 +1,15 @@
+[package]
+name = "devot-mcp-inspect"
+version = "0.0.0-introspection-only"
+edition = "2024"
+license = "FSL-1.1-MIT"
+publish = false
+
+[[bin]]
+name = "devot-mcp-inspect"
+path = "main.rs"
+
+[dependencies]
+serde_json = { version = "=1.0.158", features = ["raw_value"] }
+
+[workspace]

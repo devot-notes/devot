@@ -1,0 +1,31 @@
+name: MCP container inspection
+on:
+  pull_request:
+    paths:
+      - 'experiments/mcp-inspect/**'
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Build a local image and exercise its stdio entry point
+        shell: bash
+        run: |
+          set -euo pipefail
+          lab=experiments/mcp-inspect
+          git archive HEAD LICENSE "$lab" src-tauri/mcp/tools.json \
+            src-tauri/src/{mcp_bridge/{protocol,tools},http_api/routes,storage/records}.rs |
+            docker build --iidfile "$RUNNER_TEMP/inspector.id" -f "$lab/Dockerfile" -
+          image=$(cat "$RUNNER_TEMP/inspector.id")
+          [[ "$image" =~ ^sha256:[a-f0-9]{64}$ ]]
+          echo "Local image ID $image"
+          timeout 60s python3 -I "$lab/check_stdio.py" docker run --rm -i --pull=never \
+            --network=none --read-only --user=65532:65532 --cap-drop=ALL \
+            --security-opt=no-new-privileges --pids-limit=32 --memory=128m "$image"
