@@ -90,6 +90,26 @@ const choose = (select: HTMLSelectElement, value: string) =>
   })
 const focusWindow = () => act(async () => window.dispatchEvent(new Event('focus')))
 
+it('enabling tools and background starts cannot grant edits before a scope choice', async () => {
+  const rust = fakeRust({ ...mcpStored(), scope: 'read' }, 'mcp_access_set', 'mcp_access_get')
+  await showMcp()
+  const scope = host.querySelector('select')!
+  expect(scope.value).toBe('read')
+  await flip(switches()[0]!)
+  await rust.answer()
+  await flip(switches()[1]!)
+  await rust.answer()
+  await choose(scope, 'readWrite')
+  await rust.answer()
+  await focusWindow()
+  expect(scope.value).toBe('readWrite')
+  expect(rust.sent).toEqual([
+    { enabled: true, scope: 'read', backgroundStart: false },
+    { enabled: true, scope: 'read', backgroundStart: true },
+    { enabled: true, scope: 'readWrite', backgroundStart: true },
+  ])
+})
+
 it('a reload while a save runs keeps the choice queued behind it', async () => {
   const rust = fakeRust(mcpStored(), 'mcp_access_set', 'mcp_access_get')
   await showMcp()

@@ -172,7 +172,7 @@ type Pending = { action: 'connect' | 'disconnect'; title: MessageKey; status: Mc
 
 const ACCESS_OFF: McpAccessView = {
   enabled: false,
-  scope: 'readWrite',
+  scope: 'read',
   backgroundStart: false,
   reachable: false,
   problem: null,

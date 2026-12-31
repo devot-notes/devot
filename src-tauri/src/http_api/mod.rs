@@ -525,10 +525,13 @@ impl HttpApi {
 
     /// Connecting a client asks for MCP to be on, and changes nothing else about it.
     pub fn mcp_turn_on(&self) -> Result<McpView, &'static str> {
-        self.mcp_set(McpAccess {
-            enabled: true,
-            ..self.mcp_access()
-        })
+        self.mcp
+            .as_ref()
+            .ok_or("E_MCP_ACCESS_UNAVAILABLE")?
+            .access
+            .turn_on()?;
+        self.apply();
+        Ok(self.mcp_view())
     }
 
     /// When the bridge last called, and whether a call is on its way (`background`).

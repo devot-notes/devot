@@ -27122,13 +27122,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Let AI tools read and change notes in notebooks you allow."
+            "value" : "Access starts as Read Only. Choose Read and Write to let all connected tools edit notes in the notebooks you allow."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "让 AI 工具读取和修改你允许的笔记本中的笔记。"
+            "value" : "默认只读。选择“读写”后，所有已连接的工具都可以修改已授权笔记本中的笔记。"
           }
         }
       }

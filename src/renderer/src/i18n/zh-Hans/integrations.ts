@@ -112,7 +112,8 @@ export const messages: Record<keyof typeof en, string> = {
   'integrations.extensionFailed': '无法打开扩展。是否已安装 Claude Desktop？',
   'mcpAccess.title': 'AI 工具',
   'mcpAccess.enabled': '允许 AI 工具',
-  'mcpAccess.enabledHint': '让 AI 工具读取和修改你允许的笔记本中的笔记。',
+  'mcpAccess.enabledHint':
+    '默认只读。选择“读写”后，所有已连接的工具都可以修改已授权笔记本中的笔记。',
   'mcpAccess.scope': '权限',
   'mcpAccess.read': '只读',
   'mcpAccess.readWrite': '读写',

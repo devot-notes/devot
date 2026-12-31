@@ -711,6 +711,26 @@ test('AI Tools shows when Devot runs in the background, and Quit Devot asks Rust
   await expect(aiTools.getByRole('alert')).toHaveCount(0)
 })
 
+test('AI Tools requires choosing Read and Write separately from enabling access', async ({
+  page,
+}) => {
+  const tools = await openAiTools(
+    page,
+    { ...ACCESS, enabled: false, scope: 'read', backgroundStart: false },
+    'normal',
+  )
+  const select = tools.getByRole('combobox', { name: 'Access' })
+  await expect(select).toHaveValue('read')
+  await tools.getByRole('switch', { name: 'Allow AI Tools' }).click()
+  await expect.poll(() => calls(page, 'mcp_access_set')).toHaveLength(1)
+  await select.selectOption('readWrite')
+  await expect.poll(() => calls(page, 'mcp_access_set')).toHaveLength(2)
+  expect((await calls(page, 'mcp_access_set')).map((c) => c.args)).toEqual([
+    { enabled: true, scope: 'read', backgroundStart: false },
+    { enabled: true, scope: 'readWrite', backgroundStart: false },
+  ])
+})
+
 test('AI Tools turns background starts off and chooses read-only, keeping the other choices', async ({
   page,
 }) => {
