@@ -1,0 +1,14 @@
+[package]
+name = "devot-memory-kernel"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+rusqlite = { version = "=0.41.1", features = ["bundled-sqlcipher"] }
+zeroize = "1.8"
+
+[dev-dependencies]
+tempfile = "=3.27.0"
