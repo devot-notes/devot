@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "preserve",
+    "types": [],
+    "lib": ["ES2023"],
+    "noEmit": true,
+    "skipLibCheck": false
+  },
+  "include": ["native-shell"]
+}

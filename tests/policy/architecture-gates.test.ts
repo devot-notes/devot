@@ -7,6 +7,7 @@ import { runtimeModuleSpecifiers } from '../support/ts-imports'
 
 const TSCONFIGS = [
   'tsconfig.node.json',
+  'tsconfig.nsh.json',
   'tsconfig.web.json',
   'tsconfig.ui.json',
   'relay/tsconfig.json',

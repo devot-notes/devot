@@ -11,7 +11,7 @@ test('follow wiki link, save source and reopen with no grants', async () => {
   await app.press('Allow local preview')
   await app.waitFor('Revoke access')
   const storage = app.storage()
-  expect(storage['vault.v1'].includes('Test')).toBe(true)
+  expect(storage['vault.v1']?.includes('Test')).toBe(true)
   const reopened = await open('./App.tsx', { storage })
   await reopened.waitFor('Open Orbit')
   await reopened.press('Open Orbit')

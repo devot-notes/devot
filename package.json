@@ -21,7 +21,7 @@
     "ui:build": "vite build",
     "ui:release": "node scripts/release/ui.ts",
     "share:mac": "sh scripts/release/macos-share-extension.sh src-tauri/target/share-extension",
-    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p tsconfig.ui.json && tsc -p relay/tsconfig.json && tsc -p licence/tsconfig.json && tsc -p share/tsconfig.json && tsc -p clipper/tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p tsconfig.ui.json && tsc -p relay/tsconfig.json && tsc -p licence/tsconfig.json && tsc -p share/tsconfig.json && tsc -p clipper/tsconfig.json && tsc -p tsconfig.nsh.json",
     "clipper:build": "node clipper/build.ts",
     "lint": "oxlint --deny-warnings && node scripts/tokens/swift-literals.ts",
     "format": "oxfmt",
