@@ -62,9 +62,7 @@ test('the search field never autocorrects queries', async ({ page }) => {
   await expect(search(page)).toHaveAttribute('spellcheck', 'false')
 })
 
-test('Return submits a pending query immediately and then focuses the results', async ({
-  page,
-}) => {
+test('one Return submits a pending query immediately and focuses its results', async ({ page }) => {
   await createNote(page, 'Zebra')
   await createNote(page, 'Zenith')
   const field = search(page)
@@ -76,8 +74,6 @@ test('Return submits a pending query immediately and then focuses the results', 
   await page.clock.runFor(32)
   await expect(header(page)).toHaveText('Search')
   await expect(noteRows(page)).toHaveText([/^Zebra/])
-  await expect(field).toBeFocused()
-  await field.press('Enter')
   await expect(noteRows(page).first()).toBeFocused()
 })
 

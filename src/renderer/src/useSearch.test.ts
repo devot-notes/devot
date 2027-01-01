@@ -129,6 +129,47 @@ describe('useSearch', () => {
     expect(hook.current.results?.search.query).toBe('ab')
   })
 
+  it('does not hand off Return to a later refresh after the search failed', async () => {
+    const { search, core } = fakeCore()
+    search.mockRejectedValueOnce(new Error('failed search'))
+    const hook = renderHook(searching, { props: core })
+    const focus = vi.fn<() => void>()
+    act(() => hook.current.setQuery('zebra'))
+    act(() => hook.current.submitSearch(focus))
+    await advance(0)
+    act(() => hook.current.rerunSearch())
+    await advance(0)
+    expect(hook.current.results?.found).toEqual([{ id: 'zebra' }])
+    expect(focus).not.toHaveBeenCalled()
+  })
+
+  it('retries a failed search only once when Return is pressed again', async () => {
+    const { search, core } = fakeCore()
+    search.mockRejectedValueOnce(new Error('failed search'))
+    const hook = renderHook(searching, { props: core })
+    const focus = vi.fn<() => void>()
+    act(() => hook.current.setQuery('zebra'))
+    await advance(120)
+    act(() => hook.current.submitSearch(focus))
+    act(() => hook.current.submitSearch(focus))
+    await advance(120)
+    expect(search).toHaveBeenCalledTimes(2)
+    expect(focus).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not hand off Return to the same query in a different notebook', async () => {
+    const { core } = fakeCore()
+    const scope: SearchScope = { bookId: 'first', filter: null }
+    const hook = renderHook((view) => searching(core, view), { props: scope })
+    const focus = vi.fn<() => void>()
+    act(() => hook.current.setQuery('zebra'))
+    act(() => hook.current.submitSearch(focus))
+    hook.rerender({ bookId: 'second', filter: null })
+    await advance(120)
+    expect(hook.current.results?.search.scope?.bookId).toBe('second')
+    expect(focus).not.toHaveBeenCalled()
+  })
+
   it('runs a query typed before the core started once it has', async () => {
     const { search, core } = fakeCore()
     const hook = renderHook(searching, { props: undefined as Core | undefined })
