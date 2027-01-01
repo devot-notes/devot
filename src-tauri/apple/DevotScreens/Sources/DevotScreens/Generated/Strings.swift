@@ -6759,7 +6759,7 @@ public enum L10n {
   }
 
   public static func mcpAccessEnabledHint() -> String {
-    text("mcpAccess.enabledHint", "Let AI tools read and change notes in notebooks you allow.")
+    text("mcpAccess.enabledHint", "Access starts as Read Only. Choose Read and Write to let all connected tools edit notes in the notebooks you allow.")
   }
 
   public static func mcpAccessScope() -> String {

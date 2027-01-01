@@ -11,15 +11,17 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::token::Scope;
 use crate::settings_file::{Codes, SettingsFile};
 
 pub const FILE: &str = "mcp-access.json";
+// Older builds saved readWrite even on automatic setup. It cannot establish intent.
+const WRITE_KEY: &str = "writeAccessAllowed";
 const BACKGROUND_START_KEY: &str = "backgroundStartAllowed";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpAccess {
     pub enabled: bool,
@@ -27,29 +29,18 @@ pub struct McpAccess {
     pub background_start: bool,
 }
 
-impl Default for McpAccess {
-    /// Off until the user connects a client or turns it on. Notebooks stay closed to AI on their own
-    /// switch, and what a connected client may do there is what MCP has always let it do. Devot never
-    /// starts in the background until the owner turns that on.
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            scope: Scope::ReadWrite,
-            background_start: false,
-        }
-    }
-}
-
 impl McpAccess {
     /// On only when the file says exactly so, background starts too.
     fn lenient(value: &Value) -> Self {
-        let defaults = Self::default();
         Self {
             enabled: value.get("enabled").and_then(Value::as_bool) == Some(true),
-            scope: value
-                .get("scope")
-                .and_then(|scope| serde_json::from_value(scope.clone()).ok())
-                .unwrap_or(defaults.scope),
+            scope: if value.get(WRITE_KEY) == Some(&Value::Bool(true))
+                && value.get("scope").and_then(Value::as_str) == Some("readWrite")
+            {
+                Scope::ReadWrite
+            } else {
+                Scope::Read
+            },
             background_start: value.get(BACKGROUND_START_KEY).and_then(Value::as_bool)
                 == Some(true),
         }
@@ -90,23 +81,32 @@ impl McpAccessStore {
         McpAccess::read_from(&self.file)
     }
 
+    // Connect may race Settings. Change only enabled under the same lock, so
+    // reconnecting cannot replay an earlier scope after the owner revoked it.
+    pub fn turn_on(&self) -> Result<(), &'static str> {
+        self.update(|settings| settings["enabled"] = json!(true))
+    }
+
     pub fn set(&self, access: McpAccess) -> Result<McpAccess, &'static str> {
-        let _writing = self.write.lock().map_err(|_| CODES.write_failed)?;
-        // Reading first keeps a damaged file's bytes aside; while the file is unknown, a change
-        // made from the defaults shown meanwhile must not replace what it holds.
-        if self
-            .file
-            .read_as(|map| Some(McpAccess::lenient(&Value::Object(map))))
-            .is_none()
-        {
-            return Err("E_MCP_ACCESS_READ_FAILED");
-        }
-        self.file.write(&serde_json::json!({
-            "enabled": access.enabled,
-            "scope": access.scope,
-            BACKGROUND_START_KEY: access.background_start,
-        }))?;
+        self.update(|settings| {
+            settings["enabled"] = json!(access.enabled);
+            settings["scope"] = json!(access.scope);
+            settings[BACKGROUND_START_KEY] = json!(access.background_start);
+            if access.scope == Scope::ReadWrite {
+                settings[WRITE_KEY] = json!(true);
+            } else if let Some(map) = settings.as_object_mut() {
+                map.remove(WRITE_KEY);
+            }
+        })?;
         Ok(access)
+    }
+
+    fn update(&self, change: impl FnOnce(&mut Value)) -> Result<(), &'static str> {
+        let _writing = self.write.lock().map_err(|_| CODES.write_failed)?;
+        // Preserve unrelated settings and refuse to overwrite an unreadable file.
+        let mut settings = Value::Object(self.file.read().ok_or("E_MCP_ACCESS_READ_FAILED")?);
+        change(&mut settings);
+        self.file.write(&settings)
     }
 }
 
@@ -118,6 +118,81 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = McpAccessStore::new(&dir.path().join(FILE));
         (dir, store)
+    }
+
+    #[test]
+    fn connecting_only_enables_access_and_never_creates_write_consent() {
+        let (dir, store) = store();
+        let path = dir.path().join(FILE);
+        store.turn_on().unwrap();
+        assert_eq!(
+            store.get(),
+            McpAccess {
+                enabled: true,
+                ..McpAccess::default()
+            }
+        );
+        let old = r#"{"enabled":false,"scope":"readWrite","backgroundStartAllowed":true}"#;
+        std::fs::write(&path, old).unwrap();
+        store.turn_on().unwrap();
+        store.turn_on().unwrap();
+        assert_eq!(McpAccess::read(&path), OWNERS_CHOICE);
+        let saved: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert!(saved.get(WRITE_KEY).is_none());
+        store
+            .set(McpAccess {
+                scope: Scope::ReadWrite,
+                enabled: false,
+                ..OWNERS_CHOICE
+            })
+            .unwrap();
+        store.turn_on().unwrap();
+        assert_eq!(McpAccess::read(&path).scope, Scope::ReadWrite);
+        store.set(OWNERS_CHOICE).unwrap();
+        store.turn_on().unwrap();
+        assert_eq!(store.get(), OWNERS_CHOICE);
+    }
+
+    #[test]
+    fn first_use_and_ambiguous_legacy_files_are_read_only_without_migration() {
+        let (dir, store) = store();
+        let path = dir.path().join(FILE);
+        assert_eq!(store.get().scope, Scope::Read);
+        for input in [
+            r#"{"enabled":true}"#,
+            r#"{"enabled":true,"scope":"readWrite"}"#,
+            r#"{"enabled":true,"scope":"readWrite","writeAccessAllowed":"true"}"#,
+            r#"{"enabled":true,"scope":"readWrite","writeAccessAllowed":false}"#,
+            r#"{"enabled":true,"scope":"read","writeAccessAllowed":true}"#,
+            r#"{"enabled":true,"scope":"invalid","writeAccessAllowed":true}"#,
+            r#"{"enabled":true,"writeAccessAllowed":true}"#,
+        ] {
+            std::fs::write(&path, input).unwrap();
+            let access = store.get();
+            assert!(access.enabled);
+            assert_eq!(access.scope, Scope::Read);
+            assert_eq!(McpAccess::read(&path), access);
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), input);
+        }
+    }
+
+    #[test]
+    fn owner_choice_survives_restart_and_revocation_without_losing_other_settings() {
+        let (dir, store) = store();
+        let path = dir.path().join(FILE);
+        std::fs::write(&path, r#"{"scope":"readWrite","extra":[42]}"#).unwrap();
+        let writable = McpAccess {
+            scope: Scope::ReadWrite,
+            ..OWNERS_CHOICE
+        };
+        store.set(writable).unwrap();
+        let reopened = McpAccessStore::new(&path);
+        assert_eq!(reopened.get(), writable);
+        reopened.set(OWNERS_CHOICE).unwrap();
+        assert_eq!(store.get(), OWNERS_CHOICE);
+        let saved: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        assert_eq!(saved["extra"], serde_json::json!([42]));
+        assert!(saved.get("writeAccessAllowed").is_none());
     }
 
     #[test]

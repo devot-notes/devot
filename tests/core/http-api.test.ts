@@ -525,6 +525,23 @@ describe('the request Rust sends the window', () => {
 describe('calls of the MCP bridge', () => {
   const SESSION = 'AbCdEfGhIjK'
 
+  it('only reaches shared notes for a bridge client, including after permission changes', async () => {
+    const w = await world()
+    const client = { name: 'Fixture', session: SESSION }
+    const read = (note: string) => w.run({ client, op: 'notes.read', note, args: {} })
+    const write = (note: string) =>
+      w.run({ client, op: 'notes.update', note, args: { markdown: 'Updated' } })
+    expect(await read(w.note)).toMatchObject({ markdown: 'Bake a kiwi pie on Sunday.\n' })
+    await expect(read(w.hidden)).rejects.toThrow('E_NOTE_NOT_FOUND')
+    await expect(write(w.hidden)).rejects.toThrow('E_NOTE_NOT_FOUND')
+    await write(w.note)
+    expect(await read(w.note)).toMatchObject({ markdown: 'Updated' })
+    await w.books.setAiAccess(w.shared, false)
+    await expect(read(w.note)).rejects.toThrow('E_NOTE_NOT_FOUND')
+    await expect(write(w.note)).rejects.toThrow('E_NOTE_NOT_FOUND')
+    expect((await w.adapter.getNote(w.hidden))?.bodyMd).toBe('A private kiwi pie.\n')
+  })
+
   it('reads a client from the event, and refuses one that is not shaped as Rust sends it', () => {
     const payload = { id: 1, op: 'tags.list', note: null, args: {} }
     expect(readHttpApiRequest(payload)?.call.client).toBeUndefined()

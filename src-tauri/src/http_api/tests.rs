@@ -1696,6 +1696,16 @@ fn over_socket(
     extra: &[&str],
     body: Option<&str>,
 ) -> Response {
+    request_on_socket(&bridge.socket, method, target, extra, body)
+}
+
+fn request_on_socket(
+    socket: &std::path::Path,
+    method: &str,
+    target: &str,
+    extra: &[&str],
+    body: Option<&str>,
+) -> Response {
     use std::os::unix::net::UnixStream;
     let mut text = format!("{method} {target} HTTP/1.1\r\nHost: localhost\r\n");
     for line in extra {
@@ -1710,7 +1720,7 @@ fn over_socket(
     }
     text.push_str("\r\n");
     text.push_str(body.unwrap_or(""));
-    let mut stream = UnixStream::connect(&bridge.socket).unwrap();
+    let mut stream = UnixStream::connect(socket).unwrap();
     stream
         .set_read_timeout(Some(Duration::from_secs(5)))
         .unwrap();
@@ -2041,6 +2051,51 @@ fn the_socket_opens_only_once_a_window_takes_calls_and_until_it_is_off_or_quits(
     assert!(socket.exists());
     api.stop_bridge();
     assert!(!socket.exists());
+}
+
+#[test]
+fn first_connect_and_reconnect_allow_reads_but_require_settings_for_writes() {
+    let dir = tempfile::tempdir().unwrap();
+    let (api, tokens, socket) = with_mcp(&dir);
+    api.window_listening();
+    let first = api.mcp_turn_on().unwrap();
+    assert!(first.enabled && first.reachable && !first.background_start);
+    assert_eq!(first.scope, Scope::Read);
+    let token = tokens.get().unwrap().unwrap();
+    let auth = bridge_header(&token);
+    let headers = [auth.as_str(), SESSION];
+    assert_eq!(
+        request_on_socket(&socket, "GET", "/v1/notebooks", &headers, None).status,
+        200
+    );
+    let write = || {
+        request_on_socket(
+            &socket,
+            "POST",
+            "/v1/notes",
+            &headers,
+            Some(r#"{"title":"T","markdown":"M","notebook":"N"}"#),
+        )
+    };
+    let denied = write();
+    assert_eq!((denied.status, denied.code()), (403, "E_HTTP_READ_ONLY"));
+    assert_eq!(api.mcp_turn_on().unwrap().scope, Scope::Read);
+    assert_eq!(write().status, 403);
+    api.mcp_set(McpAccess {
+        scope: Scope::ReadWrite,
+        enabled: true,
+        background_start: false,
+    })
+    .unwrap();
+    assert_eq!(write().status, 201);
+    api.mcp_set(McpAccess {
+        scope: Scope::Read,
+        enabled: true,
+        background_start: false,
+    })
+    .unwrap();
+    assert_eq!(write().status, 403);
+    assert!(!api.view().enabled);
 }
 
 #[test]

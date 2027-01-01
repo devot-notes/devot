@@ -203,7 +203,7 @@ export async function mockTauri(page: Page): Promise<void> {
           if (cmd === 'mcp_access_get')
             return {
               enabled: false,
-              scope: 'readWrite',
+              scope: 'read',
               backgroundStart: false,
               reachable: false,
               problem: null,

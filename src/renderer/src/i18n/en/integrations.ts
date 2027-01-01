@@ -120,7 +120,8 @@ export const startup = {
   'integrations.extensionFailed': 'The extension could not be opened. Is Claude Desktop installed?',
   'mcpAccess.title': 'AI Tools',
   'mcpAccess.enabled': 'Allow AI Tools',
-  'mcpAccess.enabledHint': 'Let AI tools read and change notes in notebooks you allow.',
+  'mcpAccess.enabledHint':
+    'Access starts as Read Only. Choose Read and Write to let all connected tools edit notes in the notebooks you allow.',
   'mcpAccess.scope': 'Access',
   'mcpAccess.read': 'Read Only',
   'mcpAccess.readWrite': 'Read and Write',
