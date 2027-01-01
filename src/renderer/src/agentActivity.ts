@@ -52,7 +52,8 @@ export function activityRows(
           t(`agentReview.${entry.receipt.outcome}`)
         : t(entry.action === 'undo' ? 'agentReview.undo' : 'agentReview.approve')
     const error = entry.action === 'direct' ? entry.receipt.error : undefined
-    const detail = (text: string, issue = false) => ({
+    const detail = (text: string, issue = false, noteId?: string) => ({
+      note: noteId && names.has(noteId) ? { id: noteId, title: title(noteId) } : undefined,
       text,
       issue,
       search: text.normalize().toLowerCase(),
@@ -73,7 +74,7 @@ export function activityRows(
                 : c.kind === 'file'
                   ? t('agentReview.file')
                   : t(c.present ? 'agentReview.addTag' : 'agentReview.removeTag')
-            return detail([title(c.noteId), scope, change].join(' · '))
+            return detail([title(c.noteId), scope, change].join(' · '), false, c.noteId)
           })
         : entry.receipt.items.map((row) => {
             const versions =
@@ -83,6 +84,7 @@ export function activityRows(
                 ' · ',
               ),
               needsAttention(row.outcome),
+              row.id,
             )
           })
     const issues = items.filter((item) => item.issue).length

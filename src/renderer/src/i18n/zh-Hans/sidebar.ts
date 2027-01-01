@@ -181,7 +181,7 @@ export const messages: Record<keyof typeof en, string> = {
     '它的 {subs}也会被删除。它们共包含 {notes}，这些笔记会保留，但不再属于任何笔记本。此操作无法撤销。',
   'book.subOne': '{count} 个子笔记本',
   'book.subOther': '{count} 个子笔记本',
-  'sidebar.agents': '代理',
+  'sidebar.agents': '智能体',
   'sidebar.unseenChanges': '未读更改',
   'sidebar.markAllRead': '全部标为已读',
   'sidebar.hideTitle': '隐藏边栏',

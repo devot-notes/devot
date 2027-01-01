@@ -788,6 +788,10 @@ export function App() {
             core={core}
             notes={notes}
             books={books}
+            onOpenNote={(id) => {
+              setHistoryOpen(false)
+              openFromDesk(id)
+            }}
             onClose={() => setHistoryOpen(false)}
           />
         </Suspense>

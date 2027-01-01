@@ -7502,6 +7502,28 @@ button.model-popup[aria-disabled='true'] {
   margin-inline: var(--space-4);
 }
 
+.agent-activity .activity-note {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-accent-text);
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.agent-activity .activity-note:is(:hover, :active) {
+  text-decoration-thickness: var(--size-focus-ring);
+}
+
+.agent-activity .activity-note:focus-visible {
+  outline: var(--size-focus-ring) solid var(--color-focus-ring);
+  outline-offset: var(--size-focus-ring);
+}
+
 .agent-activity details {
   padding: var(--space-2) 0;
   border-bottom: 1px solid var(--color-line-hairline);

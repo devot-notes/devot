@@ -18,7 +18,9 @@ const filters = [
 function ActivityDetails({
   row,
   summary,
+  onOpenNote,
 }: {
+  onOpenNote?: ((id: string) => void) | undefined
   row: ActivityRow
   summary: ReturnType<ReturnType<typeof useSheetRows>>
 }) {
@@ -48,9 +50,26 @@ function ActivityDetails({
       </summary>
       {row.error && <p className="sheet-error">{row.error}</p>}
       {(open || row.items.length <= 3) &&
-        row.items.map((item, index) => (
-          <p key={index}>{item.issue ? <strong>{item.text}</strong> : item.text}</p>
-        ))}
+        row.items.map((item, index) => {
+          const note = item.note
+          const content =
+            note && onOpenNote ? (
+              <>
+                <button
+                  className="activity-note"
+                  type="button"
+                  title={t('linkTip.openNote')}
+                  onClick={() => onOpenNote(note.id)}
+                >
+                  {note.title}
+                </button>
+                {item.text.slice(note.title.length)}
+              </>
+            ) : (
+              item.text
+            )
+          return <p key={index}>{item.issue ? <strong>{content}</strong> : content}</p>
+        })}
       <code>{row.id}</code>
     </details>
   )
@@ -61,7 +80,9 @@ export function AgentHistoryDialog({
   notes,
   books,
   onClose,
+  onOpenNote,
 }: {
+  onOpenNote?: (id: string) => void
   core: { agentOperationHistory: () => Promise<AgentOperation[]> }
   notes: readonly { id: string; title: string }[]
   books: readonly { id: string; name: string }[]
@@ -144,7 +165,12 @@ export function AgentHistoryDialog({
           aria-labelledby="agent-activity-title"
         >
           {filtered.map((row) => (
-            <ActivityDetails key={row.key} row={row} summary={rowProps(row.key)} />
+            <ActivityDetails
+              key={row.key}
+              row={row}
+              summary={rowProps(row.key)}
+              onOpenNote={onOpenNote}
+            />
           ))}
         </section>
       )}
