@@ -7,6 +7,7 @@ import { keepUnchanged } from './listUpdates'
 import { coalesced } from './mainWindows'
 import { latestOnly } from './preview/latest'
 import { track } from './usage'
+import { useStable } from './stable'
 import { bridgeEvent } from './windowEvents'
 
 export interface Search {
@@ -62,7 +63,24 @@ export function useSearch(core: Core | undefined) {
     latestSearch.current = { ...search }
     runSearch.current(latestSearch.current)
   }, [])
-  const submitSearch = useCallback(() => pending.current?.() ?? false, [])
+  // A running worker can still be showing the previous query's rows. Consume
+  // Return until this answer commits, even if the debounce has already fired.
+  const afterSearch = useRef<(() => void) | undefined>(undefined)
+  const failedSearch = useRef<Search>(undefined)
+  const submitSearch = useStable((onResults?: () => void) => {
+    const search = latestSearch.current
+    if (!search.query.trim() || results?.search === search) return false
+    afterSearch.current = onResults
+    if (failedSearch.current === search) rerunSearch()
+    else pending.current?.()
+    return true
+  })
+  useEffect(() => {
+    if (results?.search !== latestSearch.current) return
+    const done = afterSearch.current
+    afterSearch.current = undefined
+    if (results.found.length) done?.()
+  }, [results])
   // The worker proxy is callable. Pass a thunk so React never invokes it.
   const [owner, setOwner] = useState(() => core)
   if (core !== owner || (!query.trim() && (results || related))) {
@@ -93,7 +111,16 @@ export function useSearch(core: Core | undefined) {
       )
       runSearch.current = latestOnly(
         async (search: Search) => {
-          if (current(search)) return { ...(await core.search(search.query, search.scope)), search }
+          if (!current(search)) return
+          try {
+            return { ...(await core.search(search.query, search.scope)), search }
+          } catch (error) {
+            if (current(search)) {
+              afterSearch.current = undefined
+              failedSearch.current = search
+            }
+            throw error
+          }
         },
         // Results that did not change keep their objects (and their rows their render).
         (next) => {
@@ -129,12 +156,15 @@ export function useSearch(core: Core | undefined) {
     )
     return () => {
       alive = false
+      afterSearch.current = undefined
       indexed.stop()
       refresh.cancel()
       runSearch.current = undefined
     }
   }, [core, rerunSearch])
   const typed = useCallback((search: Search) => {
+    afterSearch.current = undefined
+    failedSearch.current = undefined
     const previous = latestSearch.current
     latestSearch.current = search
     // Keep rows steady between keystrokes only within the same scope.

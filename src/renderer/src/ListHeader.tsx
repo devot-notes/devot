@@ -1,9 +1,13 @@
-import { useEffect, useState, type ReactNode, type Ref } from 'react'
+import { createContext, useEffect, useState, type ReactNode, type Ref } from 'react'
 import { listCaption } from './format'
 import { currentLocale, t } from './i18n'
 import { Icon, ToolIcon } from './icons/Icon'
 import type { MenuPoint } from './contextMenu'
 import { isImeKey } from './ime'
+import { useStable } from './stable'
+
+/** A deferred Return must use the layout's tab stop after the new rows mount. */
+export const FilterDone = createContext<() => void>(() => {})
 
 export interface ListHeaderProps {
   title: string
@@ -31,6 +35,9 @@ const STATUS_DELAY_MS = 500
 /** The note list's toolbar (the sidebar toggle and the view's name) and the filter row under it, which ends with New Note, for the list and the board alike. */
 export function ListHeader(props: ListHeaderProps) {
   const { title, sortButtonRef } = props
+  const focusResults = useStable(() => {
+    if (props.count > 0) props.onFilterDone()
+  })
   const caption = listCaption(props.count, props.scope, currentLocale(), props.capped)
   const [spoken, setSpoken] = useState(caption)
   useEffect(() => {
@@ -109,7 +116,7 @@ export function ListHeader(props: ListHeaderProps) {
         }}
       >
         <div className="list-filter-search">
-          {props.filter}
+          <FilterDone.Provider value={focusResults}>{props.filter}</FilterDone.Provider>
           {action}
         </div>
         {props.sort || props.layout ? (

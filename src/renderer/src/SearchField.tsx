@@ -1,5 +1,6 @@
 import {
   forwardRef,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -17,6 +18,7 @@ import { format, t } from './i18n'
 import { Icon } from './icons/Icon'
 import type { IconName } from './icons/symbols'
 import { isImeKey } from './ime'
+import { FilterDone } from './ListHeader'
 import { fieldStep, usePickerOpen } from './Picker'
 import {
   applySearchSuggestion,
@@ -64,7 +66,7 @@ export const SearchField = forwardRef<
     value: string
     onChange: (query: string) => void
     onClear: () => void
-    onSubmit?: () => boolean
+    onSubmit?: (onResults: () => void) => boolean
     onNewSearch?: (() => void) | undefined
     onOptions?: ((at: MenuPoint) => void) | undefined
     placeholder: string
@@ -91,6 +93,19 @@ export const SearchField = forwardRef<
   const box = useRef<HTMLDivElement>(null)
   const helpButton = useRef<HTMLButtonElement>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
+  const focusResults = useContext(FilterDone)
+  const waiting = useRef(false)
+  const cancelReturn = () => {
+    waiting.current = false
+  }
+  const submit = () => {
+    waiting.current =
+      onSubmit?.(() => {
+        if (waiting.current && document.activeElement === inputRef.current) focusResults()
+        cancelReturn()
+      }) ?? false
+    return waiting.current
+  }
   const pillsRef = useRef<HTMLSpanElement | null>(null)
   const pendingCaret = useRef<number | null>(null)
   const prevPillCount = useRef(0)
@@ -208,7 +223,9 @@ export const SearchField = forwardRef<
       ref={box}
       className="search-field-box"
       // Escape closes the syntax list or autocomplete popover before anything clears the search.
+      onPointerDownCapture={cancelReturn}
       onKeyDownCapture={(e) => {
+        cancelReturn()
         if (e.key !== 'Escape' || isImeKey(e.nativeEvent)) return
         if (openSuggestions) {
           e.preventDefault()
@@ -223,6 +240,7 @@ export const SearchField = forwardRef<
         if (!(e.target instanceof HTMLInputElement)) helpButton.current?.focus()
       }}
       onBlur={(e) => {
+        cancelReturn()
         if (e.currentTarget.contains(e.relatedTarget)) return
         if (activeComposition !== null) {
           const next = composeSearchValue(activeComposition.pills, activeComposition.draft)
@@ -302,6 +320,7 @@ export const SearchField = forwardRef<
             setCaret(e.currentTarget.selectionStart ?? e.currentTarget.value.length)
           }}
           onCompositionStart={(e) => {
+            cancelReturn()
             setComposing({ baseValue: value, pills, draft: e.currentTarget.value })
           }}
           onCompositionEnd={(e) => {
@@ -341,7 +360,7 @@ export const SearchField = forwardRef<
             const commandKey = e.metaKey || e.ctrlKey || e.altKey
             if ((key === 'Enter' || key === 'Tab') && !commandKey && !e.shiftKey) {
               const chosen = openSuggestions && match.items[activeIndex]
-              if (chosen || (key === 'Enter' && onSubmit?.())) {
+              if (chosen || (key === 'Enter' && submit())) {
                 e.preventDefault()
                 e.stopPropagation()
                 if (chosen) acceptSuggestion(chosen)
