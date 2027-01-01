@@ -12,7 +12,7 @@ import {
 import { APPEND_POSITIONS, APPEND_SEPARATORS, MAX_HEADING_CHARS } from '../../src/core/append'
 import { MAX_WRITER_NAME_CHARS } from '../../src/core/authorship'
 import { MAX_BOOK_NAME_CHARS } from '../../src/core/books'
-import { MAX_NOTE_LINKS } from '../../src/core/links'
+import { MAX_NOTE_LINKS, noteLink } from '../../src/core/links'
 import { MAX_BODY_BYTES, MAX_TITLE_CHARS } from '../../src/core/noteLimits'
 import { NOTE_STATUSES } from '../../src/core/storage'
 import { MAX_TAG_NAME_CHARS } from '../../src/core/tags'
@@ -85,6 +85,22 @@ describe('the tool list', () => {
     expect(reads).toEqual(['list_notebooks', 'search_notes', 'read_note', 'list_tags'])
     const destructive = tools.filter((t) => t.annotations.destructiveHint).map((t) => t.name)
     expect(destructive).toEqual(['trash_note'])
+  })
+
+  it('accepts a full escaped drag link in every note reference', () => {
+    const id = '0192a6f0-0000-7000-8000-000000000001'
+    const longest = noteLink('['.repeat(MAX_TITLE_CHARS), id)
+    const edits = tool('propose_edits').inputSchema.properties['edits']!.items!
+    const fields = ['read_note', 'update_note', 'append_to_note', 'trash_note'].map(
+      (name) => tool(name).inputSchema.properties['id'],
+    )
+    for (const field of [...fields, (edits['properties'] as Record<string, unknown>)['id']]) {
+      expect(field).toMatchObject({
+        $comment: 'devot-note-reference',
+        maxLength: longest.length,
+        description: expect.stringContaining('devot://note/'),
+      })
+    }
   })
 
   it('holds arguments to the limits of the core', () => {

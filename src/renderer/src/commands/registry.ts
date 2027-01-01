@@ -157,6 +157,20 @@ export const COMMANDS = [
     keys: ['Mod+T'],
   },
   {
+    id: 'note.newAgentPlan',
+    label: 'command.newAgentPlan',
+    group: 'note',
+    scope: 'window',
+    keys: [],
+  },
+  {
+    id: 'note.copyAgentHandoff',
+    label: 'command.copyAgentHandoff',
+    group: 'note',
+    scope: 'window',
+    keys: [],
+  },
+  {
     id: 'note.today',
     label: 'command.openToday',
     group: 'note',
@@ -1649,6 +1663,7 @@ export type CommandId = (typeof COMMANDS)[number]['id']
 const CHANGES_NOTES: ReadonlySet<CommandId> = new Set<CommandId>([
   'note.new',
   'note.newFromTemplate',
+  'note.newAgentPlan',
   'note.move',
   'note.moveAnywhere',
   'note.duplicate',

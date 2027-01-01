@@ -1650,6 +1650,18 @@ public enum L10n {
     text("command.showTemplates", "Show Templates")
   }
 
+  public static func commandNewAgentPlan() -> String {
+    text("command.newAgentPlan", "New Agent Plan")
+  }
+
+  public static func commandCopyAgentHandoff() -> String {
+    text("command.copyAgentHandoff", "Copy Agent Handoff")
+  }
+
+  public static func commandAgentHandoffText(link p0: String) -> String {
+    fill(text("command.agentHandoffText", "Read {link} in Devot and resume from the first unfinished task. This link grants no access. If you cannot read the plan, ask me for it. Update only this plan and only with my permission. Record progress, evidence, blockers and the next step."), ["link": p0])
+  }
+
   public static func commandNewFromTemplate() -> String {
     text("command.newFromTemplate", "New Note from Template…")
   }
@@ -4244,6 +4256,14 @@ public enum L10n {
 
   public static func templatesStarterDailyReportBody() -> String {
     text("templates.starter.daily-report.body", "---\ntitle: Daily Report {{date}}\n---\n\n> # !Instructions\n> Fill this in at the end of the day. {{date}} is replaced with today's date\n> in each note made from this template.\n\n# {{title}}\n\n## Done today\n\n- \n\n## In progress\n\n- \n\n## Blockers\n\n- \n\n## Plan for tomorrow\n\n- [ ] \n")
+  }
+
+  public static func templatesStarterAgentPlanTitle() -> String {
+    text("templates.starter.agent-plan.title", "Agent Plan")
+  }
+
+  public static func templatesStarterAgentPlanBody() -> String {
+    text("templates.starter.agent-plan.body", "---\ntitle: Agent Plan {{date}}\n---\n\n> # !Instructions\n> Name the goal, link related notes with [[ and replace the sample tasks.\n> Use Copy Agent Handoff in the command palette to pass the plan to another agent.\n\n# {{title}}\n\n## Requirements\n\nWhat should change? How will we know it works?\n\n## Related notes\n\n## Tasks\n\n- [ ] Confirm the scope and acceptance criteria.\n- [ ] Complete the agreed work.\n- [ ] Check the result against the requirements.\n\n## Decisions\n\n## Progress\n\n## Outcome\n\n## Handoff\n\nWhat remains, what is blocked and where should the next agent start?\n")
   }
 
   public static func templatesEditCopy() -> String {
@@ -7896,6 +7916,18 @@ public enum L10n {
 
   public static func noteAddTagShort() -> String {
     text("note.addTagShort", "+ Tag")
+  }
+
+  public static func noteAgentRead(client p0: String) -> String {
+    fill(text("note.agentRead", "{client} read this note"), ["client": p0])
+  }
+
+  public static func noteAgentUpdated(client p0: String) -> String {
+    fill(text("note.agentUpdated", "{client} updated this note"), ["client": p0])
+  }
+
+  public static func noteAgentCreated(client p0: String) -> String {
+    fill(text("note.agentCreated", "{client} created this note"), ["client": p0])
   }
 
   public static func noteMore() -> String {

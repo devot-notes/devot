@@ -1,7 +1,14 @@
 import { STARTER_PREFIX, type StarterTemplate } from '../../core/starterTemplates'
 import { t, type MessageKey } from './i18n'
 
-const NAMES = ['brainstorming', 'debugging', 'learning', 'planning', 'daily-report'] as const
+const NAMES = [
+  'brainstorming',
+  'debugging',
+  'learning',
+  'planning',
+  'daily-report',
+  'agent-plan',
+] as const
 
 /** Read at use, so a locale set after start-up is the one shown. */
 export const starterTemplates = (): readonly StarterTemplate[] =>

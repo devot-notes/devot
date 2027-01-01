@@ -45,6 +45,10 @@ export const messages: Record<keyof typeof en, string> = {
   'command.workspaceUp': '返回上一级',
   'command.leaveWorkspace': '离开工作区',
   'command.showTemplates': '显示模板',
+  'command.newAgentPlan': '新建智能体计划',
+  'command.copyAgentHandoff': '拷贝智能体交接说明',
+  'command.agentHandoffText':
+    '请在 Devot 中阅读{link}，从首个未完成的任务继续。此链接不授予任何权限。若无法读取计划，请向我索取。仅在得到我的许可后更新这篇计划，不要修改其他笔记。请记录进展、验证依据、阻碍和下一步。',
   'command.newFromTemplate': '从模板新建笔记…',
   'command.openToday': '打开今日笔记',
   'command.modeWrite': '显示书写模式',

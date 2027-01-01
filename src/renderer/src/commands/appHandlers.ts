@@ -139,6 +139,8 @@ export interface AppCommandActions {
   step: (by: -1 | 1) => Run
   openListed: (by: -1 | 1) => Run
   pickTemplate: () => Run
+  newAgentPlan: () => Run
+  copyAgentHandoff: (id: string) => Run
   openToday: () => Run
   openDailyCalendar: (() => Run) | undefined
   quickTag: (id: string) => Run
@@ -313,6 +315,7 @@ export function appHandlers(at: AppCommandState, act: AppCommandActions): Comman
     if (at.hasNext) handlers['note.next'] = { run: () => act.openListed(1) }
     if (at.hasPrevious) handlers['note.previous'] = { run: () => act.openListed(-1) }
     handlers['note.newFromTemplate'] = { run: act.pickTemplate }
+    handlers['note.newAgentPlan'] = { run: act.newAgentPlan }
     handlers['note.today'] = { run: act.openToday }
     if (act.openDailyCalendar) handlers['note.dailyCalendar'] = { run: act.openDailyCalendar }
   }
@@ -358,6 +361,7 @@ function addNoteHandlers(
   // Control+Command+1 to 5 set the open note's status. A template's own
   // status is not shown and not used (its front matter sets one).
   if (!at.selectedIsTemplate) {
+    handlers['note.copyAgentHandoff'] = { run: () => act.copyAgentHandoff(id) }
     for (const [status, commandId] of Object.entries(STATUS_COMMANDS)) {
       handlers[commandId] = { run: () => act.setStatus(id, status as NoteStatus) }
     }

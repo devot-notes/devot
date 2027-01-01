@@ -200,6 +200,12 @@ export function useNoteActions(deps: {
   return {
     run: (action: NoteAction, id: string) => runOn(action, idsFor(id)),
     runOn,
+    copyAgentHandoff: (id: string) => {
+      const note = byId.get(id)
+      if (!note || note.bookId === TEMPLATES_BOOK_ID) return
+      const link = noteClipboardText('copyLink', note)
+      return copy(format(t('command.agentHandoffText'), { link }), 'copy')
+    },
     menu: (id: string, at?: MenuPoint) => void showMenu(menuTarget(idsFor(id)), at),
     menuAt: (id: string, at: MenuPoint) => void showMenu(menuTarget([id]), at),
     dialog: (

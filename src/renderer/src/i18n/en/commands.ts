@@ -81,6 +81,10 @@ export const messages = {
   'command.workspaceUp': 'Go Up a Level',
   'command.leaveWorkspace': 'Leave Workspace',
   'command.showTemplates': 'Show Templates',
+  'command.newAgentPlan': 'New Agent Plan',
+  'command.copyAgentHandoff': 'Copy Agent Handoff',
+  'command.agentHandoffText':
+    'Read {link} in Devot and resume from the first unfinished task. This link grants no access. If you cannot read the plan, ask me for it. Update only this plan and only with my permission. Record progress, evidence, blockers and the next step.',
   'command.newFromTemplate': 'New Note from Template\u2026',
   'command.openToday': 'Open Today\u2019s Note',
   'command.modeWrite': 'Show Write Mode',

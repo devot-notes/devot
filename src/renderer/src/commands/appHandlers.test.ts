@@ -57,6 +57,31 @@ const actions = (): AppCommandActions => {
 }
 
 describe('appHandlers', () => {
+  it('creates a fresh agent plan only when editing is available', async () => {
+    const act = actions()
+    const handlers = appHandlers(state({ openNote: note('a') }), act)
+    await handlers['note.newAgentPlan']!.run()
+    expect(act.newAgentPlan).toHaveBeenCalledOnce()
+    expect(withoutChanges(handlers)['note.newAgentPlan']).toBeUndefined()
+    expect(appHandlers(state({ coreReady: false }), act)['note.newAgentPlan']).toBeUndefined()
+  })
+
+  it('copies a handoff for one live note even in read-only mode', async () => {
+    const act = actions()
+    const one = state({ openNote: note('a'), selected: 'a', mode: 'preview' })
+    const handlers = withoutChanges(appHandlers(one, act))
+    await handlers['note.copyAgentHandoff']!.run()
+    expect(act.copyAgentHandoff).toHaveBeenCalledExactlyOnceWith('a')
+    for (const other of [
+      state(),
+      state({ inTrash: true, selected: 'a' }),
+      state({ multiIds: ['a', 'b'] }),
+      { ...one, selectedIsTemplate: true },
+    ]) {
+      expect(appHandlers(other, act)['note.copyAgentHandoff']).toBeUndefined()
+    }
+  })
+
   it('opens the calendar without running Today, including in read-only workspaces once lists are ready', () => {
     const act = actions()
     const commands = withoutChanges(appHandlers(state({ inWorkspace: true }), act))

@@ -140,6 +140,39 @@ title: 日报 {{date}}
 
 - [ ] 
 `,
+  'templates.starter.agent-plan.title': '智能体计划',
+  'templates.starter.agent-plan.body': `---
+title: 智能体计划 {{date}}
+---
+
+> # !说明
+> 写明目标，输入 [[ 链接相关笔记，并替换示例任务。
+> 在命令面板中选择“拷贝智能体交接说明”，将计划交给另一个智能体。
+
+# {{title}}
+
+## 需求
+
+要改变什么？如何验收？
+
+## 相关笔记
+
+## 任务
+
+- [ ] 确认范围和验收标准。
+- [ ] 完成约定的工作。
+- [ ] 对照需求验证结果。
+
+## 决策
+
+## 进展
+
+## 结果
+
+## 交接
+
+还有什么未完成？遇到了什么阻碍？下一个智能体应从哪里开始？
+`,
   'templates.editCopy': '编辑副本',
   'templates.targetUnavailable': '这条笔记已不可用。',
   'templates.unavailable': '这个模板已不可用。请选择其他模板。',

@@ -149,6 +149,39 @@ title: Daily Report {{date}}
 
 - [ ] 
 `,
+  'templates.starter.agent-plan.title': 'Agent Plan',
+  'templates.starter.agent-plan.body': `---
+title: Agent Plan {{date}}
+---
+
+> # !Instructions
+> Name the goal, link related notes with [[ and replace the sample tasks.
+> Use Copy Agent Handoff in the command palette to pass the plan to another agent.
+
+# {{title}}
+
+## Requirements
+
+What should change? How will we know it works?
+
+## Related notes
+
+## Tasks
+
+- [ ] Confirm the scope and acceptance criteria.
+- [ ] Complete the agreed work.
+- [ ] Check the result against the requirements.
+
+## Decisions
+
+## Progress
+
+## Outcome
+
+## Handoff
+
+What remains, what is blocked and where should the next agent start?
+`,
   'templates.editCopy': 'Edit a Copy',
   'templates.targetUnavailable': 'This note is no longer available.',
   'templates.unavailable': 'This template is no longer available. Choose another template.',

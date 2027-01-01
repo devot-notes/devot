@@ -5,7 +5,12 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { renderHook, unmountAll } from '../../../tests/support/render-hook'
 import type { NoteSummary } from '../../core'
 import { TEMPLATES_BOOK_ID } from '../../core/books'
+import { writeClipboardText } from './clipboard'
 import { useNoteActions } from './noteActions'
+
+vi.mock('./clipboard', () => ({
+  writeClipboardText: vi.fn<(text: string) => Promise<void>>(async () => {}),
+}))
 
 const licence = vi.hoisted(() => ({ editing: true }))
 vi.mock('./licence', () => ({ editingAllowed: () => licence.editing }))
@@ -55,6 +60,19 @@ function show() {
     })
   return { hook, pick, start, putTag, move }
 }
+
+it('copies the current note link and handoff instructions without granting access', async () => {
+  const { hook } = show()
+  hook.rerender([{ ...note('a'), title: 'Plan [A]' }, note('b', TEMPLATES_BOOK_ID)])
+  await hook.current.copyAgentHandoff('a')
+  await hook.current.copyAgentHandoff('b')
+  await hook.current.copyAgentHandoff('missing')
+  expect(writeClipboardText).toHaveBeenCalledOnce()
+  const text = vi.mocked(writeClipboardText).mock.calls[0]![0]
+  expect(text).toContain('[Plan \\[A\\]](devot://note/a)')
+  expect(text).toContain('only with my permission')
+  expect(text).toContain('grants no access')
+})
 
 it('keeps vanished rows and notes converted to templates out of a pending tag picker for good', () => {
   const { hook, pick, start, putTag } = show()

@@ -216,6 +216,8 @@ Nothing extra needs to be installed: clients run a small bridge inside Devot's o
 Agent edits merge live into an open note without moving your caret or breaking your undo history.
 See the step-by-step [AI tools guide](https://devot.online/docs/ai-tools) for screenshots and troubleshooting.
 
+In an AI-enabled notebook, open the command palette and choose **New Agent Plan**. Drag the note link into a connected client or use **Copy Agent Handoff** to copy the link and instructions without the body. The link grants no access. When a client updates the open note, click its brief toolbar message to review revision history.
+
 **Only notebooks with Allow AI Access turned on are visible.**
 Right-click a notebook in the sidebar and choose **Allow AI Access** (marked with a sparkle).
 The setting is per notebook: a sub-notebook needs its own permission.
