@@ -422,6 +422,10 @@ test('any struck passage can be restored from the keyboard alone', async ({ page
   await expect(restorePassage).toBeFocused()
   await page.keyboard.press('Enter')
   await expect.poll(() => savedBody(page, 'Plan')).toBe('one ONE two THREE four FIVE')
+  // A revision refresh can save the text before the restore reply returns focus to the editor.
+  // Reopening too soon lets that reply close the overlay or take Home away from the slider (#1370).
+  await expect(overlay(page)).toHaveCount(0)
+  await expect(page.locator('.cm-content')).toBeFocused()
 
   await showOldest(page)
   await expect(struck).toHaveText(['three', 'five'])
@@ -434,6 +438,8 @@ test('any struck passage can be restored from the keyboard alone', async ({ page
   await page.keyboard.press('Alt+Tab')
   await page.keyboard.press('Enter')
   await expect.poll(() => savedBody(page, 'Plan')).toBe('one ONE two THREE four five FIVE')
+  await expect(overlay(page)).toHaveCount(0)
+  await expect(page.locator('.cm-content')).toBeFocused()
 })
 
 test('a struck passage reached from the keyboard is the one restored, before the selection reports it', async ({
