@@ -89,3 +89,36 @@ To reproduce the comparison, use a fresh process per case and alternate the two 
 Four processes per cell give 120 key samples, 60 cycle undos or just four pastes per version. The paste p95 is the maximum. During the four post-input history checks per version, undo after 30 keys at 200 KiB worsened from 6.75 to 17.94 ms. No general speedup is established. The unchanged original toolbar budget also failed at 20.37 ms against 16 ms in a focused Linux run. Nothing here modifies that check.
 
 The same 5 MiB final text produced 63–66 byte Yjs updates across both append cases. The typed path still delivers 30 whole editor values. RSS cannot distinguish allocator retention, editor history and live snapshots. The earlier native difference remains unexplained. Repeat the same paired workloads on the Mac, including the cap crossing and real keyboard, before any integration.
+
+## Guarding an unsaved QA draft
+
+This change follows [84573d7](https://github.com/devot-notes/devot/commit/84573d76fb5627f2ed21aeea91f34b6b7f629b5a) on the same review branch. It adds a close decision in App.tsx.in and headless controls in Exit.test.tsx.in and save-guards.py. The Yjs writer, namespace, update cap and storage format are unchanged. There is no new recovery key or backup.
+
+On an oversized update or a storage quota rejection, the window explains why the save failed. A normal window close or Quit checks the live editor against the validated body, including a fresh read before a destructive choice. A pending write or metadata form blocks exit. Cancel keeps the original window. Explicit discard takes a second decision. Copying the draft requires separate confirmation because the system clipboard replaces its previous content and may sync to other devices. It does not mark anything saved. Verify the copy before leaving. No clipboard read or automatic copy occurs in the app.
+
+### Capacity and durability
+
+- The QA adapter refuses an encoded update above 262,144 bytes. A deterministic Yjs replacement produced 262,144 and 262,145 bytes from adjacent input sizes in the same test document. At the limit the accepted JSON record and its key used 786,676 UTF-8 bytes. The limit is on the binary update, independent of the shared storage quota.
+- The pinned NSH 0.12.0 declarations for StorageModule document 5 MB for the entire application. An I/O failure can leave a newer value readable in the process. A read after rejection does not establish durability. A clipboard request can also return an unconfirmed result.
+- In a detached study, replacing the same 5 MiB example produced a 5,242,930-byte Yjs update. An experimental block dictionary could represent repeated ASCII in 7,275 bytes including its key. It rejected 1,280 distinct 4 KiB blocks and even a full re-insertion of the long Markdown fixture with a single character changed. Three simulated reopens of the repetitive case cannot establish general recovery. No part of that prototype is in this branch.
+
+### Acceptance
+
+Run `bash experiments/notes-qa/check.sh`. Its exit driver uses only headless simulated windows, Quit requests, alerts and clipboard. It replaces a 5 MiB example after saving a small edit, verifies the prior checkpoint, exercises both cancel paths and two-step clipboard consent, checks all copied bytes, undoes to saved, closes and reopens the old snapshot. Additional cases cover an invalid checkpoint, Chinese prompts, Preview, Split, explicit discard, pending metadata and a rejected or pending storage write.
+
+The supported hooks are Window.closeOnPress, onClosePress and Application.on('quitRequest') in the pinned nsh/desktop declarations. On a disposable Mac profile repeat with the red close button, Cmd+W, menu Quit and Cmd+Q, including during a write, native IME composition and a canceled alert. Check that ordinary close and quit after save still work and that the previous checkpoint survives an actual process restart. Inspect clipboard behavior only with an explicitly approved disposable clipboard and synthetic text. The headless driver does not establish AppKit behavior, physical disk recovery, force-quit or shutdown protection. Keep this a draft.
+
+### Driver cost
+
+The Linux NSH driver ran ABBA then BAAB on the prior and guarded kits, four fresh processes per arm and size. Each typed 30 keys, saved and reopened from an injected snapshot. The 5 MiB case then replaced the entire note with distinct blocks, tried to save, and undid. Only the guarded kit could also cancel Close and approve a simulated clipboard copy without losing the window. Input p95 pools 120 keys per arm. The other p95 values are maxima of four and include driver scheduling.
+
+| Linux headless action     | Prior p50/p95 ms | Guarded p50/p95 ms |
+| ------------------------- | ---------------- | ------------------ |
+| 200 KiB key               | 2.78/3.77        | 2.82/3.86          |
+| 200 KiB small save        | 20.41/20.72      | 20.49/74.84        |
+| 5 MiB key                 | 24.29/35.66      | 24.49/34.49        |
+| 5 MiB small save          | 21.19/21.94      | 21.12/22.56        |
+| 5 MiB reopen              | 260.17/267.60    | 263.64/340.59      |
+| 5 MiB replacement refusal | 26.66/74.71      | 113.12/124.26      |
+
+The refusal now includes an explicit alert. The guarded Close and copy steps measured 101.41/101.44 and 209.65/225.73 ms. Peak test process RSS including the extra work reached 516.35 MiB versus 495.40 MiB. An operation probe reduced full editor reads across a scripted refusal, cancellation, copy, undo and clean close from six to two. Alert latency stayed similar. No overall speedup or physical input timing is inferred.

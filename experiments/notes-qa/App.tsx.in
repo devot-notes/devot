@@ -5,6 +5,9 @@ import { Outline } from './Outline'
 import { touchesPage, outlineHeadings, type Heading } from './document'
 import { focusRing, fieldInk, supportsGlass } from './chrome'
 import {
+  cleanup,
+  locale,
+  Clipboard,
   computed,
   Picker,
   platform,
@@ -21,6 +24,7 @@ import {
   View,
 } from 'nsh'
 import {
+  AlertDialog,
   Button,
   Editor,
   Input,
@@ -28,7 +32,7 @@ import {
   type EditorRef,
   type EditorSelection,
 } from 'nsh/base'
-import { Window } from 'nsh/desktop'
+import { Application, Window } from 'nsh/desktop'
 import { original, key as firstKey, sample } from './fixture'
 import { examples } from './catalog'
 import { Reading, companion } from './Reading'
@@ -39,6 +43,57 @@ type Example = { number?: number; title: string; read: () => string; key: string
 import { Library, librarySession } from './Library'
 import { documentFor, tableAction, libraryNote } from './document'
 
+// Only the disposable QA window uses this catalog.
+const exitCopy = {
+  en: {
+    unsaved: 'Unsaved draft',
+    quota:
+      'QA storage is full or unavailable. Copy the draft and verify it elsewhere before leaving.',
+    lost: 'Leaving will lose the unsaved draft. Keep editing to save or undo your changes.',
+    large:
+      'The QA update exceeds 262,144 bytes. Copy and verify the draft elsewhere before leaving.',
+    copy: 'Copy draft…',
+    consent: 'Copy the entire draft to the system clipboard?',
+    privacy:
+      'This replaces the clipboard. Other apps and synced devices may read it. This does not save your note.',
+    accept: 'Copy to clipboard',
+    copied: 'Copied · still unsaved',
+    failed: 'Copy unconfirmed · keep this window open',
+    keep: 'Keep editing',
+    discard: 'Discard…',
+    confirm: 'Leave without saving?',
+    warning:
+      'This draft will be lost. The last save may be incomplete. This action cannot be undone.',
+    quit: 'Discard and quit',
+    close: 'Discard and close',
+    wait: 'Finish pending edits before leaving',
+    blocked: 'Keep open · verify your draft',
+  },
+  zh: {
+    unsaved: '\u8349\u7a3f\u5c1a\u672a\u4fdd\u5b58',
+    quota: 'QA \u5b58\u50a8\u7a7a\u95f4\u5df2\u6ee1\u6216\u4e0d\u53ef\u7528\u3002\u8bf7\u5148\u590d\u5236\u8349\u7a3f\uff0c\u5728\u5176\u4ed6\u4f4d\u7f6e\u6838\u5bf9\u540e\u518d\u79bb\u5f00\u3002',
+    lost: '\u79bb\u5f00\u4f1a\u4e22\u5931\u672a\u4fdd\u5b58\u7684\u8349\u7a3f\u3002\u53ef\u4ee5\u7ee7\u7eed\u7f16\u8f91\uff0c\u4fdd\u5b58\u6216\u64a4\u9500\u66f4\u6539\u3002',
+    large: '\u672c\u6b21 QA \u66f4\u65b0\u8d85\u8fc7 262,144 \u5b57\u8282\u3002\u8bf7\u5148\u590d\u5236\u8349\u7a3f\uff0c\u5728\u5176\u4ed6\u4f4d\u7f6e\u6838\u5bf9\u540e\u518d\u79bb\u5f00\u3002',
+    copy: '\u590d\u5236\u8349\u7a3f…',
+    consent: '\u5c06\u6574\u4efd\u8349\u7a3f\u590d\u5236\u5230\u7cfb\u7edf\u526a\u8d34\u677f\uff1f',
+    privacy: '\u8fd9\u4f1a\u66ff\u6362\u526a\u8d34\u677f\u5185\u5bb9\uff0c\u5176\u4ed6\u5e94\u7528\u548c\u540c\u6b65\u8bbe\u5907\u53ef\u80fd\u8bfb\u53d6\u5b83\u3002\u7b14\u8bb0\u4ecd\u672a\u4fdd\u5b58\u3002',
+    accept: '\u590d\u5236\u5230\u526a\u8d34\u677f',
+    copied: '\u5df2\u590d\u5236 · \u4ecd\u672a\u4fdd\u5b58',
+    failed: '\u590d\u5236\u672a\u786e\u8ba4 · \u8bf7\u52ff\u5173\u95ed\u7a97\u53e3',
+    keep: '\u7ee7\u7eed\u7f16\u8f91',
+    discard: '\u653e\u5f03\u66f4\u6539…',
+    confirm: '\u4e0d\u4fdd\u5b58\u5c31\u79bb\u5f00\uff1f',
+    warning: '\u8349\u7a3f\u5c06\u4e22\u5931\uff0c\u4e0a\u6b21\u4fdd\u5b58\u53ef\u80fd\u672a\u5b8c\u6210\u3002\u6b64\u64cd\u4f5c\u65e0\u6cd5\u64a4\u9500\u3002',
+    quit: '\u653e\u5f03\u66f4\u6539\u5e76\u9000\u51fa',
+    close: '\u653e\u5f03\u66f4\u6539\u5e76\u5173\u95ed',
+    wait: '\u8bf7\u5148\u5b8c\u6210\u5f85\u5904\u7406\u7684\u7f16\u8f91',
+    blocked: '\u5df2\u53d6\u6d88\u5173\u95ed · \u8bf7\u68c0\u67e5\u8349\u7a3f',
+  },
+}
+const exitText = () => (locale().toLowerCase().startsWith('zh') ? exitCopy.zh : exitCopy.en)
+type ExitKind = 'close' | 'quit'
+type ReviewExit = (kind: ExitKind, leave: () => void) => Promise<void>
+
 function Source(props: {
   doc: ReturnType<typeof documentFor>
   stored: string | null
@@ -48,6 +103,7 @@ function Source(props: {
     fn: (note: Example, keyboard?: boolean) => void,
     restore: () => void,
     clean: () => boolean,
+    review: ReviewExit,
   ) => void
   writing: () => boolean
   label: () => string | undefined
@@ -200,7 +256,6 @@ function Source(props: {
     }
     props.choose(note, mode(), keyboard)
   }
-  props.register(choose, restoreBody, () => !busy() && !target() && !dirty())
   function restoreBody() {
     if (!target() && mode() !== 'Preview' && !busy()) ref?.focus()
   }
@@ -743,6 +798,73 @@ function Source(props: {
       </Button>
     )
   }
+  let activeEditor = true
+  cleanup(() => {
+    activeEditor = false
+  })
+  let rejected: { at: number; reason: 'large' | 'quota' } | undefined
+  // Closing or quitting can race an edit or a save. Recheck the same editor
+  // and revision after native dialogs, including after explicit permission.
+  async function reviewDraft(kind: ExitKind | 'capacity', leave?: () => void) {
+    const labels = exitText()
+    const editor = ref,
+      at = revision
+    const waiting = () =>
+      props.writing() || working() || (kind !== 'capacity' && pending()) || awaitingChange()
+    const valid = () => activeEditor && at === revision && editor === ref && !waiting()
+    const keep = { id: 'keep', label: labels.keep, role: 'cancel' as const }
+    try {
+      if (waiting()) {
+        await AlertDialog.show({ title: labels.wait, actions: [keep] })
+        return
+      }
+      // NSH may deliver the editor value before its change callback.
+      if (!editor) throw Error('No editor')
+      // A known dirty body can warn immediately. Read the live buffer only
+      // for clean exit, a locked mirror, or a separately confirmed action.
+      const clean = !locked() && !dirty()
+      const body = clean || locked() ? await editor.value() : source()
+      if (!valid() || (!locked() && body !== source())) throw Error('Edit pending')
+      if (clean && !locked() && !dirty()) {
+        leave?.()
+        return
+      }
+      const copy = { id: 'copy', label: labels.copy }
+      const discard = { id: 'discard', role: 'destructive' as const, label: labels.discard }
+      const response = await AlertDialog.show({
+        title: labels.unsaved,
+        description: at === rejected?.at ? labels[rejected.reason] : labels.lost,
+        closeOnEscape: true,
+        actions: kind === 'capacity' ? [keep, copy] : [keep, copy, discard],
+      })
+      if (!valid()) return
+      if (response.action === 'copy') {
+        const consent = await AlertDialog.show({
+          title: labels.consent,
+          description: labels.privacy,
+          closeOnEscape: true,
+          actions: [keep, { id: 'copy', label: labels.accept }],
+        })
+        if (consent.action !== 'copy' || !valid() || (await editor.value()) !== body || !valid())
+          return
+        const result = await Clipboard.writeText(body).catch(() => 'failed')
+        if (valid()) status.set(result === 'written' ? labels.copied : labels.failed)
+      } else if (kind !== 'capacity' && response.action === 'discard') {
+        const confirm = await AlertDialog.show({
+          title: labels.confirm,
+          description: labels.warning,
+          closeOnEscape: true,
+          actions: [keep, { id: 'discard', role: 'destructive', label: labels[kind] }],
+        })
+        if (confirm.action === 'discard' && valid() && (await editor.value()) === body && valid())
+          leave?.()
+      }
+    } catch {
+      if (!locked()) status.set(labels.blocked)
+    }
+  }
+  props.register(choose, restoreBody, () => !busy() && !target() && !dirty(), reviewDraft)
+
   async function save() {
     if (target() || busy()) return
     pending.set(true)
@@ -761,8 +883,20 @@ function Source(props: {
       uncertain = false
       if (props.note.number) props.saved(props.note.number, submitted)
       if (!locked()) status.set(at === revision ? 'Saved' : bodyStatus())
-    } catch {
+    } catch (error) {
       if (!locked()) status.set('Save failed · keep this window open')
+      const full =
+        error &&
+        typeof error === 'object' &&
+        'code' in error &&
+        error.code === 'ERR_NSH_QUOTA_EXCEEDED'
+      if (
+        at === revision &&
+        (full || (error instanceof Error && error.message === 'Checkpoint too large'))
+      ) {
+        rejected = { at, reason: full ? 'quota' : 'large' }
+        await reviewDraft('capacity')
+      }
     } finally {
       pending.set(false)
     }
@@ -1284,7 +1418,7 @@ function Source(props: {
   )
 }
 
-function App() {
+function App(props: { bind: (fn: ReviewExit) => void }) {
   // One session-local preference across note switches. Never persisted or
   // enabled implicitly. Reduce Motion immediately returns to solid.
   const glassRequested = signal(false)
@@ -1353,6 +1487,25 @@ function App() {
       })
       .catch(() => state.set('failed'))
   }
+  let reviewExit: ReviewExit
+  props.bind(async (kind, leave) => {
+    const clear = () => !session.shelf.writing() && (!visible() || canHide())
+    if (!clear()) {
+      await AlertDialog.show({
+        title: exitText().wait,
+        actions: [{ id: 'keep', label: exitText().keep, role: 'cancel' }],
+      })
+      return
+    }
+    if (state() !== 'ready') {
+      leave()
+      return
+    }
+    const review = reviewExit
+    await review(kind, () => {
+      if (clear() && state() === 'ready' && reviewExit === review) leave()
+    })
+  })
   load(note)
   return (
     <View
@@ -1397,7 +1550,8 @@ function App() {
             }}
             label={() => session.shelf.get(active() ?? 0)?.title}
             writing={session.shelf.writing}
-            register={(fn, body, clean) => {
+            register={(fn, body, clean, review) => {
+              reviewExit = review
               canManage = clean
               restore = body
               choose = fn
@@ -1418,8 +1572,45 @@ function App() {
     </View>
   )
 }
-mount(() => (
-  <Window id="main">
-    <App />
-  </Window>
-))
+mount(() => {
+  let review: ReviewExit | undefined
+  let asking = false
+  async function request(kind: ExitKind) {
+    if (asking) return
+    asking = true
+    try {
+      const win = Window.get('main')
+      if (!win && !review && kind === 'quit') {
+        Application.quit()
+        return
+      }
+      if (!win) return
+      await review?.(kind, () => {
+        if (kind === 'quit') Application.quit()
+        else win.close()
+      })
+    } catch {
+      // Unsupported dialogs or a disappearing window never approve exit.
+    } finally {
+      asking = false
+    }
+  }
+  cleanup(
+    Application.on('quitRequest', () => {
+      Application.cancelQuitRequest()
+      return request('quit')
+    }),
+  )
+  return (
+    <Window id="main" closeOnPress={false} onClosePress={() => void request('close')}>
+      <App
+        bind={(fn) => {
+          review = fn
+          cleanup(() => {
+            review = undefined
+          })
+        }}
+      />
+    </Window>
+  )
+})

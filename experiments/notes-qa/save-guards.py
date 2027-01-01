@@ -10,6 +10,18 @@ needle = 'if (encoded !== stored) await Storage.setItem(key, encoded)'
 assert source.count(needle) == 1
 assert (kit / 'nsh.json').read_text().find('org.devot.notes.nshqa.batchqa') >= 0
 
+# Exit tests exercise a simulated clipboard and window lifecycle. Keep these
+# out of the generated app's native test list and off the system clipboard.
+with tempfile.TemporaryDirectory(prefix='devot-exit-guard-') as temp:
+    path = Path(temp)
+    for f in kit.iterdir():
+        if f.is_file() and f.suffix in ('.png', '.ts', '.tsx', '.js', '.json'):
+            (path / f.name).write_bytes(f.read_bytes())
+    suite = Path(__file__).with_name('Exit.test.tsx.in').read_text()
+    (path / 'Exit.test.tsx').write_text(suite)
+    subprocess.run(['nsh', 'check', '--tsc', str(Path('node_modules/.bin/tsc').absolute())], cwd=path, check=True)
+    subprocess.run(['nsh', 'test', 'Exit.test.tsx'], cwd=path, check=True)
+
 start = """import { open, test } from 'nsh/test'
 test('GUARD', async () => {
   const app = await open('./App.tsx', { platform: 'macos', width: 1320, height: 820 })
@@ -26,6 +38,10 @@ test('GUARD', async () => {
 pending = """
   await app.press('Save QA')
   await app.waitFor('Pending fixture write')
+  await app.window('main').pressClose()
+  await app.quitRequest()
+  if(app.quit() || !app.windowIds().includes('main') || app.dialogs().length!==2 ||
+    app.dialogs().some(d=>d.buttons.length!==1)) throw Error('Pending exit')
   await app.press('id:row-2')
   await app.press('New note')
   await app.waitFor('Save changes before managing notes')
@@ -38,6 +54,8 @@ failed = """
   await app.waitFor('Save failed · keep this window open')
   await app.press('Undo')
   await app.waitUntil(() => app.value('id:source') === initial)
+  await app.quitRequest()
+  if(app.quit() || !app.dialogs().length)throw Error('Unconfirmed write exited')
   await app.press('id:row-2')
   await app.waitFor('Save changes before switching')
   if (title() !== 'Note 1') throw Error('Switched on unconfirmed write')
@@ -47,7 +65,23 @@ failed = """
   await app.waitUntil(() => title() === 'Note 2')
 """
 
+quota = """
+  await app.type('id:source','\u4e94🙂')
+  const value = app.value('id:source')
+  const before = JSON.stringify(app.storage())
+  const clipboard = app.clipboard()
+  await app.press('Save QA')
+  await app.waitFor('Save failed · keep this window open')
+  if(!app.dialogs().at(-1)?.message?.includes('full or unavailable')) throw Error('No quota warning')
+  await app.quitRequest()
+  if(app.quit() || app.value('id:source')!==value || app.clipboard()!==clipboard ||
+    JSON.stringify(app.storage())!==before) throw Error('Unsafe quota failure')
+"""
+
 for name, fault, steps in [
+    ('Quota rejection preserves the checkpoint and draft', """
+        throw Object.assign(new Error('Quota'), {code:'ERR_NSH_QUOTA_EXCEEDED'})
+    """, quota),
     ('Pending clean save blocks navigation', """
         status.set('Pending fixture write')
         await new Promise<void>(() => {})
