@@ -31,8 +31,8 @@ overrides:
   # Patched releases of miniflare dependencies, not yet picked up by miniflare.
   'miniflare>undici': ^7.30.1
   'miniflare>sharp': ^0.35.5
-  # GHSA-37g9-w4hg-h9qr, until happy-dom and miniflare pick up a patched ws.
-  'ws@>=8.0.0 <8.23.0': ^8.23.0
+  # Both miniflare lines pin 8.21.0. GHSA-8862-65x6-997w and GHSA-25qv-j4h4-x525 require 8.23.4.
+  'ws@>=8.0.0 <8.23.4': ^8.23.4
   # GHSA-hrxw-jjj6-2g2j, until mermaid picks up a patched DOMPurify.
   'mermaid>dompurify': ^3.5.0
 
