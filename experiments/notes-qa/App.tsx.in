@@ -460,7 +460,17 @@ function Source(props: {
   effect(() => {
     if (!focused() || palette() || outline() || target() || mode() === 'Preview') return
     const opts = { when: 'always' as const, forFocus: true, overFocused: true }
-    const off = [keymap.bind('mod+k', showFormat, opts)]
+    function addCaret(command: 'addCaretAbove' | 'addCaretBelow') {
+      if (!ref || busy()) return
+      intent++
+      cell.set(null)
+      ref.run(command)
+    }
+    const off = [
+      keymap.bind('mod+k', showFormat, opts),
+      keymap.bind('ctrl+shift+up', () => addCaret('addCaretAbove'), opts),
+      keymap.bind('ctrl+shift+down', () => addCaret('addCaretBelow'), opts),
+    ]
     for (const item of formats) {
       if (item.key)
         off.push(
@@ -1271,7 +1281,7 @@ function Source(props: {
                 cell.set(null)
               }}
               onSelectionChange={(event) => {
-                caret = event.selections[0]?.head.line ?? caret
+                caret = event.selections.at(-1)?.head.line ?? caret
                 ranged.set(
                   event.selections.some(
                     ({ anchor, head }) =>
