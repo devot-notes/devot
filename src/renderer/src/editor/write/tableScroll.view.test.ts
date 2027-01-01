@@ -4,6 +4,7 @@ import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { afterEach, describe, expect, it } from 'vitest'
 import { noteMarkdown } from '../markdown'
+import { tableCommand } from '../tableCommands'
 import { setWriteFocus, writeFocusTracking } from './focus'
 import { writeMode } from './index'
 
@@ -35,6 +36,16 @@ function scrollRow(row: HTMLElement, x: number) {
   row.scrollLeft = x
   row.dispatchEvent(new Event('scroll'))
 }
+
+it('draws a separate header cell immediately for each column inserted from the body', () => {
+  const editor = open(TABLE, TABLE.indexOf('yes'))
+  const insert = tableCommand('insertColumnRight')
+  for (let columns = 3; columns <= 14; columns++) {
+    expect(insert(editor)).toBe(true)
+    const counts = rowsOf(editor).map((row) => row.querySelectorAll(':scope > .cm-wm-cell').length)
+    expect(counts).toEqual([columns, columns, columns])
+  }
+})
 
 describe('a table scrolled sideways', () => {
   it('keeps its scroll for rows drawn after a line break goes in at its start', () => {
