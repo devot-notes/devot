@@ -149,7 +149,9 @@ test('opens activity from Agents and returns focus without folding the section',
 }) => {
   await seed(page, [PLAN_NOTE])
   const button = sidebar(page).getByRole('button', { name: 'Show Agent Activity' })
-  await button.click()
+  // A pointer click need not focus the button. Exercise keyboard focus restoration.
+  await button.focus()
+  await page.keyboard.press('Enter')
   const history = page.getByRole('dialog', { name: 'Agent Activity' })
   await expect(history).toBeVisible()
   await page.keyboard.press('Escape')
