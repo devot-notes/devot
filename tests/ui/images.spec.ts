@@ -390,10 +390,11 @@ test('a copy or save of an image that fails says so with its code; a cancelled s
   await expect(notice).toHaveText(/The image could not be saved\./)
 })
 
-test('size presets show in the preview and stay in the Markdown', async ({ page }) => {
+test('image presets fit the reading column and stay in the Markdown', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 })
   await newNote(
     page,
-    `![a](${BIG}#small)\n\n![b](${BIG}#half)\n\n![c](${BIG}#full)\n\n![d](${BIG})`,
+    `A paragraph above the pictures.\n\n![a](${BIG}#small)\n\n![b](${BIG}#half)\n\n![c](${BIG}#full)\n\n![d](${BIG})`,
   )
   await showMode(page, 'Preview')
   const imgs = preview(page).locator('img')
@@ -410,7 +411,11 @@ test('size presets show in the preview and stay in the Markdown', async ({ page 
   expect(await width(1)).toBeCloseTo(article.width / 2, 0)
   expect(await width(2)).toBeCloseTo(article.width, 0)
   expect(await width(3)).toBeCloseTo(article.width, 0)
-  for (let i = 0; i < 4; i += 1) await expect(imgs.nth(i)).toHaveAttribute('src', BIG)
+  for (let i = 0; i < 4; i += 1) {
+    await expect(imgs.nth(i)).toHaveAttribute('src', BIG)
+    const box = (await imgs.nth(i).boundingBox())!
+    expect(Math.abs(box.x - article.x)).toBeLessThan(2)
+  }
 })
 
 test('a remote image offers only its size, and one without a destination nothing', async ({

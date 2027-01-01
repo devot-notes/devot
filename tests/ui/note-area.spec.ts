@@ -309,7 +309,7 @@ test('the title field waits while another note opens, so typing never lands on t
   await expect(row('Note 2')).toHaveCount(0)
 })
 
-test('wide windows centre prose at 760px, let code blocks and wide tables break out to 1100px, and keep narrow tables aligned left', async ({
+test('tables stay inside the reading column while code blocks can use the wider band', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1920, height: 1080 })
@@ -325,7 +325,7 @@ test('wide windows centre prose at 760px, let code blocks and wide tables break 
     '',
     '| Method | Path | Handler | Authentication | Rate Limit | Response Format | Description |',
     '| --- | --- | --- | --- | --- | --- | --- |',
-    '| GET | /api/v2/workspaces/{id}/notes/search | handleWorkspaceNoteSearch | Bearer JWT + Workspace Scope | 120 req/min | application/json | Full-text search across notes and properties |',
+    `| GET | /api/v2/notes | handleWorkspaceNoteSearch | Bearer JWT | 120 req/min | application/json | ${'W'.repeat(100)} |`,
     '',
     '```ts:example.ts',
     'export function greet(name: string): string { return `Hello, ${name}` }',
@@ -342,7 +342,7 @@ test('wide windows centre prose at 760px, let code blocks and wide tables break 
   const wideTable = preview(page).locator('table').nth(1)
   const codeBlock = preview(page).locator('.code-block').first()
   await expect(codeBlock).toBeVisible()
-  await expect(wideTable).toHaveAttribute('data-wide-table', 'true')
+  await expect(wideTable).toBeVisible()
 
   const boxes = await Promise.all([
     p.boundingBox(),
@@ -360,9 +360,10 @@ test('wide windows centre prose at 760px, let code blocks and wide tables break 
   // Narrow table stays content-width and left-aligned with prose.
   expect(narrowBox.width).toBeLessThan(400)
   expect(Math.abs(narrowBox.x - pBox.x)).toBeLessThan(2)
-  // Wide table and code block expand into the 1100px breakout band.
-  expect(wideBox.width).toBeGreaterThan(800)
-  expect(wideBox.width).toBeLessThanOrEqual(1102)
+  expect(Math.abs(wideBox.x - pBox.x)).toBeLessThan(2)
+  expect(Math.abs(wideBox.width - pBox.width)).toBeLessThan(2)
+  expect(await wideTable.evaluate((table) => table.scrollWidth > table.clientWidth)).toBe(true)
+  await expect(wideTable).toHaveCSS('overflow-x', 'auto')
   expect(Math.abs(codeBox.width - 1100)).toBeLessThan(2)
 
   // Switching to Edit keeps the text column at the same horizontal position.
