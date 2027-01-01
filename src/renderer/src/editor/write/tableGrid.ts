@@ -314,7 +314,13 @@ function grid(state: EditorState, table: WriteTable, layers: BlockLayers): void 
     boxes.forEach(([from, to], c) => {
       // A short row's missing cells come after its last box.
       const inclusiveEnd = !short || c < boxes.length - 1
-      const box = Decoration.mark({ class: cellClass(c), inclusiveStart: true, inclusiveEnd })
+      // CodeMirror can join adjacent equal marks when patching a line. Each cell needs its own grid item.
+      const box = Decoration.mark({
+        class: cellClass(c),
+        attributes: { 'data-column': String(c) },
+        inclusiveStart: true,
+        inclusiveEnd,
+      })
       outer.push(box.range(from, to))
       const cell = line.cells[c]!
       const [shownFrom, shownTo] = visibleSpan(cell, caret)
