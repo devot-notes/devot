@@ -66,7 +66,7 @@ import {
 } from './dom'
 import { EDIT_ATTRIBUTE, editPluginBlock } from './pluginEdits'
 import { previewFindTarget } from './find'
-import { previewTargets, updateWideTables } from './targets'
+import { previewTargets } from './targets'
 import { createIslandMounter } from './islands'
 import { islands } from './islandRegistry'
 import { CodeCopyButtons, expandCode, pieceCodeBlocks, type CodeBlock } from './CodeCopy'
@@ -361,7 +361,6 @@ export function Preview({
       'commit',
       afterPaint(() => {
         opening.clear('commit')
-        updateWideTables(el, targets.tables)
         if (blocks.some(({ block }) => !host.current?.contains(block))) return
         const release =
           opening.initial && long ? warmMermaid(shown.current, islandContext.current) : undefined
@@ -550,24 +549,6 @@ export function Preview({
     },
     [afterBuild, buildToHeight, opening],
   )
-  useEffect(() => {
-    const el = host.current
-    if (!el) return
-    const sync = () => {
-      if (!pendingChunks.current.length) updateWideTables(el, previewTargets(pieces.current).tables)
-    }
-    const resize = new ResizeObserver(sync)
-    resize.observe(el)
-    const scope = el.closest<HTMLElement>('[data-reading-width]')
-    const attrs = scope ? new MutationObserver(sync) : null
-    if (scope && attrs)
-      attrs.observe(scope, { attributes: true, attributeFilter: ['data-reading-width'] })
-    sync()
-    return () => {
-      resize.disconnect()
-      attrs?.disconnect()
-    }
-  }, [])
   useEffect(() => () => opening.reset(), [opening])
 
   // A restored scroll position (see `initialScroll`): asked for at the first
