@@ -111,6 +111,59 @@ describe('the search index', () => {
     expect(await found(s, 'shared')).toEqual(ranked)
   })
 
+  const scoped = (term: string, ids = ['root', 'child'], negate = false) => ({
+    ...words(term),
+    sets: [{ kind: 'book' as const, ids, negate }],
+  })
+
+  it('defers excluded text and image hits but ranks every contender in the notebook tree', async () => {
+    const s = sqlite()
+    await s.putNote({ ...note('other', 'Needle', ''), bookId: 'outside' })
+    await s.putNote({ ...note('peer', 'Shared', ''), bookId: 'root' })
+    await s.putNote({ ...note('draft', 'Obsolete', ''), bookId: 'child' })
+    s.catchUpSearchIndex()
+    s.db.exec(`INSERT INTO note_image_text(rowid, text)
+      SELECT rowid, CASE WHEN id = 'other' THEN 'picture' ELSE 'scanner' END
+      FROM notes WHERE id IN ('peer', 'other')`)
+    const body = 'a'.repeat(300_000) + ' Needle Picture Shared Scanner'
+    const edit = (version: number) =>
+      s.putNote({ ...note('draft', 'Current', body + version, version), bookId: 'child' })
+    await edit(1)
+    expect(await s.searchNotes(scoped('obsolete'), 10)).toEqual([])
+    expect(await s.searchNotes(scoped('needle', ['root']), 10)).toEqual([])
+    const single = await s.searchNotes(scoped('needle'), 10)
+    expect(single.map((n) => n.id)).toEqual(['draft'])
+    expect(await s.searchNotes(scoped('needle'), 10, 1)).toEqual([])
+    expect((await s.searchNotes(scoped('picture'), 10)).map((n) => n.id)).toEqual(['draft'])
+    expect(stale(s)).toBe(1)
+    const ranked = await s.searchNotes(scoped('shared'), 10)
+    expect(stale(s)).toBe(0)
+    expect(ranked.map((n) => n.id)).toEqual(['peer', 'draft'])
+    expect(await s.searchNotes(scoped('shared'), 1, 1)).toEqual(ranked.slice(1))
+    expect(await s.searchNotes(scoped('needle'), 10)).toEqual(single)
+    await edit(2)
+    const images = await s.searchNotes(scoped('scanner'), 10)
+    expect(stale(s)).toBe(0)
+    expect(images.map((n) => n.id).sort()).toEqual(['draft', 'peer'])
+    expect(await s.searchNotes(scoped('scanner'), 10)).toEqual(images)
+    await edit(3)
+    expect(await s.searchNotes(scoped('needle', ['outside'], true), 10)).toHaveLength(1)
+    expect(stale(s)).toBe(0)
+    await edit(4)
+    expect(await found(s, 'needle')).toEqual(['other', 'draft'])
+    expect(stale(s)).toBe(0)
+  })
+
+  it.each([32, 33])('bounds the notebook probe with %i excluded hits', async (count) => {
+    const s = sqlite()
+    for (let i = 0; i < count; i++)
+      await s.putNote({ ...note('other-' + i, 'Common', ''), bookId: 'outside' })
+    s.catchUpSearchIndex()
+    await s.putNote({ ...note('draft', 'Common', 'a'.repeat(300_000)), bookId: 'child' })
+    expect((await s.searchNotes(scoped('common'), 10)).map((n) => n.id)).toEqual(['draft'])
+    expect(stale(s)).toBe(count === 32 ? 1 : 0)
+  })
+
   it('matches the trigram fold and field boundaries before and after idle indexing', async () => {
     const s = sqlite()
     await s.putNote(

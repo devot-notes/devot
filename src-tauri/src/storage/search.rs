@@ -860,16 +860,7 @@ fn rebuild_checked(conn: &Connection) -> rusqlite::Result<u32> {
 // immaterial. Leave tokenization to idle catch-up. Check both indexes, even
 // for field-specific queries: a false positive just takes the ranked path.
 // FTS5 skips embedded NULs, but instr treats them as part of the text.
-const LONE_CANDIDATE: &str = "SELECT n.rowid FROM notes n
-    WHERE n.rowid = (SELECT rowid FROM search_stale LIMIT 1)
-      AND NOT EXISTS (SELECT 1 FROM search_stale LIMIT 1 OFFSET 1)
-      AND octet_length(n.body_md) >= 262144
-      AND NOT EXISTS (SELECT 1 FROM notes_fts WHERE notes_fts MATCH ?1 AND rowid <> n.rowid)
-      AND NOT EXISTS (SELECT 1 FROM note_image_text WHERE note_image_text MATCH ?1 AND rowid <> n.rowid)
-      AND instr(CAST(n.title AS BLOB), x'00') = 0
-      AND instr(CAST(n.body_md AS BLOB), x'00') = 0
-      AND NOT EXISTS (SELECT 1 FROM note_image_text i WHERE i.rowid = n.rowid
-                      AND instr(CAST(i.text AS BLOB), x'00') > 0)";
+const LONE_CANDIDATE: &str = include_str!("search/lone_candidate.sql");
 
 // SQLite runs these callbacks synchronously on the library worker. Check the
 // budget between candidates, including when a sort needs all rows before LIMIT.
@@ -990,9 +981,18 @@ impl Store {
             {
                 // The candidate check and the actual read must see the same snapshot.
                 let tx = self.conn.unchecked_transaction()?;
+                let books = query
+                    .sets
+                    .iter()
+                    .find(|s| s.kind == SetKind::Book && !s.negate)
+                    .and_then(|s| serde_json::to_string(&s.ids).ok());
+                let phrase = TextField::Any.fts(&term.value);
                 let row = tx
                     .prepare_cached(LONE_CANDIDATE)?
-                    .query_row([TextField::Any.fts(&term.value)], |r| r.get(0))
+                    .query_row(
+                        rusqlite::named_params! { "@phrase": phrase, "@books": books },
+                        |r| r.get(0),
+                    )
                     .optional()?;
                 if let Some(row) = row {
                     if offset != 0 {

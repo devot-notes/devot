@@ -5342,6 +5342,39 @@ fn a_lone_large_search_candidate_can_wait_for_idle_indexing() {
 }
 
 #[test]
+fn notebook_search_defers_only_hits_outside_the_selected_tree() {
+    let (_dir, mut store) = temp_store();
+    let mut other = note("other", "Needle", 1);
+    other.book_id = Some("outside".into());
+    store.put_note(&other, &[]).unwrap();
+    let mut peer = note("peer", "Shared", 2);
+    peer.book_id = Some("root".into());
+    store.put_note(&peer, &[]).unwrap();
+    store.catch_up_search_index(None).unwrap();
+
+    let mut draft = note("draft", "Current", 3);
+    draft.book_id = Some("child".into());
+    draft.body_md = format!("{} Needle Shared", "a".repeat(300_000));
+    store.put_note(&draft, &[]).unwrap();
+    let scope = set(SetKind::Book, &["root", "child"], false);
+    let mut single = words(&["needle"]);
+    single.sets.push(scope.clone());
+    let pending = store.search_notes(&single, 10).unwrap();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].id, "draft");
+    assert_eq!(search_stale(&store), 1);
+
+    let mut shared = words(&["shared"]);
+    shared.sets.push(scope);
+    let ranked = store.search_notes(&shared, 10).unwrap();
+    assert_eq!(search_stale(&store), 0);
+    assert_eq!(ranked.len(), 2);
+    assert_eq!(ranked[0].id, "peer");
+    assert_eq!(store.search_notes(&single, 10).unwrap(), pending);
+    check_search_index(&store.conn);
+}
+
+#[test]
 fn a_save_leaves_the_search_index_alone_until_it_catches_up() {
     let (_dir, mut store) = temp_store();
     let mut plan = note("plan", "Launch plan", 1);

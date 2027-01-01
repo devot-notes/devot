@@ -6,6 +6,7 @@ import Database from 'better-sqlite3'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { onTestFinished } from 'vitest'
+import loneCandidateSql from '../../src-tauri/src/storage/search/lone_candidate.sql?raw'
 import type { AiStorage } from '../../src/core/ai'
 import type { AgentWriteRow } from '../../src/core/authorship'
 import { checkUpload } from '../../src/core/files'
@@ -1309,19 +1310,9 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
     'SELECT rowid FROM notes WHERE id = ? AND purged_at IS NULL',
   )
 
-  const loneCandidate = db.prepare<
-    [{ phrase: string }],
-    { rowid: number }
-  >(`SELECT n.rowid FROM notes n
-    WHERE n.rowid = (SELECT rowid FROM search_stale LIMIT 1)
-      AND NOT EXISTS (SELECT 1 FROM search_stale LIMIT 1 OFFSET 1)
-      AND octet_length(n.body_md) >= 262144
-      AND NOT EXISTS (SELECT 1 FROM notes_fts WHERE notes_fts MATCH @phrase AND rowid <> n.rowid)
-      AND NOT EXISTS (SELECT 1 FROM note_image_text WHERE note_image_text MATCH @phrase AND rowid <> n.rowid)
-      AND instr(CAST(n.title AS BLOB), x'00') = 0
-      AND instr(CAST(n.body_md AS BLOB), x'00') = 0
-      AND NOT EXISTS (SELECT 1 FROM note_image_text i WHERE i.rowid = n.rowid
-                      AND instr(CAST(i.text AS BLOB), x'00') > 0)`)
+  const loneCandidate = db.prepare<[{ phrase: string; books: string | null }], { rowid: number }>(
+    loneCandidateSql,
+  )
   const readMatches = (query: NoteQuery, limit: number, row?: number, offset = 0) => {
     const { sql, params } = searchStatement(query, limit, row)
     if (offset)
@@ -1331,7 +1322,11 @@ export function openSqliteAdapter(path: string, open: OpenOptions = {}): SqliteA
     return db.prepare<[Record<string, string | number>], SummaryRow>(sql).all(params)
   }
   const scanCandidate = db.transaction((query: NoteQuery, limit: number, value: string) => {
-    const candidate = loneCandidate.get({ phrase: ftsQuery([{ field: 'any', value }]) })
+    const bookSet = query.sets.find((s) => s.kind === 'book' && !s.negate)
+    const candidate = loneCandidate.get({
+      phrase: ftsQuery([{ field: 'any', value }]),
+      books: bookSet ? JSON.stringify(bookSet.ids) : null,
+    })
     return candidate && readMatches(query, limit, candidate.rowid)
   })
   const search = (query: NoteQuery, limit: number, offset = 0) => {
