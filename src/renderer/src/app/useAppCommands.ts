@@ -271,6 +271,10 @@ export function useAppCommands({
       closeNote,
       step,
       openListed,
+      newAgentPlan: () => {
+        leaveGraph()
+        return making.pickBuiltIn('starter:agent-plan')
+      },
       pickTemplate: () => {
         leaveGraph()
         setPicking({ recent: recentTemplates.load() })

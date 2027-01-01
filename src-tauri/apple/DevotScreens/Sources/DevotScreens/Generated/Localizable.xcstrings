@@ -9232,6 +9232,23 @@
         }
       }
     },
+    "command.agentHandoffText" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read {link} in Devot and resume from the first unfinished task. This link grants no access. If you cannot read the plan, ask me for it. Update only this plan and only with my permission. Record progress, evidence, blockers and the next step."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请在 Devot 中阅读{link}，从首个未完成的任务继续。此链接不授予任何权限。若无法读取计划，请向我索取。仅在得到我的许可后更新这篇计划，不要修改其他笔记。请记录进展、验证依据、阻碍和下一步。"
+          }
+        }
+      }
+    },
     "command.aiSuggest" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9449,6 +9466,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "关闭笔记"
+          }
+        }
+      }
+    },
+    "command.copyAgentHandoff" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Agent Handoff"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拷贝智能体交接说明"
           }
         }
       }
@@ -10486,6 +10520,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "上移行"
+          }
+        }
+      }
+    },
+    "command.newAgentPlan" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Agent Plan"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新建智能体计划"
           }
         }
       }
@@ -28255,6 +28306,57 @@
         }
       }
     },
+    "note.agentCreated" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{client} created this note"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{client} 已创建此笔记"
+          }
+        }
+      }
+    },
+    "note.agentRead" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{client} read this note"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{client} 已读取此笔记"
+          }
+        }
+      }
+    },
+    "note.agentUpdated" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{client} updated this note"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{client} 已更新此笔记"
+          }
+        }
+      }
+    },
     "note.aiAccessNoBook" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -43856,7 +43958,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "代理"
+            "value" : "智能体"
           }
         }
       }
@@ -52068,6 +52170,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重试"
+          }
+        }
+      }
+    },
+    "templates.starter.agent-plan.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "---\ntitle: Agent Plan {{date}}\n---\n\n> # !Instructions\n> Name the goal, link related notes with [[ and replace the sample tasks.\n> Use Copy Agent Handoff in the command palette to pass the plan to another agent.\n\n# {{title}}\n\n## Requirements\n\nWhat should change? How will we know it works?\n\n## Related notes\n\n## Tasks\n\n- [ ] Confirm the scope and acceptance criteria.\n- [ ] Complete the agreed work.\n- [ ] Check the result against the requirements.\n\n## Decisions\n\n## Progress\n\n## Outcome\n\n## Handoff\n\nWhat remains, what is blocked and where should the next agent start?\n"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "---\ntitle: 智能体计划 {{date}}\n---\n\n> # !说明\n> 写明目标，输入 [[ 链接相关笔记，并替换示例任务。\n> 在命令面板中选择“拷贝智能体交接说明”，将计划交给另一个智能体。\n\n# {{title}}\n\n## 需求\n\n要改变什么？如何验收？\n\n## 相关笔记\n\n## 任务\n\n- [ ] 确认范围和验收标准。\n- [ ] 完成约定的工作。\n- [ ] 对照需求验证结果。\n\n## 决策\n\n## 进展\n\n## 结果\n\n## 交接\n\n还有什么未完成？遇到了什么阻碍？下一个智能体应从哪里开始？\n"
+          }
+        }
+      }
+    },
+    "templates.starter.agent-plan.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent Plan"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "智能体计划"
           }
         }
       }

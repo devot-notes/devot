@@ -11,6 +11,7 @@ import {
   readHttpApiRequest,
   type HttpApiCall,
 } from '../../core/httpApi'
+import { reportMcpActivity } from './mcpActivity'
 
 export const HTTP_API_EVENT = 'devot://http-api'
 /** The answer to a call, as a page event in the UI tests' build, which has no Rust to take it. */
@@ -56,7 +57,9 @@ export function httpApiHost({ run, reply, wrote, applyToOpenNote }: HttpApiHost)
       } catch (e) {
         // Rust gave up waiting (the client got a timeout); a write is made all the same.
         console.warn('W_HTTP_API_ANSWER_FAILED', errorCode(e))
+        return
       }
+      if (error === null) reportMcpActivity(request.call, result)
     })
     return queue
   }

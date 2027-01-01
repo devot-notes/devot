@@ -1,5 +1,6 @@
 import type { LinkSource } from '../../../core/notes/types'
 import { lazy, Suspense, useMemo, useState } from 'react'
+import { McpNoteActivity } from './McpNoteActivity'
 import { NoteTabBar } from './NoteTabBar'
 import { NoteReference } from './NoteReference'
 import type { NoteTabs } from './useNoteTabs'
@@ -300,6 +301,11 @@ export function NotePane({
         </div>
         {selected && !inTrash && !multiIds ? (
           <>
+            <McpNoteActivity
+              key={selected}
+              noteId={selected}
+              history={() => void noteActions.runOn('history', [selected])}
+            />
             {showWritingTools ? writing.tools : null}
             <ModeControl mode={shown} htmlDocument={htmlDocument} onChange={setMode} />
             <button

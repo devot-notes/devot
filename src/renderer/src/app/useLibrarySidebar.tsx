@@ -45,6 +45,7 @@ export function useLibrarySidebar({
   headerAction,
   graphOpen,
   onDesk,
+  onAgentHistory,
   onOpenGraph,
   onCloseGraph,
 }: {
@@ -67,6 +68,7 @@ export function useLibrarySidebar({
   menus: RefObject<SidebarMenus | null>
   headerAction: ReactNode
   graphOpen?: boolean | undefined
+  onAgentHistory?: (() => void) | undefined
   onDesk?: (() => void) | undefined
   onOpenGraph?: (() => void) | undefined
   onCloseGraph?: (() => void) | undefined
@@ -252,6 +254,7 @@ export function useLibrarySidebar({
       pinnedCount={pinnedCount}
       statusCounts={statuses}
       agents={agents}
+      onAgentHistory={core ? onAgentHistory : undefined}
       unseenAgents={unseenAgents}
       onMarkAllAgentWritesSeen={sidebarMarkAllAgentWritesSeen}
       tags={sidebarTags}

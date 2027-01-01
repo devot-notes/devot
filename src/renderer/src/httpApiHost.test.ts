@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { HttpApiCall } from '../../core/httpApi'
 import { httpApiHost } from './httpApiHost'
+import { subscribeMcpActivity, type McpActivity } from './mcpActivity'
 
 const READ = { id: 1, op: 'notes.read', note: 'n1', args: {} }
 const TRASH = { id: 2, op: 'notes.trash', note: 'n1', args: {} }
@@ -126,4 +127,43 @@ it('a staged proposal replies with a pending ID and does not invalidate the libr
   await h.take({ id: 10, op: 'notes.propose', note: null, args: { edits: [] } })
   expect(h.reply).toHaveBeenCalledWith(10, answer, null)
   expect(h.wrote).not.toHaveBeenCalled()
+})
+
+describe('MCP note activity', () => {
+  const noteId = '01890a5d-ac96-774b-bcce-b302099a8057'
+  const client = { name: 'Claude Code', session: 'abcdefghijk' }
+  const read = { ...READ, note: noteId, client }
+
+  it('reports only the action, ID and short name after successful calls', async (ctx) => {
+    const events: McpActivity[] = []
+    const stop = subscribeMcpActivity((event) => events.push(event))
+    ctx.onTestFinished(stop)
+    const h = host(async () => ({ id: noteId, title: 'private', markdown: 'private' }))
+    await h.take(read)
+    await h.take({ ...read, op: 'notes.create', note: null })
+    await h.take({ ...read, op: 'notes.update' })
+    await h.take({ ...read, op: 'notes.append', client: { ...client, name: '/example/private' } })
+    stop()
+    await h.take(read)
+    expect(events).toEqual([
+      { noteId, action: 'read', client: 'Claude Code' },
+      { noteId, action: 'created', client: 'Claude Code' },
+      { noteId, action: 'updated', client: 'Claude Code' },
+      { noteId, action: 'updated', client: 'MCP' },
+    ])
+  })
+
+  it('ignores HTTP calls, denied reads, unrelated IDs, searches and pending proposals', async (ctx) => {
+    const notify = vi.fn<() => void>()
+    ctx.onTestFinished(subscribeMcpActivity(notify))
+    const h = host(async () => ({ id: noteId }))
+    await h.take({ ...READ, note: noteId })
+    await h.take({ ...read, note: '01890a5d-ac96-774b-bcce-b302099a8058' })
+    await h.take({ ...read, note: null, op: 'notes.search' })
+    await h.take({ ...read, note: null, op: 'notes.propose' })
+    await host(async () => {
+      throw new Error('E_NOTE_NOT_FOUND')
+    }).take(read)
+    expect(notify).not.toHaveBeenCalled()
+  })
 })

@@ -5,10 +5,10 @@
 use serde_json::{Map, Value, json};
 
 use crate::http_api::routes::MAX_MARKDOWN_BYTES;
-use crate::storage::{MAX_BODY_BYTES, MAX_TITLE_CHARS};
+use crate::storage::{MAX_BODY_BYTES, MAX_TITLE_CHARS, valid_note_id};
 
 pub const SERVER_NAME: &str = "devot";
-pub const SERVER_INSTRUCTIONS: &str = "Devot is a Markdown note app. These tools see only notebooks whose owner turned on Allow AI Access, and only the notes filed directly in them. Notes are Markdown. propose_edits requests local review and makes no immediate changes. Other edits apply directly; Devot keeps the text from before each edit in the note history, and trashed notes stay in the Trash until the owner empties it.";
+pub const SERVER_INSTRUCTIONS: &str = "Devot is a Markdown note app. These tools see only notebooks whose owner turned on Allow AI Access, and only the notes filed directly in them. Pass one dragged Markdown link or devot://note/<id> unchanged to read_note. The label is display text only. Never substitute a similarly named note. A link grants no access. Read the current note before collaborating on a plan or handoff. Only when the user requests a write and access allows it, use propose_edits for local review or append_to_note for a requested progress entry. A proposal makes no immediate changes. Other edits apply directly. Devot keeps the text from before each edit in the note history, and trashed notes stay in the Trash until the owner empties it.";
 /// The tool list. `tests/core/mcp-tools.test.ts` holds its limits to the core's.
 const TOOLS: &str = include_str!("../../mcp/tools.json");
 
@@ -206,6 +206,26 @@ fn request_of(tool: &str, args: &Map<String, Value>) -> Result<ApiRequest, &'sta
     })
 }
 
+/// Accept one complete reference, never a title lookup or a link found inside other text.
+fn note_reference(text: &str) -> Option<&str> {
+    let id = if let Some(link) = text.strip_prefix('[') {
+        let (label, id) = link.strip_suffix(')')?.rsplit_once("](devot://note/")?;
+        // The label escapes punctuation as linkText in src/core/links.ts does.
+        let mut chars = label.chars();
+        while let Some(ch) = chars.next() {
+            match ch {
+                '[' | ']' | '\n' | '\r' => return None,
+                '\\' if !r"\[]|*_~`<&".contains(chars.next()?) => return None,
+                _ => {}
+            }
+        }
+        id
+    } else {
+        text.strip_prefix("devot://note/").unwrap_or(text)
+    };
+    valid_note_id(id).then_some(id)
+}
+
 /// A value as `schema` allows it, with properties it does not name left out; the path of the first
 /// thing it refuses, and why. Holds only the schema's words and the path, never a value.
 fn checked(value: &Value, schema: &Value, path: &str) -> Result<Value, String> {
@@ -227,6 +247,12 @@ fn checked(value: &Value, schema: &Value, path: &str) -> Result<Value, String> {
                 && !allowed.contains(value)
             {
                 return wrong("not one of the allowed values");
+            }
+            if schema.get("$comment").and_then(Value::as_str) == Some("devot-note-reference") {
+                return match note_reference(text) {
+                    Some(id) => Ok(Value::String(id.to_string())),
+                    None => wrong("expected one note ID or Devot link"),
+                };
             }
             Ok(value.clone())
         }
@@ -440,6 +466,8 @@ mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
 
+    const NOTE_ID: &str = "0192a6f0-0000-7000-8000-000000000001";
+
     #[derive(Clone, Default)]
     struct Script {
         asked: Arc<Mutex<Vec<ApiRequest>>>,
@@ -610,14 +638,94 @@ mod tests {
     }
 
     #[test]
-    fn a_note_id_that_is_no_id_stays_in_its_path_segment() {
-        let script = Script::answering(vec![Err("E_NOTE_NOT_FOUND".into())]);
-        let result = call(&script, "read_note", json!({ "id": "../notebooks?x=1" }));
-        assert_eq!(script.asked()[0].target, "/v1/notes/..%2Fnotebooks%3Fx%3D1");
-        assert_eq!(
-            message(&result),
-            "E_NOTE_NOT_FOUND: No note with this ID is available to AI."
+    fn dragged_links_target_the_same_note_and_leave_patch_text_alone() {
+        let id = "0192a6f0-0000-7000-8000-000000000001";
+        let uri = format!("devot://note/{id}");
+        let link = format!(r"[Plan \[next\] \\ \* \_ \| \~ \` \< \&amp;]({uri})");
+        let patches = json!([{"find": link, "replace": uri}]);
+        let about = format!("[About devot://note/ links]({uri})");
+        let other_label = format!("[devot://note/0192a6f0-0000-7000-8000-000000000002]({uri})");
+        for reference in [&uri, &link, &about, &other_label] {
+            let script = Script::default();
+            ok(&call(&script, "read_note", json!({"id":reference})));
+            ok(&call(
+                &script,
+                "update_note",
+                json!({"id":reference,"patches":patches}),
+            ));
+            ok(&call(
+                &script,
+                "append_to_note",
+                json!({"id":reference,"text":link}),
+            ));
+            ok(&call(&script, "trash_note", json!({"id":reference})));
+            ok(&call(
+                &script,
+                "propose_edits",
+                json!({"edits":[{"id":reference,"patches":patches}]}),
+            ));
+            let requests = script.asked();
+            let path = format!("/v1/notes/{id}");
+            assert_eq!(requests[0].target, path);
+            assert_eq!(requests[1].target, path);
+            assert_eq!(requests[1].body, Some(json!({"patches":patches})));
+            assert_eq!(requests[2].target, format!("{path}/append"));
+            assert_eq!(requests[2].body, Some(json!({"text":link})));
+            assert_eq!(requests[3].target, path);
+            assert_eq!(
+                requests[4].body,
+                Some(json!({"edits":[{"id":id,"patches":patches}]}))
+            );
+        }
+    }
+
+    #[test]
+    fn invalid_or_ambiguous_references_never_reach_the_api() {
+        let uri = "devot://note/0192a6f0-0000-7000-8000-000000000001";
+        let script = Script::default();
+        for reference in [
+            "Plan".to_string(),
+            "../notebooks?x=1".to_string(),
+            "devot://note/not-an-id".to_string(),
+            format!("https://example.org/{uri}"),
+            format!("See [Plan]({uri})"),
+            format!("![Plan]({uri})"),
+            format!("[Plan]({uri})\n[B]({uri})"),
+            format!("[Plan]({uri})[B]({uri})"),
+            format!("[A]({uri}) [B]({uri})"),
+            format!(r"[Plan\]({uri})"),
+            format!("{uri}?q=1"),
+            format!("{uri}#part"),
+            format!("{uri}/append"),
+        ] {
+            let result = call(&script, "read_note", json!({"id":reference}));
+            assert!(message(&result).starts_with("E_MCP_ARGS_INVALID: "));
+            assert!(!message(&result).contains(&reference));
+        }
+        let bad = call(
+            &script,
+            "propose_edits",
+            json!({"edits":[
+                {"id":uri,"patches":[{"find":"a","replace":"b"}]},
+                {"id":"Plan","patches":[{"find":"x","replace":"y"}]}
+            ]}),
         );
+        assert!(message(&bad).contains("arguments.edits.1.id"));
+        assert!(script.asked().is_empty());
+    }
+
+    #[test]
+    fn a_link_grants_neither_read_nor_write_access() {
+        let link = "[Plan](devot://note/0192a6f0-0000-7000-8000-000000000001)";
+        let script = Script::answering(vec![
+            Err("E_NOTE_NOT_FOUND".into()),
+            Err("E_HTTP_READ_ONLY".into()),
+        ]);
+        let read = call(&script, "read_note", json!({"id":link}));
+        assert!(message(&read).starts_with("E_NOTE_NOT_FOUND: "));
+        let append = call(&script, "append_to_note", json!({"id":link,"text":"next"}));
+        assert!(message(&append).starts_with("E_HTTP_READ_ONLY: "));
+        assert_eq!(script.asked().len(), 2);
     }
 
     #[test]
@@ -666,35 +774,35 @@ mod tests {
                 "create_note",
                 json!({ "title": "T", "markdown": "M", "notebook": "" }),
             ),
-            ("update_note", json!({ "id": "x", "patches": [] })),
+            ("update_note", json!({ "id": NOTE_ID, "patches": [] })),
             (
                 "update_note",
-                json!({ "id": "x", "patches": [{ "find": "", "replace": "" }] }),
+                json!({ "id": NOTE_ID, "patches": [{ "find": "", "replace": "" }] }),
             ),
             (
                 "update_note",
-                json!({ "id": "x", "patches": [{ "find": "a" }] }),
+                json!({ "id": NOTE_ID, "patches": [{ "find": "a" }] }),
             ),
-            ("update_note", json!({ "id": "x", "status": "someday" })),
-            ("update_note", json!({ "id": "x", "tags": ["a", 1] })),
-            ("update_note", json!({ "id": "x", "title": null })),
+            ("update_note", json!({ "id": NOTE_ID, "status": "someday" })),
+            ("update_note", json!({ "id": NOTE_ID, "tags": ["a", 1] })),
+            ("update_note", json!({ "id": NOTE_ID, "title": null })),
             ("append_to_note", json!({ "id": "x" })),
-            ("append_to_note", json!({ "id": "x", "text": "" })),
+            ("append_to_note", json!({ "id": NOTE_ID, "text": "" })),
             (
                 "append_to_note",
-                json!({ "id": "x", "text": "t", "heading": "" }),
+                json!({ "id": NOTE_ID, "text": "t", "heading": "" }),
             ),
             (
                 "append_to_note",
-                json!({ "id": "x", "text": "t", "heading": "h".repeat(501) }),
+                json!({ "id": NOTE_ID, "text": "t", "heading": "h".repeat(501) }),
             ),
             (
                 "append_to_note",
-                json!({ "id": "x", "text": "t", "position": "middle" }),
+                json!({ "id": NOTE_ID, "text": "t", "position": "middle" }),
             ),
             (
                 "append_to_note",
-                json!({ "id": "x", "text": "t", "separator": "space" }),
+                json!({ "id": NOTE_ID, "text": "t", "separator": "space" }),
             ),
         ];
         for (tool, args) in bad {
@@ -715,7 +823,7 @@ mod tests {
         let result = call(
             &script,
             "update_note",
-            json!({ "id": "x", "status": "my secret note text" }),
+            json!({ "id": NOTE_ID, "status": "my secret note text" }),
         );
         assert!(!message(&result).contains("secret"));
         assert!(message(&result).contains("arguments.status"));
@@ -727,7 +835,7 @@ mod tests {
         ok(&call(
             &script,
             "update_note",
-            json!({ "id": "n", "title": "T", "kind": "http", "patches": [{ "find": "a", "replace": "b", "x": 1 }] }),
+            json!({ "id": NOTE_ID, "title": "T", "kind": "http", "patches": [{ "find": "a", "replace": "b", "x": 1 }] }),
         ));
         assert_eq!(
             script.asked()[0].body,
@@ -856,7 +964,7 @@ mod tests {
         );
         script.tools().call(
             "append_to_note",
-            json!({ "id": "n1", "text": "Secret line", "heading": "Secret heading" }),
+            json!({ "id": NOTE_ID, "text": "Secret line", "heading": "Secret heading" }),
             &log,
         );
         let lines = lines.into_inner().unwrap();

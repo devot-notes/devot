@@ -239,6 +239,7 @@ test('with no templates of your own the picker offers the built-in ones', async 
     'Learning',
     'Planning',
     'Daily Report',
+    'Agent Plan',
   ])
   // The instruction quote shows in the template's own preview, not in the note.
   await expect(picker(page).getByRole('button', { name: 'Create' })).toBeEnabled()
@@ -255,7 +256,7 @@ test('built-in templates are read-only in the Templates view; Edit a Copy makes 
 }) => {
   await templatesRow(page).click()
   const group = page.getByRole('group', { name: 'Built-in' })
-  await expect(group.getByRole('button')).toHaveCount(5)
+  await expect(group.getByRole('button')).toHaveCount(6)
   await group.getByRole('button', { name: 'Planning' }).click()
   await expect(page.getByRole('region', { name: 'Planning' })).toContainText('!Instructions')
   await page.getByRole('button', { name: 'Edit a Copy' }).click()

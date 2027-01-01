@@ -3738,6 +3738,35 @@ div.card-placeholder {
   flex-shrink: 0;
 }
 
+/* Activity uses spare space only. Keep the editor and mode switch in place. */
+.editor-toolbar > .mcp-note-activity {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mcp-note-activity:empty {
+  display: none;
+}
+
+.mcp-note-activity button {
+  display: block;
+  max-width: 100%;
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-capsule);
+  overflow: hidden;
+  background: var(--color-fill-track);
+  color: var(--color-accent-text);
+  font: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .editor-toolbar .segmented {
   gap: 0;
 }
@@ -7471,6 +7500,28 @@ button.model-popup[aria-disabled='true'] {
 
 .agent-activity details > :not(summary) {
   margin-inline: var(--space-4);
+}
+
+.agent-activity .activity-note {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-accent-text);
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.agent-activity .activity-note:is(:hover, :active) {
+  text-decoration-thickness: var(--size-focus-ring);
+}
+
+.agent-activity .activity-note:focus-visible {
+  outline: var(--size-focus-ring) solid var(--color-focus-ring);
+  outline-offset: var(--size-focus-ring);
 }
 
 .agent-activity details {

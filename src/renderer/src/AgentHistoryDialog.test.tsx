@@ -34,11 +34,20 @@ it('shows partial and reviewed changes using only the current library names', as
   const core = { agentOperationHistory: async () => entries }
   const host = document.createElement('div')
   const root = createRoot(host)
-  const render = (title: string) =>
+  const onOpenNote = vi.fn<(id: string) => void>()
+  const render = (title: string, removed = false) =>
     root.render(
       <AgentHistoryDialog
         core={core}
-        notes={[{ id: 'n', title }]}
+        notes={
+          removed
+            ? [{ id: 'other', title }]
+            : [
+                { id: 'other', title },
+                { id: 'n', title },
+              ]
+        }
+        onOpenNote={onOpenNote}
         books={[
           { id: 'a', name: 'Inbox' },
           { id: 'b', name: 'Work' },
@@ -57,6 +66,15 @@ it('shows partial and reviewed changes using only the current library names', as
     await act(async () => render('Renamed'))
     expect(host.textContent).not.toContain('Original')
     expect(host.textContent).toContain('Renamed')
+    const links = host.querySelectorAll<HTMLButtonElement>('details p button')
+    expect(links).toHaveLength(2)
+    expect(links[0]!.textContent).toBe('Renamed')
+    links[0]!.click()
+    links[1]!.click()
+    expect(onOpenNote.mock.calls).toEqual([['n'], ['n']])
+    await act(async () => render('Renamed', true))
+    expect(host.querySelector('details p button')).toBeNull()
+    expect(host.textContent).toContain('n · Inbox')
   } finally {
     await act(async () => root.unmount())
   }

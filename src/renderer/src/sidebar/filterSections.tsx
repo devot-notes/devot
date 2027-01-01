@@ -300,7 +300,25 @@ export function agentsSection(v: SidebarView) {
   const { folded, revealed } = v.folds
   return props.agents && props.agents.length > 0 ? (
     <>
-      {sectionHeader(v, 'agents', 'agents-heading', t('sidebar.agents'), 'agents-list', null)}
+      {sectionHeader(
+        v,
+        'agents',
+        'agents-heading',
+        t('sidebar.agents'),
+        'agents-list',
+        props.onAgentHistory ? (
+          <button
+            type="button"
+            className="tool tool-small section-tool-persistent"
+            title={t('agentReview.showHistory')}
+            aria-label={t('agentReview.showHistory')}
+            aria-haspopup="dialog"
+            onClick={props.onAgentHistory}
+          >
+            <Icon name="history" size="sm" />
+          </button>
+        ) : null,
+      )}
       {folded.has('agents') ? null : (
         <ul
           id="agents-list"

@@ -48,14 +48,15 @@
   {
     "name": "read_note",
     "title": "Read a note",
-    "description": "Reads one note by ID: its Markdown, local bodyVersion, title, notebook, status, pinned state, tags and times. Optional properties list typed front matter values with key and at (zero-based UTF-16 key offset within this revision). Only notes in notebooks that allow AI access can be read.",
+    "description": "Reads one note by ID or Devot link: its Markdown, local bodyVersion, title, notebook, status, pinned state, tags and times. Optional properties list typed front matter values with key and at (zero-based UTF-16 key offset within this revision). Only notes in notebooks that allow AI access can be read.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string",
-          "maxLength": 100,
-          "description": "The note ID (from search_notes)"
+          "$comment": "devot-note-reference",
+          "maxLength": 2053,
+          "description": "One note ID, devot://note/<id> or a Markdown link dragged from Devot. The destination ID selects the note. A link grants no access."
         }
       },
       "required": ["id"]
@@ -133,8 +134,9 @@
       "properties": {
         "id": {
           "type": "string",
-          "maxLength": 100,
-          "description": "The note ID"
+          "$comment": "devot-note-reference",
+          "maxLength": 2053,
+          "description": "One note ID, devot://note/<id> or a Markdown link dragged from Devot. The destination ID selects the note. A link grants no access."
         },
         "title": {
           "description": "One line",
@@ -212,7 +214,12 @@
           "items": {
             "type": "object",
             "properties": {
-              "id": { "type": "string", "maxLength": 100, "description": "The note ID" },
+              "id": {
+                "type": "string",
+                "$comment": "devot-note-reference",
+                "maxLength": 2053,
+                "description": "One note ID, devot://note/<id> or a Markdown link dragged from Devot. The destination ID selects the note. A link grants no access."
+              },
               "patches": {
                 "description": "Exact replacements in order. Each find must occur once.",
                 "minItems": 1,
@@ -252,8 +259,9 @@
       "properties": {
         "id": {
           "type": "string",
-          "maxLength": 100,
-          "description": "The note ID"
+          "$comment": "devot-note-reference",
+          "maxLength": 2053,
+          "description": "One note ID, devot://note/<id> or a Markdown link dragged from Devot. The destination ID selects the note. A link grants no access."
         },
         "text": {
           "type": "string",
@@ -298,8 +306,9 @@
       "properties": {
         "id": {
           "type": "string",
-          "maxLength": 100,
-          "description": "The note ID"
+          "$comment": "devot-note-reference",
+          "maxLength": 2053,
+          "description": "One note ID, devot://note/<id> or a Markdown link dragged from Devot. The destination ID selects the note. A link grants no access."
         }
       },
       "required": ["id"]

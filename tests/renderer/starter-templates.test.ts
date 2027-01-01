@@ -4,7 +4,7 @@ import { en } from '../../src/renderer/src/i18n/en'
 import { starterTemplate, starterTemplates } from '../../src/renderer/src/starterTemplates'
 
 describe('starter templates', () => {
-  it('are the five named ones, with IDs no stored note has, each with instructions', () => {
+  it('are the named ones, with IDs no stored note has, each with instructions', () => {
     const all = starterTemplates()
     expect(all.map((t) => t.title)).toEqual([
       'Brainstorming',
@@ -12,6 +12,7 @@ describe('starter templates', () => {
       'Learning',
       'Planning',
       'Daily Report',
+      'Agent Plan',
     ])
     expect(all.every((t) => isStarterTemplate(t.id))).toBe(true)
     expect(all.every((t) => t.body.includes('> # !Instructions'))).toBe(true)
@@ -27,6 +28,26 @@ describe('starter templates', () => {
       expect(template.title).toBe(en[`templates.starter.${name}.title` as keyof typeof en])
       expect(template.body).toBe(en[`templates.starter.${name}.body` as keyof typeof en])
     }
+  })
+
+  it('creates a dated Markdown plan with tasks and an explicit handoff', () => {
+    const plan = starterTemplate('starter:agent-plan')!
+    const made = draftFromTemplate(plan, {
+      now: Date.UTC(2026, 2, 3, 12),
+      offsetAt: () => 0,
+    })
+    expect(made.title).toBe('Agent Plan 2026-03-03')
+    expect(made.body).not.toContain('!Instructions')
+    expect(made.body.match(/^## .+$/gm)).toEqual([
+      '## Requirements',
+      '## Related notes',
+      '## Tasks',
+      '## Decisions',
+      '## Progress',
+      '## Outcome',
+      '## Handoff',
+    ])
+    expect(made.body.match(/^- \[ \] .+$/gm)).toHaveLength(3)
   })
 
   it('make a dated note from the daily report and drop its instructions', () => {

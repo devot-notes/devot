@@ -139,6 +139,11 @@ export function useNoteActions(deps: {
           : undefined
       case 'status':
         return
+      case 'copyAgentHandoff': {
+        if (ids.length !== 1 || first.bookId === TEMPLATES_BOOK_ID) return
+        const link = noteClipboardText('copyLink', first)
+        return copy(format(t('command.agentHandoffText'), { link }), 'copy')
+      }
       case 'copyLink':
         return copy(
           displayTitles(deps.headlines, notes).then((named) =>
