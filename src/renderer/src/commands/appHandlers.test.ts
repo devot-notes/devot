@@ -71,7 +71,7 @@ describe('appHandlers', () => {
     const one = state({ openNote: note('a'), selected: 'a', mode: 'preview' })
     const handlers = withoutChanges(appHandlers(one, act))
     await handlers['note.copyAgentHandoff']!.run()
-    expect(act.copyAgentHandoff).toHaveBeenCalledExactlyOnceWith('a')
+    expect(act.runNoteAction).toHaveBeenCalledExactlyOnceWith('copyAgentHandoff', 'a')
     for (const other of [
       state(),
       state({ inTrash: true, selected: 'a' }),

@@ -323,6 +323,7 @@ export function App() {
   const [historyOpen, setHistoryOpen] = useState(false)
   const [drafts] = useState(() => new Map<string, string>())
   const [desk, setDesk] = useState<'home' | 'files'>()
+  const showAgentHistory = useStable(() => setHistoryOpen(true))
   const showHome = useStable(() => setDesk('home'))
   const [tasksOpen, setTasksOpen] = useState(false)
   const [target, setTarget] = useState<SourceTarget>()
@@ -644,7 +645,7 @@ export function App() {
     saveSearch: savedSearch.saveSearch,
     runSavedSearch: savedSearch.runSavedSearch,
     editSavedSearch: savedSearch.sidebarEditSavedSearch,
-    showAgentHistory: primary ? () => setHistoryOpen(true) : undefined,
+    showAgentHistory: primary ? showAgentHistory : undefined,
     showDesk: setDesk,
     showTasks: () => setTasksOpen(true),
     askNotes: ai.askNotes,
@@ -724,6 +725,7 @@ export function App() {
     menus: sidebarMenus,
     graphOpen,
     onDesk: showHome,
+    onAgentHistory: primary ? showAgentHistory : undefined,
     onOpenGraph: () => openGraph(undefined),
     onCloseGraph: closeGraph,
   })

@@ -140,7 +140,6 @@ export interface AppCommandActions {
   openListed: (by: -1 | 1) => Run
   pickTemplate: () => Run
   newAgentPlan: () => Run
-  copyAgentHandoff: (id: string) => Run
   openToday: () => Run
   openDailyCalendar: (() => Run) | undefined
   quickTag: (id: string) => Run
@@ -351,7 +350,11 @@ function addNoteHandlers(
   const id = openNote.id
   for (const [action, commandId] of Object.entries(NOTE_COMMANDS)) {
     if (SELECTION_ONLY.has(action as NoteAction)) continue
-    if (['openWindow', 'openTab', 'openBeside'].includes(action) && at.selectedIsTemplate) continue
+    if (
+      ['openWindow', 'openTab', 'openBeside', 'copyAgentHandoff'].includes(action) &&
+      at.selectedIsTemplate
+    )
+      continue
     handlers[commandId] = { run: () => act.runNoteAction(action as NoteAction, id) }
   }
   handlers['note.pin'] = {
@@ -361,7 +364,6 @@ function addNoteHandlers(
   // Control+Command+1 to 5 set the open note's status. A template's own
   // status is not shown and not used (its front matter sets one).
   if (!at.selectedIsTemplate) {
-    handlers['note.copyAgentHandoff'] = { run: () => act.copyAgentHandoff(id) }
     for (const [status, commandId] of Object.entries(STATUS_COMMANDS)) {
       handlers[commandId] = { run: () => act.setStatus(id, status as NoteStatus) }
     }

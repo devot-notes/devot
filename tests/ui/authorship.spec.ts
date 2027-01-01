@@ -144,6 +144,20 @@ const PLAN_NOTE: Seeded = {
   ],
 }
 
+test('opens activity from Agents and returns focus without folding the section', async ({
+  page,
+}) => {
+  await seed(page, [PLAN_NOTE])
+  const button = sidebar(page).getByRole('button', { name: 'Show Agent Activity' })
+  await button.click()
+  const history = page.getByRole('dialog', { name: 'Agent Activity' })
+  await expect(history).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(history).toBeHidden()
+  await expect(button).toBeFocused()
+  await expect(agentRow(page, 'Claude Code (MCP)')).toBeVisible()
+})
+
 test('marks the lines agents wrote, named by writer, and View > Show Authorship hides them', async ({
   page,
 }) => {

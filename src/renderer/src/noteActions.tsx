@@ -139,6 +139,11 @@ export function useNoteActions(deps: {
           : undefined
       case 'status':
         return
+      case 'copyAgentHandoff': {
+        if (ids.length !== 1 || first.bookId === TEMPLATES_BOOK_ID) return
+        const link = noteClipboardText('copyLink', first)
+        return copy(format(t('command.agentHandoffText'), { link }), 'copy')
+      }
       case 'copyLink':
         return copy(
           displayTitles(deps.headlines, notes).then((named) =>
@@ -200,12 +205,6 @@ export function useNoteActions(deps: {
   return {
     run: (action: NoteAction, id: string) => runOn(action, idsFor(id)),
     runOn,
-    copyAgentHandoff: (id: string) => {
-      const note = byId.get(id)
-      if (!note || note.bookId === TEMPLATES_BOOK_ID) return
-      const link = noteClipboardText('copyLink', note)
-      return copy(format(t('command.agentHandoffText'), { link }), 'copy')
-    },
     menu: (id: string, at?: MenuPoint) => void showMenu(menuTarget(idsFor(id)), at),
     menuAt: (id: string, at: MenuPoint) => void showMenu(menuTarget([id]), at),
     dialog: (

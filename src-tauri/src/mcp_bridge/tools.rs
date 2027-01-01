@@ -210,9 +210,6 @@ fn request_of(tool: &str, args: &Map<String, Value>) -> Result<ApiRequest, &'sta
 fn note_reference(text: &str) -> Option<&str> {
     let id = if let Some(link) = text.strip_prefix('[') {
         let (label, id) = link.strip_suffix(')')?.rsplit_once("](devot://note/")?;
-        if label.contains("devot://note/") {
-            return None;
-        }
         // The label escapes punctuation as linkText in src/core/links.ts does.
         let mut chars = label.chars();
         while let Some(ch) = chars.next() {
@@ -646,7 +643,9 @@ mod tests {
         let uri = format!("devot://note/{id}");
         let link = format!(r"[Plan \[next\] \\ \* \_ \| \~ \` \< \&amp;]({uri})");
         let patches = json!([{"find": link, "replace": uri}]);
-        for reference in [&uri, &link] {
+        let about = format!("[About devot://note/ links]({uri})");
+        let other_label = format!("[devot://note/0192a6f0-0000-7000-8000-000000000002]({uri})");
+        for reference in [&uri, &link, &about, &other_label] {
             let script = Script::default();
             ok(&call(&script, "read_note", json!({"id":reference})));
             ok(&call(
@@ -693,7 +692,7 @@ mod tests {
             format!("![Plan]({uri})"),
             format!("[Plan]({uri})\n[B]({uri})"),
             format!("[Plan]({uri})[B]({uri})"),
-            format!("[{uri}]({uri})"),
+            format!("[A]({uri}) [B]({uri})"),
             format!(r"[Plan\]({uri})"),
             format!("{uri}?q=1"),
             format!("{uri}#part"),

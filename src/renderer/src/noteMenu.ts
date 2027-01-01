@@ -32,6 +32,7 @@ export type NoteAction =
   | 'copyLink'
   | 'copyUri'
   | 'copyId'
+  | 'copyAgentHandoff'
   | 'shareWeb'
   | ExportAction
   | 'trash'
@@ -67,6 +68,7 @@ export const NOTE_COMMANDS: Readonly<Record<NoteAction, CommandId>> = {
   copyLink: 'note.copyLink',
   copyUri: 'note.copyUri',
   copyId: 'note.copyId',
+  copyAgentHandoff: 'note.copyAgentHandoff',
   shareWeb: 'note.shareWeb',
   exportHtml: 'note.exportHtml',
   copyHtml: 'note.copyHtml',
@@ -155,6 +157,7 @@ export const NOTE_MENU: MenuGroups<NoteMenuAction, NoteMenuTarget> = [
     entry('copyLink', { label: (n) => (one(n) ? 'noteMenu.copyLink' : 'batch.copyLinks') }),
     entry('copyUri', { shown: one }),
     entry('copyId', { shown: one }),
+    entry('copyAgentHandoff', { shown: (n) => one(n) && !n.templates }),
     entry('shareWeb', { shown: (n) => one(n) && !n.templates }),
   ],
   EXPORT_ACTIONS.map((action) => {

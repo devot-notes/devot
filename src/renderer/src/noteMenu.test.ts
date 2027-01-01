@@ -110,7 +110,7 @@ describe('NOTE_MENU', () => {
       ['openTab', 'openBeside', 'openWindow'],
       ['move', 'history'],
       ['duplicate', 'pin'],
-      ['copyLink', 'copyUri', 'copyId', 'shareWeb'],
+      ['copyLink', 'copyUri', 'copyId', 'copyAgentHandoff', 'shareWeb'],
       ['exportHtml', 'copyHtml', 'copySimpleHtml', 'exportMarkdown', 'exportPdf', 'print'],
       ['trash'],
     ])
@@ -121,6 +121,7 @@ describe('NOTE_MENU', () => {
         .map((item) => item.action),
     ).toEqual([
       'copyId',
+      'copyAgentHandoff',
       'shareWeb',
       'exportHtml',
       'copyHtml',
@@ -208,6 +209,7 @@ describe('NOTE_MENU', () => {
   })
 
   it('shares one note on the web, never several or a template', () => {
+    expect(shown(target([ID], { templates: true })).flat()).not.toContain('copyAgentHandoff')
     expect(shown(target([ID])).flat()).toContain('shareWeb')
     expect(shown(target([ID], { templates: true })).flat()).not.toContain('shareWeb')
     expect(shown(target([ID, 'b'])).flat()).not.toContain('shareWeb')
@@ -274,6 +276,7 @@ describe('the note actions that change notes', () => {
       'history',
       'copyLink',
       'copyId',
+      'copyAgentHandoff',
       ...EXPORT_ACTIONS,
     ]
     expect(reading.filter(actionChangesNotes)).toEqual([])

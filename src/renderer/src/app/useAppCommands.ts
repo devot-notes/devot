@@ -275,7 +275,6 @@ export function useAppCommands({
         leaveGraph()
         return making.pickBuiltIn('starter:agent-plan')
       },
-      copyAgentHandoff: noteActions.copyAgentHandoff,
       pickTemplate: () => {
         leaveGraph()
         setPicking({ recent: recentTemplates.load() })

@@ -94,6 +94,7 @@ test('right-click shows the native note menu, grouped, with its shortcuts', asyn
     'Copy Note Link CmdOrCtrl+C',
     'Copy Note URI Shift+CmdOrCtrl+C',
     'Copy Note ID',
+    'Copy Agent Handoff',
     'Share on Web…',
     '---',
     'Export as HTML…',
@@ -135,6 +136,9 @@ test('menu items act on the clicked note, not the open one', async ({ page }) =>
   expect(uri).toMatch(URI)
   expect(uri).toBe(`devot://note/${id}`)
   expect(link).toBe(`[Clicked](devot://note/${id})`)
+  await pickMenuItem(page, 'Copy Agent Handoff')
+  await expect.poll(() => clipboardWrites(page)).toHaveLength(4)
+  expect((await clipboardWrites(page))[3]).toContain(`Read ${link} in Devot`)
   const clicked = (await stored(page)).find((n) => n.title === 'Clicked')
   expect(clicked?.id).toBe(id)
 

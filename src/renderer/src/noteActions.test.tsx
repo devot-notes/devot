@@ -64,9 +64,10 @@ function show() {
 it('copies the current note link and handoff instructions without granting access', async () => {
   const { hook } = show()
   hook.rerender([{ ...note('a'), title: 'Plan [A]' }, note('b', TEMPLATES_BOOK_ID)])
-  await hook.current.copyAgentHandoff('a')
-  await hook.current.copyAgentHandoff('b')
-  await hook.current.copyAgentHandoff('missing')
+  await hook.current.runOn('copyAgentHandoff', ['a', 'b'])
+  await hook.current.runOn('copyAgentHandoff', ['a'])
+  await hook.current.runOn('copyAgentHandoff', ['b'])
+  await hook.current.runOn('copyAgentHandoff', ['missing'])
   expect(writeClipboardText).toHaveBeenCalledOnce()
   const text = vi.mocked(writeClipboardText).mock.calls[0]![0]
   expect(text).toContain('[Plan \\[A\\]](devot://note/a)')
