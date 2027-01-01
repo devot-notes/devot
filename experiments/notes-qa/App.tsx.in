@@ -1167,7 +1167,7 @@ function Source(props: {
                       : e.result.count + ' matches · NSH search only',
                   )
               }}
-              completion
+              completion={!large()}
               completionTriggerCharacters={['[']}
               onCompletionRequest={(e) => {
                 let items: ReturnType<ReturnType<typeof doc.actions>['completions']> = []
@@ -1196,7 +1196,10 @@ function Source(props: {
                       projection.set(activation.view)
                     else projection.set(projectHints(event.value, projection(), first, source()))
                   }
+                  const wasLarge = large()
                   source.set(event.value)
+                  // NSH filters an open list locally, even after requests stop.
+                  if (!wasLarge && large()) ref?.hideCompletions()
                   revision++
                   if (first < start && trail().length) trail.set([])
                   if (touchesPage(start, first)) pageVersion.set(revision)

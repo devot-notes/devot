@@ -181,3 +181,26 @@ test('Built-in math creates local inline and block canvases and TeX can be recov
     throw Error('TeX lost')
   if (app.requests().length || app.openedUrls().length) throw Error('Network or external action')
 })
+
+// Headless-only, like the rendered glyph probes above. Count host operations,
+// not milliseconds. The first key changes the status, the rest only type.
+test('Unsupported completions do not send empty replies on each large-note key', async () => {
+  const app = await open('./App.tsx', { platform: 'macos', width: 1320, height: 820 })
+  await app.waitFor('Ready')
+  await app.press('Examples')
+  await app.press('5 MiB')
+  await app.waitFor('Ready')
+  await app.type('id:source', '')
+  await app.keyboard.press('mod+down')
+  await app.keyboard.press('a')
+  await app.waitFor('Edited')
+  const before = app.workCounts().ops
+  for (const key of 'bcdefghijklmnopqrstuvwxyz1234') await app.keyboard.press(key)
+  const extra = app.workCounts().ops - before
+  if (!app.value('id:source')?.endsWith('abcdefghijklmnopqrstuvwxyz1234'))
+    throw Error('Missing typed characters')
+  if (extra !== 0) throw Error('Unexpected host operations during plain typing: ' + extra)
+  await app.keyboard.press('mod+z')
+  await app.waitFor('Ready')
+  app.dispose()
+})

@@ -165,3 +165,56 @@ test('Find commands do not cover the source at two widths', async () => {
     }
   }
 })
+
+test('WikiLink completion returns after undo crosses back below the command limit', async () => {
+  const app = await open('./App.tsx', options)
+  await app.waitFor('Ready')
+  await app.press('Examples')
+  await app.press('200 KiB')
+  await app.waitFor('Ready')
+  const before = app.value('id:source')!
+  await app.type('id:source', '')
+  await app.keyboard.press('mod+down')
+  const extra = 'x'.repeat(256 * 1024 + 1 - before.length)
+  await app.paste('id:source', { text: extra })
+  await app.waitFor('Edited')
+  if (app.value('id:source') !== before + extra) throw Error('Oversize paste changed')
+  await app.keyboard.press('mod+z')
+  await app.waitFor('Ready')
+  await app.keyboard.press('mod+shift+z')
+  await app.waitFor('Edited')
+  if (app.value('id:source') !== before + extra) throw Error('Redo lost the oversize suffix')
+  await app.keyboard.press('mod+z')
+  await app.waitFor('Ready')
+  await app.keyboard.press('mod+up')
+  await app.type('id:source', '[[Ano')
+  await app.keyboard.press('enter')
+  const link = '[Another note](devot://note/01940000-0000-7000-8000-000000000002)'
+  if (app.value('id:source') !== link + before) throw Error('Completion did not recover')
+  await app.press('Undo')
+  if (app.value('id:source') !== '[[Ano' + before) throw Error('Lost completion history')
+  app.dispose()
+})
+
+test('The completion cap includes its last unit and rejects a stale result one unit later', async () => {
+  for (const over of [false, true]) {
+    const app = await open('./App.tsx', options)
+    await app.waitFor('Ready')
+    // NSH inserts the two closing brackets on this blank line.
+    const body = '\n\n' + 'Text.\n\n\n'.repeat(32767)
+    await app.type('id:source', '')
+    await app.keyboard.press('mod+a')
+    await app.paste('id:source', { text: body })
+    await app.keyboard.press('mod+up')
+    await app.type('id:source', '[[An')
+    if (app.value('id:source') !== '[[An]]' + body || body.length + 6 !== 256 * 1024)
+      throw Error('Expected the exact command cap')
+    if (over) await app.keyboard.press('o')
+    await app.keyboard.press('enter')
+    const prefix = over
+      ? '[[Ano\n]]'
+      : '[Another note](devot://note/01940000-0000-7000-8000-000000000002)'
+    if (app.value('id:source') !== prefix + body) throw Error('Wrong completion at boundary ' + over)
+    app.dispose()
+  }
+})

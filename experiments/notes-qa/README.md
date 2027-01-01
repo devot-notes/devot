@@ -70,3 +70,22 @@ The local consolidation commit is `070f132867e3066a221ee0f34b787000b9c58eaa`. Th
 Review branch `codex/devot-notes-nsh-qa-review` starts at `941b3fae06701fbd4904b53f16d0c66efaa5ea28`. The source is consolidated from local implementation `8a259ed4068dd525d2427f11dc47450d65401a96` and snapshot `7549d1b9d7653751507f205a6348255eeb81b526`. Those two IDs identify prior experiment archives, not required upstream refs. The generated app keeps the v15 identity. The review commit and tree are recorded in the pull request.
 
 Start with the fixture generator and app, then the storage tests and the profiling drivers. No other experiment or proposed PR is a prerequisite. Keep this draft out of release builds and queues. Repeat native and data-integrity gates before considering any integration.
+
+## Large-note completion follow-up
+
+Compare with the original review head `96451174306d7afc81876cadb96b2bd3c26384d7` on this branch. Only the QA Editor and two test templates changed alongside this note. The command implementation already returned an empty completion list above 256 Ki UTF-16 units. NSH still requested an answer on each ordinary letter. The Editor now uses the existing size condition to stop those requests. It explicitly closes an open menu when crossing the limit, because NSH can keep filtering the previous suggestions without another request. Undo can cross back and restore completion. The text, history, Yjs validation and persistence paths are unchanged.
+
+Use `bash experiments/notes-qa/check.sh`. The headless-only Appearance suite counts operations after the first key. The original sent 29 operations for the following 29 keys. The new test requires zero additional operations and exact text and undo. Find covers the exact limit, an existing suggestion one unit above it and completion after paste, undo and redo. Repeat Find in the native driver. The synthetic tests do not establish physical IME or native selection behavior.
+
+To reproduce the comparison, use a fresh process per case and alternate the two kits ABBA, then BAAB. In the headless 1320 by 820 window open Examples, select 200 KiB or 5 MiB, focus Source and press Mod+Down. Paste `abcdefghijklmnopqrstuvwxyz1234` once, type the same suffix one key at a time, or repeat x then Mod+Z 15 times. Use separate sessions. Record each action with the driver clock. Sample only that Linux test process, every 8 ms. Use the last 80 ms of a second 160 ms idle period before inspecting text. Verify the exact body, undo and redo, unsaved switch guard, save and reopen, and apply each checkpoint twice through both readers.
+
+| Linux headless workload      | Input p50/p95 ms, old to new | Median settled RSS MiB, old to new |
+| ---------------------------- | ---------------------------- | ---------------------------------- |
+| 5 MiB, 30 keys               | 29.05/121.55 to 25.38/45.75  | 283.63 to 274.91                   |
+| 5 MiB, one paste             | 31.26/41.10 to 31.60/43.73   | 247.32 to 248.54                   |
+| 5 MiB, undo during 15 cycles | 31.18/124.25 to 31.32/40.27  | 270.69 to 268.17                   |
+| 200 KiB, 30 keys             | 3.37/6.89 to 3.12/5.48       | 178.26 to 175.83                   |
+
+Four processes per cell give 120 key samples, 60 cycle undos or just four pastes per version. The paste p95 is the maximum. During the four post-input history checks per version, undo after 30 keys at 200 KiB worsened from 6.75 to 17.94 ms. No general speedup is established. The unchanged original toolbar budget also failed at 20.37 ms against 16 ms in a focused Linux run. Nothing here modifies that check.
+
+The same 5 MiB final text produced 63–66 byte Yjs updates across both append cases. The typed path still delivers 30 whole editor values. RSS cannot distinguish allocator retention, editor history and live snapshots. The earlier native difference remains unexplained. Repeat the same paired workloads on the Mac, including the cap crossing and real keyboard, before any integration.
