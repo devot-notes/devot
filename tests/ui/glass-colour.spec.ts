@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { expect, test } from './fixtures'
+import { expect, openApp, test } from './fixtures'
 
 /** A token as the page paints it, so the comparison holds in any appearance. */
 const token = (page: Page, name: string) =>
@@ -89,6 +89,44 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await focus.click()
       await expect(focus).toHaveAttribute('aria-pressed', 'true')
       await expect(focus).toHaveCSS('color', secondary)
+    })
+
+    test('higher contrast removes blur without moving the toolbar or sidebar', async ({ page }) => {
+      await page.emulateMedia({ colorScheme, contrast: 'no-preference', reducedMotion: 'reduce' })
+      await openApp(page)
+      await page.getByRole('button', { name: 'New Note', exact: true }).click()
+      await expect
+        .poll(() => token(page, '--color-surface-editor'))
+        .toBe(colorScheme === 'dark' ? 'rgb(10, 10, 10)' : 'rgb(255, 255, 255)')
+      const sample = () =>
+        page
+          .locator('.sidebar,.toolbar .tool,.toolbar .trail-history,.toolbar .segmented')
+          .evaluateAll((els) =>
+            els.map((el) => {
+              const box = el.getBoundingClientRect()
+              const style = getComputedStyle(el)
+              return {
+                filter: style.backdropFilter || style.getPropertyValue('-webkit-backdrop-filter'),
+                box: [box.x, box.y, box.width, box.height],
+              }
+            }),
+          )
+      await expect(page.locator('.toolbar .segmented')).toBeVisible()
+      await expect(page.locator('.toolbar .note-more')).toBeVisible()
+      await expect(page.getByRole('textbox', { name: 'Note body' })).toBeVisible()
+      const normal = await sample()
+      expect(normal.some((el) => el.filter && el.filter !== 'none')).toBe(true)
+      await expect(page.locator('.toolbar .trail-history > .tool').first()).toHaveCSS(
+        'backdrop-filter',
+        'none',
+      )
+      expect(
+        await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches),
+      ).toBe(true)
+      await page.emulateMedia({ colorScheme, contrast: 'more', reducedMotion: 'reduce' })
+      expect(await page.evaluate(() => matchMedia('(prefers-contrast: more)').matches)).toBe(true)
+      await expect.poll(async () => (await sample()).every((el) => el.filter === 'none')).toBe(true)
+      expect((await sample()).map((el) => el.box)).toEqual(normal.map((el) => el.box))
     })
   })
 }
